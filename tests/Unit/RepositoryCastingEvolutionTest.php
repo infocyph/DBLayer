@@ -51,6 +51,7 @@ final class RepositoryCastingRecord extends TableRepository
 
     protected static string $table = 'repository_casting_records';
 
+    #[\Override]
     protected static function casts(): array
     {
         return [

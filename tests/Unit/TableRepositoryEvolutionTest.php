@@ -17,6 +17,7 @@ final class RepositoryEvolutionUser extends TableRepository
 
     protected static string $table = 'repository_evolution_users';
 
+    #[\Override]
     protected static function casts(): array
     {
         return [
@@ -24,6 +25,7 @@ final class RepositoryEvolutionUser extends TableRepository
         ];
     }
 
+    #[\Override]
     protected static function configureQuery(QueryBuilder $query): QueryBuilder
     {
         return $query->where('active', '=', 1);
@@ -47,6 +49,7 @@ final class RepositoryEvolutionDefinitionProbe extends TableRepository
 
     protected static string $table = 'repository_evolution_users';
 
+    #[\Override]
     protected static function casts(): array
     {
         self::$castCalls++;
@@ -64,6 +67,7 @@ final class RepositoryEvolutionScopedUser extends TableRepository
     protected static string $table = 'repository_evolution_users';
 
     /** @return array<string,callable(QueryBuilder):void> */
+    #[\Override]
     protected static function globalScopes(): array
     {
         return [
@@ -106,6 +110,7 @@ final class RepositoryEvolutionParent extends TableRepository
     protected static string $table = 'repository_evolution_parents';
 
     /** @return array<string,RelationDefinition> */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -401,6 +406,7 @@ it('tracks mutable cast values without including unchanged read-only columns in 
 
         protected static array $updatable = ['payload'];
 
+        #[\Override]
         protected static function casts(): array
         {
             return ['payload' => 'object'];

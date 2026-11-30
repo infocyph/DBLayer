@@ -12,6 +12,7 @@ final class RepositoryStaticSoftDeleteRecord extends TableRepository
 {
     protected static string $table = 'repository_static_soft_delete_records';
 
+    #[\Override]
     protected static function configureRepository(QueryRepository $repository): QueryRepository
     {
         return $repository->enableSoftDeletes();

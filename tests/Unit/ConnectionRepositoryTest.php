@@ -26,6 +26,7 @@ function dblayerConnectionRepositoryConnection(): Connection
 it('builds a repository from only its scoped connection', function (): void {
     $connection = dblayerConnectionRepositoryConnection();
     $repository = new class ($connection) extends ConnectionRepository {
+        #[\Override]
         protected function table(): string
         {
             return 'repository_items';
@@ -42,6 +43,7 @@ it('still accepts explicit executor and result processor overrides', function ()
     $executor = new Executor($connection);
     $results = new ResultProcessor();
     $repository = new class ($connection, $executor, $results) extends ConnectionRepository {
+        #[\Override]
         protected function table(): string
         {
             return 'repository_items';

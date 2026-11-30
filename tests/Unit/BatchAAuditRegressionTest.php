@@ -44,6 +44,7 @@ it('rejects tenant conflicts and hook-driven tenant reassignment', function (): 
     $connection->statement('create table items (id integer primary key, tenant_id integer, value text)');
 
     $repository = new class($connection) extends ConnectionRepository {
+        #[\Override]
         protected function table(): string
         {
             return 'items';
@@ -65,6 +66,7 @@ it('rejects tenant conflicts and hook-driven tenant reassignment', function (): 
         ->toThrow(InvalidArgumentException::class, 'Tenant-scoped write cannot assign');
 
     $cleanRepository = new class($connection) extends ConnectionRepository {
+        #[\Override]
         protected function table(): string
         {
             return 'items';
@@ -93,6 +95,7 @@ it('rejects tenant-scoped upsert contracts that can target another tenant', func
     );
 
     $repository = new class($connection) extends ConnectionRepository {
+        #[\Override]
         protected function table(): string
         {
             return 'tenant_items';
@@ -134,6 +137,7 @@ it('rejects tenant-scoped upsert contracts that can target another tenant', func
         'password' => 'unused',
     ]), 'mysql-policy');
     $mysqlRepository = new class($mysql) extends ConnectionRepository {
+        #[\Override]
         protected function table(): string
         {
             return 'tenant_items';

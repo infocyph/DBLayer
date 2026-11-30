@@ -15,6 +15,7 @@ final class RepositoryWinnerParent extends TableRepository
     protected static string $table = 'repository_winner_parents';
 
     /** @return array<string,RelationDefinition> */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -36,6 +37,7 @@ final class RepositoryWinnerCountry extends TableRepository
     protected static string $table = 'repository_winner_countries';
 
     /** @return array<string,RelationDefinition> */
+    #[\Override]
     protected static function relations(): array
     {
         return [

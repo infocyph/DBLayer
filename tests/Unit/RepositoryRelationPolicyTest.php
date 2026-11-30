@@ -15,6 +15,7 @@ final class RepositoryRelationPolicyParent extends TableRepository
     protected static string $table = 'repository_relation_policy_parents';
 
     /** @return array<string,RelationDefinition> */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -30,6 +31,7 @@ final class RepositoryRelationPolicyChild extends TableRepository
 {
     protected static string $table = 'repository_relation_policy_children';
 
+    #[\Override]
     protected static function casts(): array
     {
         return [
@@ -38,6 +40,7 @@ final class RepositoryRelationPolicyChild extends TableRepository
     }
 
     /** @return array<string,callable(QueryBuilder):void> */
+    #[\Override]
     protected static function globalScopes(): array
     {
         return [

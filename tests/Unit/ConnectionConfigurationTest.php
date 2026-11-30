@@ -117,16 +117,19 @@ it('keeps the DBLayer 4.0 custom driver interface backward compatible', function
             $this->driver = new SQLiteDriver();
         }
 
+        #[\Override]
         public function applyReadOnlyTransaction(\PDO $pdo): void
         {
             $this->driver->applyReadOnlyTransaction($pdo);
         }
 
+        #[\Override]
         public function applyStatementTimeout(\PDO $pdo, int $timeoutMs): void
         {
             $this->driver->applyStatementTimeout($pdo, $timeoutMs);
         }
 
+        #[\Override]
         public function compileExplain(
             string $sql,
             bool $analyze = false,
@@ -137,41 +140,49 @@ it('keeps the DBLayer 4.0 custom driver interface backward compatible', function
             return $this->driver->compileExplain($sql, $analyze, $buffers, $verbose, $serverVersion);
         }
 
+        #[\Override]
         public function createCompiler(): QueryCompilerInterface
         {
             return $this->driver->createCompiler();
         }
 
+        #[\Override]
         public function createPdo(ConnectionConfig $config, bool $readOnly = false): \PDO
         {
             return $this->driver->createPdo($config, $readOnly);
         }
 
+        #[\Override]
         public function dateFormat(): string
         {
             return $this->driver->dateFormat();
         }
 
+        #[\Override]
         public function getCapabilities(): Capabilities
         {
             return $this->driver->getCapabilities();
         }
 
+        #[\Override]
         public function getName(): string
         {
             return 'legacy_4_0';
         }
 
+        #[\Override]
         public function maxBindParameters(): int
         {
             return $this->driver->maxBindParameters();
         }
 
+        #[\Override]
         public function mergeDefaults(array $config): array
         {
             return $this->driver->mergeDefaults($config);
         }
 
+        #[\Override]
         public function validateConfig(array $config): void
         {
             $this->driver->validateConfig($config);

@@ -1196,6 +1196,7 @@ it('logs query failures with sanitized context and without raw binding leakage',
     $psrLogger = new class ($records) extends AbstractLogger {
         public function __construct(private \ArrayObject $records) {}
 
+        #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
             $this->records->append([
@@ -1273,6 +1274,7 @@ it('forwards logger entries to configured PSR-3 backend', function (string $driv
     $psrLogger = new class ($records) extends AbstractLogger {
         public function __construct(private \ArrayObject $records) {}
 
+        #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
             $this->records->append([
@@ -1319,6 +1321,7 @@ it('supports configuring psr logger backend via facade helper', function (string
     $psrLogger = new class ($records) extends AbstractLogger {
         public function __construct(private \ArrayObject $records) {}
 
+        #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
             $this->records->append([
@@ -1536,6 +1539,7 @@ it('does not duplicate facade query tracking when lifecycle events are enabled',
     $psrLogger = new class ($records) extends AbstractLogger {
         public function __construct(private \ArrayObject $records) {}
 
+        #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
             $this->records->append([

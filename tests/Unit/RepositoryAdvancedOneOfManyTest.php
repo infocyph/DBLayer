@@ -15,6 +15,7 @@ final class RepositoryAdvancedOneParent extends TableRepository
     protected static string $table = 'repository_advanced_one_parents';
 
     /** @return array<string,RelationDefinition> */
+    #[\Override]
     protected static function relations(): array
     {
         $children = Relation::hasMany(RepositoryAdvancedOneChild::class, 'parent_id');
@@ -43,6 +44,7 @@ final class RepositoryAdvancedOneCountry extends TableRepository
     protected static string $table = 'repository_advanced_one_countries';
 
     /** @return array<string,RelationDefinition> */
+    #[\Override]
     protected static function relations(): array
     {
         $posts = Relation::hasManyThrough(
