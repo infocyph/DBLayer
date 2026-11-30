@@ -18,6 +18,7 @@ it('coordinates one private cache instance and rejects reconstructed ownership h
     expect($handle)->toBeInstanceOf(LockHandle::class)
         ->and($provider->acquire('same', 1))->toBeNull()
         ->and($other->acquire('same', 0))->toBeInstanceOf(LockHandle::class);
+    \PHPUnit\Framework\Assert::assertInstanceOf(LockHandle::class, $handle);
     $forged = new LockHandle($handle->key, $handle->token, leaseSeconds: $handle->leaseSeconds);
     expect($provider->refresh($forged, 30))->toBeFalse();
     $provider->release($forged);
@@ -73,6 +74,8 @@ it('keeps private-cache generation fencing during reentrant computation', functi
         $inner = $cache->remember('query', static fn(): string => 'inner', tags: [$tag]);
         $cache->invalidateTags([$tag]);
 
+        \PHPUnit\Framework\Assert::assertIsString($inner);
+
         return $inner;
     }, tags: [$tag]);
     expect($outer)->toBe('inner')->and($cache->get('query'))->toBeNull()
@@ -93,7 +96,8 @@ it('discards inherited active private-cache locks in forked children', function 
         throw new RuntimeException('Unable to terminate ownership probe.');
     }
     $status = 0;
-    pcntl_waitpid($pid, $status);
+    expect(pcntl_waitpid($pid, $status))->toBe($pid);
+    \PHPUnit\Framework\Assert::assertIsInt($status);
     expect(pcntl_wifexited($status))->toBeTrue()->and(pcntl_wexitstatus($status))->toBe(0)
         ->and($provider->acquire('same', 0))->toBeNull()
         ->and($provider->refresh($parentHandle, 30))->toBeTrue();

@@ -92,6 +92,8 @@ it('preserves related repository global scopes and casts during eager loading', 
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($parent);
 
+    \PHPUnit\Framework\Assert::assertIsArray($parent['children']);
+    \PHPUnit\Framework\Assert::assertIsArray($parent['children'][0]);
     expect(array_column($parent['children'], 'name'))->toBe(['Visible'])
         ->and($parent['children'][0]['active'])->toBeTrue();
 });

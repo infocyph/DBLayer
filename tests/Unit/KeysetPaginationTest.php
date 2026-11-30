@@ -55,12 +55,16 @@ function keysetQuery(string $table, string $connection, int $tenant = 10): Query
 }
 
 /**
- * @param list<array<string,mixed>> $rows
+ * @param list<mixed> $rows
  * @return list<int>
  */
 function keysetIds(array $rows): array
 {
-    return array_map('intval', array_column($rows, 'id'));
+    return array_map(static function (mixed $row): int {
+        \PHPUnit\Framework\Assert::assertIsArray($row);
+
+        return dblayerTestInt($row['id'] ?? null);
+    }, $rows);
 }
 
 it('paginates tied values forward and backward with a composite cursor', function (string $driver): void {

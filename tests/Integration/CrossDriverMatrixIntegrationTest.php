@@ -38,7 +38,7 @@ it('runs core query and transaction flow on available drivers', function (string
             ->update(['qty' => 2]);
     });
 
-    expect((int) DB::table($table)->where('id', '=', 1)->value('qty'))->toBe(2);
+    expect(dblayerTestInt(DB::table($table)->where('id', '=', 1)->value('qty')))->toBe(2);
 
     try {
         DB::transaction(static function (Connection $connection) use ($table): void {
@@ -82,7 +82,7 @@ it('applies effective vendor-specific connection configuration', function (strin
         expect($connection->scalar("select current_setting('client_encoding')"))->toBe('UTF8')
             ->and($connection->scalar("select current_setting('search_path')"))->toBe('public');
     } elseif ($driver === 'mssql') {
-        expect((int) $connection->scalar('select 1'))->toBe(1)
+        expect(dblayerTestInt($connection->scalar('select 1')))->toBe(1)
             ->and($connection->getConfig()->toArray())->toMatchArray([
                 'encrypt' => (bool) ($config['encrypt'] ?? true),
                 'trust_server_certificate' => (bool) ($config['trust_server_certificate'] ?? false),
@@ -174,10 +174,10 @@ it('restores PostgreSQL statement_timeout before connection reuse', function ():
 
     $connection->setQueryTimeoutMs(123);
 
-    expect((string) $connection->scalar("select current_setting('statement_timeout')"))->toBe('123ms')
+    expect($connection->scalar("select current_setting('statement_timeout')"))->toBe('123ms')
         ->and($connection->resetRuntimeStateForReuse())->toBeTrue()
         ->and($connection->getQueryTimeoutMs())->toBeNull()
-        ->and((string) $connection->scalar("select current_setting('statement_timeout')"))->toBe('0');
+        ->and($connection->scalar("select current_setting('statement_timeout')"))->toBe('0');
 
     $connection->disconnect();
 });

@@ -10,6 +10,7 @@ use Infocyph\DBLayer\Connection\PoolManager;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Security\SecurityValidator;
 
+/** @param array<string,mixed> $overrides */
 function dblayerBatchBConnection(array $overrides = []): Connection
 {
     return new Connection(ConnectionConfig::fromArray(array_replace_recursive([
@@ -18,6 +19,7 @@ function dblayerBatchBConnection(array $overrides = []): Connection
     ], $overrides)), 'batch-b');
 }
 
+/** @param array<string,mixed> $overrides */
 function dblayerBatchBPopulatedConnection(array $overrides = []): Connection
 {
     $connection = dblayerBatchBConnection($overrides);
@@ -65,13 +67,17 @@ it('does not reuse a cached prepared statement while its streaming cursor is act
     $stream = $connection->stream($sql);
     $stream->rewind();
 
-    expect($stream->current()['id'] ?? null)->toBe(1)
+    $row = $stream->current();
+    \PHPUnit\Framework\Assert::assertIsArray($row);
+    expect($row['id'] ?? null)->toBe(1)
         ->and($connection->select($sql))->toHaveCount(2);
 
     $stream->next();
 
+    $row = $stream->current();
+    \PHPUnit\Framework\Assert::assertIsArray($row);
     expect($stream->valid())->toBeTrue()
-        ->and($stream->current()['id'] ?? null)->toBe(2);
+        ->and($row['id'] ?? null)->toBe(2);
 });
 
 it('rejects lazy results escaping PoolManager using scope and releases the lease', function (): void {
@@ -115,7 +121,9 @@ it('discards a pooled wrapper released with a live stream and fences the stale i
     $stream = $connection->stream('select id, value from items order by id');
     $stream->rewind();
 
-    expect($stream->current()['id'] ?? null)->toBe(1);
+    $row = $stream->current();
+    \PHPUnit\Framework\Assert::assertIsArray($row);
+    expect($row['id'] ?? null)->toBe(1);
 
     $originalId = spl_object_id($connection);
     $lease->release();
@@ -167,7 +175,7 @@ it('escapes LIKE wildcard and escape characters exactly once', function (): void
             [$escaped],
         );
 
-        expect((int) $count)->toBe(1);
+        expect(dblayerTestInt($count))->toBe(1);
     }
 
     expect(SecurityValidator::sanitizeLikePattern('a%b'))->toBe('a\\%b')

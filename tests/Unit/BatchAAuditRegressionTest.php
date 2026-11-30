@@ -10,6 +10,7 @@ use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Query\ConnectionRepository;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
+/** @param array<string,mixed> $overrides */
 function dblayerBatchAConnection(array $overrides = []): Connection
 {
     return new Connection(ConnectionConfig::fromArray(array_replace_recursive([
@@ -18,6 +19,7 @@ function dblayerBatchAConnection(array $overrides = []): Connection
     ], $overrides)), 'batch-a');
 }
 
+/** @param array<string,mixed> $overrides */
 function dblayerBatchAPopulatedConnection(array $overrides = []): Connection
 {
     $connection = dblayerBatchAConnection($overrides);

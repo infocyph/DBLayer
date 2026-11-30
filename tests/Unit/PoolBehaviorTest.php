@@ -6,6 +6,7 @@ use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Connection\Pool;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 
+/** @param array<string,int> $poolConfig */
 function dblayerPoolWithSqliteConfig(array $poolConfig = []): Pool
 {
     $pool = new Pool($poolConfig);
@@ -100,7 +101,7 @@ it('checks only idle connections and batches them instead of scanning borrowed c
     $pool->healthCheck();
     $reflection = new ReflectionClass($pool);
     $healthCursor = $reflection->getProperty('healthCursor');
-    expect((int) $healthCursor->getValue($pool))->toBe(0);
+    expect(dblayerTestInt($healthCursor->getValue($pool)))->toBe(0);
 
     foreach ($borrowed as $connection) {
         $pool->releaseConnection('default', $connection);
@@ -109,12 +110,12 @@ it('checks only idle connections and batches them instead of scanning borrowed c
     $lastHealthCheck = $reflection->getProperty('lastHealthCheck');
     $lastHealthCheck->setValue($pool, null);
     $pool->healthCheck();
-    expect((int) $healthCursor->getValue($pool))->toBe(5);
+    expect(dblayerTestInt($healthCursor->getValue($pool)))->toBe(5);
 
     $lastHealthCheck->setValue($pool, null);
     $pool->healthCheck();
 
-    expect((int) $healthCursor->getValue($pool))->toBe(3);
+    expect(dblayerTestInt($healthCursor->getValue($pool)))->toBe(3);
     expect((int) ($pool->getStats()['health_checks'] ?? 0))->toBe(3);
 });
 

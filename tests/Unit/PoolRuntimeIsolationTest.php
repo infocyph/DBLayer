@@ -6,6 +6,7 @@ use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Connection\Pool;
 use Infocyph\DBLayer\Connection\PoolManager;
 
+/** @param array<string,mixed> $overrides */
 function dblayerRuntimeIsolationPoolManager(int $maxConnections = 2, array $overrides = []): PoolManager
 {
     $pool = new Pool([
@@ -74,7 +75,7 @@ it('clears sticky routing and query deadlines before reusing a pooled wrapper', 
 
     expect(spl_object_id($reused))->toBe($firstId)
         ->and($reused->hasStickyWrite())->toBeFalse()
-        ->and((int) $reused->scalar('select 1'))->toBe(1);
+        ->and(dblayerTestInt($reused->scalar('select 1')))->toBe(1);
 
     $second->release();
 });

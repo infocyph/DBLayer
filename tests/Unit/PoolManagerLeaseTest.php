@@ -75,7 +75,7 @@ it('rejects stale lease tokens without returning an active connection to idle st
 it('uses lease ownership for callback-scoped pooled work', function (): void {
     $manager = dblayerLeasePoolManager(1);
 
-    $result = $manager->using('default', static fn($connection): int => (int) $connection->scalar('select 42'));
+    $result = $manager->using('default', static fn($connection): int => dblayerTestInt($connection->scalar('select 42')));
 
     expect($result)->toBe(42)
         ->and($manager->getPool()->getStats()['active_connections'])->toBe(0)
