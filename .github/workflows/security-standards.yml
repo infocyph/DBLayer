@@ -18,7 +18,6 @@ jobs:
       actions: read
       contents: read
     with:
-      php_versions: '["8.4","8.5"]'
       php_extensions: "pdo, pdo_mysql, pdo_pgsql, pdo_sqlite, pdo_sqlsrv"
       integration_services: '["mysql","mariadb","postgres","mssql","sqlite"]'
       service_topologies: '{"mysql":"replica","mariadb":"replica","postgres":"replica","mssql":"availability-group"}'
