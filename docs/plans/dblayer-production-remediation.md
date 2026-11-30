@@ -27,6 +27,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 - [ ] B06f: 68 direct missing-throws sites targeted across security config, query internals, schema blueprint, migration runner and relation definition; 53 method contracts (including local propagation). No runtime changes or suppression. At c15aed2 PHP 8.5 analysis: PHPStan 772; Psalm 1197 (job 141968786798); documentation and downstream smoke succeeded. Further analysis and hosted regression pending.
 
+- [ ] B06g: QA at c15aed2 stopped on Pint in QueryBuilder (job 141968786765). Reordered qualifiedResultLabel into private method group and normalized multiline condition; no query behavior changes. Recheck hosted QA. PHP 8.6 analysis at c15aed2 also reported Psalm 1197.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.

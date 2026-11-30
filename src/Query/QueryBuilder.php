@@ -1134,33 +1134,6 @@ class QueryBuilder
     }
 
     /**
-     * Resolve PDO's unqualified output label only for an unambiguous single source.
-     * Joined or computed projections must use explicit output aliases.
-     */
-    private function qualifiedResultLabel(string $column): string
-    {
-        $source = $this->fromAlias ?? $this->from;
-        $separator = strrpos($column, '.');
-        if ($source === null || $separator === false || $this->joins !== [] || $this->unions !== []
-            || substr($column, 0, $separator) !== $source) {
-            return $column;
-        }
-
-        $label = substr($column, $separator + 1);
-        if ($this->columns === ['*'] || $this->columns === [$source . '.*']) {
-            return $label;
-        }
-
-        foreach ($this->columns as $selected) {
-            if (!is_string($selected) || preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/D', $selected) !== 1) {
-                return $column;
-            }
-        }
-
-        return in_array($column, $this->columns, true) || in_array($label, $this->columns, true) ? $label : $column;
-    }
-
-    /**
      * Add a RIGHT JOIN clause.
      */
     public function rightJoin(string $table, string $first, string $operator, string $second): self
@@ -1855,6 +1828,38 @@ class QueryBuilder
                 break;
             }
         }
+    }
+
+    /**
+     * Resolve PDO's unqualified output label only for an unambiguous single source.
+     * Joined or computed projections must use explicit output aliases.
+     */
+    private function qualifiedResultLabel(string $column): string
+    {
+        $source = $this->fromAlias ?? $this->from;
+        $separator = strrpos($column, '.');
+        if (
+            $source === null
+            || $separator === false
+            || $this->joins !== []
+            || $this->unions !== []
+            || substr($column, 0, $separator) !== $source
+        ) {
+            return $column;
+        }
+
+        $label = substr($column, $separator + 1);
+        if ($this->columns === ['*'] || $this->columns === [$source . '.*']) {
+            return $label;
+        }
+
+        foreach ($this->columns as $selected) {
+            if (!is_string($selected) || preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/D', $selected) !== 1) {
+                return $column;
+            }
+        }
+
+        return in_array($column, $this->columns, true) || in_array($label, $this->columns, true) ? $label : $column;
     }
 
     private function resetAggregateWindow(self $builder): void
