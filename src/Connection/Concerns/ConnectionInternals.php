@@ -68,12 +68,13 @@ trait ConnectionInternals
      */
     public function disconnect(): void
     {
-        if ($this->pdo?->inTransaction() === true) {
-            try {
+        try {
+            if ($this->pdo?->inTransaction() === true) {
                 $this->pdo->rollBack();
-            } catch (Throwable) {
-                // The handle is discarded below; transaction outcome is uncertain.
             }
+        } catch (Throwable) {
+            // A broken handle may fail even when inspecting transaction state.
+            // Discard it below without masking the original transaction failure.
         }
 
         $this->pdo = null;

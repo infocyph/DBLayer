@@ -349,3 +349,58 @@ it('keeps transaction counters non-negative across no-op and completed operation
         ->and($stats['rolled_back'])->toBe(1)
         ->and($stats['current_level'])->toBe(0);
 });
+
+it('discards an uncertain commit connection without replay or masking the original failure', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $pdo = new class extends PDO {
+        public function __construct() {}
+
+        #[\Override]
+        public function beginTransaction(): bool
+        {
+            return true;
+        }
+
+        #[\Override]
+        public function commit(): bool
+        {
+            throw new PDOException('commit response lost');
+        }
+
+        #[\Override]
+        public function rollBack(): bool
+        {
+            throw new PDOException('rollback connection lost');
+        }
+
+        #[\Override]
+        public function inTransaction(): bool
+        {
+            throw new PDOException('transaction state unavailable');
+        }
+    };
+    $pdoProperty = new ReflectionProperty($connection, 'pdo');
+    $pdoProperty->setValue($connection, $pdo);
+    $attempts = 0;
+    $effects = 0;
+
+    try {
+        $connection->transaction(static function (\Infocyph\DBLayer\Connection\Connection $active) use (&$attempts, &$effects): void {
+            ++$attempts;
+            $active->afterCommit(static function () use (&$effects): void {
+                ++$effects;
+            });
+        }, 3);
+        throw new LogicException('Expected transaction failure.');
+    } catch (TransactionException $failure) {
+        expect($failure->getPrevious())->toBeInstanceOf(PDOException::class)
+            ->and($failure->getPrevious()?->getMessage())->toBe('commit response lost')
+            ->and($failure->getMessage())->toContain('rollback connection lost');
+    }
+
+    expect($attempts)->toBe(1)
+        ->and($effects)->toBe(0)
+        ->and($connection->isConnected())->toBeFalse()
+        ->and($connection->transactionLevel())->toBe(0);
+});
