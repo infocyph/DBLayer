@@ -359,7 +359,7 @@ $stats = DB::stats('main');                        // Infrastructure stays expli
 $reportRows = User::query('reporting')->get();     // Per-call connection override
 ```
 
-With InterMix 11.2's `enableAutoBind()`, a supplied identifier can resolve to a
+With InterMix 11.3's `enableAutoBind()`, a supplied identifier can resolve to a
 `User` parameter through the inherited `fromBoundValue()` method. Direct binding
 also works without InterMix:
 
@@ -456,10 +456,10 @@ Hardening controls:
 
 - PHP 8.4+
 - ext-pdo
-- `infocyph/arraykit ^5.3.2`, `infocyph/cachelayer ^4.0.2`,
+- `infocyph/arraykit ^5.4`, `infocyph/cachelayer ^4.2`,
   and `psr/log ^3.0.2`
-- `infocyph/runwire ^3.0` is optional for host-runtime integration; DBLayer's integration is tested against 3.0
-- `infocyph/intermix ^11.2.1` is optional for automatic repository parameter binding
+- `infocyph/runwire ^4.0.1` is optional for host-runtime integration
+- `infocyph/intermix ^11.3` is optional for automatic repository parameter binding
 - ext-pdo_mysql (for MySQL and MariaDB)
 - ext-pdo_pgsql (for PostgreSQL)
 - ext-pdo_sqlsrv (for Microsoft SQL Server)

@@ -10,7 +10,7 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 - [ ] B02: DBL-002 qualified single-source projection implemented; exact labels preserved; joins/unions/computed projections require explicit aliases. Five-driver native comparison regression and docs added; hosted CI pending.
 - [ ] B03: DBL-001 existing structured withRecursive/unionAll/joinComplexAs path covered by a five-driver tenant/depth/binding regression and raw heuristic negative control; documented safe usage. Hosted execution and consumer migration pending; prefix scope needs separate review.
 - [ ] B04: DBL-003 proxy/TLS/native topology, separate fixture ownership.
-- [ ] B05: dependency compatibility and CI cancellation.
+- [ ] B05: dependency floors ArrayKit ^5.4, CacheLayer ^4.2, InterMix ^11.3, optional Runwire ^4.0.1 (published tags checked); key runtime interfaces inspected; docs and workflow concurrency/manual dispatch updated; hosted stable/lowest and native integration verification pending. Optional Runwire 3 support is not claimed; release compatibility decision pending.
 - [ ] B06+: PHPStan/Psalm queues (50–100 per logical commit, deduplicated); no gate weakening.
 - [ ] Structural/hot-path audit, docs, five-driver regressions, persistent-worker and release performance (2% limit).
 - [ ] External 334 database consumer tuples; no claim of qualification from library CI alone.
