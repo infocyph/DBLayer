@@ -83,14 +83,15 @@ it('handles pooled load with sticky reads and replica failover', function (strin
 
                 return [
                     'id' => spl_object_id($connection),
-                    'count' => (int) $connection->scalar(sprintf('select count(*) from %s', $table)),
+                    'count' => dblayerTestInt($connection->scalar(sprintf('select count(*) from %s', $table))),
                 ];
             },
             $connectionName,
         );
 
-        $connectionIds[] = (int) ($result['id'] ?? 0);
-        $currentCount = (int) ($result['count'] ?? 0);
+        \PHPUnit\Framework\Assert::assertIsArray($result);
+        $connectionIds[] = dblayerTestInt($result['id'] ?? null);
+        $currentCount = dblayerTestInt($result['count'] ?? null);
         expect($currentCount)->toBeGreaterThanOrEqual($previousCount);
         $previousCount = $currentCount;
     }

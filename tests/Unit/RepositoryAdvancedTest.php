@@ -67,7 +67,9 @@ it('normalizes native and stringified database booleans in repository casts', fu
 
     $rows = DB::repository($table)
         ->setCasts(['marker' => 'boolean'])
-        ->get(static fn(QueryBuilder $query) => $query->orderBy('id'))
+        ->get(static function (QueryBuilder $query): void {
+            $query->orderBy('id');
+        })
         ->all();
 
     expect(array_column($rows, 'marker'))->toBe([
@@ -246,6 +248,7 @@ it('supports repository pagination and streaming helpers', function (string $dri
 
     $cursorCount = 0;
     foreach ($repository->cursor() as $row) {
+        \PHPUnit\Framework\Assert::assertIsArray($row);
         expect($row['tenant_id'] ?? null)->toBe(20);
         $cursorCount++;
     }
@@ -253,6 +256,7 @@ it('supports repository pagination and streaming helpers', function (string $dri
 
     $lazyCount = 0;
     foreach ($repository->lazy(4) as $row) {
+        \PHPUnit\Framework\Assert::assertIsArray($row);
         expect($row['tenant_id'] ?? null)->toBe(20);
         $lazyCount++;
     }
@@ -260,6 +264,7 @@ it('supports repository pagination and streaming helpers', function (string $dri
 
     $streamCount = 0;
     foreach ($repository->stream() as $row) {
+        \PHPUnit\Framework\Assert::assertIsArray($row);
         expect($row['tenant_id'] ?? null)->toBe(20);
         $streamCount++;
     }
@@ -267,6 +272,7 @@ it('supports repository pagination and streaming helpers', function (string $dri
 
     $yieldedCount = 0;
     foreach ($repository->yieldRows() as $row) {
+        \PHPUnit\Framework\Assert::assertIsArray($row);
         expect($row['tenant_id'] ?? null)->toBe(20);
         $yieldedCount++;
     }
@@ -320,7 +326,11 @@ it('covers repository read helpers and grouping accessors', function (string $dr
     expect($all->count())->toBe(3);
 
     $firstMapped = $repository->firstMap(
-        static fn(array $row): string => strtoupper((string) $row['email']),
+        static function (array $row): string {
+            \PHPUnit\Framework\Assert::assertIsString($row['email']);
+
+            return strtoupper($row['email']);
+        },
         static function (QueryBuilder $query): void {
             $query->where('id', '=', 1);
         },
@@ -328,7 +338,11 @@ it('covers repository read helpers and grouping accessors', function (string $dr
     expect($firstMapped)->toBe('A1@EXAMPLE.TEST');
 
     $firstMappedMissing = $repository->firstMap(
-        static fn(array $row): string => (string) $row['email'],
+        static function (array $row): string {
+            \PHPUnit\Framework\Assert::assertIsString($row['email']);
+
+            return $row['email'];
+        },
         static function (QueryBuilder $query): void {
             $query->where('id', '=', 999);
         },
@@ -357,14 +371,19 @@ it('supports repository global scopes, default ordering, tenant filtering, and D
     expect($names)->toBe(['Cara', 'Anna']);
 
     $mappedNames = $repository->map(
-        static fn(array $row): string => strtoupper((string) $row['name']),
+        static function (array $row): string {
+            \PHPUnit\Framework\Assert::assertIsString($row['name']);
+
+            return strtoupper($row['name']);
+        },
     );
     expect($mappedNames->toArray())->toBe(['CARA', 'ANNA']);
 
     $dtos = $repository->mapInto(RepositoryUserDto::class);
     expect($dtos->count())->toBe(2);
-    expect($dtos->first())->toBeInstanceOf(RepositoryUserDto::class);
-    expect($dtos->first()->tenant_id ?? null)->toBe(30);
+    $first = $dtos->first();
+    \PHPUnit\Framework\Assert::assertInstanceOf(RepositoryUserDto::class, $first);
+    expect($first->tenant_id)->toBe(30);
 
     $firstDto = $repository->firstInto(
         RepositoryUserDto::class,
@@ -372,8 +391,8 @@ it('supports repository global scopes, default ordering, tenant filtering, and D
             $query->where('email', '=', 'a@example.test');
         },
     );
-    expect($firstDto)->toBeInstanceOf(RepositoryUserDto::class);
-    expect($firstDto?->name)->toBe('Anna');
+    \PHPUnit\Framework\Assert::assertInstanceOf(RepositoryUserDto::class, $firstDto);
+    expect($firstDto->name)->toBe('Anna');
 
     $hydrated = $repository->firstInto(
         RepositoryHydratedDto::class,
@@ -381,9 +400,9 @@ it('supports repository global scopes, default ordering, tenant filtering, and D
             $query->where('email', '=', 'c@example.test');
         },
     );
-    expect($hydrated)->toBeInstanceOf(RepositoryHydratedDto::class);
-    expect($hydrated?->id)->toBeGreaterThan(0);
-    expect($hydrated?->email)->toBe('c@example.test');
+    \PHPUnit\Framework\Assert::assertInstanceOf(RepositoryHydratedDto::class, $hydrated);
+    expect($hydrated->id)->toBeGreaterThan(0);
+    expect($hydrated->email)->toBe('c@example.test');
 
     $tenantCount = $repository->count();
     expect($tenantCount)->toBe(2);
@@ -463,7 +482,8 @@ it('supports soft deletes, optimistic locking, casts, and lifecycle hooks', func
         ])
         ->beforeCreate(static function (array $payload) use (&$events): array {
             $events['before_create']++;
-            $payload['name'] = strtoupper((string) ($payload['name'] ?? ''));
+            \PHPUnit\Framework\Assert::assertIsString($payload['name'] ?? null);
+            $payload['name'] = strtoupper($payload['name']);
 
             return $payload;
         })

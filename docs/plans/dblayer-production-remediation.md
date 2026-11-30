@@ -57,6 +57,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 - [ ] B06u: target 51 baseline PHPStan sites across filtering example/parity and advanced query regression suites; use void builder callbacks, validate external filter types, cover disabled filters, require numeric results before conversion and validate decoded example output. Preserve native SQL and expected output assertions. At aaed2e7: PHPStan 262, Psalm 1063, 645 other Psalm issues (job 142021797979); all six QA cells, clean install, microbenchmarks, documentation, downstream smoke and release performance passed (run 46467806499). No runtime library or gate changes. Hosted verification pending. FLOW-02/TYPE/SEC.
 
+- [ ] B06v: address approximately 52 baseline PHPStan diagnostic sites in repository mapping, streaming, relation loading, cast and pooled replica tests. Assert real row/object/aggregate types, preserve DTO and result assertions, retain negative class-name case and redundant API type-contract tests for separate review. No production runtime or gate changes. Hosted verification pending. FLOW-02/TYPE/DATA/OPS.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.

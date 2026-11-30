@@ -210,9 +210,10 @@ it('selects advanced direct one-of-many rows lexicographically after candidate s
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($parent);
 
+    \PHPUnit\Framework\Assert::assertIsArray($parent['current_child']);
     expect($parent['current_child']['title'])->toBe('Tie Winner')
         ->and($parent['current_child_count'])->toBe(1)
-        ->and((int) $parent['current_child_sum_amount'])->toBe(40);
+        ->and(dblayerTestInt($parent['current_child_sum_amount']))->toBe(40);
 });
 
 it('uses the advanced selected winner for relation existence filters', function (): void {
@@ -242,9 +243,10 @@ it('applies advanced one-of-many criteria across through relations', function ()
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($country);
 
+    \PHPUnit\Framework\Assert::assertIsArray($country['current_post']);
     expect($country['current_post']['title'])->toBe('Through Tie Winner')
         ->and($country['current_post_count'])->toBe(1)
-        ->and((int) $country['current_post_sum_amount'])->toBe(60);
+        ->and(dblayerTestInt($country['current_post_sum_amount']))->toBe(60);
 
     $winner = RepositoryAdvancedOneCountry::query()
         ->whereRelation('current_post', 'title', '=', 'Through Tie Winner')

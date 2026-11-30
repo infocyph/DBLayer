@@ -66,6 +66,8 @@ it('loads one and many relations in bounded batches', function (): void {
 
     $one = $loader->one($parents, 'id', 'posts', 'user_id', 'first_post');
 
+    \PHPUnit\Framework\Assert::assertIsArray($one[0]['first_post']);
+    \PHPUnit\Framework\Assert::assertIsArray($one[1]['first_post']);
     expect($one[0]['first_post']['title'])->toBe('A')
         ->and($one[1]['first_post']['title'])->toBe('C')
         ->and($one[2]['first_post'])->toBeNull()
@@ -74,6 +76,7 @@ it('loads one and many relations in bounded batches', function (): void {
 
     $many = $loader->many($parents, 'id', 'posts', 'user_id', 'posts', ['title']);
 
+    \PHPUnit\Framework\Assert::assertIsArray($many[0]['posts']);
     expect($many[0]['posts'])->toHaveCount(2)
         ->and($many[1]['posts'])->toHaveCount(1)
         ->and($many[2]['posts'])->toBe([])
@@ -100,6 +103,8 @@ it('loads many-to-many relations without per-parent queries', function (): void 
         'roles',
     );
 
+    \PHPUnit\Framework\Assert::assertIsArray($loaded[0]['roles']);
+    \PHPUnit\Framework\Assert::assertIsArray($loaded[1]['roles']);
     expect(array_column($loaded[0]['roles'], 'name'))->toBe(['admin', 'writer'])
         ->and(array_column($loaded[1]['roles'], 'name'))->toBe(['writer'])
         ->and($loaded[2]['roles'])->toBe([])
