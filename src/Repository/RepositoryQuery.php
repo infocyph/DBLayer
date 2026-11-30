@@ -25,6 +25,9 @@ use InvalidArgumentException;
  * Fluent QueryBuilder calls are recorded and replayed through Repository
  * terminal operations. Explicit relation projections preserve repository
  * policy without introducing implicit lazy queries or entity state.
+ *
+ * @method self where(string|callable(QueryBuilder):void $column, mixed $operator = null, mixed $value = null, string $boolean = 'and')
+ * @method self orderBy(string $column, string $direction = 'asc')
  */
 final class RepositoryQuery
 {

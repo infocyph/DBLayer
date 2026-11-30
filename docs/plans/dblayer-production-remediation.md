@@ -19,6 +19,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 - [ ] B06b: 46 additional explicit Override attributes in 12 files, same PHP 8.6 evidence; hosted verification pending.
 
+- [ ] B06c: document existing RepositoryQuery where/orderBy delegation and DB monitor facade; 51 baseline UndefinedMagicMethod sites targeted (39 + 9 + 3). Types reflect the actual returned objects; no runtime changes or gate suppression. Hosted analysis pending.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.

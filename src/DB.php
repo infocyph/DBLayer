@@ -47,6 +47,8 @@ use Throwable;
  * - Ability to opt-in to a fresh Connection instance on demand (no caching).
  * - Bridge query events into a simple query-log & listener system.
  * - Expose per-connection health reports.
+ *
+ * @method static \Infocyph\DBLayer\Monitoring\DatabaseMonitor monitor()
  */
 class DB
 {
