@@ -73,6 +73,15 @@ default. It therefore still emits startup ``search_path``; an empty string does
 not disable that parameter. A pooler must accept and preserve the intended
 startup setting according to its supported parameter handling.
 
+For a pooler that rejects startup ``search_path``, explicitly set the PostgreSQL
+boolean option ``schema_startup`` to ``false``. This omits only the startup
+schema parameter, leaving TLS settings unchanged. It is valid only with the
+normal ``public`` schema configuration. The deployment must configure and
+verify a trusted server-side role/database search path; use qualified table
+identifiers for tenant-specific schemas. DBLayer does not issue a session
+``SET search_path`` or silently ignore a custom schema. The default remains
+``true`` for direct connections.
+
 SQL Server maps ``encrypt``, ``trust_server_certificate``, and
 ``application_intent`` to the PDO_SQLSRV connection string. Read handles request
 ``ApplicationIntent=ReadOnly``. ``MultiSubnetFailover`` is not currently exposed.

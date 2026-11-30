@@ -83,6 +83,7 @@ final class SQLiteDriver extends AbstractPdoDriver
                 'charset',
                 'collation',
                 'schema',
+                'schema_startup',
                 'unix_socket',
                 'sslmode',
                 'ssl_ca',

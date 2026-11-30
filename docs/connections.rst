@@ -220,7 +220,11 @@ Session ``SET``/``RESET``, session advisory locks, temporary tables with session
 lifetime, and ``LISTEN`` cannot assume session affinity in transaction pooling.
 DBLayer's PostgreSQL statement timeout uses session ``SET statement_timeout``;
 read-session policy and startup ``schema``/``search_path`` also need validation
-with the proxy's supported parameter handling. Client-side deadline and
+with the proxy's supported parameter handling. For a proxy that rejects the
+startup parameter, the explicit PostgreSQL ``schema_startup=false`` option
+uses a deployment-managed search path; see :doc:`configuration` for its
+constraints. Do not use session SET to simulate tenant isolation in transaction
+pooling. Client-side deadline and
 cancellation checks do not guarantee interruption of a blocking PDO call.
 PgBouncer statement pooling disallows multi-statement transactions, so it does
 not support DBLayer workloads that require them. See the

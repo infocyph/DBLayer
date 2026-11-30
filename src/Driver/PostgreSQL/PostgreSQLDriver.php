@@ -127,6 +127,14 @@ final class PostgreSQLDriver extends AbstractPdoDriver
             '/^[A-Za-z_][A-Za-z0-9_$]*$/D',
         );
 
+        $this->requireOptionalBooleanSetting($config, 'schema_startup', $driver);
+        if (($config['schema_startup'] ?? true) === false && ($config['schema'] ?? 'public') !== 'public') {
+            $this->throwInvalidConfiguration(
+                $driver,
+                "Config key 'schema_startup' cannot be disabled with a custom schema; use a server-managed search path and qualified identifiers.",
+            );
+        }
+
         $sslMode = $config['sslmode'] ?? null;
         if (
             $sslMode !== null
@@ -190,7 +198,7 @@ final class PostgreSQLDriver extends AbstractPdoDriver
         }
 
         $schema = $config['schema'] ?? null;
-        if (is_string($schema) && $schema !== '') {
+        if (($config['schema_startup'] ?? true) !== false && is_string($schema) && $schema !== '') {
             $dsn[] = "options='-csearch_path=" . $schema . "'";
         }
 

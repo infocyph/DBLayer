@@ -54,7 +54,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         $this->rejectUnsupportedSettings(
             $config,
             $driver,
-            ['schema', 'sslmode', 'encrypt', 'trust_server_certificate', 'application_intent'],
+            ['schema', 'schema_startup', 'sslmode', 'encrypt', 'trust_server_certificate', 'application_intent'],
         );
         $this->requireOptionalTokenSetting($config, 'charset', $driver);
         $this->requireOptionalTokenSetting($config, 'collation', $driver);

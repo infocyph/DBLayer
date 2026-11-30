@@ -363,3 +363,29 @@ it('rejects invalid strategies replicas security limits and allowlist regexes', 
         ],
     ]],
 ]);
+
+it('allows an explicit PostgreSQL server-managed search path without changing transport policy', function (): void {
+    $config = [
+        'driver' => 'pgsql',
+        'host' => 'proxy.internal',
+        'database' => 'billing',
+        'username' => 'billing',
+        'sslmode' => 'verify-full',
+    ];
+    $method = new ReflectionMethod(PostgreSQLDriver::class, 'buildDsn');
+    $driver = new PostgreSQLDriver();
+    $default = ConnectionConfig::fromArray($config);
+    $proxy = ConnectionConfig::fromArray($config + ['schema_startup' => false]);
+
+    expect($method->invoke($driver, $default->toArray(), false))->toContain("options='-csearch_path=public'")
+        ->and($method->invoke($driver, $proxy->toArray(), false))->not->toContain('search_path')
+        ->and($method->invoke($driver, $proxy->toArray(), true))->toContain('sslmode=verify-full')
+        ->and($proxy->get('schema'))->toBe('public');
+
+    expect(static fn(): ConnectionConfig => ConnectionConfig::fromArray($config + ['schema_startup' => false, 'schema' => 'tenant_42']))
+        ->toThrow(ConnectionException::class, 'cannot be disabled with a custom schema')
+        ->and(static fn(): ConnectionConfig => ConnectionConfig::fromArray($config + ['schema_startup' => 'false']))
+        ->toThrow(ConnectionException::class)
+        ->and(static fn(): ConnectionConfig => ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:', 'schema_startup' => false]))
+        ->toThrow(ConnectionException::class);
+});

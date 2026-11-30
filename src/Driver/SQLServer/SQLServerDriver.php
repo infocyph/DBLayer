@@ -141,7 +141,7 @@ final class SQLServerDriver extends AbstractPdoDriver
         $this->rejectUnsupportedSettings(
             $config,
             $driver,
-            ['charset', 'collation', 'unix_socket', 'ssl_ca', 'ssl_cert', 'ssl_key', 'ssl_verify_server_cert', 'sslmode', 'schema', 'read_session_read_only'],
+            ['charset', 'collation', 'unix_socket', 'ssl_ca', 'ssl_cert', 'ssl_key', 'ssl_verify_server_cert', 'sslmode', 'schema', 'schema_startup', 'read_session_read_only'],
         );
         $this->requireOptionalBooleanSetting($config, 'encrypt', $driver);
         $this->requireOptionalBooleanSetting($config, 'trust_server_certificate', $driver);
