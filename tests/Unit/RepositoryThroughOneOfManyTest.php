@@ -240,6 +240,11 @@ it('loads has-many-through relations through repository-aware intermediate keys'
         ->get()
         ->toArray();
 
+    \PHPUnit\Framework\Assert::assertIsArray($countries[0]);
+    \PHPUnit\Framework\Assert::assertIsArray($countries[1]);
+    \PHPUnit\Framework\Assert::assertIsArray($countries[0]['posts']);
+    \PHPUnit\Framework\Assert::assertIsArray($countries[1]['posts']);
+
     expect(array_column($countries[0]['posts'], 'title'))->toBe([
         'Older U1',
         'Latest U1',
@@ -254,6 +259,13 @@ it('loads nested relations beneath a through relation', function (): void {
         ->where('id', '=', 1)
         ->first();
 
+    \PHPUnit\Framework\Assert::assertIsArray($country);
+    \PHPUnit\Framework\Assert::assertIsArray($country['posts']);
+    \PHPUnit\Framework\Assert::assertIsArray($country['posts'][0]);
+    \PHPUnit\Framework\Assert::assertIsArray($country['posts'][2]);
+    \PHPUnit\Framework\Assert::assertIsArray($country['posts'][0]['author']);
+    \PHPUnit\Framework\Assert::assertIsArray($country['posts'][2]['author']);
+
     expect($country)->not->toBeNull()
         ->and($country['posts'][0]['author']['name'])->toBe('User One')
         ->and($country['posts'][2]['author']['name'])->toBe('User Two');
@@ -265,6 +277,8 @@ it('loads has-one-through relations without introducing entity state', function 
         ->where('id', '=', 2)
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($country);
+
+    \PHPUnit\Framework\Assert::assertIsArray($country['profile']);
 
     expect($country['profile'])->toBeArray()
         ->and($country['profile']['bio'])->toBe('Country Two Profile');
@@ -280,6 +294,11 @@ it('supports aggregates and existence filters on through relations', function ()
         ->where('id', '=', 1)
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($country);
+
+    \PHPUnit\Framework\Assert::assertIsNumeric($country['posts_sum_score']);
+    \PHPUnit\Framework\Assert::assertIsNumeric($country['posts_avg_score']);
+    \PHPUnit\Framework\Assert::assertIsNumeric($country['posts_min_score']);
+    \PHPUnit\Framework\Assert::assertIsNumeric($country['posts_max_score']);
 
     expect($country['posts_count'])->toBe(4)
         ->and((float) $country['posts_sum_score'])->toBe(65.0)
@@ -307,6 +326,11 @@ it('selects latest oldest and custom one-of-many rows deterministically', functi
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($user);
 
+    \PHPUnit\Framework\Assert::assertIsArray($user['latest_post']);
+    \PHPUnit\Framework\Assert::assertIsArray($user['oldest_post']);
+    \PHPUnit\Framework\Assert::assertIsArray($user['top_post_via_one']);
+    \PHPUnit\Framework\Assert::assertIsArray($user['top_active_post']);
+
     expect($user['latest_post']['title'])->toBe('Latest U1')
         ->and($user['oldest_post']['title'])->toBe('Older U1')
         ->and($user['top_post_via_one']['title'])->toBe('Latest U1')
@@ -328,6 +352,8 @@ it('uses primary key as a deterministic one-of-many tie breaker', function (): v
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($user);
 
+    \PHPUnit\Framework\Assert::assertIsArray($user['latest_post']);
+
     expect($user['latest_post']['title'])->toBe('Latest Tie Winner');
 });
 
@@ -338,6 +364,8 @@ it('supports polymorphic one-of-many selection with explicit morph aliases', fun
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($user);
 
+    \PHPUnit\Framework\Assert::assertIsArray($user['latest_image']);
+
     expect($user['latest_image']['path'])->toBe('/latest.png');
 });
 
@@ -347,6 +375,9 @@ it('selects one-of-many winners across a through relation', function (): void {
         ->where('id', '=', 1)
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($country);
+
+    \PHPUnit\Framework\Assert::assertIsArray($country['latest_post']);
+    \PHPUnit\Framework\Assert::assertIsArray($country['top_post']);
 
     expect($country['latest_post']['title'])->toBe('Latest U1')
         ->and($country['top_post']['title'])->toBe('Older U2');
@@ -359,6 +390,8 @@ it('aggregates a through one-of-many relation as the selected row only', functio
         ->where('id', '=', 1)
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($country);
+
+    \PHPUnit\Framework\Assert::assertIsNumeric($country['latest_post_sum_score']);
 
     expect($country['latest_post_count'])->toBe(1)
         ->and((int) $country['latest_post_sum_score'])->toBe(10);

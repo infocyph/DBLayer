@@ -323,6 +323,13 @@ it('supports bounded nested eager loading and enforces configured depth', functi
         ->where('id', '=', 1)
         ->first();
 
+    \PHPUnit\Framework\Assert::assertIsArray($post);
+    \PHPUnit\Framework\Assert::assertIsArray($post['comments']);
+    \PHPUnit\Framework\Assert::assertIsArray($post['comments'][0]);
+    \PHPUnit\Framework\Assert::assertIsArray($post['comments'][1]);
+    \PHPUnit\Framework\Assert::assertIsArray($post['comments'][0]['author']);
+    \PHPUnit\Framework\Assert::assertIsArray($post['comments'][1]['author']);
+
     expect($post)->not->toBeNull()
         ->and(array_column($post['comments'], 'body'))->toBe(['A', 'B'])
         ->and($post['comments'][0]['author']['name'])->toBe('Bob')
@@ -338,6 +345,9 @@ it('projects normal pivot attributes under a configurable accessor', function ()
         ->where('id', '=', 1)
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($post);
+
+    \PHPUnit\Framework\Assert::assertIsArray($post['tags']);
+    \PHPUnit\Framework\Assert::assertIsArray($post['tags'][0]);
 
     expect(array_column($post['tags'], 'name'))->toBe(['red', 'blue'])
         ->and($post['tags'][0]['assignment'])->toBe([
@@ -359,6 +369,9 @@ it('loads morph relations through explicit discriminators only', function (): vo
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($comment);
 
+    \PHPUnit\Framework\Assert::assertIsArray($post['images']);
+    \PHPUnit\Framework\Assert::assertIsArray($comment['images']);
+
     expect(array_column($post['images'], 'url'))->toBe(['post-1.jpg'])
         ->and(array_column($comment['images'], 'url'))->toBe(['comment-1.jpg']);
 });
@@ -369,6 +382,13 @@ it('loads morph-to relations and nested relations for each mapped repository', f
         ->orderBy('id')
         ->get()
         ->toArray();
+
+    \PHPUnit\Framework\Assert::assertIsArray($activities[0]);
+    \PHPUnit\Framework\Assert::assertIsArray($activities[1]);
+    \PHPUnit\Framework\Assert::assertIsArray($activities[0]['subject']);
+    \PHPUnit\Framework\Assert::assertIsArray($activities[1]['subject']);
+    \PHPUnit\Framework\Assert::assertIsArray($activities[0]['subject']['author']);
+    \PHPUnit\Framework\Assert::assertIsArray($activities[1]['subject']['author']);
 
     expect($activities[0]['subject']['title'])->toBe('First')
         ->and($activities[0]['subject']['author']['name'])->toBe('Alice')
@@ -389,6 +409,11 @@ it('loads polymorphic many-to-many relations and inverse mappings with pivot dat
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($tag);
 
+    \PHPUnit\Framework\Assert::assertIsArray($post['labels']);
+    \PHPUnit\Framework\Assert::assertIsArray($post['labels'][0]);
+    \PHPUnit\Framework\Assert::assertIsArray($tag['posts']);
+    \PHPUnit\Framework\Assert::assertIsArray($tag['posts'][0]);
+
     expect(array_column($post['labels'], 'name'))->toBe(['red'])
         ->and($post['labels'][0]['tagging'])->toBe(['context' => 'featured'])
         ->and(array_column($tag['posts'], 'title'))->toBe(['First'])
@@ -406,6 +431,11 @@ it('projects direct and pivot relation aggregates without hydrating relation gra
         ->where('id', '=', 1)
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($post);
+
+    \PHPUnit\Framework\Assert::assertIsNumeric($post['comments_sum_score']);
+    \PHPUnit\Framework\Assert::assertIsNumeric($post['comments_avg_score']);
+    \PHPUnit\Framework\Assert::assertIsNumeric($post['comments_min_score']);
+    \PHPUnit\Framework\Assert::assertIsNumeric($post['comments_max_score']);
 
     expect($post['comments_count'])->toBe(2)
         ->and($post['tags_count'])->toBe(2)
@@ -426,7 +456,9 @@ it('filters by direct, polymorphic, and pivot relation existence', function (): 
     $withoutVeryHigh = CompletionPost::query()
         ->whereDoesntHave(
             'comments',
-            static fn(QueryBuilder $query) => $query->where('score', '>', 6),
+            static function (QueryBuilder $query): void {
+                $query->where('score', '>', 6);
+            },
         )
         ->get()
         ->toArray();
@@ -514,7 +546,7 @@ it('preserves counted mutation events and only commits callbacks for affected ro
     }
 
     $repository = CompletionPost::repository();
-    expect($repository)->toBeInstanceOf(TableQueryRepository::class);
+    \PHPUnit\Framework\Assert::assertInstanceOf(TableQueryRepository::class, $repository);
     $events = [];
     $afterContext = null;
     $repository->onOperation('before' . $event, static function (array $context) use (&$events): void {
@@ -526,7 +558,9 @@ it('preserves counted mutation events and only commits callbacks for affected ro
         $events[] = 'after';
     });
     $id = $matches ? 1 : 999;
-    $scope = static fn(QueryBuilder $query) => $query->where('id', $id);
+    $scope = static function (QueryBuilder $query) use ($id): void {
+        $query->where('id', $id);
+    };
     $connection->begin();
     $affected = match ($method) {
         'updateWhere' => $repository->updateWhere(['status' => 'changed'], $scope),
@@ -535,6 +569,7 @@ it('preserves counted mutation events and only commits callbacks for affected ro
         'forceDeleteWhere' => $repository->forceDeleteWhere($scope),
         'restoreById' => $repository->restoreById($id),
         'restoreWhere' => $repository->restoreWhere($scope),
+        default => throw new InvalidArgumentException('Unexpected mutation test case.'),
     };
     \PHPUnit\Framework\Assert::assertIsArray($afterContext);
 
@@ -560,6 +595,7 @@ it('preserves counted mutation events and only commits callbacks for affected ro
 
 it('does not schedule a commit callback when a mutation after-hook throws', function (): void {
     $repository = CompletionPost::repository();
+    \PHPUnit\Framework\Assert::assertInstanceOf(TableQueryRepository::class, $repository);
     $repository->afterBulkUpdate(static function (): void {
         throw new \RuntimeException('after-hook sentinel');
     });
