@@ -33,6 +33,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 - [ ] B06i: 73 internal-access diagnostic sites targeted by placing two white-box library test suites in the existing Infocyph DBLayer test namespace and importing global exception classes. Internal production annotations and visibility unchanged; no external dependency internals bypassed. Hosted verification pending. At 34505c9 five QA jobs passed, sixth still running when checked.
 
+- [ ] B06j: register two declaration-only Linux harness classes in Composer development classmap for PHPStan symbol discovery (23 direct class.notFound sites plus cascades). Declare ext-filter as a runtime requirement for migration validation and ext-pcntl as a development/release-harness suggestion (16 extension diagnostics targeted). No production PCNTL dependency or analyzer scope change. CONFIG/COMPAT/FLOW-02; clean install, Composer normalization, QA and analysis pending.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.

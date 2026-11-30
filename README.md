@@ -455,7 +455,7 @@ Hardening controls:
 ## Requirements
 
 - PHP 8.4+
-- ext-pdo
+- ext-filter, ext-pdo
 - `infocyph/arraykit ^5.4`, `infocyph/cachelayer ^4.2`,
   and `psr/log ^3.0.2`
 - `infocyph/runwire ^4.0.1` is optional for host-runtime integration

@@ -28,6 +28,7 @@
     ],
     "require": {
         "php": "^8.4",
+        "ext-filter": "*",
         "ext-pdo": "*",
         "infocyph/arraykit": "^5.4",
         "infocyph/cachelayer": "^4.2",
@@ -39,6 +40,7 @@
         "infocyph/runwire": "^4.0.1"
     },
     "suggest": {
+        "ext-pcntl": "Required for Linux release workload and process-isolation tests, not for database consumers",
         "ext-pdo_mysql": "For MySQL or MariaDB database support",
         "ext-pdo_pgsql": "For PostgreSQL database support",
         "ext-pdo_sqlite": "For SQLite database support",
@@ -55,6 +57,8 @@
     },
     "autoload-dev": {
         "classmap": [
+            ".automation/scripts/ci/ReleaseHostResources.php",
+            ".automation/scripts/ci/ReleaseHostStartBarrier.php",
             "tests/"
         ]
     },

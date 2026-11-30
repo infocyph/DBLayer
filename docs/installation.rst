@@ -5,7 +5,7 @@ Requirements
 ------------
 
 - PHP ``^8.4``
-- ``ext-pdo``
+- ``ext-filter``, ``ext-pdo``
 - ``infocyph/arraykit`` ``^5.4``
 - ``infocyph/cachelayer`` ``^4.2``
 - ``psr/log`` ``^3.0.2``
@@ -61,6 +61,9 @@ for that specific driver.
 
 Development Dependencies
 ------------------------
+
+The Linux release-workload and process-isolation tests require ``ext-pcntl``.
+It is not required by applications consuming DBLayer.
 
 .. code-block:: bash
 
