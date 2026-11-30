@@ -21,8 +21,24 @@ use LogicException;
  * persist explicit changes through the same repository policies.
  *
  * @phpstan-consistent-constructor
+ * @method static \Infocyph\ArrayKit\Collection\Collection<int,array<string,mixed>> all(list<\Infocyph\DBLayer\Query\Expression|string> $columns = ['*'])
+ * @method static bool bulkInsert(list<array<string,mixed>> $rows)
+ * @method static int count()
+ * @method static array<string,mixed> create(array<string,mixed> $attributes)
  * @method static int|bool delete()
+ * @method static array<string,mixed>|null find(mixed $id, list<\Infocyph\DBLayer\Query\Expression|string> $columns = ['*'])
+ * @method static int forceDeleteById(mixed $id)
+ * @method static \Infocyph\ArrayKit\Collection\Collection<int,array<string,mixed>> get(list<\Infocyph\DBLayer\Query\Expression|string> $columns = ['*'])
+ * @method static RepositoryQuery onlyTrashed()
+ * @method static \Infocyph\DBLayer\Pagination\LengthAwarePaginator paginate(?int $perPage = null, ?int $page = null)
  * @method static int|bool update(array<string,mixed> $values)
+ * @method static int updateById(mixed $id, array<string,mixed> $values)
+ * @method static bool updateByIdWithVersion(mixed $id, array<string,mixed> $values, int|float|string $expectedVersion, ?string $versionColumn = null)
+ * @method static bool upsert(array<string,mixed>|list<array<string,mixed>> $values, list<string> $uniqueBy, ?array $update = null)
+ * @method static RepositoryQuery where(string|callable $column, mixed $operator = null, mixed $value = null, string $boolean = 'and')
+ * @method static RepositoryQuery withoutGlobalScope(string $name)
+ * @method static RepositoryQuery withoutTrashed()
+ * @method static RepositoryQuery withTrashed()
  */
 abstract class TableRepository implements JsonSerializable
 {

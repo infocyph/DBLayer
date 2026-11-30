@@ -7,6 +7,12 @@ namespace Infocyph\DBLayer\Tests\Fixtures;
 use Infocyph\DBLayer\Query\Repository;
 use Infocyph\DBLayer\Repository\TableRepository;
 
+/**
+ * @property string|null $name
+ * @property string|null $email
+ * @property int|null $active
+ * @property-read string|null $deleted_at
+ */
 class TableRepositoryBoundUser extends TableRepository
 {
     protected static ?string $connection = 'table_repository_conn';
