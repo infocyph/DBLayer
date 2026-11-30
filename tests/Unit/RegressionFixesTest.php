@@ -16,6 +16,7 @@ use Infocyph\DBLayer\Exceptions\SecurityException;
 use Infocyph\DBLayer\Security\QueryValidator;
 use Infocyph\DBLayer\Security\Security;
 use Infocyph\DBLayer\Security\SecurityMode;
+use PHPUnit\Framework\Assert;
 use Psr\Log\AbstractLogger;
 
 beforeEach(function (): void {
@@ -74,7 +75,11 @@ it('executes union queries correctly', function (string $driver): void {
         ->get();
 
     expect($rows)->toHaveCount(2);
-    $ids = array_map('intval', array_column($rows, 'id'));
+    $ids = array_map(static function (mixed $id): int {
+        Assert::assertIsNumeric($id);
+
+        return (int) $id;
+    }, array_column($rows, 'id'));
     sort($ids);
     expect($ids)->toBe([1, 2]);
 })->with('dblayer_drivers');
@@ -579,8 +584,12 @@ it('uses stable statement-cache keys when query comments change dynamically', fu
 
     expect($cache['read'])->toHaveCount(1);
     expect($queryLog)->toHaveCount(2);
-    expect((string) ($queryLog[0]['query'] ?? ''))->toStartWith('/* ');
-    expect((string) ($queryLog[1]['query'] ?? ''))->toStartWith('/* ');
+    $query = $queryLog[0]['query'] ?? null;
+    Assert::assertIsString($query);
+    expect($query)->toStartWith('/* ');
+    $query = $queryLog[1]['query'] ?? null;
+    Assert::assertIsString($query);
+    expect($query)->toStartWith('/* ');
 
     DB::disableQueryLog();
 });
@@ -603,7 +612,7 @@ it('applies prepared statement cache lifecycle rules safely', function (): void 
     $cacheAfterFirst = $cacheProperty->getValue($connection);
     $firstStatement = reset($cacheAfterFirst['read']);
     expect($cacheAfterFirst['read'])->toHaveCount(1);
-    expect($firstStatement)->toBeInstanceOf(\PDOStatement::class);
+    Assert::assertInstanceOf(\PDOStatement::class, $firstStatement);
 
     $connection->select('select 1 as one');
 
@@ -611,6 +620,7 @@ it('applies prepared statement cache lifecycle rules safely', function (): void 
     $cacheAfterSecond = $cacheProperty->getValue($connection);
     $secondStatement = reset($cacheAfterSecond['read']);
     expect($cacheAfterSecond['read'])->toHaveCount(1);
+    Assert::assertInstanceOf(\PDOStatement::class, $secondStatement);
     expect(spl_object_id($secondStatement))->toBe(spl_object_id($firstStatement));
 
     $connection->transaction(static function (Connection $conn): void {
@@ -625,7 +635,7 @@ it('applies prepared statement cache lifecycle rules safely', function (): void 
     $connection->statement(sprintf('create table %s (payload blob)', $table));
 
     $stream = fopen('php://temp', 'rb+');
-    expect($stream)->not->toBeFalse();
+    Assert::assertIsResource($stream);
     fwrite($stream, 'payload');
     rewind($stream);
     $connection->statement(sprintf('insert into %s (payload) values (?)', $table), [$stream]);
@@ -860,7 +870,11 @@ it('enforces read-only sqlite read replica sessions', function (): void {
     $connection->statement(sprintf('create table %s (id integer primary key autoincrement)', $table));
     $connection->statement(sprintf('insert into %s (id) values (1)', $table));
 
-    $count = (int) ($readPdo->query(sprintf('select count(*) from %s', $table))->fetchColumn() ?: 0);
+    $statement = $readPdo->query(sprintf('select count(*) from %s', $table));
+    Assert::assertInstanceOf(\PDOStatement::class, $statement);
+    $value = $statement->fetchColumn();
+    Assert::assertIsNumeric($value);
+    $count = (int) $value;
     expect($count)->toBe(1);
 
     expect(static fn(): int|false => $readPdo->exec(sprintf('insert into %s (id) values (2)', $table)))
@@ -894,7 +908,11 @@ it('applies write override configuration for write pdo connection', function ():
     $connection->statement('insert into write_override_items (id) values (1)');
 
     $pdo = new \PDO('sqlite:' . $databaseFile);
-    $count = (int) $pdo->query('select count(*) from write_override_items')->fetchColumn();
+    $statement = $pdo->query('select count(*) from write_override_items');
+    Assert::assertInstanceOf(\PDOStatement::class, $statement);
+    $value = $statement->fetchColumn();
+    Assert::assertIsNumeric($value);
+    $count = (int) $value;
 
     expect($count)->toBe(1);
 
@@ -915,6 +933,7 @@ it('supports scalar and selectResultSets query helpers', function (string $drive
     DB::statement(sprintf('insert into %s (value) values (1), (2), (3)', $table), [], $connection);
 
     $sum = DB::scalar(sprintf('select sum(value) as total from %s', $table), [], $connection);
+    Assert::assertIsNumeric($sum);
     expect((int) $sum)->toBe(6);
 
     $resultSets = DB::selectResultSets('select 1 as one', [], $connection);
@@ -932,12 +951,18 @@ it('streams rows through facade helpers', function (string $driver): void {
 
     $values = [];
     foreach (DB::stream(sprintf('select value from %s order by value asc', $table), [], $connection) as $row) {
-        $values[] = (int) ($row['value'] ?? 0);
+        Assert::assertIsArray($row);
+        $value = $row['value'] ?? null;
+        Assert::assertIsNumeric($value);
+        $values[] = (int) $value;
     }
 
     $yielded = [];
     foreach (DB::yieldRows(sprintf('select value from %s order by value asc', $table), [], $connection) as $row) {
-        $yielded[] = (int) ($row['value'] ?? 0);
+        Assert::assertIsArray($row);
+        $value = $row['value'] ?? null;
+        Assert::assertIsNumeric($value);
+        $yielded[] = (int) $value;
     }
 
     expect($values)->toBe([1, 2, 3]);
@@ -963,7 +988,10 @@ it('closes stream cursors on early break and loop exceptions', function (): void
 
     try {
         foreach (DB::yieldRows(sprintf('select value from %s order by value asc', $table), [], $connectionName) as $row) {
-            if ((int) ($row['value'] ?? 0) === 2) {
+            Assert::assertIsArray($row);
+            $value = $row['value'] ?? null;
+            Assert::assertIsNumeric($value);
+            if ((int) $value === 2) {
                 throw new RuntimeException('stop');
             }
         }
@@ -971,8 +999,9 @@ it('closes stream cursors on early break and loop exceptions', function (): void
         expect($e->getMessage())->toBe('stop');
     }
 
-    $count = (int) DB::scalar(sprintf('select count(*) from %s', $table), [], $connectionName);
-    expect($count)->toBe(4);
+    $count = DB::scalar(sprintf('select count(*) from %s', $table), [], $connectionName);
+    Assert::assertIsNumeric($count);
+    expect((int) $count)->toBe(4);
 });
 
 it('streams larger result sets end-to-end without buffering errors', function (): void {
@@ -989,7 +1018,10 @@ it('streams larger result sets end-to-end without buffering errors', function ()
     $count = 0;
     foreach (DB::stream(sprintf('select value from %s order by value asc', $table), [], $connectionName) as $row) {
         $count++;
-        expect((int) ($row['value'] ?? 0))->toBeGreaterThan(0);
+        Assert::assertIsArray($row);
+        $value = $row['value'] ?? null;
+        Assert::assertIsNumeric($value);
+        expect((int) $value)->toBeGreaterThan(0);
     }
 
     expect($count)->toBe(512);
@@ -1109,7 +1141,9 @@ it('does not execute queries while in pretend mode', function (string $driver): 
     });
 
     expect($logged)->toHaveCount(2);
-    expect((int) DB::scalar(sprintf('select count(*) from %s', $table), [], $connectionName))->toBe(0);
+    $count = DB::scalar(sprintf('select count(*) from %s', $table), [], $connectionName);
+    Assert::assertIsNumeric($count);
+    expect((int) $count)->toBe(0);
 })->with('dblayer_drivers');
 
 it('keeps pretend mode side-effect free including lifecycle observers', function (): void {
@@ -1143,7 +1177,9 @@ it('keeps pretend mode side-effect free including lifecycle observers', function
 
     expect($logged)->toHaveCount(1);
     expect($sequence)->toBe([]);
-    expect((int) DB::scalar('select count(*) from pretend_lifecycle_items', [], 'regression_pretend_lifecycle'))->toBe(0);
+    $count = DB::scalar('select count(*) from pretend_lifecycle_items', [], 'regression_pretend_lifecycle');
+    Assert::assertIsNumeric($count);
+    expect((int) $count)->toBe(0);
 
     Events::forget('db.query.executing', $onExecuting);
     Events::forget('db.query.executed', $onExecuted);
@@ -1192,15 +1228,18 @@ it('logs query failures with sanitized context and without raw binding leakage',
         'database' => ':memory:',
     ], 'regression_failure_logging_sanitized');
 
+    /** @var \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
     $records = new \ArrayObject();
     $psrLogger = new class ($records) extends AbstractLogger {
+        /** @param \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
         public function __construct(private \ArrayObject $records) {}
 
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
+            Assert::assertIsString($level);
             $this->records->append([
-                'level' => (string) $level,
+                'level' => $level,
                 'message' => (string) $message,
                 'context' => $context,
             ]);
@@ -1215,12 +1254,12 @@ it('logs query failures with sanitized context and without raw binding leakage',
         'regression_failure_logging_sanitized',
     ))->toThrow(ConnectionException::class);
 
-    $lastRecord = $records[(int) ($records->count() - 1)] ?? null;
-    $serializedContext = json_encode(is_array($lastRecord) ? ($lastRecord['context'] ?? []) : []) ?: '';
+    $lastRecord = $records[$records->count() - 1] ?? null;
+    Assert::assertIsArray($lastRecord);
+    $serializedContext = json_encode($lastRecord['context']) ?: '';
 
-    expect(is_array($lastRecord))->toBeTrue();
-    expect(($lastRecord['level'] ?? null) === 'error' || ($lastRecord['level'] ?? null) === 'ERROR')->toBeTrue();
-    expect((string) ($lastRecord['message'] ?? ''))->toContain('fingerprint');
+    expect($lastRecord['level'] === 'error' || $lastRecord['level'] === 'ERROR')->toBeTrue();
+    expect($lastRecord['message'])->toContain('fingerprint');
     expect($serializedContext)->not->toContain('super-secret-token');
 
     DB::disableLogger();
@@ -1270,15 +1309,18 @@ it('forwards logger entries to configured PSR-3 backend', function (string $driv
     );
     DB::table($table, $connectionName)->insert(['name' => 'seed']);
 
+    /** @var \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
     $records = new \ArrayObject();
     $psrLogger = new class ($records) extends AbstractLogger {
+        /** @param \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
         public function __construct(private \ArrayObject $records) {}
 
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
+            Assert::assertIsString($level);
             $this->records->append([
-                'level' => (string) $level,
+                'level' => $level,
                 'message' => (string) $message,
                 'context' => $context,
             ]);
@@ -1291,12 +1333,12 @@ it('forwards logger entries to configured PSR-3 backend', function (string $driv
         ->limit(1)
         ->get();
 
-    $lastRecord = $records[(int) ($records->count() - 1)] ?? null;
-    $serializedContext = json_encode(is_array($lastRecord) ? ($lastRecord['context'] ?? []) : []) ?: '';
+    $lastRecord = $records[$records->count() - 1] ?? null;
+    Assert::assertIsArray($lastRecord);
+    $serializedContext = json_encode($lastRecord['context']) ?: '';
 
     expect($records->count())->toBeGreaterThan(0);
-    expect(is_array($lastRecord))->toBeTrue();
-    expect($lastRecord['level'] ?? null)->toBe('info');
+    expect($lastRecord['level'])->toBe('info');
     expect($serializedContext)->toContain('[redacted:string:12]');
     expect($serializedContext)->not->toContain('secret-token');
 
@@ -1317,15 +1359,18 @@ it('supports configuring psr logger backend via facade helper', function (string
     );
     DB::table($table, $connectionName)->insert(['name' => 'seed']);
 
+    /** @var \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
     $records = new \ArrayObject();
     $psrLogger = new class ($records) extends AbstractLogger {
+        /** @param \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
         public function __construct(private \ArrayObject $records) {}
 
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
+            Assert::assertIsString($level);
             $this->records->append([
-                'level' => (string) $level,
+                'level' => $level,
                 'message' => (string) $message,
                 'context' => $context,
             ]);
@@ -1473,7 +1518,7 @@ it('supports resource bindings via bindParam for LOB values', function (string $
     );
 
     $stream = fopen('php://temp', 'rb+');
-    expect($stream)->not->toBeFalse();
+    Assert::assertIsResource($stream);
     fwrite($stream, 'blob-payload');
     rewind($stream);
 
@@ -1484,6 +1529,7 @@ it('supports resource bindings via bindParam for LOB values', function (string $
     );
 
     $row = DB::selectOne(sprintf('select payload from %s', $table), [], $connectionName);
+    Assert::assertIsArray($row);
     $payload = $row['payload'] ?? null;
 
     if (is_resource($payload)) {
@@ -1535,15 +1581,18 @@ it('does not duplicate facade query tracking when lifecycle events are enabled',
         'database' => ':memory:',
     ], 'regression_no_duplicate_facade_tracking');
 
+    /** @var \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
     $records = new \ArrayObject();
     $psrLogger = new class ($records) extends AbstractLogger {
+        /** @param \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
         public function __construct(private \ArrayObject $records) {}
 
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
+            Assert::assertIsString($level);
             $this->records->append([
-                'level' => (string) $level,
+                'level' => $level,
                 'message' => (string) $message,
                 'context' => $context,
             ]);

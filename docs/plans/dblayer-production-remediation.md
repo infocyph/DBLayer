@@ -41,6 +41,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 - [ ] B06m: remaining 43 baseline nullable-array sites targeted in 11 tests; explicit row/type assertions for nullable expected values, null coalescing only for non-null expected scalar values so missing data still fails. Existing expectations retained. Shared PHPStan offsets also targeted; hosted evidence pending. FLOW-02/TYPE.
 
+- [ ] B06n: regression suite mixed/false resource and PDO results, numeric values, logger record contracts and actual row validation. Preserve database and logging assertions, add explicit failure checks before access; no analyzer changes. Remaining telemetry, rate-limit and event tracking findings handled separately. FLOW-02/TYPE/DATA-02/OBS. Hosted verification pending.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.
