@@ -13,6 +13,7 @@ final class ConnectionSecurityConfigValidator
 {
     /**
      * @param array<string,mixed> $security
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function validate(array $security): void
     {
@@ -35,6 +36,9 @@ final class ConnectionSecurityConfigValidator
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private static function validateCursorSigningKey(mixed $cursorSigningKey): void
     {
         if (
@@ -50,6 +54,7 @@ final class ConnectionSecurityConfigValidator
 
     /**
      * @param array<string,mixed> $security
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private static function validateRawSqlPolicy(array $security): void
     {
@@ -99,6 +104,7 @@ final class ConnectionSecurityConfigValidator
 
     /**
      * @param array<string,mixed> $security
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private static function validateSecurityEnabled(array $security): void
     {
@@ -118,6 +124,7 @@ final class ConnectionSecurityConfigValidator
 
     /**
      * @param array<string,mixed> $security
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private static function validateSecurityNumericLimits(array $security): void
     {
@@ -145,6 +152,7 @@ final class ConnectionSecurityConfigValidator
 
     /**
      * @param array<string,mixed> $security
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private static function validateSecurityScalarTypes(array $security): void
     {
@@ -169,6 +177,7 @@ final class ConnectionSecurityConfigValidator
 
     /**
      * @param array<string,mixed> $security
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private static function validateSecurityTlsPolicy(array $security): void
     {

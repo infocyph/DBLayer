@@ -20,6 +20,9 @@ final class Blueprint
     /** @var list<array{type:string,columns:list<string>,name:?string}> */
     private array $indexes = [];
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function __construct(
         public readonly string $table,
         public readonly bool $creating = false,
@@ -27,6 +30,9 @@ final class Blueprint
         self::assertIdentifier($table);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public static function assertIdentifier(string $identifier): void
     {
         foreach (explode('.', $identifier) as $part) {
@@ -94,6 +100,9 @@ final class Blueprint
         return $this->addColumn('dateTimeTz', $name, precision: $precision);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function decimal(string $name, int $precision = 8, int $scale = 2): ColumnDefinition
     {
         if ($precision < 1 || $scale < 0 || $scale > $precision) {
@@ -108,6 +117,9 @@ final class Blueprint
         return $this->addColumn('double', $name);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function dropColumn(string ...$columns): void
     {
         if ($columns === []) {
@@ -178,7 +190,10 @@ final class Blueprint
         return $this->addColumn('float', $name);
     }
 
-    /** @param string|list<string> $columns */
+    /**
+     * @param string|list<string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function foreign(string|array $columns, ?string $name = null): ForeignKeyDefinition
     {
         $resolved = is_array($columns) ? $columns : [$columns];
@@ -344,6 +359,9 @@ final class Blueprint
         return $this->timestampTz($name, $precision)->nullable();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function string(string $name, int $length = 255): ColumnDefinition
     {
         if ($length < 1) {
@@ -466,7 +484,10 @@ final class Blueprint
         return $this->addColumn('year', $name);
     }
 
-    /** @param list<string> $allowed */
+    /**
+     * @param list<string> $allowed
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function addChoiceColumn(string $type, string $name, array $allowed): ColumnDefinition
     {
         if ($allowed === []) {
@@ -486,7 +507,10 @@ final class Blueprint
         return $this->addColumn($type, $name, allowedValues: $allowed);
     }
 
-    /** @param list<string> $allowedValues */
+    /**
+     * @param list<string> $allowedValues
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function addColumn(
         string $type,
         string $name,
@@ -522,7 +546,10 @@ final class Blueprint
         return $column;
     }
 
-    /** @param string|list<string> $columns */
+    /**
+     * @param string|list<string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function addIndex(string $type, string|array $columns, ?string $name): void
     {
         $resolved = is_array($columns) ? $columns : [$columns];
@@ -539,6 +566,9 @@ final class Blueprint
         $this->indexes[] = ['type' => $type, 'columns' => $resolved, 'name' => $name];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function addSpatialColumn(string $type, string $name, string $subtype, int $srid): ColumnDefinition
     {
         if (preg_match('/^[A-Za-z][A-Za-z0-9]*$/D', $subtype) !== 1) {
@@ -557,7 +587,10 @@ final class Blueprint
         );
     }
 
-    /** @param list<string> $identifiers */
+    /**
+     * @param list<string> $identifiers
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function assertIdentifiers(array $identifiers): void
     {
         foreach ($identifiers as $identifier) {
@@ -565,6 +598,9 @@ final class Blueprint
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function assertPositive(int $value, string $description): void
     {
         if ($value < 1) {
@@ -572,6 +608,9 @@ final class Blueprint
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function assertTemporalPrecision(int $precision): void
     {
         if ($precision < 0 || $precision > 6) {

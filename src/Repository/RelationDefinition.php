@@ -36,6 +36,7 @@ final readonly class RelationDefinition
      * @param class-string<TableRepository>|null $through
      * @param null|callable(QueryBuilder):void $oneOfManyScope
      * @param array<string,'max'|'min'> $oneOfManyOrders
+     * @throws \InvalidArgumentException
      */
     public function __construct(
         public string $type,
@@ -68,6 +69,9 @@ final readonly class RelationDefinition
         }
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function asPivot(string $accessor): self
     {
         $accessor = trim($accessor);
@@ -84,6 +88,9 @@ final readonly class RelationDefinition
         return $this->copy(scope: $scope);
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function latestOfMany(?string $column = null): self
     {
         return $this->ofMany($column, 'max');
@@ -93,6 +100,7 @@ final readonly class RelationDefinition
      * @param string|array<string,'max'|'min'>|null $column
      * @param string|callable(QueryBuilder):void $aggregate
      * @param null|callable(QueryBuilder):void $scope
+     * @throws \InvalidArgumentException
      */
     public function ofMany(
         string|array|null $column = null,
@@ -106,6 +114,9 @@ final readonly class RelationDefinition
             : $this->scalarOfMany($type, $column, $aggregate, $scope);
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function oldestOfMany(?string $column = null): self
     {
         return $this->ofMany($column, 'min');
@@ -122,7 +133,10 @@ final readonly class RelationDefinition
         return $this->copy(columns: $columns);
     }
 
-    /** @param string|list<string> ...$columns */
+    /**
+     * @param string|list<string> ...$columns
+     * @throws \InvalidArgumentException
+     */
     public function withPivot(string|array ...$columns): self
     {
         if ($this->pivotTable === null) {
@@ -147,6 +161,7 @@ final readonly class RelationDefinition
      * @param array<string,'max'|'min'> $criteria
      * @param string|callable(QueryBuilder):void $aggregate
      * @param null|callable(QueryBuilder):void $scope
+     * @throws \InvalidArgumentException
      */
     private function advancedOfMany(string $type, array $criteria, string|callable $aggregate, ?callable $scope): self
     {
@@ -170,6 +185,7 @@ final readonly class RelationDefinition
      * @param list<string>|null $columns
      * @param null|callable(QueryBuilder):void $scope
      * @param list<string>|null $pivotColumns
+     * @throws \InvalidArgumentException
      */
     private function copy(
         ?string $type = null,
@@ -207,6 +223,7 @@ final readonly class RelationDefinition
     /**
      * @param array<string,'max'|'min'> $criteria
      * @return non-empty-array<non-empty-string,'max'|'min'>
+     * @throws \InvalidArgumentException
      */
     private function normalizeOrders(array $criteria): array
     {
@@ -226,7 +243,10 @@ final readonly class RelationDefinition
         return $orders;
     }
 
-    /** @param null|callable(QueryBuilder):void $scope */
+    /**
+     * @param null|callable(QueryBuilder):void $scope
+     * @throws \InvalidArgumentException
+     */
     private function scalarOfMany(string $type, ?string $column, string|callable $aggregate, ?callable $scope): self
     {
         if (!is_string($aggregate)) {
@@ -270,6 +290,7 @@ final readonly class RelationDefinition
     /**
      * @param null|callable(QueryBuilder):void $scope
      * @param array<string,'max'|'min'> $orders
+     * @throws \InvalidArgumentException
      */
     private function withOneOfMany(
         string $type,
