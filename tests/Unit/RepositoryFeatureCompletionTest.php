@@ -337,6 +337,7 @@ it('projects normal pivot attributes under a configurable accessor', function ()
         ->with('tags')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($post);
 
     expect(array_column($post['tags'], 'name'))->toBe(['red', 'blue'])
         ->and($post['tags'][0]['assignment'])->toBe([
@@ -350,11 +351,13 @@ it('loads morph relations through explicit discriminators only', function (): vo
         ->with('images')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($post);
 
     $comment = CompletionComment::query()
         ->with('images')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($comment);
 
     expect(array_column($post['images'], 'url'))->toBe(['post-1.jpg'])
         ->and(array_column($comment['images'], 'url'))->toBe(['comment-1.jpg']);
@@ -378,11 +381,13 @@ it('loads polymorphic many-to-many relations and inverse mappings with pivot dat
         ->with('labels')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($post);
 
     $tag = CompletionTag::query()
         ->with('posts')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($tag);
 
     expect(array_column($post['labels'], 'name'))->toBe(['red'])
         ->and($post['labels'][0]['tagging'])->toBe(['context' => 'featured'])
@@ -400,6 +405,7 @@ it('projects direct and pivot relation aggregates without hydrating relation gra
         ->withMax('comments', 'score')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($post);
 
     expect($post['comments_count'])->toBe(2)
         ->and($post['tags_count'])->toBe(2)
@@ -530,6 +536,7 @@ it('preserves counted mutation events and only commits callbacks for affected ro
         'restoreById' => $repository->restoreById($id),
         'restoreWhere' => $repository->restoreWhere($scope),
     };
+    \PHPUnit\Framework\Assert::assertIsArray($afterContext);
 
     expect($affected)->toBe((int) $matches)
         ->and($events)->toBe(['before', 'after'])

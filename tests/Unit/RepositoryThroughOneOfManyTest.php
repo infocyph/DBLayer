@@ -264,6 +264,7 @@ it('loads has-one-through relations without introducing entity state', function 
         ->with('profile')
         ->where('id', '=', 2)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($country);
 
     expect($country['profile'])->toBeArray()
         ->and($country['profile']['bio'])->toBe('Country Two Profile');
@@ -278,6 +279,7 @@ it('supports aggregates and existence filters on through relations', function ()
         ->withMax('posts', 'score')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($country);
 
     expect($country['posts_count'])->toBe(4)
         ->and((float) $country['posts_sum_score'])->toBe(65.0)
@@ -303,6 +305,7 @@ it('selects latest oldest and custom one-of-many rows deterministically', functi
         ->with('latest_post', 'oldest_post', 'top_post_via_one', 'top_active_post')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($user);
 
     expect($user['latest_post']['title'])->toBe('Latest U1')
         ->and($user['oldest_post']['title'])->toBe('Older U1')
@@ -323,6 +326,7 @@ it('uses primary key as a deterministic one-of-many tie breaker', function (): v
         ->with('latest_post')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($user);
 
     expect($user['latest_post']['title'])->toBe('Latest Tie Winner');
 });
@@ -332,6 +336,7 @@ it('supports polymorphic one-of-many selection with explicit morph aliases', fun
         ->with('latest_image')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($user);
 
     expect($user['latest_image']['path'])->toBe('/latest.png');
 });
@@ -341,6 +346,7 @@ it('selects one-of-many winners across a through relation', function (): void {
         ->with('latest_post', 'top_post')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($country);
 
     expect($country['latest_post']['title'])->toBe('Latest U1')
         ->and($country['top_post']['title'])->toBe('Older U2');
@@ -352,6 +358,7 @@ it('aggregates a through one-of-many relation as the selected row only', functio
         ->withSum('latest_post', 'score')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($country);
 
     expect($country['latest_post_count'])->toBe(1)
         ->and((int) $country['latest_post_sum_score'])->toBe(10);
@@ -381,10 +388,12 @@ it('keeps one-of-many ordering keys internal for narrow projections', function (
         ->with('projected_latest_post')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($user);
     $country = RepositoryThroughCountry::query()
         ->with('projected_latest_post')
         ->where('id', '=', 1)
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($country);
 
     expect($user['projected_latest_post'])->toBe(['title' => 'Latest U1'])
         ->and($country['projected_latest_post'])->toBe(['title' => 'Latest U1']);
