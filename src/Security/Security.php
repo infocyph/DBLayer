@@ -142,7 +142,7 @@ final class Security
 
         if ($elapsed > $maxTime) {
             throw SecurityException::unsafeOperation(
-                "Transaction exceeded max time of {$maxTime}s (elapsed: " . round($elapsed, 3) . 's).',
+                "Transaction exceeded max time of {$maxTime}s (elapsed: " . (string) round($elapsed, 3) . 's).',
             );
         }
     }
@@ -254,7 +254,7 @@ final class Security
             'create table',
         ];
 
-        return array_any($dangerous, fn($operation) => str_starts_with($sql, (string) $operation));
+        return array_any($dangerous, fn($operation) => str_starts_with($sql, $operation));
     }
 
     /**

@@ -147,8 +147,8 @@ trait RepositoryQueryAggregates
     private function parseAggregateAlias(string $expression): array
     {
         $parts = preg_split('/\s+as\s+/i', trim($expression), 2);
-        $relation = trim((string) ($parts[0] ?? ''));
-        $alias = isset($parts[1]) ? trim((string) $parts[1]) : null;
+        $relation = trim($parts[0] ?? '');
+        $alias = isset($parts[1]) ? trim($parts[1]) : null;
 
         if ($relation === '' || $alias === '') {
             throw new InvalidArgumentException('Relation name and optional alias must be non-empty.');

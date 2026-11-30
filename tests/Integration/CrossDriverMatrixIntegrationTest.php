@@ -30,7 +30,7 @@ it('runs core query and transaction flow on available drivers', function (string
         'qty' => 1,
     ]))->toBeTrue();
 
-    expect((int) DB::table($table)->count())->toBe(1);
+    expect(DB::table($table)->count())->toBe(1);
 
     DB::transaction(static function (Connection $connection) use ($table): void {
         $connection->table($table)
@@ -54,7 +54,7 @@ it('runs core query and transaction flow on available drivers', function (string
         // expected rollback path
     }
 
-    expect((int) DB::table($table)->count())->toBe(1);
+    expect(DB::table($table)->count())->toBe(1);
 
     DB::statement("drop table if exists {$table}");
     DB::purge();

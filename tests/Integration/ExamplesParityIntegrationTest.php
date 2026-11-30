@@ -397,7 +397,7 @@ it('matches transactions example flow', function (string $driver): void {
     );
 
     expect(dblayerTestInt($orderId))->toBeGreaterThan(0);
-    expect((int) DB::table($orderItemsTable)->count())->toBe(1);
+    expect(DB::table($orderItemsTable)->count())->toBe(1);
 
     $main = DB::connection('main');
 
@@ -424,7 +424,7 @@ it('matches transactions example flow', function (string $driver): void {
 
     expect($walletResult)->toBeTrue();
     expect(dblayerTestInt(DB::table($walletsTable)->where('user_id', '=', 42)->value('balance')))->toBe(3001);
-    expect((int) DB::table($walletMovementsTable)->count())->toBe(1);
+    expect(DB::table($walletMovementsTable)->count())->toBe(1);
 })->with('dblayer_drivers');
 
 it('matches read replicas example flow', function (string $driver): void {
@@ -534,7 +534,8 @@ it('runs the inherited model-binding example with explicit persistence', functio
 });
 
 it('keeps examples and integration coverage in sync', function (): void {
-    $exampleFiles = glob(__DIR__ . '/../../examples/*.php') ?: [];
+    $exampleFiles = glob(__DIR__ . '/../../examples/*.php');
+    \PHPUnit\Framework\Assert::assertIsArray($exampleFiles);
     $exampleNames = array_map(
         static fn(string $path): string => basename($path),
         $exampleFiles,
@@ -592,7 +593,8 @@ it('keeps examples and integration coverage in sync', function (): void {
 
     expect($mappedExamples)->toBe($exampleNames);
 
-    $integrationFiles = glob(__DIR__ . '/*.php') ?: [];
+    $integrationFiles = glob(__DIR__ . '/*.php');
+    \PHPUnit\Framework\Assert::assertIsArray($integrationFiles);
     $integrationNames = array_map(
         static fn(string $path): string => basename($path),
         $integrationFiles,

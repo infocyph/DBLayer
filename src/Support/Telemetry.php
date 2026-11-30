@@ -358,7 +358,7 @@ final class Telemetry
             'summary' => [
                 'min_ms' => round($durations[0], 4),
                 'max_ms' => round($durations[$count - 1], 4),
-                'avg_ms' => round($sum / $count, 4),
+                'avg_ms' => round($sum / (float) $count, 4),
             ],
             'slow_count' => $slowCount,
             'threshold_ms' => $minimumMs,
@@ -415,8 +415,8 @@ final class Telemetry
             $rowsAffected = Numeric::arrayInt($query, 'rows_affected');
 
             $spans[] = [
-                'traceId' => self::hexHash('trace-' . $spanId . '-' . $end, 32),
-                'spanId' => self::hexHash('span-' . $spanId . '-' . $start, 16),
+                'traceId' => self::hexHash('trace-' . $spanId . '-' . (string) $end, 32),
+                'spanId' => self::hexHash('span-' . $spanId . '-' . (string) $start, 16),
                 'name' => 'db.query',
                 'kind' => 3, // CLIENT
                 'startTimeUnixNano' => (string) self::toUnixNano($start),
@@ -514,7 +514,7 @@ final class Telemetry
             }
 
             $group['total_time_ms'] = round($group['total_time_ms'], 4);
-            $group['mean_time_ms'] = round($group['total_time_ms'] / $group['calls'], 4);
+            $group['mean_time_ms'] = round($group['total_time_ms'] / (float) $group['calls'], 4);
             $group['min_time_ms'] = round($group['min_time_ms'], 4);
             $group['max_time_ms'] = round($group['max_time_ms'], 4);
             $group['percentiles'] = $shapePercentiles;
@@ -712,6 +712,6 @@ final class Telemetry
      */
     private static function toUnixNano(float $seconds): int
     {
-        return (int) round($seconds * 1_000_000_000);
+        return (int) round($seconds * 1_000_000_000.0);
     }
 }

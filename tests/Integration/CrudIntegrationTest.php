@@ -67,7 +67,7 @@ it('covers query builder CRUD operations end-to-end', function (string $driver):
         })->toThrow(QueryException::class);
     }
 
-    expect((int) DB::table($table)->count())->toBe(5);
+    expect(DB::table($table)->count())->toBe(5);
 
     $updated = DB::table($table)
         ->where('email', 'b@example.com')
@@ -86,10 +86,10 @@ it('covers query builder CRUD operations end-to-end', function (string $driver):
         ->where('email', 'c@example.com')
         ->delete();
     expect($deleted)->toBe(1);
-    expect((int) DB::table($table)->count())->toBe(5);
+    expect(DB::table($table)->count())->toBe(5);
 
     expect(DB::table($table)->truncate())->toBeTrue();
-    expect((int) DB::table($table)->count())->toBe(0);
+    expect(DB::table($table)->count())->toBe(0);
 })->with('dblayer_drivers');
 
 it('executes every insert-ignore chunk after an all-ignored batch', function (): void {
@@ -119,5 +119,5 @@ it('executes every insert-ignore chunk after an all-ignored batch', function ():
 
     expect(DB::table('chunk_items')->insertIgnore($rows))->toBeTrue()
         ->and(DB::table('chunk_items')->where('email', 'later@example.test')->exists())->toBeTrue()
-        ->and((int) DB::table('chunk_items')->count())->toBe(2);
+        ->and(DB::table('chunk_items')->count())->toBe(2);
 });

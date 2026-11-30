@@ -243,5 +243,5 @@ it('tracks transaction statistics through transaction manager wiring', function 
     expect($stats['total'] ?? 0)->toBeGreaterThanOrEqual(2);
     expect($stats['committed'] ?? 0)->toBeGreaterThanOrEqual(1);
     expect($stats['rolled_back'] ?? 0)->toBeGreaterThanOrEqual(1);
-    expect((int) DB::table($table)->count())->toBe(1);
+    expect(DB::table($table)->count())->toBe(1);
 })->with('dblayer_drivers');

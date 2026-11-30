@@ -36,24 +36,24 @@ final class Numeric
         }
 
         if ($count === 1 || $p <= 0.0) {
-            return (float) $sorted[0];
+            return $sorted[0];
         }
 
         if ($p >= 100.0) {
-            return (float) $sorted[$count - 1];
+            return $sorted[$count - 1];
         }
 
-        $index = ($p / 100.0) * ($count - 1);
+        $index = ($p / 100.0) * (float) ($count - 1);
         $lower = (int) floor($index);
         $upper = (int) ceil($index);
 
         if ($lower === $upper) {
-            return (float) $sorted[$lower];
+            return $sorted[$lower];
         }
 
-        $weight = $index - $lower;
+        $weight = $index - (float) $lower;
 
-        return (1 - $weight) * $sorted[$lower] + $weight * $sorted[$upper];
+        return (1.0 - $weight) * $sorted[$lower] + $weight * $sorted[$upper];
     }
 
     public static function toFloat(mixed $value, float $default = 0.0): float

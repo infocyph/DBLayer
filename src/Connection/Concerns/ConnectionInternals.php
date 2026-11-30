@@ -815,7 +815,7 @@ trait ConnectionInternals
 
         $this->syncStatementCachePdoBucket($isWrite, $pdo);
         $stableSql = $cacheFingerprintSql ?? $this->stripLeadingCommentPrefix($sql);
-        $fingerprint = sha1((string) $stableSql);
+        $fingerprint = sha1($stableSql);
         $bucket = $isWrite ? 'write' : 'read';
         $cached = $this->statementCache[$bucket][$fingerprint] ?? null;
 
@@ -908,7 +908,7 @@ trait ConnectionInternals
             return $deadlineAt;
         }
 
-        $relativeDeadline = $startedAt + ($this->queryTimeoutMs / 1_000.0);
+        $relativeDeadline = $startedAt + ((float) $this->queryTimeoutMs / 1_000.0);
 
         if ($deadlineAt === null) {
             return $relativeDeadline;
@@ -932,7 +932,8 @@ trait ConnectionInternals
         $rawHost = $this->config->get('host');
         $host = is_string($rawHost) && $rawHost !== '' ? $rawHost : 'local';
         $database = $this->config->getDatabase();
-        $pid = (string) (\getmypid() ?: '0');
+        $pid = \getmypid();
+        $pid = $pid === false ? '0' : (string) $pid;
 
         return strtolower(
             implode(':', [

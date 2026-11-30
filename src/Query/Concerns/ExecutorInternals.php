@@ -65,7 +65,7 @@ trait ExecutorInternals
                 new \Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted(
                     $sql,
                     $bindings,
-                    $elapsed * 1000,
+                    $elapsed * 1_000.0,
                     $this->connection,
                 ),
             );
@@ -78,7 +78,7 @@ trait ExecutorInternals
             new \Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted(
                 $sql,
                 $bindings,
-                $elapsed * 1000,
+                $elapsed * 1_000.0,
                 $this->connection,
                 $rowCount,
             ),
@@ -106,7 +106,7 @@ trait ExecutorInternals
             new \Infocyph\DBLayer\Events\DatabaseEvents\QueryFailed(
                 $sql,
                 $bindings,
-                $elapsed * 1000,
+                $elapsed * 1_000.0,
                 $this->connection,
                 $error,
                 $attempts,
@@ -277,7 +277,7 @@ trait ExecutorInternals
         $entry = [
             'sql' => $sql,
             'bindings' => $bindings,
-            'time' => \round($time * 1000, 2), // ms
+            'time' => \round($time * 1_000.0, 2), // ms
             'timestamp' => \microtime(true),
         ];
 

@@ -69,7 +69,7 @@ abstract class AbstractMySqlMonitor extends AbstractDatabaseMonitor
             'lock_waits' => $this->intValue($values['Innodb_row_lock_current_waits'] ?? 0),
             'read_only' => ($values['read_only'] ?? 'OFF') === 'ON',
             'buffer_pool_hit_percent' => $bufferRequests > 0
-                ? round((1 - ($bufferReads / $bufferRequests)) * 100, 4)
+                ? round((1.0 - ((float) $bufferReads / (float) $bufferRequests)) * 100.0, 4)
                 : null,
         ];
     }

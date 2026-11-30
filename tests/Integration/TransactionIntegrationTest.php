@@ -29,7 +29,7 @@ it('commits successful transactions and rolls back failed ones', function (strin
         $connection->table($table)->insert(['ref' => 'committed']);
     });
 
-    expect((int) DB::table($table)->count())->toBe(1);
+    expect(DB::table($table)->count())->toBe(1);
 
     expect(static function () use ($table): mixed {
         return DB::transaction(static function (Connection $connection) use ($table): void {
@@ -39,7 +39,7 @@ it('commits successful transactions and rolls back failed ones', function (strin
         });
     })->toThrow(TransactionException::class);
 
-    expect((int) DB::table($table)->count())->toBe(1);
+    expect(DB::table($table)->count())->toBe(1);
     expect(DB::table($table)->value('ref'))->toBe('committed');
 })->with('dblayer_drivers');
 
@@ -144,7 +144,7 @@ it('runs after-commit callbacks after a successful top-level transaction', funct
     DB::transaction(static function (Connection $connection) use (&$observed, $table): void {
         $connection->table($table)->insert(['ref' => 'committed']);
         DB::afterCommit(static function () use (&$observed, $table): void {
-            $observed[] = (int) DB::table($table)->count();
+            $observed[] = DB::table($table)->count();
         });
 
         expect($observed)->toBe([]);
@@ -260,7 +260,7 @@ it('keeps committed data when an after-commit callback fails', function (string 
         });
     })->toThrow(\RuntimeException::class, 'after-commit failure');
 
-    expect((int) DB::table($table)->count())->toBe(1);
+    expect(DB::table($table)->count())->toBe(1);
 })->with('dblayer_drivers');
 
 it('preserves managed state when native commit or rollback fails', function (string $operation): void {

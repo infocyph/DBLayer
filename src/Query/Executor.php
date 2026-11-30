@@ -134,7 +134,7 @@ final class Executor
         return [
             'total_queries' => $this->queryLogCount,
             'total_time' => \round($totalTime, 4),
-            'avg_time' => \round($totalTime / $count, 4),
+            'avg_time' => \round($totalTime / (float) $count, 4),
             'min_time' => \round(\min($times), 4),
             'max_time' => \round(\max($times), 4),
             'failed_queries' => \count($failed),
@@ -276,7 +276,7 @@ final class Executor
             $this->logQuery($sql, $bindings, $elapsed);
 
             if ($this->dispatchEvents) {
-                $this->dispatchEvent('db.query.executed', new QueryExecuted($sql, $bindings, $elapsed * 1000, $this->connection));
+                $this->dispatchEvent('db.query.executed', new QueryExecuted($sql, $bindings, $elapsed * 1_000.0, $this->connection));
             }
 
             return $this->normalizeRows($results);
@@ -285,7 +285,7 @@ final class Executor
             $this->logQuery($sql, $bindings, $elapsed, $e->getMessage());
 
             if ($this->dispatchEvents) {
-                $this->dispatchEvent('db.query.failed', new QueryFailed($sql, $bindings, $elapsed * 1000, $this->connection, $e, 1));
+                $this->dispatchEvent('db.query.failed', new QueryFailed($sql, $bindings, $elapsed * 1_000.0, $this->connection, $e, 1));
             }
 
             throw QueryException::executionFailed($sql, $e->getMessage());

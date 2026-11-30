@@ -65,6 +65,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 - [ ] B06y: continue PHPStan fixture and exception contracts and adjacent Psalm findings; validate string-keyed configuration without discarding values, consolidate native PDO probing, type coroutine results and event payloads, remove duplicate assertions only where equivalent explicit checks already exist. At 71b09d4: PHPStan 51, Psalm 1034, 578 other Psalm issues (job 142039468468), all six QA cells, docs, smoke, clean install and microbenchmarks passed. Intentional negative tests, runtime type assertions and QueryBuilder complexity remain open for separate review. No detector modifications. Hosted verification pending. FLOW-02/TYPE/OPS.
 
+- [ ] B06z: normalize numeric operand types for health checks, percentile interpolation, telemetry, executor timing, monitoring and profiler; remove proven redundant internal casts and test count casts; preserve public boundary coercions, all assertions, output formats and performance thresholds. Target 50 baseline Psalm diagnostic locations or related expressions, hosted verification pending. FLOW-02/TYPE/OBS/PERF.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.

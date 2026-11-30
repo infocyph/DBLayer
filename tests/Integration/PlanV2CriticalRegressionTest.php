@@ -23,7 +23,7 @@ it('executes insertGetId once and invalidates cached reads for returning mutatio
 
     $id = DB::table($table)->insertGetId(['code' => 'one', 'value' => 'first']);
     expect((int) $id)->toBe(1)
-        ->and((int) DB::table($table)->where('code', 'one')->count())->toBe(1)
+        ->and(DB::table($table)->where('code', 'one')->count())->toBe(1)
         ->and($cached->get())->toHaveCount(1);
 
     $returned = DB::table($table)->insertReturning(['code' => 'two', 'value' => 'second']);
@@ -78,7 +78,7 @@ it('compiles empty membership predicates without broadening reads or writes', fu
     expect(DB::table($table)->whereIn('id', [])->get())->toBe([])
         ->and(DB::table($table)->whereIn('id', [])->update(['value' => 'changed']))->toBe(0)
         ->and(DB::table($table)->whereIn('id', [])->delete())->toBe(0)
-        ->and((int) DB::table($table)->whereNotIn('id', [])->count())->toBe(2)
+        ->and(DB::table($table)->whereNotIn('id', [])->count())->toBe(2)
         ->and(DB::table($table)->orderBy('id')->pluck('value'))->toBe(['one', 'two']);
 });
 
@@ -205,7 +205,7 @@ it('isolates success and failure observers from database semantics', function ()
     Events::listen('db.query.executed', static fn() => throw new RuntimeException('success observer failed'));
     expect(DB::select('select 1 as value'))->toBe([['value' => 1]])
         ->and(DB::table($table)->insert(['id' => 1, 'value' => 'stored']))->toBeTrue()
-        ->and((int) DB::table($table)->count())->toBe(1);
+        ->and(DB::table($table)->count())->toBe(1);
 
     Events::listen('db.query.failed', static fn() => throw new RuntimeException('failure observer failed'));
     expect(fn() => DB::select('select * from table_that_does_not_exist'))

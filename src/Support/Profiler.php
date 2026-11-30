@@ -80,7 +80,7 @@ final class Profiler
         $endTime = microtime(true);
         $endMemory = memory_get_usage();
 
-        $timeMs = ($endTime - $this->startTime) * 1000;
+        $timeMs = ($endTime - $this->startTime) * 1_000.0;
         $memory = $endMemory - $this->startMemory;
 
         $this->record($sql, $bindings, $timeMs, $memory);
@@ -148,7 +148,7 @@ final class Profiler
         return [
             'count' => $count,
             'total_time' => round($totalTime, 2),
-            'avg_time' => round($totalTime / $count, 2),
+            'avg_time' => round($totalTime / (float) $count, 2),
             'total_memory' => $totalMemory,
         ];
     }
