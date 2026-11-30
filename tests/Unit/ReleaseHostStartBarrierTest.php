@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\Assert;
+
 require_once dirname(__DIR__, 2) . '/.automation/scripts/ci/ReleaseHostResources.php';
 require_once dirname(__DIR__, 2) . '/.automation/scripts/ci/ReleaseHostStartBarrier.php';
 
@@ -45,11 +47,15 @@ it('starts the complete measurement window only after every worker has initializ
         $resources = ReleaseHostResources::waitForWorkers($pids, $barrier->releaseIfReady(...));
         expect($resources['worker_process_failures'])->toBe(0)
             ->and($resources['resource_samples'])->toBeGreaterThan(1);
-        $early = json_decode(file_get_contents($directory . '/result-0'), true, 512, JSON_THROW_ON_ERROR);
-        $late = json_decode(file_get_contents($directory . '/result-1'), true, 512, JSON_THROW_ON_ERROR);
+        $early = dblayerReadReleaseEvidence($directory . '/result-0');
+        $late = dblayerReadReleaseEvidence($directory . '/result-1');
+        Assert::assertIsInt($early['initialized']);
+        Assert::assertIsInt($late['initialized']);
         expect($early['started'])->toBeGreaterThanOrEqual($late['initialized'])
             ->and($late['started'])->toBeGreaterThanOrEqual($early['initialized']);
         foreach ([$early, $late] as $worker) {
+            Assert::assertIsInt($worker['finished']);
+            Assert::assertIsInt($worker['started']);
             expect($worker['finished'] - $worker['started'])->toBeGreaterThanOrEqual(100_000_000);
         }
     });

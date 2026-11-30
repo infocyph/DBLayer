@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\DB;
+use PHPUnit\Framework\Assert;
 
 beforeEach(function (): void {
     DB::purge();
@@ -11,6 +12,42 @@ beforeEach(function (): void {
 afterEach(function (): void {
     DB::purge();
 });
+
+/**
+ * Read generated release evidence without treating failed reads or scalar JSON as a valid result.
+ *
+ * @return array<array-key,mixed>
+ */
+function dblayerReadReleaseEvidence(string $path): array
+{
+    $json = file_get_contents($path);
+    Assert::assertIsString($json);
+    $result = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+    Assert::assertIsArray($result);
+
+    return $result;
+}
+
+/**
+ * @return array<string,string>
+ */
+function dblayerReleasePostgresEnvironment(): array
+{
+    $config = dblayerRequireDriver('pgsql');
+    Assert::assertIsString($config['host']);
+    Assert::assertIsInt($config['port']);
+    Assert::assertIsString($config['database']);
+    Assert::assertIsString($config['username']);
+    Assert::assertIsString($config['password']);
+
+    return [
+        'DBLAYER_PERF_HOST' => $config['host'],
+        'DBLAYER_PERF_PORT' => (string) $config['port'],
+        'DBLAYER_PERF_DATABASE' => $config['database'],
+        'DBLAYER_PERF_USER' => $config['username'],
+        'DBLAYER_PERF_PASSWORD' => $config['password'],
+    ];
+}
 
 /** Remove only a test-owned path; never traverse directory symlinks. */
 function dblayerRemoveTestPath(string $path): void

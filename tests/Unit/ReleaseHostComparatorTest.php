@@ -2,8 +2,12 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\Assert;
 use Symfony\Component\Process\Process;
 
+/**
+ * @return array{schema_version:int,workload:string,revision:string,duration_seconds:int,warmup_seconds:int,trials:int,concurrencies:list<int>,environment:array<string,string>,runs:list<array<string,int>>}
+ */
 function dblayerValidReleaseEvidence(): array
 {
     $runs = [];
@@ -29,6 +33,11 @@ function dblayerValidReleaseEvidence(): array
     ];
 }
 
+/**
+ * @param array<string,mixed> $baseline
+ * @param array<string,mixed> $candidate
+ * @return array{?int,?array<array-key,mixed>,string}
+ */
 function dblayerCompareReleaseEvidence(array $baseline, array $candidate, ?string $rawCandidate = null): array
 {
     $directory = sys_get_temp_dir() . '/dblayer-evidence-' . bin2hex(random_bytes(6));
@@ -44,7 +53,7 @@ function dblayerCompareReleaseEvidence(array $baseline, array $candidate, ?strin
         ]);
         $process->run();
         $result = is_file($directory . '/comparison.json')
-            ? json_decode(file_get_contents($directory . '/comparison.json'), true, 512, JSON_THROW_ON_ERROR) : null;
+            ? dblayerReadReleaseEvidence($directory . '/comparison.json') : null;
 
         return [$process->getExitCode(), $result, $process->getErrorOutput()];
     } finally {
@@ -65,6 +74,8 @@ it('pairs complete valid trials by identity rather than file order', function ()
     unset($run);
     $candidate['runs'] = array_reverse($candidate['runs']);
     [$exit, $result] = dblayerCompareReleaseEvidence($baseline, $candidate);
+    Assert::assertIsArray($result);
+    Assert::assertIsArray($result['comparisons']);
     expect($exit)->toBe(0)->and($result['passed'])->toBeTrue()
         ->and(array_column($result['comparisons'], 'throughput_regression_percent'))->toBe([0, 0, 0]);
 });
@@ -117,6 +128,7 @@ it('retains throughput and native memory regression budgets', function (string $
     }
     unset($run);
     [$exit, $result] = dblayerCompareReleaseEvidence($baseline, $candidate);
+    Assert::assertIsArray($result);
     expect($exit)->not->toBe(0)->and($result['passed'])->toBeFalse();
 })->with([['successful_rps', 8], ['peak_rss_bytes', 100 * 1024 * 1024], ['p95_ms', 10]]);
 

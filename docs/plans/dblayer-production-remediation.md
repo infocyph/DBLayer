@@ -45,6 +45,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 - [ ] B06o: document exact telemetry snapshot/flush result envelope at implementation and facade boundaries; summary count/time types verified against count()/round() and ordered buffers. Remove redundant count coercions in two tests (preserve strict expected values). Cross-suite PHPStan mixed-offset improvements pending analysis; no telemetry runtime changes. OBS/TYPE/FLOW-02.
 
+- [ ] B06p: release-harness test boundary contracts: validate JSON file reads and array envelopes, validate PostgreSQL process environment, type valid comparator fixtures and assert numeric comparison operands. Four test suites plus existing test bootstrap; retain malformed-evidence cases, expected results and performance budgets. Baseline 71834b5: PHPStan 586, Psalm 1087 on all three runtimes; six QA jobs passed; release-performance failed throughput at concurrency 1/2 and p95 at concurrency 2 (job 141983681014). Target 62 mixed-offset diagnostic sites plus related boundary diagnostics, hosted verification pending. FLOW-02/TYPE/PERF.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.
