@@ -23,6 +23,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 - [ ] B06d: declare existing TableRepository static magic query methods against RepositoryQuery signatures, and known bound-user fixture attributes. Targeted baseline undefined magic method/property sites; no new runtime APIs or changes to policy. Static/instance delete and update remain dual dispatch and need separate analyzer treatment. Hosted verification pending.
 
+- [ ] B06e: 64 baseline missing-throws sites in query payload (24), signed cursor codec (22), and repository definition (18) addressed by precise exception contracts at direct throw and known local propagation boundaries. No logic/gate changes; cumulative analyzer verification pending.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.

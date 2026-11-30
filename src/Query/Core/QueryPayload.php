@@ -83,6 +83,7 @@ final readonly class QueryPayload
      * @param list<string> $uniqueBy
      * @param list<string> $upsertUpdate
      * @param list<string> $returning
+     * @throws LogicException
      */
     public function __construct(
         public QueryType $type,
@@ -180,6 +181,7 @@ final readonly class QueryPayload
      *   upsertUpdate?:list<string>,
      *   returning?:list<string>
      * } $overrides
+     * @throws LogicException
      */
     public function with(array $overrides): self
     {
@@ -214,6 +216,7 @@ final readonly class QueryPayload
 
     /**
      * @param array<int|string,mixed> $values
+     * @throws LogicException
      */
     private static function assertList(array $values, string $component): void
     {
@@ -224,6 +227,7 @@ final readonly class QueryPayload
 
     /**
      * @return array{function:string,column:string}|null
+     * @throws LogicException
      */
     private static function normalizeAggregate(mixed $value): ?array
     {
@@ -251,6 +255,7 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<array<string,mixed>>
+     * @throws LogicException
      */
     private static function normalizeAssocRows(array $values): array
     {
@@ -271,6 +276,7 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<string|Expression|WindowExpression>
+     * @throws LogicException
      */
     private static function normalizeColumns(array $values): array
     {
@@ -294,6 +300,7 @@ final readonly class QueryPayload
     /**
      * @param array<array-key,mixed> $value
      * @return array{name:string,query:string|QueryPayload,recursive:bool}
+     * @throws LogicException
      */
     private static function normalizeCte(array $value): array
     {
@@ -316,6 +323,7 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<array{name:string,query:string|QueryPayload,recursive:bool}>
+     * @throws LogicException
      */
     private static function normalizeCtes(array $values): array
     {
@@ -333,6 +341,7 @@ final readonly class QueryPayload
         return $normalized;
     }
 
+    /** @throws LogicException */
     private static function normalizeInsertMode(mixed $value): string
     {
         if (!is_string($value)) {
@@ -345,6 +354,7 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<array<string,mixed>>
+     * @throws LogicException
      */
     private static function normalizeInsertRows(array $values): array
     {
@@ -365,6 +375,7 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<array<string,mixed>|object>
+     * @throws LogicException
      */
     private static function normalizeJoins(array $values): array
     {
@@ -391,6 +402,7 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<mixed>
+     * @throws LogicException
      */
     private static function normalizeMixedList(array $values): array
     {
@@ -407,6 +419,7 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<array{column:string,direction:string}>
+     * @throws LogicException
      */
     private static function normalizeOrders(array $values): array
     {
@@ -440,6 +453,7 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return array<string,mixed>
+     * @throws LogicException
      */
     private static function normalizeStringKeyMap(array $values): array
     {
@@ -454,6 +468,7 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<string>
+     * @throws LogicException
      */
     private static function normalizeStringList(array $values): array
     {
@@ -478,6 +493,7 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<array{query:QueryPayload,all:bool}>
+     * @throws LogicException
      */
     private static function normalizeUnions(array $values): array
     {
