@@ -939,6 +939,7 @@ class DB
      * @param array<int,mixed> $bindings
      * @return list<array<string,mixed>>
      *
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws ConnectionException
      */
     public static function select(string $query, array $bindings = [], ?string $connection = null): array

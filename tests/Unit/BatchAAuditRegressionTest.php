@@ -13,10 +13,10 @@ use Infocyph\DBLayer\Schema\SchemaManager;
 /** @param array<string,mixed> $overrides */
 function dblayerBatchAConnection(array $overrides = []): Connection
 {
-    return new Connection(ConnectionConfig::fromArray(array_replace_recursive([
+    return new Connection(ConnectionConfig::fromArray(dblayerStringKeyedConfig(array_replace_recursive([
         'driver' => 'sqlite',
         'database' => ':memory:',
-    ], $overrides)), 'batch-a');
+    ], $overrides))), 'batch-a');
 }
 
 /** @param array<string,mixed> $overrides */
@@ -35,9 +35,9 @@ it('rejects SQL syntax smuggled through structured aggregate identifiers', funct
         'security' => ['raw_sql_policy' => 'deny'],
     ]);
 
-    expect(fn() => $connection->table('items')->aggregate('MAX(42) FROM items --'))
+    expect(fn(): mixed => $connection->table('items')->aggregate('MAX(42) FROM items --'))
         ->toThrow(QueryException::class, 'Aggregate function must be a plain SQL function identifier')
-        ->and(fn() => $connection->table('items')->aggregate('MAX', 'value'))->not->toThrow(QueryException::class)
+        ->and(fn(): mixed => $connection->table('items')->aggregate('MAX', 'value'))->not->toThrow(QueryException::class)
         ->and($connection->table('items')->count('id'))->toBe(1);
 });
 
@@ -251,7 +251,7 @@ it('invalidates shared table data across explicit cache visibility scopes', func
         $reader->disconnect();
         $writer->disconnect();
 
-        if (is_string($database) && is_file($database)) {
+        if (is_file($database)) {
             unlink($database);
         }
     }

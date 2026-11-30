@@ -49,6 +49,23 @@ function dblayerReleasePostgresEnvironment(): array
     ];
 }
 
+/**
+ * Validate configuration keys without normalizing or dropping invalid values.
+ *
+ * @param array<array-key,mixed> $config
+ * @return array<string,mixed>
+ */
+function dblayerStringKeyedConfig(array $config): array
+{
+    $result = [];
+    foreach ($config as $key => $value) {
+        Assert::assertIsString($key);
+        $result[$key] = $value;
+    }
+
+    return $result;
+}
+
 /** Require a real numeric database result before normalizing driver-specific types. */
 function dblayerTestInt(mixed $value): int
 {
@@ -108,7 +125,7 @@ function dblayerTestConnections(): array
  */
 function dblayerAddConnectionForDriver(string $driver, string $name = 'default', array $overrides = []): array
 {
-    $config = array_replace_recursive(dblayerRequireDriver($driver), $overrides);
+    $config = dblayerStringKeyedConfig(array_replace_recursive(dblayerRequireDriver($driver), $overrides));
     DB::addConnection($config, $name);
     if ($name === 'default') {
         DB::setDefaultConnection($name);
@@ -384,30 +401,36 @@ function dblayerCanConnect(array $config): bool
     }
 
     try {
-        if (in_array($driver, ['mysql', 'mariadb'], true)) {
-            $pdo = new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $host, $port, $database), $username, $password, [PDO::ATTR_TIMEOUT => 1, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-            $pdo->query('select 1');
-
-            return true;
-        }
-        if ($driver === 'pgsql') {
-            $pdo = new PDO(sprintf('pgsql:host=%s;port=%d;dbname=%s;connect_timeout=1', $host, $port, $database), $username, $password, [PDO::ATTR_TIMEOUT => 1, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-            $pdo->query('select 1');
-
-            return true;
-        }
-        if ($driver === 'mssql') {
-            if (!in_array('sqlsrv', PDO::getAvailableDrivers(), true)) {
-                return false;
-            }
-            $dsn = sprintf('sqlsrv:Server=%s,%d;Database=%s;Encrypt=%s;TrustServerCertificate=%s;LoginTimeout=1', $host, $port, $database, !empty($config['encrypt']) ? 'yes' : 'no', !empty($config['trust_server_certificate']) ? 'yes' : 'no');
-            $pdo = new PDO($dsn, $username, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-            $pdo->query('select 1');
-
-            return true;
-        }
+        return dblayerProbePdo($driver, $host, $port, $database, $username, $password, $config);
     } catch (Throwable) {
         return false;
+    }
+}
+
+/** @param array<string,mixed> $config */
+function dblayerProbePdo(string $driver, string $host, int $port, string $database, string $username, string $password, array $config): bool
+{
+    if (in_array($driver, ['mysql', 'mariadb'], true)) {
+        $pdo = new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $host, $port, $database), $username, $password, [PDO::ATTR_TIMEOUT => 1, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo->query('select 1');
+
+        return true;
+    }
+    if ($driver === 'pgsql') {
+        $pdo = new PDO(sprintf('pgsql:host=%s;port=%d;dbname=%s;connect_timeout=1', $host, $port, $database), $username, $password, [PDO::ATTR_TIMEOUT => 1, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo->query('select 1');
+
+        return true;
+    }
+    if ($driver === 'mssql') {
+        if (!in_array('sqlsrv', PDO::getAvailableDrivers(), true)) {
+            return false;
+        }
+        $dsn = sprintf('sqlsrv:Server=%s,%d;Database=%s;Encrypt=%s;TrustServerCertificate=%s;LoginTimeout=1', $host, $port, $database, !empty($config['encrypt']) ? 'yes' : 'no', !empty($config['trust_server_certificate']) ? 'yes' : 'no');
+        $pdo = new PDO($dsn, $username, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo->query('select 1');
+
+        return true;
     }
 
     return false;
@@ -417,8 +440,8 @@ function dblayerEnvFirst(array $keys): ?string
 {
     foreach ($keys as $key) {
         $value = getenv($key);
-        if ($value !== false && trim((string) $value) !== '') {
-            return trim((string) $value);
+        if ($value !== false && trim($value) !== '') {
+            return trim($value);
         }
     }
 

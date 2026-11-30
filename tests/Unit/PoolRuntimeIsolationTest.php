@@ -13,10 +13,10 @@ function dblayerRuntimeIsolationPoolManager(int $maxConnections = 2, array $over
         'min_connections' => 0,
         'max_connections' => $maxConnections,
     ]);
-    $pool->addConfig('default', ConnectionConfig::fromArray(array_replace_recursive([
+    $pool->addConfig('default', ConnectionConfig::fromArray(dblayerStringKeyedConfig(array_replace_recursive([
         'driver' => 'sqlite',
         'database' => ':memory:',
-    ], $overrides)));
+    ], $overrides))));
 
     return new PoolManager($pool);
 }
@@ -41,6 +41,8 @@ it('keeps interleaved fiber checkouts on distinct active connections', function 
     $first->start();
     $second->start();
 
+    \PHPUnit\Framework\Assert::assertIsInt($ids['first'] ?? null);
+    \PHPUnit\Framework\Assert::assertIsInt($ids['second'] ?? null);
     expect($ids['first'])->not->toBe($ids['second'])
         ->and($manager->getPool()->getStats()['active_connections'])->toBe(2);
 
@@ -156,7 +158,7 @@ it('reconciles expired idle handles before reporting warm readiness', function (
     /** @var array<string,array<int,array{connection:\Infocyph\DBLayer\Connection\Connection,idle_since:float}>> $idle */
     $idle = $idleProperty->getValue($pool);
     foreach ($idle['main'] as &$data) {
-        $data['idle_since'] = microtime(true) - 2;
+        $data['idle_since'] = microtime(true) - 2.0;
     }
     unset($data);
     $idleProperty->setValue($pool, $idle);

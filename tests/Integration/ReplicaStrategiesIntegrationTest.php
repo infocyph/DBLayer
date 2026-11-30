@@ -45,10 +45,10 @@ it('fails over to a healthy replica when weighted target is unhealthy', function
     $rows = $connection->select('select 1 as ok');
 
     expect($rows)->toHaveCount(1);
-    expect((int) ($rows[0]['ok'] ?? 0))->toBe(1);
+    expect(dblayerTestInt($rows[0]['ok'] ?? null))->toBe(1);
 
     $info = $connection->getReadReplicaInfo();
-    expect($info['strategy'] ?? null)->toBe('weighted');
+    expect($info['strategy'])->toBe('weighted');
     expect($info['selected_index'] ?? null)->toBe(0);
 })->with('dblayer_drivers');
 

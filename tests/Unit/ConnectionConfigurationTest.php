@@ -59,7 +59,7 @@ it('rejects built-in options that do not apply to the selected driver', function
     array $config,
     string $message,
 ): void {
-    expect(static fn(): ConnectionConfig => ConnectionConfig::fromArray($config))
+    expect(static fn(): ConnectionConfig => ConnectionConfig::fromArray(dblayerStringKeyedConfig($config)))
         ->toThrow(ConnectionException::class, $message);
 })->with([
     'mysql schema' => [[
@@ -269,11 +269,11 @@ it('enables native SQL Server numeric result types when the driver supports them
 });
 
 it('enforces SQL Server TLS and application-intent configuration', function (array $override): void {
-    expect(static fn(): ConnectionConfig => ConnectionConfig::fromArray(array_replace_recursive([
+    expect(static fn(): ConnectionConfig => ConnectionConfig::fromArray(dblayerStringKeyedConfig(array_replace_recursive([
         'driver' => 'mssql',
         'database' => 'app',
         'username' => 'app',
-    ], $override)))->toThrow(ConnectionException::class);
+    ], $override))))->toThrow(ConnectionException::class);
 })->with([
     'unencrypted required transport' => [[
         'encrypt' => false,
@@ -350,10 +350,10 @@ it('accepts only null or sufficiently long cursor signing keys', function (): vo
 });
 
 it('rejects invalid strategies replicas security limits and allowlist regexes', function (array $override): void {
-    expect(fn() => new ConnectionConfig(array_replace_recursive([
+    expect(fn() => new ConnectionConfig(dblayerStringKeyedConfig(array_replace_recursive([
         'driver' => 'sqlite',
         'database' => ':memory:',
-    ], $override)))->toThrow(ConnectionException::class);
+    ], $override))))->toThrow(ConnectionException::class);
 })->with([
     'unknown read strategy' => [['read_strategy' => 'fastest']],
     'non-positive replica weight' => [['read' => [['database' => ':memory:', 'weight' => 0]]]],

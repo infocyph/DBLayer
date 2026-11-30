@@ -13,10 +13,10 @@ use Infocyph\DBLayer\Security\SecurityValidator;
 /** @param array<string,mixed> $overrides */
 function dblayerBatchBConnection(array $overrides = []): Connection
 {
-    return new Connection(ConnectionConfig::fromArray(array_replace_recursive([
+    return new Connection(ConnectionConfig::fromArray(dblayerStringKeyedConfig(array_replace_recursive([
         'driver' => 'sqlite',
         'database' => ':memory:',
-    ], $overrides)), 'batch-b');
+    ], $overrides))), 'batch-b');
 }
 
 /** @param array<string,mixed> $overrides */
@@ -38,17 +38,17 @@ it('enforces cancellation and deadlines on warm cache hits and composes nested c
 
     expect($query->get())->toHaveCount(2);
 
-    expect(fn() => $connection->withQueryCancellation(
+    expect(fn(): mixed => $connection->withQueryCancellation(
         static fn(): bool => true,
         static fn(): array => $query->get(),
     ))->toThrow(ConnectionException::class);
 
-    expect(fn() => $connection->withQueryDeadline(
+    expect(fn(): mixed => $connection->withQueryDeadline(
         0.0,
         static fn(): array => $query->get(),
     ))->toThrow(ConnectionException::class);
 
-    expect(fn() => $connection->withQueryCancellation(
+    expect(fn(): mixed => $connection->withQueryCancellation(
         static fn(): bool => true,
         fn(): mixed => $connection->withQueryCancellation(
             static fn(): bool => false,

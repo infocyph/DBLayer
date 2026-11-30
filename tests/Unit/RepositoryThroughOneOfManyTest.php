@@ -280,8 +280,7 @@ it('loads has-one-through relations without introducing entity state', function 
 
     \PHPUnit\Framework\Assert::assertIsArray($country['profile']);
 
-    expect($country['profile'])->toBeArray()
-        ->and($country['profile']['bio'])->toBe('Country Two Profile');
+    expect($country['profile']['bio'])->toBe('Country Two Profile');
 });
 
 it('supports aggregates and existence filters on through relations', function (): void {

@@ -140,7 +140,7 @@ it('exposes ArrayKit collection contracts and bounded ordered repository batches
     expect($lazy)->toBeInstanceOf(LazyCollection::class);
     expect(array_column($lazy->take(2)->all(), 'id'))->toBe([1, 2]);
     expect($found)->toBeInstanceOf(Collection::class);
-    expect(array_map('intval', array_column($found->all(), 'id')))->toBe([4, 1, 1, 4, 3]);
+    expect(array_map(dblayerTestInt(...), array_column($found->all(), 'id')))->toBe([4, 1, 1, 4, 3]);
     expect(function_exists('collect'))->toBeFalse();
     expect(class_exists('Infocyph\\DBLayer\\Support\\Collection'))->toBeFalse();
 })->with('dblayer_drivers');

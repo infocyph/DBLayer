@@ -1281,8 +1281,7 @@ it('stores failed-query telemetry with redacted sql and binding context by defau
     ))->toThrow(ConnectionException::class);
 
     $snapshot = DB::telemetry();
-    /** @var list<array<string,mixed>> $queries */
-    $queries = is_array($snapshot['queries'] ?? null) ? $snapshot['queries'] : [];
+    $queries = $snapshot['queries'];
     $failed = end($queries);
 
     expect(is_array($failed))->toBeTrue();
@@ -1717,7 +1716,9 @@ it('emits one final success event after retry recovery and no duplicate success 
     expect($executing)->toBe(1);
     expect($executed)->toBe(0);
     expect($failed)->toHaveCount(1);
-    expect($failed[0]->attempts)->toBe(5);
+    $event = reset($failed);
+    Assert::assertInstanceOf(QueryFailed::class, $event);
+    expect($event->attempts)->toBe(5);
 });
 
 it('suppresses query lifecycle events inside withoutQueryEvents wrapper', function (): void {
@@ -1893,6 +1894,7 @@ it('supports external distributed rate limit callback configuration', function (
             'queries_per_minute' => 0,
             'rate_limit_key' => 'distributed:' . $driver,
             'rate_limit_callback' => static function (string $identifier, array $limits): bool {
+                /** @var int $attempts */
                 static $attempts = 0;
                 $attempts++;
 

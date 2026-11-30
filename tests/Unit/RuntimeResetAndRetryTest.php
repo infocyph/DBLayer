@@ -35,7 +35,7 @@ it('clears runtime-only facade state and preserves connection configs', function
     expect(DB::hasConnection('runtime_reset'))->toBeTrue();
     expect(DB::getQueryLog())->toBe([]);
     expect(DB::profiler()->profiles())->toBe([]);
-    expect((int) (DB::telemetry()['summary']['query_count'] ?? 0))->toBe(0);
+    expect(DB::telemetry()['summary']['query_count'])->toBe(0);
 
     DB::select('select 1', [], 'runtime_reset');
 

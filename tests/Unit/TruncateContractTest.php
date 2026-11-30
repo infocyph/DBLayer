@@ -6,7 +6,7 @@ use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 
 it('compiles truncate without cascade or identity reset for every dialect', function (array $config, string $expected): void {
-    $connection = new Connection(new ConnectionConfig($config), 'truncate-contract');
+    $connection = new Connection(new ConnectionConfig(dblayerStringKeyedConfig($config)), 'truncate-contract');
     $compiled = $connection->getCompiler()->compile(
         $connection->table('parent_rows')->toTruncatePayload(),
     );
