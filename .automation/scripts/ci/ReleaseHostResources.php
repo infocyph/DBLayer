@@ -52,7 +52,8 @@ final class ReleaseHostResources
         }
         $children = file_get_contents($file);
         $pids = [];
-        foreach (preg_split('/\s+/', trim((string) $children), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $child) {
+        $parts = preg_split('/\s+/', trim((string) $children), -1, PREG_SPLIT_NO_EMPTY);
+        foreach ($parts === false ? [] : $parts as $child) {
             $childPid = (int) $child;
             if ($childPid > 0) {
                 $pids[] = $childPid;
@@ -121,8 +122,8 @@ final class ReleaseHostResources
         }
 
         return [
-            'user_seconds' => $values['ru_utime.tv_sec'] + $values['ru_utime.tv_usec'] / 1_000_000,
-            'system_seconds' => $values['ru_stime.tv_sec'] + $values['ru_stime.tv_usec'] / 1_000_000,
+            'user_seconds' => (float) $values['ru_utime.tv_sec'] + (float) $values['ru_utime.tv_usec'] / 1_000_000.0,
+            'system_seconds' => (float) $values['ru_stime.tv_sec'] + (float) $values['ru_stime.tv_usec'] / 1_000_000.0,
         ];
     }
 
@@ -182,7 +183,8 @@ final class ReleaseHostResources
     {
         $directory = '/proc/' . $pid . '/fd';
         $count = 0;
-        foreach (glob($directory . '/*') ?: [] as $file) {
+        $files = glob($directory . '/*');
+        foreach ($files === false ? [] : $files as $file) {
             if (!is_link($file)) {
                 continue;
             }

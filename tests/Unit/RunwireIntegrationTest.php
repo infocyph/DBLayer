@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+namespace Infocyph\DBLayer\Tests\Unit;
+
+use Fiber;
+use LogicException;
+use WeakMap;
 use Infocyph\CacheLayer\Integration\Runwire\RunwireIntegration as CacheRunwireIntegration;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
@@ -315,10 +320,6 @@ it('keeps concurrent Runwire requests on distinct pooled connections', function 
 
             $firstResult = $first->await();
             $secondResult = $second->await();
-            \PHPUnit\Framework\Assert::assertIsArray($firstResult);
-            \PHPUnit\Framework\Assert::assertIsArray($secondResult);
-            \PHPUnit\Framework\Assert::assertIsInt($firstResult[0]);
-            \PHPUnit\Framework\Assert::assertIsInt($secondResult[0]);
 
             return [[$firstResult[0], $firstResult[1], $firstResult[2]], [$secondResult[0], $secondResult[1], $secondResult[2]]];
         },
@@ -386,7 +387,7 @@ it('resolves a passed provider for native raw compiled transactional and lazy op
         $request->cancel(CancellationReason::HOST_CANCELLED);
         expect(fn(): mixed => $connection->scalar('select 1'))->toThrow(ConnectionException::class)
             ->and(fn(): mixed => $connection->table('items')->get())->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
-            ->and(fn() => $connection->transaction(static fn(): bool => true))->toThrow(ConnectionException::class)
+            ->and(fn(): mixed => $connection->transaction(static fn(): bool => true))->toThrow(ConnectionException::class)
             ->and(fn() => iterator_to_array($rows))->toThrow(ConnectionException::class)
             ->and(fn() => iterator_to_array($unbuffered))->toThrow(ConnectionException::class);
         $context = null;
@@ -451,7 +452,10 @@ it('rejects an overlapping carrier instead of borrowing another requests provide
     $runtime = RuntimeContext::standalone();
     $one = RequestContext::create($runtime);
     $two = RequestContext::create($runtime);
-    /** @var WeakMap<Fiber,\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext> $contexts */
+    /**
+     * @phpstan-var WeakMap<Fiber<mixed,mixed,mixed,mixed>,\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext> $contexts
+     * @psalm-var WeakMap<Fiber<mixed>,\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext> $contexts
+     */
     $contexts = new WeakMap();
     $connection->setRunwireContextProvider(static function () use ($contexts): ?\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext {
         $fiber = Fiber::getCurrent();
@@ -461,7 +465,8 @@ it('rejects an overlapping carrier instead of borrowing another requests provide
     $first = new Fiber(static fn(): mixed => $connection->scalar('select 1'));
     $second = new Fiber(static fn(): mixed => $connection->scalar('select 2'));
     $contexts[$first] = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $one);
-    $contexts[$second] = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $two);
+    $secondContext = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $two);
+    $contexts[$second] = $secondContext;
     $listener = static function () use ($first): void {
         if (Fiber::getCurrent() === $first) {
             Fiber::suspend();
@@ -474,7 +479,7 @@ it('rejects an overlapping carrier instead of borrowing another requests provide
         $first->resume();
         expect($first->getReturn())->toBe(1);
         $retry = new Fiber(static fn(): mixed => $connection->scalar('select 2'));
-        $contexts[$retry] = $contexts[$second];
+        $contexts[$retry] = $secondContext;
         $retry->start();
         expect($retry->getReturn())->toBe(2)->and($connection->runwireBinding())->toBeNull();
     } finally {

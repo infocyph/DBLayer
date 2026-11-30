@@ -35,7 +35,7 @@ final class ReleaseHostComparator
                 continue;
             }
 
-            $comparison = $this->compareRuns((int) $concurrency, $baselineRuns, $candidateRuns);
+            $comparison = $this->compareRuns($concurrency, $baselineRuns, $candidateRuns);
             $comparisons[] = $comparison;
 
             foreach ($comparison['failures'] as $failure) {
@@ -121,7 +121,7 @@ final class ReleaseHostComparator
             );
         }
 
-        $rssLimit = max($baselineRss * 1.20, $baselineRss + (8 * 1024 * 1024));
+        $rssLimit = max($baselineRss * 1.20, $baselineRss + 8_388_608.0);
         if ($candidateRss > $rssLimit) {
             $failures[] = sprintf(
                 'Concurrency %d median RSS %.0f exceeds %.0f byte budget.',
@@ -382,13 +382,34 @@ function releaseCompareRequiredOption(array $options, string $key): string
     return $value;
 }
 
+/** @param array<array-key,mixed> $options */
+function releaseCompareNumericOption(array $options, string $key, int|float $default): int|float
+{
+    if (!array_key_exists($key, $options)) {
+        return $default;
+    }
+    $value = $options[$key];
+    if (!is_string($value) || !is_numeric($value)) {
+        throw new InvalidArgumentException("Invalid numeric --{$key} option.");
+    }
+    $numeric = (float) $value;
+    if (!is_finite($numeric)) {
+        throw new InvalidArgumentException("Non-finite --{$key} option.");
+    }
+
+    return is_int($default) ? (int) $numeric : $numeric;
+}
+
 $options = getopt('', ['baseline:', 'candidate:', 'output:', 'max-regression::', 'baseline-revision:', 'candidate-revision:']);
+if ($options === false) {
+    throw new InvalidArgumentException('Unable to parse command-line options.');
+}
 
 (new ReleaseHostComparator(
     releaseCompareRequiredOption($options, 'baseline'),
     releaseCompareRequiredOption($options, 'candidate'),
     releaseCompareRequiredOption($options, 'output'),
-    max(0.0, (float) ($options['max-regression'] ?? 2.0)),
+    max(0.0, (float) releaseCompareNumericOption($options, 'max-regression', 2.0)),
     releaseCompareRequiredOption($options, 'baseline-revision'),
     releaseCompareRequiredOption($options, 'candidate-revision'),
 ))->run();

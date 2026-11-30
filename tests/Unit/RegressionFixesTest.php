@@ -1666,7 +1666,7 @@ it('emits one final success event after retry recovery and no duplicate success 
     $table = dblayerTable('retry_events_items');
 
     $executed = 0;
-    $failed = [];
+    $failed = new \ArrayObject();
     $executing = 0;
 
     Events::listen('db.query.executing', static function () use (&$executing): void {
@@ -1701,7 +1701,7 @@ it('emits one final success event after retry recovery and no duplicate success 
     expect($failed)->toHaveCount(0);
 
     $executed = 0;
-    $failed = [];
+    $failed->exchangeArray([]);
     $executing = 0;
 
     expect(static function () use ($connection): void {
@@ -1716,7 +1716,7 @@ it('emits one final success event after retry recovery and no duplicate success 
     expect($executing)->toBe(1);
     expect($executed)->toBe(0);
     expect($failed)->toHaveCount(1);
-    $event = reset($failed);
+    $event = $failed[0] ?? null;
     Assert::assertInstanceOf(QueryFailed::class, $event);
     expect($event->attempts)->toBe(5);
 });

@@ -161,11 +161,11 @@ final class ReleaseRunwireSoak
     {
         return ConnectionConfig::fromArray([
             'driver' => 'pgsql',
-            'host' => getenv('DBLAYER_PERF_HOST') ?: '127.0.0.1',
-            'port' => (int) (getenv('DBLAYER_PERF_PORT') ?: 5432),
-            'database' => getenv('DBLAYER_PERF_DATABASE') ?: 'dblayer_perf',
-            'username' => getenv('DBLAYER_PERF_USER') ?: 'dblayer',
-            'password' => getenv('DBLAYER_PERF_PASSWORD') ?: 'dblayer',
+            'host' => releaseSoakEnv('DBLAYER_PERF_HOST', '127.0.0.1'),
+            'port' => (int) (releaseSoakEnv('DBLAYER_PERF_PORT', '5432')),
+            'database' => releaseSoakEnv('DBLAYER_PERF_DATABASE', 'dblayer_perf'),
+            'username' => releaseSoakEnv('DBLAYER_PERF_USER', 'dblayer'),
+            'password' => releaseSoakEnv('DBLAYER_PERF_PASSWORD', 'dblayer'),
             'statement_cache_enabled' => true,
             'statement_cache_size' => 32,
         ]);
@@ -223,7 +223,7 @@ final class ReleaseRunwireSoak
         $lease->release();
         unset($originalPdo);
         $started = hrtime(true);
-        $endAt = $started + (int) ($this->durationSeconds * 500_000_000);
+        $endAt = $started + (int) ($this->durationSeconds * 500_000_000.0);
         $counts = $this->emptyPhaseCounts();
 
         try {
@@ -518,9 +518,9 @@ final class ReleaseRunwireSoak
             };
             $connection = $lease->connection();
             $connection->getPdo()->exec("set lock_timeout = '5ms'");
-            $value = $connection->withRunwire($runtime, fn() => $connection->withQueryRetryPolicy(
+            $value = $connection->withRunwire($runtime, fn(): mixed => $connection->withQueryRetryPolicy(
                 $policy,
-                fn() => $connection->scalar('select id from release_soak_items where id = 1 for update'),
+                fn(): mixed => $connection->scalar('select id from release_soak_items where id = 1 for update'),
             ), scope: $scope);
 
             return ($value === 1 || $value === '1') && $attempts === 1;
@@ -639,7 +639,35 @@ function releaseSoakRequiredOption(array $options, string $key): string
     return $value;
 }
 
+/** @param array<array-key,mixed> $options */
+function releaseSoakNumericOption(array $options, string $key, int|float $default): int|float
+{
+    if (!array_key_exists($key, $options)) {
+        return $default;
+    }
+    $value = $options[$key];
+    if (!is_string($value) || !is_numeric($value)) {
+        throw new InvalidArgumentException("Invalid numeric --{$key} option.");
+    }
+    $numeric = (float) $value;
+    if (!is_finite($numeric)) {
+        throw new InvalidArgumentException("Non-finite --{$key} option.");
+    }
+
+    return is_int($default) ? (int) $numeric : $numeric;
+}
+
+function releaseSoakEnv(string $key, string $default): string
+{
+    $value = getenv($key);
+
+    return $value === false || $value === '' ? $default : $value;
+}
+
 $options = getopt('', ['project:', 'output:', 'requests::', 'concurrency::', 'duration::', 'revision:']);
+if ($options === false) {
+    throw new InvalidArgumentException('Unable to parse command-line options.');
+}
 $projectOption = releaseSoakRequiredOption($options, 'project');
 $project = realpath($projectOption);
 if (!is_string($project)) {
@@ -649,8 +677,8 @@ if (!is_string($project)) {
 (new ReleaseRunwireSoak(
     $project,
     releaseSoakRequiredOption($options, 'output'),
-    max(1_000, (int) ($options['requests'] ?? 3_000)),
-    max(2, (int) ($options['concurrency'] ?? 4)),
-    max(1.0, (float) ($options['duration'] ?? 300.0)),
+    max(1_000, (int) releaseSoakNumericOption($options, 'requests', 3_000)),
+    max(2, (int) releaseSoakNumericOption($options, 'concurrency', 4)),
+    max(1.0, (float) releaseSoakNumericOption($options, 'duration', 300.0)),
     releaseSoakRequiredOption($options, 'revision'),
 ))->run();

@@ -88,7 +88,8 @@ final class ReleaseHostWorkload
     {
         $extensions = [];
         foreach (get_loaded_extensions() as $extension) {
-            $extensions[$extension] = phpversion($extension) ?: 'builtin';
+            $version = phpversion($extension);
+            $extensions[$extension] = $version === false || $version === '' ? 'builtin' : $version;
         }
         ksort($extensions);
         $cpu = file_get_contents('/proc/cpuinfo');
@@ -119,11 +120,11 @@ final class ReleaseHostWorkload
     {
         return new Connection(ConnectionConfig::fromArray([
             'driver' => 'pgsql',
-            'host' => getenv('DBLAYER_PERF_HOST') ?: '127.0.0.1',
-            'port' => (int) (getenv('DBLAYER_PERF_PORT') ?: 5432),
-            'database' => getenv('DBLAYER_PERF_DATABASE') ?: 'dblayer_perf',
-            'username' => getenv('DBLAYER_PERF_USER') ?: 'dblayer',
-            'password' => getenv('DBLAYER_PERF_PASSWORD') ?: 'dblayer',
+            'host' => releaseHostEnv('DBLAYER_PERF_HOST', '127.0.0.1'),
+            'port' => (int) (releaseHostEnv('DBLAYER_PERF_PORT', '5432')),
+            'database' => releaseHostEnv('DBLAYER_PERF_DATABASE', 'dblayer_perf'),
+            'username' => releaseHostEnv('DBLAYER_PERF_USER', 'dblayer'),
+            'password' => releaseHostEnv('DBLAYER_PERF_PASSWORD', 'dblayer'),
             'statement_cache_enabled' => true,
             'statement_cache_size' => 64,
         ]), $name);
@@ -257,7 +258,7 @@ final class ReleaseHostWorkload
             'trial' => $this->pair > 0 ? $this->pair : $trial,
             'successful_requests' => $successes,
             'errors' => $errors,
-            'successful_rps' => $successes / $this->durationSeconds,
+            'successful_rps' => (float) $successes / $this->durationSeconds,
             'p50_ms' => $this->percentile($latencies, 0.50),
             'p95_ms' => $this->percentile($latencies, 0.95),
             'p99_ms' => $this->percentile($latencies, 0.99),
@@ -280,7 +281,7 @@ final class ReleaseHostWorkload
             return 0.0;
         }
 
-        $index = (int) floor((count($sorted) - 1) * $quantile);
+        $index = (int) floor((float) (count($sorted) - 1) * $quantile);
 
         return $sorted[$index];
     }
@@ -354,7 +355,7 @@ final class ReleaseHostWorkload
     /** @return array<string,mixed> */
     private function runTrial(int $concurrency, int $trial): array
     {
-        $directory = sys_get_temp_dir() . '/dblayer-release-host-' . getmypid() . '-' . $concurrency . '-' . $trial;
+        $directory = sys_get_temp_dir() . '/dblayer-release-host-' . ReleaseHostResources::pid() . '-' . $concurrency . '-' . $trial;
         if (!mkdir($directory, 0700, true) && !is_dir($directory)) {
             throw new RuntimeException("Unable to create trial directory: {$directory}");
         }
@@ -521,7 +522,35 @@ function releaseHostRequiredOption(array $options, string $key): string
     return $value;
 }
 
+/** @param array<array-key,mixed> $options */
+function releaseHostNumericOption(array $options, string $key, int|float $default): int|float
+{
+    if (!array_key_exists($key, $options)) {
+        return $default;
+    }
+    $value = $options[$key];
+    if (!is_string($value) || !is_numeric($value)) {
+        throw new InvalidArgumentException("Invalid numeric --{$key} option.");
+    }
+    $numeric = (float) $value;
+    if (!is_finite($numeric)) {
+        throw new InvalidArgumentException("Non-finite --{$key} option.");
+    }
+
+    return is_int($default) ? (int) $numeric : $numeric;
+}
+
+function releaseHostEnv(string $key, string $default): string
+{
+    $value = getenv($key);
+
+    return $value === false || $value === '' ? $default : $value;
+}
+
 $options = getopt('', ['project:', 'output:', 'duration::', 'trials::', 'concurrency::', 'revision::', 'warmup::', 'pair::']);
+if ($options === false) {
+    throw new InvalidArgumentException('Unable to parse command-line options.');
+}
 $projectOption = releaseHostRequiredOption($options, 'project');
 $project = realpath($projectOption);
 if (!is_string($project)) {
@@ -529,8 +558,8 @@ if (!is_string($project)) {
 }
 
 $output = releaseHostRequiredOption($options, 'output');
-$duration = max(1.0, (float) ($options['duration'] ?? 3.0));
-$trials = max(1, (int) ($options['trials'] ?? 3));
+$duration = max(1.0, (float) releaseHostNumericOption($options, 'duration', 3.0));
+$trials = max(1, (int) releaseHostNumericOption($options, 'trials', 3));
 $concurrency = explode(',', releaseHostRequiredOption($options + ['concurrency' => '1,2,4'], 'concurrency'));
 
 (new ReleaseHostWorkload(
@@ -539,7 +568,7 @@ $concurrency = explode(',', releaseHostRequiredOption($options + ['concurrency' 
     $duration,
     $trials,
     releaseHostRequiredOption($options, 'revision'),
-    max(0.0, (float) ($options['warmup'] ?? 1.0)),
-    max(0, (int) ($options['pair'] ?? 0)),
+    max(0.0, (float) releaseHostNumericOption($options, 'warmup', 1.0)),
+    max(0, (int) releaseHostNumericOption($options, 'pair', 0)),
     $concurrency,
 ))->run();

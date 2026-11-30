@@ -19,9 +19,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 | B06w `5d165d5` | 93 | 1045 | 587 | [PHP 8.6 job 142037671852](https://github.com/infocyph/DBLayer/actions/jobs/142037671852) |
 | B06x `71b09d4` | 51 | 1034 | 578 | [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46472805484/job/142039468468) |
 | B06y `f76637c` | 33 | 1017 | 571 | [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46474409208/job/142044670864) |
-| B06z `4dab3e5` | pending | pending | pending | [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/46474843870) |
+| B06z `4dab3e5` | 33 | 966 | 571 | [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46474843870/job/142046703526) |
 
-Latest verified reduction since B06o: PHPStan 553 (94.4%); Psalm errors 70. Counts are analyzer output, not a count of independently verified fixes.
+Latest verified reduction since B06o: PHPStan 553 (94.4%); Psalm errors 121. Counts are analyzer output, not a count of independently verified fixes.
 
 - B06z documentation and downstream smoke succeeded; clean installation succeeded. Analysis, six functional QA cells, three microbenchmarks and [release performance](https://github.com/infocyph/DBLayer/actions/runs/46474843329) were running at the evidence snapshot.
 - Last completed full functional QA: B06x, all six stable/lowest PHP 8.4/8.5/8.6 cells passed; clean install, benchmarks, docs and downstream smoke passed. B06y QA cancelled on supersession, not a pass or functional failure.
@@ -99,6 +99,8 @@ Latest verified reduction since B06o: PHPStan 553 (94.4%); Psalm errors 70. Coun
 - [x] B06y: continue PHPStan fixture and exception contracts and adjacent Psalm findings; validate string-keyed configuration without discarding values, consolidate native PDO probing, type coroutine results and event payloads, remove duplicate assertions only where equivalent explicit checks already exist. At 71b09d4: PHPStan 51, Psalm 1034, 578 other Psalm issues (job 142039468468), all six QA cells, docs, smoke, clean install and microbenchmarks passed. Intentional negative tests, runtime type assertions and QueryBuilder complexity remain open for separate review. No detector modifications. Hosted verification pending. FLOW-02/TYPE/OPS.
 
 - [x] B06z: normalize numeric operand types for health checks, percentile interpolation, telemetry, executor timing, monitoring and profiler; remove proven redundant internal casts and test count casts; preserve public boundary coercions, all assertions, output formats and performance thresholds. Target 50 baseline Psalm diagnostic locations or related expressions, hosted verification pending. FLOW-02/TYPE/OBS/PERF.
+
+- [x] B07a: release CLI parsing rejects invalid/repeated numeric options and explicit getenv/false handling; retain performance budgets and workload defaults. Namespace actual white-box Runwire/stream tests in existing test namespace, preserve provider identity, clarify typed coroutine results and event accumulation. Target approximately 65 baseline PHPStan/Psalm sites; B06z PHPStan 33, Psalm 966 (51 fewer), clean install and benchmarks passed; QA cancelled on supersession. New hosted evidence pending. FLOW-02/TYPE/OPS/PERF.
 
 ## Rule evidence
 
