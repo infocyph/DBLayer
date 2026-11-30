@@ -286,16 +286,19 @@ it('does not advance managed state when native transaction start returns false',
     $pdo = new class extends PDO {
         public function __construct() {}
 
+        #[\Override]
         public function beginTransaction(): bool
         {
             return false;
         }
 
+        #[\Override]
         public function errorInfo(): array
         {
             return ['HY000', 1, 'synthetic transaction start failure'];
         }
 
+        #[\Override]
         public function inTransaction(): bool
         {
             return false;

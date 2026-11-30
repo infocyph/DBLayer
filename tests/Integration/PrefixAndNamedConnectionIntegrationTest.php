@@ -164,17 +164,20 @@ it('isolates schema relation and migration state by named connection', function 
         'posts',
     );
     $migration = new class implements Migration {
+        #[\Override]
         public function down(SchemaManager $schema, MigrationContext $context): void
         {
             $context->checkpoint();
             $schema->dropIfExists('migration_items');
         }
 
+        #[\Override]
         public function id(): string
         {
             return '20260729000000_named_connection';
         }
 
+        #[\Override]
         public function up(SchemaManager $schema, MigrationContext $context): void
         {
             $context->checkpoint();

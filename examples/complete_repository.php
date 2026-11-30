@@ -42,6 +42,7 @@ final class CommentRepository extends TableRepository
 
     protected static string $table = 'example_comments';
 
+    #[\Override]
     protected static function casts(): array
     {
         return [
@@ -124,6 +125,7 @@ final class PostRepository extends TableRepository
         'published_at',
     ];
 
+    #[\Override]
     protected static function casts(): array
     {
         return [
@@ -140,6 +142,7 @@ final class PostRepository extends TableRepository
         ];
     }
 
+    #[\Override]
     protected static function configureRepository(QueryRepository $repository): QueryRepository
     {
         $repository
@@ -170,6 +173,7 @@ final class PostRepository extends TableRepository
     }
 
     /** @return array<string,callable(QueryBuilder):void> */
+    #[\Override]
     protected static function globalScopes(): array
     {
         return [
@@ -180,6 +184,7 @@ final class PostRepository extends TableRepository
     }
 
     /** @return array<string,RelationDefinition> */
+    #[\Override]
     protected static function relations(): array
     {
         return [

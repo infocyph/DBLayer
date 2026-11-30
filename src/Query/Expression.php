@@ -25,6 +25,7 @@ final readonly class Expression implements \Stringable
     /**
      * Get the string representation.
      */
+    #[\Override]
     public function __toString(): string
     {
         return $this->getValue();

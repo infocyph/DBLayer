@@ -18,17 +18,20 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 DB::addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
 
 $migration = new class implements Migration {
+    #[\Override]
     public function down(SchemaManager $schema, MigrationContext $context): void
     {
         $context->checkpoint();
         $schema->dropIfExists('accounts');
     }
 
+    #[\Override]
     public function id(): string
     {
         return '20260729000000_create_accounts';
     }
 
+    #[\Override]
     public function up(SchemaManager $schema, MigrationContext $context): void
     {
         $context->checkpoint();
@@ -48,6 +51,7 @@ $runner->run();
 var_export($runner->status());
 
 $seeder = new class implements Seeder {
+    #[\Override]
     public function run(Connection $connection, SeedContext $context): void
     {
         $connection->table('accounts')->insert([

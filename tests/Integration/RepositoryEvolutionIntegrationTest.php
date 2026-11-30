@@ -32,12 +32,14 @@ final class RepositoryMatrixPost extends TableRepository
 
     protected static string $updatedAt = 'updated_on';
 
+    #[\Override]
     protected static function casts(): array
     {
         return ['active' => 'bool'];
     }
 
     /** @return array<string,callable(QueryBuilder):void> */
+    #[\Override]
     protected static function globalScopes(): array
     {
         return [
@@ -48,6 +50,7 @@ final class RepositoryMatrixPost extends TableRepository
     }
 
     /** @return array<string,RelationDefinition> */
+    #[\Override]
     protected static function relations(): array
     {
         return [

@@ -26,11 +26,13 @@ class TableRepositoryBoundUser extends TableRepository
         parent::__construct($attributes);
     }
 
+    #[\Override]
     protected static function casts(): array
     {
         return ['active' => 'integer'];
     }
 
+    #[\Override]
     protected static function configureRepository(Repository $repository): Repository
     {
         return $repository->forTenant(10)->enableSoftDeletes();

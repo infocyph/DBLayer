@@ -25,11 +25,13 @@ final class User extends TableRepository
 
     protected static array $updatable = ['name', 'active'];
 
+    #[\Override]
     protected static function casts(): array
     {
         return ['active' => 'boolean'];
     }
 
+    #[\Override]
     protected static function configureRepository(Repository $repository): Repository
     {
         return $repository->forTenant(10)->enableSoftDeletes();

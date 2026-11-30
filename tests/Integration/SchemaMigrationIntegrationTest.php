@@ -30,16 +30,19 @@ function schemaTestMigration(
             private readonly Closure $revert,
         ) {}
 
+        #[\Override]
         public function id(): string
         {
             return $this->migrationId;
         }
 
+        #[\Override]
         public function up(SchemaManager $schema, MigrationContext $context): void
         {
             ($this->apply)($schema, $context);
         }
 
+        #[\Override]
         public function down(SchemaManager $schema, MigrationContext $context): void
         {
             ($this->revert)($schema, $context);
@@ -323,16 +326,19 @@ it('refuses concurrent migration ownership', function (): void {
 it('stops a migration when its distributed lease is lost', function (): void {
     $connection = schemaTestConnection();
     $provider = new class implements LockProviderInterface {
+        #[\Override]
         public function acquire(string $key, float $waitSeconds, float $leaseSeconds = 30.0): LockHandle
         {
             return new LockHandle($key, (string) $waitSeconds, leaseSeconds: $leaseSeconds);
         }
 
+        #[\Override]
         public function refresh(?LockHandle $handle, float $leaseSeconds): bool
         {
             return $handle === null && $leaseSeconds > 0.0;
         }
 
+        #[\Override]
         public function release(?LockHandle $handle): void
         {
             if ($handle === null) {

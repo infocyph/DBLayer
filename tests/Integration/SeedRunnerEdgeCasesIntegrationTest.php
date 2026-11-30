@@ -26,6 +26,7 @@ function seedEdgeConnection(): Connection
 it('executes Seeder objects and generator manifests in order', function (): void {
     $connection = seedEdgeConnection();
     $objectSeeder = new class implements Seeder {
+        #[\Override]
         public function run(Connection $connection, SeedContext $context): void
         {
             if ($context->connection() !== $connection) {
@@ -78,6 +79,7 @@ it('rejects invalid seed definitions without executing later entries', function 
 it('executes nested seeders synchronously in one seed context', function (): void {
     $connection = seedEdgeConnection();
     $parent = new class implements Seeder {
+        #[\Override]
         public function run(Connection $connection, SeedContext $context): void
         {
             $connection->table('seed_items')->insert(['name' => 'parent-before']);
@@ -105,6 +107,7 @@ it('executes nested seeders synchronously in one seed context', function (): voi
 it('rolls back parent and child seed writes together', function (): void {
     $connection = seedEdgeConnection();
     $parent = new class implements Seeder {
+        #[\Override]
         public function run(Connection $connection, SeedContext $context): void
         {
             $connection->table('seed_items')->insert(['name' => 'parent']);

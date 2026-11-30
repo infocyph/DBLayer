@@ -34,16 +34,19 @@ function migrationEdgeDefinition(
             private readonly Closure $revert,
         ) {}
 
+        #[\Override]
         public function down(SchemaManager $schema, MigrationContext $context): void
         {
             ($this->revert)($schema, $context);
         }
 
+        #[\Override]
         public function id(): string
         {
             return $this->migrationId;
         }
 
+        #[\Override]
         public function up(SchemaManager $schema, MigrationContext $context): void
         {
             ($this->apply)($schema, $context);
@@ -177,16 +180,19 @@ it('always releases migration ownership after a failure', function (): void {
     $provider = new class implements LockProviderInterface {
         public int $releases = 0;
 
+        #[\Override]
         public function acquire(string $key, float $waitSeconds, float $leaseSeconds = 30.0): LockHandle
         {
             return new LockHandle($key, (string) $waitSeconds, leaseSeconds: $leaseSeconds);
         }
 
+        #[\Override]
         public function refresh(?LockHandle $handle, float $leaseSeconds): bool
         {
             return $handle instanceof LockHandle && $leaseSeconds > 0.0;
         }
 
+        #[\Override]
         public function release(?LockHandle $handle): void
         {
             if ($handle instanceof LockHandle) {
@@ -209,11 +215,13 @@ it('rolls back down work when the migration lease is lost after execution', func
     $provider = new class implements LockProviderInterface {
         public int $refreshes = 0;
 
+        #[\Override]
         public function acquire(string $key, float $waitSeconds, float $leaseSeconds = 30.0): LockHandle
         {
             return new LockHandle($key, (string) $waitSeconds, leaseSeconds: $leaseSeconds);
         }
 
+        #[\Override]
         public function refresh(?LockHandle $handle, float $leaseSeconds): bool
         {
             $this->refreshes++;
@@ -221,6 +229,7 @@ it('rolls back down work when the migration lease is lost after execution', func
             return $handle instanceof LockHandle && $leaseSeconds > 0.0 && $this->refreshes < 4;
         }
 
+        #[\Override]
         public function release(?LockHandle $handle): void {}
     };
     $migration = migrationEdgeCreateTable('20260729000000_down_lease', 'down_lease_items');
@@ -236,16 +245,19 @@ it('rolls back down work when the migration lease is lost after execution', func
 it('preserves the primary migration failure when lock release also fails', function (): void {
     $connection = migrationEdgeConnection();
     $provider = new class implements LockProviderInterface {
+        #[\Override]
         public function acquire(string $key, float $waitSeconds, float $leaseSeconds = 30.0): LockHandle
         {
             return new LockHandle($key, (string) $waitSeconds, leaseSeconds: $leaseSeconds);
         }
 
+        #[\Override]
         public function refresh(?LockHandle $handle, float $leaseSeconds): bool
         {
             return $handle instanceof LockHandle && $leaseSeconds > 0.0;
         }
 
+        #[\Override]
         public function release(?LockHandle $handle): void
         {
             if ($handle === null) {
@@ -295,18 +307,22 @@ it('documents mysql partial ddl failure behavior when the driver is available', 
 it('skips conditional migrations without applying or previewing them', function (): void {
     $connection = migrationEdgeConnection();
     $migration = new class implements ConditionalMigration {
+        #[\Override]
         public function down(SchemaManager $schema, MigrationContext $context): void {}
 
+        #[\Override]
         public function id(): string
         {
             return '20260729000000_disabled_feature';
         }
 
+        #[\Override]
         public function shouldRun(): bool
         {
             return false;
         }
 
+        #[\Override]
         public function up(SchemaManager $schema, MigrationContext $context): void
         {
             $context->checkpoint();

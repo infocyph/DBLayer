@@ -15,6 +15,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 - [ ] Structural/hot-path audit, docs, five-driver regressions, persistent-worker and release performance (2% limit).
 - [ ] External 334 database consumer tuples; no claim of qualification from library CI alone.
 
+- [ ] B06a: 53 explicit Override attributes at matching declarations in 14 files; baseline PHP 8.6 job 141957588186; no suppressions. Hosted QA/analyzer verification pending.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.
