@@ -63,7 +63,7 @@ it('supports CTEs and subquery sources', function (string $driver): void {
         ->selectRaw('sum(amount) as total_amount')
         ->get();
 
-    expect((int) ($rows[0]['total_amount'] ?? 0))->toBe(40);
+    expect(dblayerTestInt($rows[0]['total_amount'] ?? null))->toBe(40);
 
     $fromSubRows = DB::table($table, 'advanced_query_features')
         ->fromSub(static function ($query) use ($table): void {
@@ -72,7 +72,7 @@ it('supports CTEs and subquery sources', function (string $driver): void {
         ->selectRaw('count(*) as c')
         ->get();
 
-    expect((int) ($fromSubRows[0]['c'] ?? 0))->toBe(2);
+    expect(dblayerTestInt($fromSubRows[0]['c'] ?? null))->toBe(2);
 })->with('dblayer_drivers');
 
 it('supports window-function select helper', function (string $driver): void {
@@ -103,9 +103,9 @@ it('supports window-function select helper', function (string $driver): void {
         ->get();
 
     expect($rows)->toHaveCount(3);
-    expect((int) ($rows[0]['row_num'] ?? 0))->toBe(1);
-    expect((int) ($rows[1]['row_num'] ?? 0))->toBe(2);
-    expect((int) ($rows[2]['row_num'] ?? 0))->toBe(1);
+    expect(dblayerTestInt($rows[0]['row_num'] ?? null))->toBe(1);
+    expect(dblayerTestInt($rows[1]['row_num'] ?? null))->toBe(2);
+    expect(dblayerTestInt($rows[2]['row_num'] ?? null))->toBe(1);
 })->with('dblayer_drivers');
 
 it('supports upsertReturning fallback semantics', function (string $driver): void {
@@ -215,11 +215,11 @@ it('joins aggregate subqueries without changing outer join semantics', function 
 
     expect($rows)->toHaveCount(2)
         ->and($rows[0]['name'])->toBe('Active With Orders')
-        ->and((int) $rows[0]['total_orders'])->toBe(2)
-        ->and((int) $rows[0]['total_spent'])->toBe(100)
+        ->and(dblayerTestInt($rows[0]['total_orders']))->toBe(2)
+        ->and(dblayerTestInt($rows[0]['total_spent']))->toBe(100)
         ->and($rows[1]['name'])->toBe('Active Without Orders')
-        ->and((int) $rows[1]['total_orders'])->toBe(0)
-        ->and((int) $rows[1]['total_spent'])->toBe(0);
+        ->and(dblayerTestInt($rows[1]['total_orders']))->toBe(0)
+        ->and(dblayerTestInt($rows[1]['total_spent']))->toBe(0);
 })->with('dblayer_drivers');
 
 it('returns a native execution plan for builder and facade queries', function (string $driver): void {
@@ -334,14 +334,14 @@ it('resolves qualified derived projections without guessing computed aliases', f
 
     expect($query->getBindings())->toBe([1, 6])
         ->and($query->get())->toBe($native)
-        ->and(array_map('intval', $query->pluck('selected.id')))->toBe([1, 4])
-        ->and(array_map('intval', $query->pluck('selected.amount', 'selected.id')))->toBe([1 => 6, 4 => 8])
+        ->and(array_map(dblayerTestInt(...), $query->pluck('selected.id')))->toBe([1, 4])
+        ->and(array_map(dblayerTestInt(...), $query->pluck('selected.amount', 'selected.id')))->toBe([1 => 6, 4 => 8])
         ->and($query->pluck('foreign.id'))->toBe([null, null])
         ->and($source->count())->toBe(3);
 
     $aliased = $query->cloneBuilder()->addSelectAs('selected.amount', 'id');
     expect($aliased->pluck('selected.id'))->toBe([null, null])
-        ->and(array_map('intval', $aliased->pluck('id')))->toBe([6, 8]);
+        ->and(array_map(dblayerTestInt(...), $aliased->pluck('id')))->toBe([6, 8]);
 })->with('dblayer_drivers');
 
 it('supports tenant-bound structured recursive CTEs without relaxing raw SQL validation', function (string $driver): void {
@@ -371,7 +371,7 @@ it('supports tenant-bound structured recursive CTEs without relaxing raw SQL val
 
         expect($query->getBindings())->toBe([$root, $tenant, $depth]);
 
-        return array_map(static fn(array $row): array => [(int) $row['id'], (int) $row['depth']], $query->get());
+        return array_map(static fn(array $row): array => [dblayerTestInt($row['id']), dblayerTestInt($row['depth'])], $query->get());
     };
 
     expect($traverse(1, 1, 4))->toBe([[1, 0], [2, 1], [3, 2]])

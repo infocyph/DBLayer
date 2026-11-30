@@ -55,6 +55,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 - [ ] B06t: target 54 related PHPStan sites from job 142017666465 across migration status/lock identity, InterMix runtime binding and repository evolution suites. Assert real row/consumer/JSON boundaries, type scoped callbacks and known fixture properties, preserve relation/mutation and binding assertions. No production behavior or gate changes. Cumulative hosted verification pending. FLOW-02/TYPE/DATA.
 
+- [ ] B06u: target 51 baseline PHPStan sites across filtering example/parity and advanced query regression suites; use void builder callbacks, validate external filter types, cover disabled filters, require numeric results before conversion and validate decoded example output. Preserve native SQL and expected output assertions. At aaed2e7: PHPStan 262, Psalm 1063, 645 other Psalm issues (job 142021797979); all six QA cells, clean install, microbenchmarks, documentation, downstream smoke and release performance passed (run 46467806499). No runtime library or gate changes. Hosted verification pending. FLOW-02/TYPE/SEC.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.

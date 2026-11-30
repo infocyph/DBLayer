@@ -49,6 +49,14 @@ function dblayerReleasePostgresEnvironment(): array
     ];
 }
 
+/** Require a real numeric database result before normalizing driver-specific types. */
+function dblayerTestInt(mixed $value): int
+{
+    Assert::assertIsNumeric($value);
+
+    return (int) $value;
+}
+
 /** Remove only a test-owned path; never traverse directory symlinks. */
 function dblayerRemoveTestPath(string $path): void
 {

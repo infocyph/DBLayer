@@ -15,10 +15,16 @@ $writeDump = static function (mixed $value): void {
     fwrite(STDOUT, ($encoded === false ? '[unserializable]' : $encoded) . PHP_EOL);
 };
 
+$search = $_GET['search'] ?? null;
+$role = $_GET['role'] ?? null;
+if (($search !== null && !is_string($search)) || ($role !== null && !is_string($role))) {
+    throw new InvalidArgumentException('Search and role filters must be strings.');
+}
+
 $filters = [
-    'search' => $_GET['search'] ?? null,
+    'search' => $search,
     'activeOnly' => isset($_GET['only_active']),
-    'role' => $_GET['role'] ?? null,
+    'role' => $role,
 ];
 
 // Base query
@@ -29,27 +35,27 @@ $query = DB::table('users')
 // Conditionally add "active" filter
 $query = $query->when(
     $filters['activeOnly'],
-    static function (QueryBuilder $q): QueryBuilder {
-        return $q->where('active', '=', 1);
+    static function (QueryBuilder $q): void {
+        $q->where('active', '=', 1);
     },
 );
 
 // Conditionally add "role" filter
 $query = $query->when(
     $filters['role'] !== null,
-    static function (QueryBuilder $q) use ($filters): QueryBuilder {
-        return $q->where('role', '=', $filters['role']);
+    static function (QueryBuilder $q) use ($filters): void {
+        $q->where('role', '=', $filters['role']);
     },
 );
 
 // Conditionally add full-text-ish search on name/email
 $query = $query->when(
     isset($filters['search']) && $filters['search'] !== '',
-    static function (QueryBuilder $q) use ($filters): QueryBuilder {
-        $term = '%' . $filters['search'] . '%';
+    static function (QueryBuilder $q) use ($filters): void {
+        $term = '%' . ($filters['search'] ?? '') . '%';
 
-        return $q->where(function (QueryBuilder $inner) use ($term): QueryBuilder {
-            return $inner
+        $q->where(function (QueryBuilder $inner) use ($term): void {
+            $inner
               ->where('name', 'like', $term)
               ->orWhere('email', 'like', $term);
         });

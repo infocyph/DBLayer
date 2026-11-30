@@ -9,6 +9,7 @@ use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\SecurityException;
 use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Security\QueryValidator;
+use PHPUnit\Framework\Assert;
 use Symfony\Component\Process\Process;
 
 it('matches bootstrap example connection setup flow', function (string $driver): void {
@@ -165,7 +166,7 @@ it('matches chunking example flow', function (string $driver): void {
     ]);
 })->with('dblayer_drivers');
 
-it('matches filtering example flow', function (string $driver): void {
+it('matches filtering example flow', function (string $driver, bool $activeOnly, ?string $role, ?string $search, array $expected): void {
     dblayerAddConnectionForDriver($driver);
     $schemaDriver = dblayerConnectionDriver();
     $usersTable = dblayerTable('users');
@@ -195,9 +196,9 @@ it('matches filtering example flow', function (string $driver): void {
     ]);
 
     $filters = [
-        'search' => 'ali',
-        'activeOnly' => true,
-        'role' => 'admin',
+        'search' => $search,
+        'activeOnly' => $activeOnly,
+        'role' => $role,
     ];
 
     $query = DB::table($usersTable)
@@ -206,25 +207,25 @@ it('matches filtering example flow', function (string $driver): void {
 
     $query = $query->when(
         $filters['activeOnly'],
-        static function (QueryBuilder $q): QueryBuilder {
-            return $q->where('active', '=', 1);
+        static function (QueryBuilder $q): void {
+            $q->where('active', '=', 1);
         },
     );
 
     $query = $query->when(
         $filters['role'] !== null,
-        static function (QueryBuilder $q) use ($filters): QueryBuilder {
-            return $q->where('role', '=', $filters['role']);
+        static function (QueryBuilder $q) use ($filters): void {
+            $q->where('role', '=', $filters['role']);
         },
     );
 
     $query = $query->when(
         isset($filters['search']) && $filters['search'] !== '',
-        static function (QueryBuilder $q) use ($filters): QueryBuilder {
-            $term = '%' . $filters['search'] . '%';
+        static function (QueryBuilder $q) use ($filters): void {
+            $term = '%' . ($filters['search'] ?? '') . '%';
 
-            return $q->where(static function (QueryBuilder $inner) use ($term): QueryBuilder {
-                return $inner
+            $q->where(static function (QueryBuilder $inner) use ($term): void {
+                $inner
                     ->where('name', 'like', $term)
                     ->orWhere('email', 'like', $term);
             });
@@ -236,8 +237,12 @@ it('matches filtering example flow', function (string $driver): void {
         ->forPage(page: 1, perPage: 20)
         ->get();
 
-    expect(array_column($rows, 'email'))->toBe(['alice@example.com']);
-})->with('dblayer_drivers');
+    expect(array_column($rows, 'email'))->toBe($expected);
+})->with('dblayer_drivers')->with([
+    [true, 'admin', 'ali', ['alice@example.com']],
+    [false, null, null, ['bob@example.com', 'alina@example.com', 'alice@example.com']],
+    [true, null, '', ['bob@example.com', 'alice@example.com']],
+]);
 
 it('matches multi connections example flow', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'main');
@@ -283,7 +288,7 @@ it('matches multi connections example flow', function (string $driver): void {
         ->where('email', '=', 'hasan@example.com')
         ->first();
 
-    expect($user)->not->toBeNull();
+    Assert::assertIsArray($user);
 
     $events = DB::table($eventsTable, 'reporting')
         ->where('user_id', '=', $user['id'])
@@ -391,16 +396,16 @@ it('matches transactions example flow', function (string $driver): void {
         },
     );
 
-    expect((int) $orderId)->toBeGreaterThan(0);
+    expect(dblayerTestInt($orderId))->toBeGreaterThan(0);
     expect((int) DB::table($orderItemsTable)->count())->toBe(1);
 
     $main = DB::connection('main');
 
     $walletResult = $main->transaction(
         static function (Connection $conn) use ($walletsTable, $walletMovementsTable): bool {
-            $currentBalance = (int) $conn->table($walletsTable)
+            $currentBalance = dblayerTestInt($conn->table($walletsTable)
                 ->where('user_id', '=', 42)
-                ->value('balance');
+                ->value('balance'));
 
             $conn->table($walletsTable)
                 ->where('user_id', '=', 42)
@@ -418,7 +423,7 @@ it('matches transactions example flow', function (string $driver): void {
     );
 
     expect($walletResult)->toBeTrue();
-    expect((int) DB::table($walletsTable)->where('user_id', '=', 42)->value('balance'))->toBe(3001);
+    expect(dblayerTestInt(DB::table($walletsTable)->where('user_id', '=', 42)->value('balance')))->toBe(3001);
     expect((int) DB::table($walletMovementsTable)->count())->toBe(1);
 })->with('dblayer_drivers');
 
@@ -457,7 +462,7 @@ it('matches read replicas example flow', function (string $driver): void {
     $info = $connection->getReadReplicaInfo();
     $second = $info['selected_index'] ?? null;
 
-    expect($info['strategy'] ?? null)->toBe('round_robin');
+    expect($info['strategy'])->toBe('round_robin');
     expect($first)->not->toBeNull();
     expect($second)->not->toBeNull();
 })->with('dblayer_drivers');
@@ -466,7 +471,7 @@ it('matches helpers and security example flow', function (string $driver): void 
     dblayerAddConnectionForDriver($driver);
 
     $rows = DB::select('select 1 as ok');
-    expect((int) ($rows[0]['ok'] ?? 0))->toBe(1);
+    expect(dblayerTestInt($rows[0]['ok'] ?? null))->toBe(1);
 
     Events::forgetAll();
 
@@ -503,17 +508,16 @@ it('runs the complete table repository example', function (): void {
     ]);
     $process->mustRun();
 
-    /** @var array<string,mixed> $summary */
     $summary = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+    Assert::assertIsArray($summary);
 
-    expect($summary)
-        ->created_post_id->toBe(1)
-        ->eager_loaded_posts->toBe(1)
-        ->optimistic_update->toBeTrue()
-        ->page_items->toBe(1)
-        ->temporarily_trashed->toBe(1)
-        ->pruned_stale_rows->toBe(1)
-        ->raw_count->toBe(1)
+    expect($summary['created_post_id'])->toBe(1)
+        ->and($summary['eager_loaded_posts'])->toBe(1)
+        ->and($summary['optimistic_update'])->toBeTrue()
+        ->and($summary['page_items'])->toBe(1)
+        ->and($summary['temporarily_trashed'])->toBe(1)
+        ->and($summary['pruned_stale_rows'])->toBe(1)
+        ->and($summary['raw_count'])->toBe(1)
         ->and($summary['events'] ?? [])->toContain(
             'bulk-update-finished',
             'committed:bulk_update',
@@ -524,6 +528,7 @@ it('runs the inherited model-binding example with explicit persistence', functio
     $process = new Process([PHP_BINARY, __DIR__ . '/../../examples/model_binding.php']);
     $process->mustRun();
     $summary = json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+    Assert::assertIsArray($summary);
     expect($summary['bound'])->toMatchArray(['user_key' => 'user-42', 'name' => 'Alice Updated', 'active' => true])
         ->and($summary['deleted'])->toBeTrue()->and($summary['missing'])->toBeTrue();
 });
