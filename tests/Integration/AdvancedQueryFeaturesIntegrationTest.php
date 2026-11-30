@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\QueryException;
+use Infocyph\DBLayer\Query\JoinClause;
 
 it('compiles structured source and join aliases without raw identifier strings', function (string $driver): void {
     $connection = 'structured_aliases_' . $driver;
@@ -340,4 +341,43 @@ it('resolves qualified derived projections without guessing computed aliases', f
     $aliased = $query->cloneBuilder()->addSelectAs('selected.amount', 'id');
     expect($aliased->pluck('selected.id'))->toBe([null, null])
         ->and(array_map('intval', $aliased->pluck('id')))->toBe([6, 8]);
+})->with('dblayer_drivers');
+
+it('supports tenant-bound structured recursive CTEs without relaxing raw SQL validation', function (string $driver): void {
+    $name = 'recursive_cte';
+    dblayerAddConnectionForDriver($driver, $name);
+    $connection = DB::connection($name);
+    $table = dblayerTable('recursive_tree');
+    $connection->statement("create table {$table} (id integer primary key, tenant_id integer not null, parent_id integer null)");
+    $connection->table($table)->insert([
+        ['id' => 1, 'tenant_id' => 1, 'parent_id' => null],
+        ['id' => 2, 'tenant_id' => 1, 'parent_id' => 1],
+        ['id' => 3, 'tenant_id' => 1, 'parent_id' => 2],
+        ['id' => 4, 'tenant_id' => 2, 'parent_id' => 1],
+    ]);
+
+    $traverse = static function (int $tenant, int $root, int $depth) use ($connection, $table): array {
+        $anchor = $connection->table($table)->select('id', 'tenant_id')->selectRaw('0 AS depth')
+            ->where('id', '=', $root)->where('tenant_id', '=', $tenant);
+        $recursive = $connection->table($table)->as('t')->select('t.id', 't.tenant_id')
+            ->selectRaw('p.depth + 1 AS depth')
+            ->joinComplexAs('descendants', 'p', static function (JoinClause $join): void {
+                $join->on('t.parent_id', '=', 'p.id')->on('t.tenant_id', '=', 'p.tenant_id');
+            })
+            ->where('p.depth', '<', $depth);
+        $query = $connection->query()->withRecursive('descendants', $anchor->unionAll($recursive))
+            ->from('descendants')->select('id', 'depth')->orderBy('id');
+
+        expect($query->getBindings())->toBe([$root, $tenant, $depth]);
+
+        return array_map(static fn(array $row): array => [(int) $row['id'], (int) $row['depth']], $query->get());
+    };
+
+    expect($traverse(1, 1, 4))->toBe([[1, 0], [2, 1], [3, 2]])
+        ->and($traverse(1, 1, 1))->toBe([[1, 0], [2, 1]])
+        ->and($traverse(2, 1, 4))->toBe([])
+        ->and($traverse(2, 4, 4))->toBe([[4, 0]]);
+
+    expect(fn() => $connection->query()->withRecursive('unsafe', 'SELECT id FROM ' . $table . ' WHERE id = ? AND tenant_id = ? UNION ALL SELECT id FROM ' . $table, [1, 1]))
+        ->toThrow(QueryException::class);
 })->with('dblayer_drivers');

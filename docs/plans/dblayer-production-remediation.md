@@ -8,7 +8,7 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 - [x] B00: remove PHP matrix override, standalone workflows use PHP 8.6 (04f2f68). Downstream smoke passed; cumulative CI pending.
 - [ ] B01: DBL-003 uncertain COMMIT cleanup: guard native transaction inspection and rollback, discard handle, preserve primary/rollback exception; synthetic failure regression added. Hosted CI and native fault/lease evidence pending.
 - [ ] B02: DBL-002 qualified single-source projection implemented; exact labels preserved; joins/unions/computed projections require explicit aliases. Five-driver native comparison regression and docs added; hosted CI pending.
-- [ ] B03: DBL-001 structured recursive CTE, five dialects and hostile raw fragments.
+- [ ] B03: DBL-001 existing structured withRecursive/unionAll/joinComplexAs path covered by a five-driver tenant/depth/binding regression and raw heuristic negative control; documented safe usage. Hosted execution and consumer migration pending; prefix scope needs separate review.
 - [ ] B04: DBL-003 proxy/TLS/native topology, separate fixture ownership.
 - [ ] B05: dependency compatibility and CI cancellation.
 - [ ] B06+: PHPStan/Psalm queues (50–100 per logical commit, deduplicated); no gate weakening.
