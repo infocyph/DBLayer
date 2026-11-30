@@ -49,6 +49,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 - [ ] B06q: validate nested relation arrays and numeric aggregate values at test boundaries, narrow repository fixture type, use void constraints, and fail explicitly for unknown mutation cases. Two relation test suites; preserve all expected values and rejection cases. At ae25420 B06p PHP 8.6 hosted analysis: PHPStan 498 (down 88), Psalm 1082 (down 5), 793 other Psalm issues; all six QA jobs, clean install, benchmarks, docs and downstream smoke passed. Job 142010974634. B06q verification pending. FLOW-02/TYPE.
 
+- [ ] B06r: validate observability and database-monitor result boundaries, replace magic Pest property chains with equivalent explicit offset expectations, preserve all snapshot/flush checks and require valid span envelopes. Align DB queryShapeReport PHPDoc with Telemetry's existing shape contract. Three test suites and one facade PHPDoc; no runtime behavior or gate changes. Target approximately 50 related analyzer sites from job 142010974634, cumulative B06q/r hosted verification pending. OBS/TYPE/FLOW-02.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.

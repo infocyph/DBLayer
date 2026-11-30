@@ -745,7 +745,7 @@ class DB
      * Aggregate buffered telemetry by normalized, parameterized query shape.
      *
      * @param list<int|float> $percentiles
-     * @return array<string,mixed>
+     * @return array{shape_count:int,query_count:int,threshold_ms:float|null,shapes:list<array<string,mixed>>}
      */
     public static function queryShapeReport(
         array $percentiles = [50, 90, 95, 99],

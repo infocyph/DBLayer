@@ -299,6 +299,7 @@ it('aggregates enabled telemetry by parameterized query shape', function (string
         }
     }
 
+    \PHPUnit\Framework\Assert::assertIsArray($twoCallShape);
     expect($report['query_count'])->toBe(3)
         ->and($report['shape_count'])->toBe(2)
         ->and($twoCallShape)->not->toBeNull()
@@ -312,7 +313,7 @@ it('aggregates enabled telemetry by parameterized query shape', function (string
     DB::enableTelemetry();
     DB::table($table, $connection)->where('id', '=', 1)->get();
 
-    expect(DB::telemetry()['summary']['query_count'] ?? 0)->toBe(1);
+    expect(DB::telemetry()['summary']['query_count'])->toBe(1);
 })->with('dblayer_drivers');
 
 it('resolves qualified derived projections without guessing computed aliases', function (string $driver): void {
