@@ -123,6 +123,16 @@ Dynamic Filtering Pattern
        ->forPage($page, 20)
        ->get();
 
+Result projections
+------------------
+
+``pluck(column, key)`` accepts exact result labels. For a single, unambiguous
+source with a wildcard or simple identifier projection, a qualified column
+matching the source name or alias also resolves to its PDO output label.
+For joins, unions or computed/aliased projections, select explicit output aliases
+with ``addSelectAs()`` and use those labels. Qualified names do not authorize or
+change the underlying SQL or its filters.
+
 Advanced SQL
 ------------
 

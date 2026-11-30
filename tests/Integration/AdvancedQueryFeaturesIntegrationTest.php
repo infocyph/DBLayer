@@ -313,3 +313,31 @@ it('aggregates enabled telemetry by parameterized query shape', function (string
 
     expect(DB::telemetry()['summary']['query_count'] ?? 0)->toBe(1);
 })->with('dblayer_drivers');
+
+it('resolves qualified derived projections without guessing computed aliases', function (string $driver): void {
+    $name = 'qualified_projection';
+    dblayerAddConnectionForDriver($driver, $name);
+    $connection = DB::connection($name);
+    $table = dblayerTable('qualified_rows');
+    $connection->statement("create table {$table} (id integer primary key, tenant_id integer not null, amount integer not null)");
+    $connection->table($table)->insert([
+        ['id' => 1, 'tenant_id' => 1, 'amount' => 6],
+        ['id' => 2, 'tenant_id' => 2, 'amount' => 8],
+        ['id' => 3, 'tenant_id' => 1, 'amount' => 4],
+        ['id' => 4, 'tenant_id' => 1, 'amount' => 8],
+    ]);
+    $source = $connection->table($table)->select('id', 'amount')->where('tenant_id', '=', 1);
+    $query = $connection->query()->fromSub($source, 'selected')->where('selected.amount', '>=', 6)->orderBy('selected.id');
+    $native = $connection->select("select id, amount from {$table} where tenant_id = ? and amount >= ? order by id", [1, 6]);
+
+    expect($query->getBindings())->toBe([1, 6])
+        ->and($query->get())->toBe($native)
+        ->and(array_map('intval', $query->pluck('selected.id')))->toBe([1, 4])
+        ->and(array_map('intval', $query->pluck('selected.amount', 'selected.id')))->toBe([1 => 6, 4 => 8])
+        ->and($query->pluck('foreign.id'))->toBe([null, null])
+        ->and($source->count())->toBe(3);
+
+    $aliased = $query->cloneBuilder()->addSelectAs('selected.amount', 'id');
+    expect($aliased->pluck('selected.id'))->toBe([null, null])
+        ->and(array_map('intval', $aliased->pluck('id')))->toBe([6, 8]);
+})->with('dblayer_drivers');
