@@ -208,6 +208,7 @@ it('selects advanced direct one-of-many rows lexicographically after candidate s
         ->withCount('current_child')
         ->withSum('current_child', 'amount')
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
 
     expect($parent['current_child']['title'])->toBe('Tie Winner')
         ->and($parent['current_child_count'])->toBe(1)
@@ -239,6 +240,7 @@ it('applies advanced one-of-many criteria across through relations', function ()
         ->withCount('current_post')
         ->withSum('current_post', 'amount')
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($country);
 
     expect($country['current_post']['title'])->toBe('Through Tie Winner')
         ->and($country['current_post_count'])->toBe(1)

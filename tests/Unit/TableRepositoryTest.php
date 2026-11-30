@@ -184,7 +184,7 @@ it('binds inherited model instances with scoped data and a custom primary key', 
     expect($custom)->toBeInstanceOf(\Infocyph\DBLayer\Tests\Fixtures\TableRepositoryEmailUser::class)
         ->and($custom->getKey())->toBe('bound@example.test')->and($custom->name)->toBe('Bound');
     $custom->name = 'Custom';
-    expect($custom->save())->toBeTrue()->and(TableRepositoryUser::find($row['id'])['name'])->toBe('Custom');
+    expect($custom->save())->toBeTrue()->and(TableRepositoryUser::find($row['id'])['name'] ?? null)->toBe('Custom');
 })->with('dblayer_drivers');
 
 it('keeps instance updates explicit and preserves static mutations and write policy', function (string $driver): void {
@@ -195,10 +195,10 @@ it('keeps instance updates explicit and preserves static mutations and write pol
     expect($model->exists)->toBeFalse()->and($model->save())->toBeTrue()->and($model->exists)->toBeTrue();
     $id = $model->getKey();
     $model->name = 'Edited';
-    expect(TableRepositoryUser::find($id)['name'])->toBe('Original')
+    expect(TableRepositoryUser::find($id)['name'] ?? null)->toBe('Original')
         ->and($model->getDirty())->toBe(['name' => 'Edited'])
         ->and($model->save())->toBeTrue()->and($model->getDirty())->toBe([])
-        ->and(TableRepositoryUser::find($id)['name'])->toBe('Edited');
+        ->and(TableRepositoryUser::find($id)['name'] ?? null)->toBe('Edited');
     expect($model->update(['active' => 0]))->toBeTrue();
     $model->refresh();
     expect($model->active)->toBe(0)
@@ -206,12 +206,12 @@ it('keeps instance updates explicit and preserves static mutations and write pol
         ->and($model->refresh()->name)->toBe('Static');
     $model->email = 'forbidden@example.test';
     expect(fn() => $model->save())->toThrow(\Infocyph\DBLayer\Exceptions\UnwritableAttributeException::class)
-        ->and(TableRepositoryUser::find($id)['email'])->toBe('save@example.test');
+        ->and(TableRepositoryUser::find($id)['email'] ?? null)->toBe('save@example.test');
     $model->refresh();
     expect($model->delete())->toBeTrue()->and($model->exists)->toBeFalse()
         ->and($model->delete())->toBeFalse()->and($model->save())->toBeFalse()
         ->and(TableRepositoryUser::find($id))->toBeNull()
-        ->and(TableRepositoryUser::withTrashed()->find($id)['deleted_at'])->not->toBeNull();
+        ->and(TableRepositoryUser::withTrashed()->find($id)['deleted_at'] ?? null)->not->toBeNull();
 })->with('dblayer_drivers');
 
 it('rejects invisible and missing model bindings without exposing supplied identifiers', function (string $driver): void {

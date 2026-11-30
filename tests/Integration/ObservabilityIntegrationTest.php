@@ -45,6 +45,7 @@ it('exports telemetry through a custom exporter callback', function (string $dri
 
     expect($payload['summary']['query_count'])->toBeGreaterThan(0);
     expect($captured)->not->toBeNull();
+    \PHPUnit\Framework\Assert::assertIsArray($captured);
     expect($captured['summary']['query_count'])->toBeGreaterThan(0);
 })->with('dblayer_drivers');
 

@@ -279,7 +279,7 @@ it('honors connection table prefixes throughout schema and ledger operations', f
         ->and(DB::table('items')->insert(['id' => 1, 'group_id' => 10, 'name' => 'before']))->toBeTrue()
         ->and(DB::table('items')->where('id', 1)->value('name'))->toBe('before')
         ->and(DB::table('items')->where('id', 1)->update(['name' => 'after']))->toBe(1)
-        ->and(DB::table('items')->select('items.name')->first()['name'])->toBe('after')
+        ->and(DB::table('items')->select('items.name')->first()['name'] ?? null)->toBe('after')
         ->and(
             DB::table('items')
                 ->join('groups', 'items.group_id', '=', 'groups.id')

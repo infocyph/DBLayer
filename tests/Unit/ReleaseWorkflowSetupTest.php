@@ -61,7 +61,8 @@ it('injects the ReqShield candidate while respecting released dependency constra
     $prepared = dblayerRunWorkflowManifestSetup('downstream-smoke.yml', 'reqshield', 'Inject DBLayer candidate', $manifest);
     /** @var array{require:array<string,string>,'require-dev':array<string,string>,conflict:array<string,string>,repositories:list<array{type:string,url:string,options?:array{versions:array<string,string>}}>,'minimum-stability':string} $prepared */
     $repository = $prepared['repositories'][0];
-    $version = $repository['options']['versions']['infocyph/dblayer'];
+    $version = $repository['options']['versions']['infocyph/dblayer'] ?? null;
+    \PHPUnit\Framework\Assert::assertIsString($version);
 
     expect($prepared['require-dev']['infocyph/dblayer'])->toBe('^6.0')
         ->and($prepared['require'])->not->toHaveKey('infocyph/dblayer')

@@ -306,6 +306,7 @@ it('updates the configured timestamp column on repository updates', function ():
 
     RepositoryEvolutionPost::updateById(1, ['title' => 'After']);
     $post = RepositoryEvolutionPost::find(1);
+    \PHPUnit\Framework\Assert::assertIsArray($post);
 
     expect($post['title'])->toBe('After')
         ->and($post['updated_on'])->not->toBe('2000-01-01 00:00:00');
@@ -358,6 +359,7 @@ it('supports constrained eager relation loading', function (): void {
             'children' => static fn(QueryBuilder $query) => $query->where('active', '=', 1),
         ])
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
 
     expect(array_column($parent['children'], 'name'))->toBe(['A']);
 });
@@ -371,6 +373,7 @@ it('keeps relation projections correct when base columns are narrowed', function
     $parent = RepositoryEvolutionParent::query()
         ->with('children')
         ->first(['name']);
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
 
     expect($parent['name'])->toBe('One')
         ->and(array_column($parent['children'], 'name'))->toBe(['A']);

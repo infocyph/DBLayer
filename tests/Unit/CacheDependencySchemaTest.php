@@ -57,11 +57,11 @@ it('does not reuse warm result entries carrying the previous dependency identity
     try {
         $legacy->statement('create table items (id integer primary key, value text)');
         $legacy->table('items')->insert(['id' => 1, 'value' => 'old']);
-        expect($legacy->table('items')->cacheFor(60)->first()['value'])->toBe('old');
+        expect($legacy->table('items')->cacheFor(60)->first()['value'] ?? null)->toBe('old');
         $current->table('items')->where('id', '=', 1)->update(['value' => 'new']);
 
-        expect($legacy->table('items')->cacheFor(60)->first()['value'])->toBe('old')
-            ->and($current->table('items')->cacheFor(60)->first()['value'])->toBe('new');
+        expect($legacy->table('items')->cacheFor(60)->first()['value'] ?? null)->toBe('old')
+            ->and($current->table('items')->cacheFor(60)->first()['value'] ?? null)->toBe('new');
     } finally {
         $legacy->disconnect();
         $current->disconnect();

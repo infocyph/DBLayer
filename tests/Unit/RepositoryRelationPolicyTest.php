@@ -90,6 +90,7 @@ it('preserves related repository global scopes and casts during eager loading', 
     $parent = RepositoryRelationPolicyParent::query()
         ->with('children')
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
 
     expect(array_column($parent['children'], 'name'))->toBe(['Visible'])
         ->and($parent['children'][0]['active'])->toBeTrue();
@@ -99,6 +100,7 @@ it('counts relations without hydrating rows and preserves related scopes', funct
     $parent = RepositoryRelationPolicyParent::query()
         ->withCount('children')
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
 
     expect($parent['children_count'])->toBe(1)
         ->and(array_key_exists('children', $parent))->toBeFalse();
@@ -112,6 +114,7 @@ it('supports constrained and aliased relation counts', function (): void {
             },
         ])
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
 
     expect($parent['visible_named_count'])->toBe(1);
 });

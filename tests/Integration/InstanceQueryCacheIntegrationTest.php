@@ -44,16 +44,16 @@ it('invalidates qualified and joined PostgreSQL dependencies across default sche
             ->join("{$schemaB}.labels", 'items.id', '=', "{$schemaB}.labels.item_id")
             ->select('items.value', "{$schemaB}.labels.label")->cacheFor(60)->get();
 
-        expect($read()['value'])->toBe('original')
+        expect($read()['value'] ?? null)->toBe('original')
             ->and($join()[0]['label'])->toBe('before');
         $first->table('items')->where('id', '=', 1)->update(['value' => 'changed']);
         $second->table('labels')->where('item_id', '=', 1)->update(['label' => 'after']);
 
-        expect($read()['value'])->toBe('changed')
+        expect($read()['value'] ?? null)->toBe('changed')
             ->and($join()[0]['label'])->toBe('after')
-            ->and($second->table('items')->cacheFor(60)->first()['value'])->toBe('isolated');
+            ->and($second->table('items')->cacheFor(60)->first()['value'] ?? null)->toBe('isolated');
         $second->table("{$schemaA}.items")->where('id', '=', 1)->update(['value' => 'qualified-write']);
-        expect($first->table('items')->cacheFor(60)->first()['value'])->toBe('qualified-write');
+        expect($first->table('items')->cacheFor(60)->first()['value'] ?? null)->toBe('qualified-write');
     } finally {
         $first->disconnect();
         $second->disconnect();
@@ -78,13 +78,13 @@ it('uses an explicitly connection-owned cache without static DB registration', f
         ->cacheFor(60)
         ->first() ?? [];
 
-    expect($read()['value'] ?? null)->toBe('first');
+    expect($read()['value'] ?? null ?? null)->toBe('first');
 
     $connection->table('cache_items')
         ->where('id', '=', 1)
         ->update(['value' => 'second']);
 
-    expect($read()['value'] ?? null)->toBe('second');
+    expect($read()['value'] ?? null ?? null)->toBe('second');
 });
 
 it('invalidates only after a successful top-level commit', function (): void {
@@ -98,19 +98,19 @@ it('invalidates only after a successful top-level commit', function (): void {
         ->cacheFor(60)
         ->first() ?? [];
 
-    expect($read()['value'] ?? null)->toBe('stable');
+    expect($read()['value'] ?? null ?? null)->toBe('stable');
 
     $connection->beginTransaction();
     $connection->table('cache_items')->where('id', '=', 1)->update(['value' => 'rolled-back']);
     $connection->rollbackTransaction();
 
-    expect($read()['value'] ?? null)->toBe('stable');
+    expect($read()['value'] ?? null ?? null)->toBe('stable');
 
     $connection->beginTransaction();
     $connection->table('cache_items')->where('id', '=', 1)->update(['value' => 'committed']);
     $connection->commitTransaction();
 
-    expect($read()['value'] ?? null)->toBe('committed');
+    expect($read()['value'] ?? null ?? null)->toBe('committed');
 });
 
 it('keeps invalidation bound to the exact connection instance', function (): void {
@@ -253,10 +253,10 @@ it('resolves and shares a configured cache for cached reads and write invalidati
     });
     expect($calls)->toBe(0);
     $read = static fn(): ?array => $connection->table('items')->where('id', '=', 1)->cacheFor(60)->first();
-    expect($read()['value'] ?? null)->toBe('before')->and($calls)->toBe(1)
+    expect($read()['value'] ?? null ?? null)->toBe('before')->and($calls)->toBe(1)
         ->and($connection->queryCache())->toBe($cache);
     $connection->table('items')->where('id', '=', 1)->update(['value' => 'after']);
-    expect($read()['value'] ?? null)->toBe('after')->and($calls)->toBe(1);
+    expect($read()['value'] ?? null ?? null)->toBe('after')->and($calls)->toBe(1);
 });
 
 it('preserves explicit query cache replacement and clearing semantics', function (): void {
