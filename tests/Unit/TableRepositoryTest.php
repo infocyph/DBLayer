@@ -233,7 +233,7 @@ it('rejects invisible and missing model bindings without exposing supplied ident
 it('rejects invalid bound identifiers without coercing their type', function (mixed $value): void {
     expect(fn() => \Infocyph\DBLayer\Tests\Fixtures\TableRepositoryBoundUser::fromBoundValue($value))
         ->toThrow(InvalidArgumentException::class);
-})->with([null, true, 1.5, [[]], [new stdClass()]]);
+})->with([null, true, 1.5, [[]], [new \stdClass()]]);
 
 it('keeps bound rows independent and detects missing rows before syncing failed writes', function (): void {
     setupTableRepositoryFixture('sqlite');
