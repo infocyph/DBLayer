@@ -2,10 +2,14 @@
 
 declare(strict_types=1);
 
+namespace Infocyph\DBLayer\Tests\Unit;
+
 use Infocyph\CacheLayer\Cache\Lock\LockHandle;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Connection\PrivateQueryCacheLockProvider;
+use InvalidArgumentException;
+use RuntimeException;
 
 it('coordinates one private cache instance and rejects reconstructed ownership handles', function (): void {
     $provider = new PrivateQueryCacheLockProvider();

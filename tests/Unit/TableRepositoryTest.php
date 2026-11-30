@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+namespace Infocyph\DBLayer\Tests\Unit;
+
 use Infocyph\ArrayKit\Collection\Collection;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Repository\RepositoryQuery;
 use Infocyph\DBLayer\Tests\Fixtures\BrokenTableRepository;
 use Infocyph\DBLayer\Tests\Fixtures\TableRepositoryUser;
+use InvalidArgumentException;
 
 function setupTableRepositoryFixture(string $driver): void
 {

@@ -31,6 +31,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 - [ ] B06h: 66 nullable-row diagnostic sites targeted in three repository regression suites using explicit PHPUnit array assertions before offsets (23 checks); existing expected values retained. At 34505c9 PHP 8.6: PHPStan 772, Psalm 1339; newly declared throws exposed propagation paths, so prioritize independent root causes and review propagation rather than blanket annotations. Hosted verification pending. FLOW-02/TYPE: strengthen, never weaken assertions.
 
+- [ ] B06i: 73 internal-access diagnostic sites targeted by placing two white-box library test suites in the existing Infocyph DBLayer test namespace and importing global exception classes. Internal production annotations and visibility unchanged; no external dependency internals bypassed. Hosted verification pending. At 34505c9 five QA jobs passed, sixth still running when checked.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.
