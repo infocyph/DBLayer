@@ -431,7 +431,11 @@ class DB
      * Export and clear telemetry buffers.
      *
      * @param null|callable(array<string,mixed>):void $exporter
-     * @return array<string,mixed>
+     * @return array{
+     *     queries:list<array<string,mixed>>,
+     *     transactions:list<array<string,mixed>>,
+     *     summary:array{query_count:int,transaction_event_count:int,total_query_time_ms:float}
+     * }
      */
     public static function flushTelemetry(?callable $exporter = null): array
     {
@@ -1177,7 +1181,11 @@ class DB
     /**
      * Get telemetry snapshot without clearing buffers.
      *
-     * @return array<string,mixed>
+     * @return array{
+     *     queries:list<array<string,mixed>>,
+     *     transactions:list<array<string,mixed>>,
+     *     summary:array{query_count:int,transaction_event_count:int,total_query_time_ms:float}
+     * }
      */
     public static function telemetry(): array
     {

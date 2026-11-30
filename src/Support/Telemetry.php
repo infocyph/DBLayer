@@ -130,7 +130,11 @@ final class Telemetry
      * Export telemetry payload and clear local buffers.
      *
      * @param null|callable(array<string,mixed>):void $exporter
-     * @return array<string,mixed>
+     * @return array{
+     *     queries:list<array<string,mixed>>,
+     *     transactions:list<array<string,mixed>>,
+     *     summary:array{query_count:int,transaction_event_count:int,total_query_time_ms:float}
+     * }
      */
     public static function flush(?callable $exporter = null): array
     {
@@ -364,7 +368,11 @@ final class Telemetry
     /**
      * Return current telemetry snapshot without clearing buffers.
      *
-     * @return array<string,mixed>
+     * @return array{
+     *     queries:list<array<string,mixed>>,
+     *     transactions:list<array<string,mixed>>,
+     *     summary:array{query_count:int,transaction_event_count:int,total_query_time_ms:float}
+     * }
      */
     public static function snapshot(): array
     {

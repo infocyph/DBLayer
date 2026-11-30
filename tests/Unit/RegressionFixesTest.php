@@ -1491,7 +1491,7 @@ it('caps telemetry and profiler buffers to configured limits', function (string 
     DB::table($table, $connectionName)->select('name')->limit(1)->get();
 
     $snapshot = DB::telemetry();
-    expect((int) ($snapshot['summary']['query_count'] ?? 0))->toBe(2);
+    expect($snapshot['summary']['query_count'])->toBe(2);
     expect(DB::profiler()->profiles())->toHaveCount(2);
 
     DB::disableTelemetry();
@@ -1613,7 +1613,7 @@ it('does not duplicate facade query tracking when lifecycle events are enabled',
     expect(DB::getQueryLog())->toHaveCount(1);
     expect(DB::profiler()->profiles())->toHaveCount(1);
     expect($records->count())->toBe(1);
-    expect((int) (DB::telemetry()['summary']['query_count'] ?? 0))->toBe(1);
+    expect(DB::telemetry()['summary']['query_count'])->toBe(1);
     expect($listenerCalls)->toBe(1);
 
     DB::disableTelemetry();
