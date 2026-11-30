@@ -102,6 +102,8 @@ Latest verified reduction since B06o: PHPStan 553 (94.4%); Psalm errors 121. Cou
 
 - [x] B07a: release CLI parsing rejects invalid/repeated numeric options and explicit getenv/false handling; retain performance budgets and workload defaults. Namespace actual white-box Runwire/stream tests in existing test namespace, preserve provider identity, clarify typed coroutine results and event accumulation. Target approximately 65 baseline PHPStan/Psalm sites; B06z PHPStan 33, Psalm 966 (51 fewer), clean install and benchmarks passed; QA cancelled on supersession. New hosted evidence pending. FLOW-02/TYPE/OPS/PERF.
 
+- [x] B07b: document the precise QueryBuilder validation and payload-construction exception contracts. Reviewed 69 reported MissingThrowsDocblock sites against direct throw expressions and validation/helper calls; propagate QueryException through existing convenience aliases and aggregate entry point, and LogicException through the four payload mutation constructors. 61 declarations updated; no runtime changes or blanket Throwable annotations. Cross-class caller propagation and hosted verification remain open. FLOW-02/TYPE.
+
 ## Rule evidence
 
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.

@@ -228,6 +228,7 @@ class QueryBuilder
 
     /**
      * Add a select column (no duplicates).
+     * @throws QueryException
      */
     public function addSelect(string|Expression $column): self
     {
@@ -244,6 +245,7 @@ class QueryBuilder
 
     /**
      * Add a selected column with a separately validated output alias.
+     * @throws QueryException
      */
     public function addSelectAs(string $column, string $alias): self
     {
@@ -262,6 +264,7 @@ class QueryBuilder
 
     /**
      * Get the average of a column.
+     * @throws QueryException
      */
     public function avg(string $column): mixed
     {
@@ -274,6 +277,7 @@ class QueryBuilder
      * The callback receives (list<row>, pageNumber) and may return false to stop.
      *
      * @param callable(list<array<string,mixed>>,int):bool $callback
+     * @throws QueryException
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -324,6 +328,7 @@ class QueryBuilder
 
     /**
      * Get the count of results (ignores LIMIT/OFFSET for correctness in pagination).
+     * @throws QueryException
      */
     public function count(string $column = '*'): int
     {
@@ -332,6 +337,7 @@ class QueryBuilder
 
     /**
      * Add a CROSS JOIN clause.
+     * @throws QueryException
      */
     public function crossJoin(string $table): self
     {
@@ -347,6 +353,7 @@ class QueryBuilder
 
     /**
      * Add a structured CROSS JOIN alias.
+     * @throws QueryException
      */
     public function crossJoinAs(string $table, string $alias): self
     {
@@ -388,6 +395,7 @@ class QueryBuilder
 
     /**
      * Determine if any rows exist.
+     * @throws QueryException
      */
     public function exists(): bool
     {
@@ -420,6 +428,7 @@ class QueryBuilder
      * Find a row by primary key (default: "id").
      *
      * @return array<string,mixed>|null
+     * @throws QueryException
      */
     public function find(mixed $id, string $column = 'id'): ?array
     {
@@ -432,6 +441,7 @@ class QueryBuilder
      * Execute the query and get the first result.
      *
      * @return array<string,mixed>|null
+     * @throws QueryException
      */
     public function first(): ?array
     {
@@ -443,6 +453,7 @@ class QueryBuilder
      *
      * @param callable(self):void|non-empty-string $column
      * @return array<string,mixed>|null
+     * @throws QueryException
      */
     public function firstWhere(
         string|callable $column,
@@ -456,6 +467,7 @@ class QueryBuilder
      * Apply pagination offsets based on page and per-page values.
      *
      * This mutates the current builder (like skip/take) and returns it.
+     * @throws QueryException
      */
     public function forPage(int $page, int $perPage = 15): self
     {
@@ -473,6 +485,7 @@ class QueryBuilder
 
     /**
      * Set the table.
+     * @throws QueryException
      */
     public function from(string $table): self
     {
@@ -490,6 +503,7 @@ class QueryBuilder
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function fromSub(QueryBuilder|callable|string $query, string $as, array $bindings = []): self
     {
@@ -604,6 +618,7 @@ class QueryBuilder
 
     /**
      * Add a GROUP BY clause.
+     * @throws QueryException
      */
     public function groupBy(string ...$groups): self
     {
@@ -618,6 +633,7 @@ class QueryBuilder
 
     /**
      * Add a HAVING clause.
+     * @throws QueryException
      */
     public function having(
         string $column,
@@ -676,6 +692,7 @@ class QueryBuilder
      * driver does not expose RETURNING.
      *
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
+     * @throws QueryException
      */
     public function insertGetId(array $values, ?string $sequence = null): string
     {
@@ -722,6 +739,7 @@ class QueryBuilder
      *
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
      * @return array<string,mixed>|null
+     * @throws QueryException
      */
     public function insertReturning(array $values, ?string $column = null): ?array
     {
@@ -744,6 +762,7 @@ class QueryBuilder
 
     /**
      * Add a simple JOIN clause.
+     * @throws QueryException
      */
     public function join(
         string $table,
@@ -771,6 +790,7 @@ class QueryBuilder
 
     /**
      * Add a simple JOIN with a separately validated table alias.
+     * @throws QueryException
      */
     public function joinAs(
         string $table,
@@ -805,6 +825,7 @@ class QueryBuilder
      * The callback receives a JoinClause instance.
      *
      * @param callable(JoinClause):void $callback
+     * @throws QueryException
      */
     public function joinComplex(string $table, callable $callback, string $type = 'inner'): self
     {
@@ -825,6 +846,7 @@ class QueryBuilder
      * Add a complex JOIN with a separately validated table alias.
      *
      * @param callable(JoinClause):void $callback
+     * @throws QueryException
      */
     public function joinComplexAs(
         string $table,
@@ -850,6 +872,7 @@ class QueryBuilder
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings Bindings for a raw string subquery.
+     * @throws QueryException
      */
     public function joinSub(
         QueryBuilder|callable|string $query,
@@ -908,6 +931,7 @@ class QueryBuilder
 
     /**
      * Convenience: order by "created_at" DESC.
+     * @throws QueryException
      */
     public function latest(string $column = 'created_at'): self
     {
@@ -930,12 +954,16 @@ class QueryBuilder
 
     /**
      * Add a LEFT JOIN clause.
+     * @throws QueryException
      */
     public function leftJoin(string $table, string $first, string $operator, string $second): self
     {
         return $this->join($table, $first, $operator, $second, 'left');
     }
 
+    /**
+     * @throws QueryException
+     */
     public function leftJoinAs(string $table, string $alias, string $first, string $operator, string $second): self
     {
         return $this->joinAs($table, $alias, $first, $operator, $second, 'left');
@@ -946,6 +974,7 @@ class QueryBuilder
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function leftJoinSub(
         QueryBuilder|callable|string $query,
@@ -960,6 +989,7 @@ class QueryBuilder
 
     /**
      * Set the LIMIT.
+     * @throws QueryException
      */
     public function limit(int $limit): self
     {
@@ -984,6 +1014,7 @@ class QueryBuilder
 
     /**
      * Get the max value.
+     * @throws QueryException
      */
     public function max(string $column): mixed
     {
@@ -992,6 +1023,7 @@ class QueryBuilder
 
     /**
      * Get the min value.
+     * @throws QueryException
      */
     public function min(string $column): mixed
     {
@@ -1008,6 +1040,7 @@ class QueryBuilder
 
     /**
      * Set the OFFSET.
+     * @throws QueryException
      */
     public function offset(int $offset): self
     {
@@ -1022,6 +1055,7 @@ class QueryBuilder
 
     /**
      * Convenience: order by "created_at" ASC.
+     * @throws QueryException
      */
     public function oldest(string $column = 'created_at'): self
     {
@@ -1030,6 +1064,7 @@ class QueryBuilder
 
     /**
      * Add an ORDER BY clause.
+     * @throws QueryException
      */
     public function orderBy(string $column, string $direction = 'asc'): self
     {
@@ -1048,6 +1083,7 @@ class QueryBuilder
 
     /**
      * Add ORDER BY DESC.
+     * @throws QueryException
      */
     public function orderByDesc(string $column): self
     {
@@ -1058,6 +1094,7 @@ class QueryBuilder
      * Add an OR WHERE clause.
      *
      * @param callable(QueryBuilder):void|non-empty-string $column
+     * @throws QueryException
      */
     public function orWhere(string|callable $column, mixed $operator = null, mixed $value = null): self
     {
@@ -1135,12 +1172,16 @@ class QueryBuilder
 
     /**
      * Add a RIGHT JOIN clause.
+     * @throws QueryException
      */
     public function rightJoin(string $table, string $first, string $operator, string $second): self
     {
         return $this->join($table, $first, $operator, $second, 'right');
     }
 
+    /**
+     * @throws QueryException
+     */
     public function rightJoinAs(string $table, string $alias, string $first, string $operator, string $second): self
     {
         return $this->joinAs($table, $alias, $first, $operator, $second, 'right');
@@ -1151,6 +1192,7 @@ class QueryBuilder
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function rightJoinSub(
         QueryBuilder|callable|string $query,
@@ -1167,6 +1209,7 @@ class QueryBuilder
      * Add a raw select expression.
      *
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function selectRaw(string $expression, array $bindings = []): self
     {
@@ -1195,6 +1238,7 @@ class QueryBuilder
 
     /**
      * Set OFFSET (alias for offset).
+     * @throws QueryException
      */
     public function skip(int $offset): self
     {
@@ -1219,6 +1263,7 @@ class QueryBuilder
 
     /**
      * Get the sum of a column.
+     * @throws QueryException
      */
     public function sum(string $column): mixed
     {
@@ -1227,6 +1272,7 @@ class QueryBuilder
 
     /**
      * Set the table (alias for from).
+     * @throws QueryException
      */
     public function table(string $table): self
     {
@@ -1235,6 +1281,7 @@ class QueryBuilder
 
     /**
      * Set LIMIT (alias for limit, typically used for pagination).
+     * @throws QueryException
      */
     public function take(int $limit): self
     {
@@ -1243,6 +1290,7 @@ class QueryBuilder
 
     /**
      * Build a compiler payload for DELETE.
+     * @throws \LogicException
      */
     public function toDeletePayload(): QueryPayload
     {
@@ -1258,6 +1306,7 @@ class QueryBuilder
      * @param list<string> $uniqueBy
      * @param list<string> $upsertUpdate
      * @param list<string> $returning
+     * @throws \LogicException
      */
     public function toInsertPayload(
         array $values,
@@ -1300,6 +1349,7 @@ class QueryBuilder
 
     /**
      * Build a compiler payload for TRUNCATE.
+     * @throws \LogicException
      */
     public function toTruncatePayload(): QueryPayload
     {
@@ -1312,6 +1362,7 @@ class QueryBuilder
      * Build a compiler payload for UPDATE.
      *
      * @param array<string,mixed> $values
+     * @throws \LogicException
      */
     public function toUpdatePayload(array $values): QueryPayload
     {
@@ -1468,6 +1519,7 @@ class QueryBuilder
 
     /**
      * Get a single column value from the first result.
+     * @throws QueryException
      */
     public function value(string $column): mixed
     {
@@ -1502,6 +1554,7 @@ class QueryBuilder
      * Add a WHERE clause.
      *
      * @param callable(QueryBuilder):void|non-empty-string $column
+     * @throws QueryException
      */
     public function where(
         string|callable $column,
@@ -1546,6 +1599,7 @@ class QueryBuilder
      * Add a WHERE BETWEEN clause.
      *
      * @param array{0:mixed,1:mixed} $values
+     * @throws QueryException
      */
     public function whereBetween(string $column, array $values, string $boolean = 'and', bool $not = false): self
     {
@@ -1568,6 +1622,7 @@ class QueryBuilder
      * Add a WHERE EXISTS clause.
      *
      * @param callable(QueryBuilder):void $callback
+     * @throws QueryException
      */
     public function whereExists(callable $callback, string $boolean = 'and', bool $not = false): self
     {
@@ -1591,6 +1646,7 @@ class QueryBuilder
      * Add a WHERE IN clause.
      *
      * @param list<mixed> $values
+     * @throws QueryException
      */
     public function whereIn(string $column, array $values, string $boolean = 'and', bool $not = false): self
     {
@@ -1613,6 +1669,7 @@ class QueryBuilder
      * Add a nested WHERE clause.
      *
      * @param callable(QueryBuilder):void $callback
+     * @throws QueryException
      */
     public function whereNested(callable $callback, string $boolean = 'and'): self
     {
@@ -1638,6 +1695,7 @@ class QueryBuilder
      * Add a WHERE BETWEEN NOT clause.
      *
      * @param array{0:mixed,1:mixed} $values
+     * @throws QueryException
      */
     public function whereNotBetween(string $column, array $values, string $boolean = 'and'): self
     {
@@ -1648,6 +1706,7 @@ class QueryBuilder
      * Add a WHERE NOT IN clause.
      *
      * @param list<mixed> $values
+     * @throws QueryException
      */
     public function whereNotIn(string $column, array $values, string $boolean = 'and'): self
     {
@@ -1656,6 +1715,7 @@ class QueryBuilder
 
     /**
      * Add a WHERE NOT NULL clause.
+     * @throws QueryException
      */
     public function whereNotNull(string $column, string $boolean = 'and'): self
     {
@@ -1664,6 +1724,7 @@ class QueryBuilder
 
     /**
      * Add a WHERE NULL clause.
+     * @throws QueryException
      */
     public function whereNull(string $column, string $boolean = 'and', bool $not = false): self
     {
@@ -1684,6 +1745,7 @@ class QueryBuilder
      * Add a raw WHERE clause.
      *
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function whereRaw(string $sql, array $bindings = [], string $boolean = 'and'): self
     {
@@ -1706,6 +1768,7 @@ class QueryBuilder
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function with(string $name, QueryBuilder|callable|string $query, array $bindings = []): self
     {
@@ -1717,6 +1780,7 @@ class QueryBuilder
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function withRecursive(string $name, QueryBuilder|callable|string $query, array $bindings = []): self
     {
