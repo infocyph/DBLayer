@@ -183,10 +183,10 @@ it('runs ordered migrations reports status and rolls back by batch', function ()
 
     expect($runner->run())->toBe([$first->id(), $second->id()])
         ->and($runner->run())->toBe([])
-        ->and($runner->status())->sequence(
-            fn($row) => $row->id->toBe($first->id())->applied->toBeTrue()->batch->toBe(1),
-            fn($row) => $row->id->toBe($second->id())->applied->toBeTrue()->batch->toBe(1),
-        )
+        ->and($runner->status())->toBe([
+            ['id' => $first->id(), 'applied' => true, 'batch' => 1],
+            ['id' => $second->id(), 'applied' => true, 'batch' => 1],
+        ])
         ->and($runner->rollback())->toBe([$second->id(), $first->id()])
         ->and((new SchemaManager($connection))->hasTable('users'))->toBeFalse();
 });
@@ -297,13 +297,19 @@ it('refuses concurrent migration ownership', function (): void {
     $connection = schemaTestConnection();
     $directory = sys_get_temp_dir() . '/dblayer-migration-locks-' . bin2hex(random_bytes(4));
     $provider = new FileLockProvider($directory);
+    $part = static function (string $key) use ($connection): string {
+        $value = $connection->getConfig()->get($key, '');
+        \PHPUnit\Framework\Assert::assertIsScalar($value);
+
+        return (string) $value;
+    };
     $identity = implode("\0", [
         $connection->getDriverName(),
-        (string) $connection->getConfig()->get('host', ''),
-        (string) $connection->getConfig()->get('unix_socket', ''),
-        (string) $connection->getConfig()->get('port', ''),
+        $part('host'),
+        $part('unix_socket'),
+        $part('port'),
         $connection->getDatabaseName(),
-        (string) $connection->getConfig()->get('schema', ''),
+        $part('schema'),
         'migrations',
     ]);
     $key = 'dblayer:migrations:' . hash('sha256', $identity);

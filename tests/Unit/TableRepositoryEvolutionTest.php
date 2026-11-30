@@ -10,7 +10,9 @@ use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Repository\Relation;
 use Infocyph\DBLayer\Repository\RelationDefinition;
 use Infocyph\DBLayer\Repository\TableRepository;
+use PHPUnit\Framework\Assert;
 
+/** @property bool $active */
 final class RepositoryEvolutionUser extends TableRepository
 {
     protected static string $primaryKey = 'user_key';
@@ -78,6 +80,11 @@ final class RepositoryEvolutionScopedUser extends TableRepository
     }
 }
 
+/**
+ * @property string $status
+ * @property string $created_on
+ * @property string $updated_on
+ */
 final class RepositoryEvolutionPost extends TableRepository
 {
     protected static array $creatable = [
@@ -223,6 +230,8 @@ it('applies query defaults consistently to repository and fluent static reads', 
     $direct = RepositoryEvolutionUser::get()->toArray();
     $fluent = RepositoryEvolutionUser::where('user_key', '>', 0)->get()->toArray();
 
+    Assert::assertIsArray($direct[0]);
+    Assert::assertIsArray($fluent[0]);
     expect(array_column($direct, 'name'))->toBe(['Active One', 'Active Two'])
         ->and(array_column($fluent, 'name'))->toBe(['Active One', 'Active Two'])
         ->and($direct[0]['active'])->toBeTrue()
@@ -232,8 +241,8 @@ it('applies query defaults consistently to repository and fluent static reads', 
 it('uses declarative primary-key metadata for repository identity helpers', function (): void {
     $row = RepositoryEvolutionUser::find(3);
 
-    expect($row)->not->toBeNull()
-        ->and($row['user_key'])->toBe(3)
+    Assert::assertIsArray($row);
+    expect($row['user_key'])->toBe(3)
         ->and($row['name'])->toBe('Active Two');
 });
 
@@ -343,6 +352,10 @@ it('eager loads declared has-many relations in bounded batches', function (): vo
         ->get()
         ->toArray();
 
+    Assert::assertIsArray($parents[0]);
+    Assert::assertIsArray($parents[1]);
+    Assert::assertIsArray($parents[0]['children']);
+    Assert::assertIsArray($parents[1]['children']);
     expect(array_column($parents[0]['children'], 'name'))->toBe(['A', 'B'])
         ->and(array_column($parents[1]['children'], 'name'))->toBe(['C']);
 });
@@ -356,10 +369,13 @@ it('supports constrained eager relation loading', function (): void {
 
     $parent = RepositoryEvolutionParent::query()
         ->with([
-            'children' => static fn(QueryBuilder $query) => $query->where('active', '=', 1),
+            'children' => static function (QueryBuilder $query): void {
+                $query->where('active', '=', 1);
+            },
         ])
         ->first();
     \PHPUnit\Framework\Assert::assertIsArray($parent);
+    Assert::assertIsArray($parent['children']);
 
     expect(array_column($parent['children'], 'name'))->toBe(['A']);
 });
@@ -374,6 +390,7 @@ it('keeps relation projections correct when base columns are narrowed', function
         ->with('children')
         ->first(['name']);
     \PHPUnit\Framework\Assert::assertIsArray($parent);
+    Assert::assertIsArray($parent['children']);
 
     expect($parent['name'])->toBe('One')
         ->and(array_column($parent['children'], 'name'))->toBe(['A']);
@@ -416,10 +433,16 @@ it('tracks mutable cast values without including unchanged read-only columns in 
         }
     };
     $bound = $repository::fromBoundValue(1);
-    $bound->payload->count = 2;
+    $payload = $bound->__get('payload');
+    Assert::assertInstanceOf(\stdClass::class, $payload);
+    $payload->count = 2;
     expect(array_keys($bound->getDirty()))->toBe(['payload'])
-        ->and($bound->save())->toBeTrue()->and($bound->getDirty())->toBe([])
-        ->and($bound->payload->count)->toBe(2);
-    expect(json_decode(DB::table('bound_json_rows')->value('payload'), true, flags: JSON_THROW_ON_ERROR))
+        ->and($bound->save())->toBeTrue()->and($bound->getDirty())->toBe([]);
+    $saved = $bound->__get('payload');
+    Assert::assertInstanceOf(\stdClass::class, $saved);
+    expect($saved->count)->toBe(2);
+    $json = DB::table('bound_json_rows')->value('payload');
+    Assert::assertIsString($json);
+    expect(json_decode($json, true, flags: JSON_THROW_ON_ERROR))
         ->toBe(['count' => 2]);
 });

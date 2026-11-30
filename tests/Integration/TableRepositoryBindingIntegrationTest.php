@@ -10,6 +10,7 @@ use Infocyph\InterMix\DI\Build\StaticRuntimeGenerator;
 use Infocyph\InterMix\DI\ContainerBuilder;
 use Infocyph\InterMix\DI\RuntimeContainerInterface;
 use Infocyph\InterMix\DI\Support\LifetimeEnum;
+use PHPUnit\Framework\Assert;
 
 /** Exercise the published converter through each production container mode. */
 function boundRepositoryRuntime(string $mode, string $path): RuntimeContainerInterface
@@ -38,22 +39,30 @@ it('binds real InterMix constructor and invocation parameters without leaking re
     $path = sys_get_temp_dir() . '/dblayer-model-binding-' . bin2hex(random_bytes(8)) . '.php';
     try {
         $runtime = boundRepositoryRuntime($mode, $path);
-        $first = $runtime->withinScope('request', fn($scope) => $scope->get('consumer'), ['user' => '0']);
-        $second = $runtime->withinScope('request', fn($scope) => $scope->get('consumer'), ['user' => 1]);
+        $consumer = static function (RuntimeContainerInterface $scope): BoundRepositoryConsumer {
+            $instance = $scope->get('consumer');
+            Assert::assertInstanceOf(BoundRepositoryConsumer::class, $instance);
+
+            return $instance;
+        };
+        $first = $runtime->withinScope('request', $consumer, ['user' => '0']);
+        $second = $runtime->withinScope('request', $consumer, ['user' => 1]);
         expect($first->user->name)->toBe('Zero')->and($second->user->name)->toBe('One')
             ->and($first->user)->not->toBe($second->user);
         $callback = static fn(TableRepositoryBoundUser $user): TableRepositoryBoundUser => $user;
-        expect($runtime->invoke($callback, ['user' => '0'])->name)->toBe('Zero')
+        $invoked = $runtime->invoke($callback, ['user' => '0']);
+        Assert::assertInstanceOf(TableRepositoryBoundUser::class, $invoked);
+        expect($invoked->name)->toBe('Zero')
             ->and($runtime->invoke($callback, [$first->user]))->toBe($first->user)
             ->and($runtime->invoke(static fn(?TableRepositoryBoundUser $user) => $user, ['user' => null]))->toBeNull();
         expect(fn() => $runtime->invoke($callback, ['user' => 2]))->toThrow(RecordNotFoundException::class);
-        $one = new Fiber(fn() => $runtime->withinScope('request', function ($scope) {
-            $model = $scope->get('consumer')->user;
+        $one = new Fiber(fn() => $runtime->withinScope('request', function (RuntimeContainerInterface $scope) use ($consumer) {
+            $model = $consumer($scope)->user;
             Fiber::suspend($model->name);
 
             return $model->name;
         }, ['user' => 0]));
-        $two = new Fiber(fn() => $runtime->withinScope('request', fn($scope) => $scope->get('consumer')->user->name, ['user' => 1]));
+        $two = new Fiber(fn() => $runtime->withinScope('request', fn(RuntimeContainerInterface $scope) => $consumer($scope)->user->name, ['user' => 1]));
         expect($one->start())->toBe('Zero');
         $two->start();
         $one->resume();
