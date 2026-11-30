@@ -299,8 +299,8 @@ it('does not advance managed state when native transaction start returns false',
             return false;
         }
 
-        #[\Override]
         /** @return array{string,int,string} */
+        #[\Override]
         public function errorInfo(): array
         {
             return ['HY000', 1, 'synthetic transaction start failure'];
@@ -356,10 +356,10 @@ it('keeps transaction counters non-negative across no-op and completed operation
         expect($stats[$key])->toBeGreaterThanOrEqual(0);
     }
 
-    expect(($stats['total'] ?? null))->toBe(2)
-        ->and(($stats['committed'] ?? null))->toBe(1)
-        ->and(($stats['rolled_back'] ?? null))->toBe(1)
-        ->and(($stats['current_level'] ?? null))->toBe(0);
+    expect($stats['total'])->toBe(2)
+        ->and($stats['committed'])->toBe(1)
+        ->and($stats['rolled_back'])->toBe(1)
+        ->and($stats['current_level'])->toBe(0);
 });
 
 it('discards an uncertain commit connection without replay or masking the original failure', function (): void {

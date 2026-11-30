@@ -24,7 +24,14 @@ function runPooledTask(
     ?CoroutineScope $scope = null,
 ): int {
     return $manager->using('worker', static function (Connection $connection) use ($runtime, $request, $scope): int {
-        $query = static fn(): int => (int) $connection->scalar('select 1');
+        $query = static function () use ($connection): int {
+            $value = $connection->scalar('select 1');
+            if (!is_numeric($value)) {
+                throw new \UnexpectedValueException('Expected a numeric query result.');
+            }
+
+            return (int) $value;
+        };
 
         return $runtime === null
             ? $query()

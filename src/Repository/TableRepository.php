@@ -34,7 +34,7 @@ use LogicException;
  * @method static int|bool update(array<string,mixed> $values)
  * @method static int updateById(mixed $id, array<string,mixed> $values)
  * @method static bool updateByIdWithVersion(mixed $id, array<string,mixed> $values, int|float|string $expectedVersion, ?string $versionColumn = null)
- * @method static bool upsert(array<string,mixed>|list<array<string,mixed>> $values, list<string> $uniqueBy, ?array $update = null)
+ * @method static bool upsert(array<string,mixed>|list<array<string,mixed>> $values, list<string> $uniqueBy, list<string>|null $update = null)
  * @method static RepositoryQuery where(string|callable $column, mixed $operator = null, mixed $value = null, string $boolean = 'and')
  * @method static RepositoryQuery withoutGlobalScope(string $name)
  * @method static RepositoryQuery withoutTrashed()

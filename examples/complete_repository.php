@@ -273,6 +273,9 @@ $post = PostRepository::create([
     'metadata' => ['audience' => 'maintainers'],
     'published_at' => '2026-08-24 09:30:00',
 ]);
+if (!is_numeric($post['post_id'])) {
+    throw new \UnexpectedValueException('Expected a numeric post identifier.');
+}
 $postId = (int) $post['post_id'];
 
 DB::table('example_comments', 'repository_example')->insert([

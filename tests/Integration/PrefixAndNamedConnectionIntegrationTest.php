@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Migration\Migration;
 use Infocyph\DBLayer\Migration\MigrationContext;
 use Infocyph\DBLayer\Migration\MigrationRunner;
@@ -52,11 +53,15 @@ it('applies prefixes to qualified compiler mutations', function (): void {
 
     $updated = $connection
         ->table('items')
-        ->where(static fn($query) => $query->where('items.id', 1))
+        ->where(static function (QueryBuilder $query): void {
+            $query->where('items.id', 1);
+        })
         ->update(['name' => 'updated']);
     $deleted = $connection
         ->table('items')
-        ->where(static fn($query) => $query->where('items.id', 1))
+        ->where(static function (QueryBuilder $query): void {
+            $query->where('items.id', 1);
+        })
         ->delete();
 
     expect($updated)->toBe(1)

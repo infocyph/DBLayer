@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
@@ -151,7 +152,9 @@ it('bypasses automatic caching for every complex dependency graph unless explici
         DB::table($table)->select('id', 'value')->where('id', 1)
             ->union(DB::table($table)->select('id', 'value')->where('id', 2)),
         DB::table($table)->whereExists(
-            static fn($query) => $query->from($table)->where('id', '>', 0),
+            static function (QueryBuilder $query) use ($table): void {
+                $query->from($table)->where('id', '>', 0);
+            },
         ),
     ];
 
@@ -183,7 +186,9 @@ it('propagates raw provenance from every structured child query shape', function
         DB::connection()->query()->fromSub($child, 'derived'),
         DB::table('parent_rows')->joinSub($child, 'derived', 'parent_rows.id', '=', 'derived.id'),
         DB::table('parent_rows')->union($child),
-        DB::table('parent_rows')->whereExists(static fn($query) => $query->from('child_rows')->selectRaw('1')),
+        DB::table('parent_rows')->whereExists(static function (QueryBuilder $query): void {
+            $query->from('child_rows')->selectRaw('1');
+        }),
     ];
 
     foreach ($parents as $parent) {

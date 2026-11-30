@@ -69,7 +69,7 @@ it('delegates to repository API with class-level repository defaults', function 
         ['tenant_id' => 20, 'email' => 'other-tenant@example.test', 'name' => 'Other Tenant', 'active' => 1, 'deleted_at' => null],
     ]);
 
-    expect(TableRepositoryUser::all())->toBeInstanceOf(Collection::class);
+    \PHPUnit\Framework\Assert::assertInstanceOf(Collection::class, TableRepositoryUser::all());
     expect(TableRepositoryUser::all()->count())->toBe(1);
     expect(TableRepositoryUser::find(1)['email'] ?? null)->toBe('visible@example.test');
     expect(TableRepositoryUser::find(2))->toBeNull();
@@ -99,7 +99,7 @@ it('delegates fluent reads through the repository-aware query boundary', functio
         ->pluck('email');
 
     expect($emails)->toBe(['a@example.test']);
-    expect(TableRepositoryUser::query())->toBeInstanceOf(RepositoryQuery::class);
+    \PHPUnit\Framework\Assert::assertInstanceOf(RepositoryQuery::class, TableRepositoryUser::query());
     expect(TableRepositoryUser::builder()->count())->toBe(2);
 })->with('dblayer_drivers');
 
@@ -122,15 +122,15 @@ it('keeps infrastructure explicit while retaining raw SQL helpers', function (st
     ))->toBeTrue();
 
     $rows = TableRepositoryUser::sqlSelect('select count(*) as c from users');
-    expect((int) ($rows[0]['c'] ?? 0))->toBe(1);
+    expect(dblayerTestInt($rows[0]['c'] ?? null))->toBe(1);
     expect(TableRepositoryUser::sqlScalar('select count(*) from users'))->toBe(1);
 
     $lastId = TableRepositoryUser::connection()->lastInsertId();
     expect($lastId)->not->toBeFalse();
 
     $stats = DB::stats('table_repository_conn');
-    expect($stats['database'] ?? null)->not->toBeNull();
-    expect($stats['driver'] ?? null)->toBe(dblayerConnectionDriver('table_repository_conn'));
+    expect($stats['database'])->not->toBeNull();
+    expect($stats['driver'])->toBe(dblayerConnectionDriver('table_repository_conn'));
 })->with('dblayer_drivers');
 
 it('supports per-call connection override for repository, query, and raw SQL helpers', function (string $driver): void {
@@ -159,8 +159,8 @@ it('supports per-call connection override for repository, query, and raw SQL hel
     expect(TableRepositoryUser::query()->pluck('email'))->toBe(['default@example.test']);
     expect(TableRepositoryUser::query('table_repository_alt')->pluck('email'))->toBe(['alt@example.test']);
 
-    expect((int) TableRepositoryUser::sqlScalar('select count(*) from users'))->toBe(1);
-    expect((int) TableRepositoryUser::sqlScalar('select count(*) from users', [], 'table_repository_alt'))->toBe(1);
+    expect(dblayerTestInt(TableRepositoryUser::sqlScalar('select count(*) from users')))->toBe(1);
+    expect(dblayerTestInt(TableRepositoryUser::sqlScalar('select count(*) from users', [], 'table_repository_alt')))->toBe(1);
 })->with('dblayer_drivers');
 
 it('throws a clear exception when table is not configured', function (): void {
@@ -173,7 +173,7 @@ it('binds inherited model instances with scoped data and a custom primary key', 
     $row = \Infocyph\DBLayer\Tests\Fixtures\TableRepositoryBoundUser::create([
         'email' => 'bound@example.test', 'name' => 'Bound', 'active' => 1,
     ]);
-    $model = \Infocyph\DBLayer\Tests\Fixtures\TableRepositoryBoundUser::fromBoundValue((string) $row['id']);
+    $model = \Infocyph\DBLayer\Tests\Fixtures\TableRepositoryBoundUser::fromBoundValue((string) dblayerTestInt($row['id']));
     expect($model->name)->toBe('Bound')->and($model->active)->toBe(1)
         ->and($model->exists)->toBeTrue()->and($model->getKey())->toBe($row['id'])
         ->and($model->getDirty())->toBe([])->and($model->toArray())->toBe($row)
@@ -181,8 +181,8 @@ it('binds inherited model instances with scoped data and a custom primary key', 
         ->and(isset($model->email))->toBeTrue()->and(isset($model->deleted_at))->toBeFalse()
         ->and(\Infocyph\DBLayer\Tests\Fixtures\TableRepositoryBoundUser::fromBoundValue($model))->toBe($model);
     $custom = \Infocyph\DBLayer\Tests\Fixtures\TableRepositoryEmailUser::fromBoundValue('bound@example.test');
-    expect($custom)->toBeInstanceOf(\Infocyph\DBLayer\Tests\Fixtures\TableRepositoryEmailUser::class)
-        ->and($custom->getKey())->toBe('bound@example.test')->and($custom->name)->toBe('Bound');
+    \PHPUnit\Framework\Assert::assertInstanceOf(\Infocyph\DBLayer\Tests\Fixtures\TableRepositoryEmailUser::class, $custom);
+    expect($custom->getKey())->toBe('bound@example.test')->and($custom->name)->toBe('Bound');
     $custom->name = 'Custom';
     expect($custom->save())->toBeTrue()->and(TableRepositoryUser::find($row['id'])['name'] ?? null)->toBe('Custom');
 })->with('dblayer_drivers');

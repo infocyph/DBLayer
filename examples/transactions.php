@@ -48,6 +48,9 @@ try {
         },
     );
 
+    if (!is_string($orderId)) {
+        throw new UnexpectedValueException('Expected a string order identifier.');
+    }
     $writeLine("Order created with ID: {$orderId}");
 } catch (TransactionException $e) {
     // All queries inside the closure are rolled back on exception
@@ -60,10 +63,14 @@ $mysql = DB::connection('mysql_main');
 try {
     $result = $mysql->transaction(
         static function (Connection $conn): bool {
-            $currentBalance = (int) $conn
+            $balance = $conn
               ->table('wallets')
               ->where('user_id', '=', 42)
               ->value('balance');
+            if (!is_numeric($balance)) {
+                throw new UnexpectedValueException('Expected a numeric wallet balance.');
+            }
+            $currentBalance = (int) $balance;
 
             // debit wallet
             $conn

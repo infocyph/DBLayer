@@ -69,7 +69,10 @@ foreach ($configs as $driver => $config) {
     }
 
     $count = (int) DB::table($table)->count();
-    $qty = (int) DB::table($table)->where('id', '=', 1)->value('qty');
+    $qty = DB::table($table)->where('id', '=', 1)->value('qty');
+    if (!is_numeric($qty)) {
+        throw new UnexpectedValueException('Expected a numeric quantity.');
+    }
 
     $writeLine(sprintf('[%s] count=%d qty=%d', $driver, $count, $qty));
 }

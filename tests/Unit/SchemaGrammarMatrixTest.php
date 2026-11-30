@@ -260,8 +260,8 @@ it('bounds generated mysql index names to the vendor limit', function (): void {
     $sql = (new SchemaGrammar('mysql'))->compile($table)[1];
     preg_match('/INDEX `([^`]+)`/', $sql, $matches);
 
-    expect($matches[1] ?? null)->toBeString()
-        ->and(strlen($matches[1]))->toBeLessThanOrEqual(64);
+    \PHPUnit\Framework\Assert::assertIsString($matches[1] ?? null);
+    expect(strlen($matches[1]))->toBeLessThanOrEqual(64);
 });
 
 it('compiles the extended portable column catalog for every dialect', function (

@@ -30,6 +30,9 @@ $rows = DB::withQueryRetryPolicy(
     static fn(): array => DB::select('select 1 as ok'),
 );
 
+if (!is_array($rows)) {
+    throw new UnexpectedValueException('Expected query rows.');
+}
 $writeLine('Rows: ' . count($rows));
 
 try {
@@ -42,6 +45,6 @@ try {
 }
 
 $telemetry = DB::flushTelemetry();
-$writeLine('Collected queries: ' . ($telemetry['summary']['query_count'] ?? 0));
+$writeLine('Collected queries: ' . $telemetry['summary']['query_count']);
 
 DB::disableTelemetry();
