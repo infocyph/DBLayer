@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Driver\Contracts\DriverInterface;
@@ -14,6 +15,7 @@ use Infocyph\DBLayer\Driver\Support\Capabilities;
 use Infocyph\DBLayer\Driver\Support\DriverRegistry;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Pdo\Mysql;
+use PHPUnit\Framework\Assert;
 
 it('applies defaults owned by each concrete driver', function (): void {
     $mysql = ConnectionConfig::fromArray([
@@ -196,7 +198,7 @@ it('keeps the DBLayer 4.0 custom driver interface backward compatible', function
         'database' => ':memory:',
     ], 'legacy_4_0');
 
-    DB::transaction(static function ($connection): void {
+    DB::transaction(static function (Connection $connection): void {
         $connection->statement('create table legacy_rows (id integer primary key)');
         $connection->statement('insert into legacy_rows (id) values (1)');
     }, connection: 'legacy_4_0');
@@ -257,6 +259,7 @@ it('builds SQL Server DSNs with explicit transport and routing policy', function
 it('enables native SQL Server numeric result types when the driver supports them', function (): void {
     $method = new ReflectionMethod(SQLServerDriver::class, 'defaultPdoOptions');
     $options = $method->invoke(new SQLServerDriver(), []);
+    Assert::assertIsArray($options);
 
     expect($options[PDO::ATTR_STRINGIFY_FETCHES] ?? null)->toBeFalse();
 
@@ -318,6 +321,7 @@ it('maps MySQL collation and TLS settings to constructor-only PDO attributes', f
 
     $method = new ReflectionMethod(MySQLDriver::class, 'defaultPdoOptions');
     $options = $method->invoke(new MySQLDriver(), $config->toArray());
+    Assert::assertIsArray($options);
 
     expect($options[Mysql::ATTR_INIT_COMMAND] ?? null)
         ->toBe('SET NAMES utf8mb4 COLLATE utf8mb4_0900_ai_ci')

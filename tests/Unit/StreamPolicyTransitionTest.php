@@ -8,7 +8,9 @@ use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\Runwire\RequestContext;
 use Infocyph\Runwire\Runtime\Enum\CancellationReason;
 use Infocyph\Runwire\RuntimeContext;
+use PHPUnit\Framework\Assert;
 
+/** @return array{Connection,Generator<mixed>} */
 function dblayerTransitionStream(bool $pooled, bool $unbuffered): array
 {
     $connection = new Connection(ConnectionConfig::fromArray([
@@ -22,7 +24,9 @@ function dblayerTransitionStream(bool $pooled, bool $unbuffered): array
     $sql = 'select 1 as id union all select 2 union all select 3';
     $stream = $unbuffered ? $connection->unbufferedStream($sql) : $connection->stream($sql);
     $stream->rewind();
-    expect($stream->current()['id'])->toBe(1);
+    $row = $stream->current();
+    Assert::assertIsArray($row);
+    expect($row['id'])->toBe(1);
 
     return [$connection, $stream];
 }
@@ -71,8 +75,12 @@ it('checks cancellation after a native fetch before yielding its row', function 
 it('restores temporary policy after a successful stream advance', function (): void {
     [$connection, $stream] = dblayerTransitionStream(false, false);
     $connection->withQueryCancellation(static fn(): bool => false, fn() => $stream->next());
-    expect($stream->current()['id'])->toBe(2)
+    $row = $stream->current();
+    Assert::assertIsArray($row);
+    expect($row['id'])->toBe(2)
         ->and($connection->hasActiveQueryBudget())->toBeFalse();
     $stream->next();
-    expect($stream->current()['id'])->toBe(3);
+    $row = $stream->current();
+    Assert::assertIsArray($row);
+    expect($row['id'])->toBe(3);
 });

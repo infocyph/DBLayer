@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\TransactionException;
+use PHPUnit\Framework\Assert;
 
 it('commits successful transactions and rolls back failed ones', function (string $driver): void {
     dblayerAddConnectionForDriver($driver);
@@ -23,14 +25,14 @@ it('commits successful transactions and rolls back failed ones', function (strin
         ),
     );
 
-    DB::transaction(static function ($connection) use ($table): void {
+    DB::transaction(static function (Connection $connection) use ($table): void {
         $connection->table($table)->insert(['ref' => 'committed']);
     });
 
     expect((int) DB::table($table)->count())->toBe(1);
 
     expect(static function () use ($table): mixed {
-        return DB::transaction(static function ($connection) use ($table): void {
+        return DB::transaction(static function (Connection $connection) use ($table): void {
             $connection->table($table)->insert(['ref' => 'rolled-back']);
 
             throw new \RuntimeException('force rollback');
@@ -74,7 +76,12 @@ it('supports read-only transaction callbacks', function (string $driver): void {
     dblayerAddConnectionForDriver($driver);
 
     $value = DB::readOnlyTransaction(
-        static fn($connection): int => (int) $connection->scalar('select 1'),
+        static function (Connection $connection): int {
+            $value = $connection->scalar('select 1');
+            Assert::assertIsNumeric($value);
+
+            return (int) $value;
+        },
     );
 
     expect($value)->toBe(1);
@@ -100,7 +107,7 @@ it('retries transaction callbacks after deadlock-like failures', function (strin
     $attempts = 0;
 
     $result = DB::transaction(
-        static function ($connection) use (&$attempts, $schemaDriver, $table): string {
+        static function (Connection $connection) use (&$attempts, $schemaDriver, $table): string {
             $attempts++;
 
             if ($attempts === 1) {
@@ -134,7 +141,7 @@ it('runs after-commit callbacks after a successful top-level transaction', funct
         ),
     );
 
-    DB::transaction(static function ($connection) use (&$observed, $table): void {
+    DB::transaction(static function (Connection $connection) use (&$observed, $table): void {
         $connection->table($table)->insert(['ref' => 'committed']);
         DB::afterCommit(static function () use (&$observed, $table): void {
             $observed[] = (int) DB::table($table)->count();
@@ -245,7 +252,7 @@ it('keeps committed data when an after-commit callback fails', function (string 
     );
 
     expect(static function () use ($table): mixed {
-        return DB::transaction(static function ($connection) use ($table): void {
+        return DB::transaction(static function (Connection $connection) use ($table): void {
             $connection->table($table)->insert(['ref' => 'committed']);
             DB::afterCommit(static function (): void {
                 throw new \RuntimeException('after-commit failure');
@@ -272,8 +279,8 @@ it('preserves managed state when native commit or rollback fails', function (str
 
         $stats = DB::transactionStats();
         expect(DB::transactionLevel())->toBe(1)
-            ->and($stats['current_level'])->toBe(1)
-            ->and($stats['in_transaction'])->toBeTrue();
+            ->and(($stats['current_level'] ?? null))->toBe(1)
+            ->and(($stats['in_transaction'] ?? null))->toBeTrue();
     } finally {
         $connection->disconnect();
     }
@@ -293,6 +300,7 @@ it('does not advance managed state when native transaction start returns false',
         }
 
         #[\Override]
+        /** @return array{string,int,string} */
         public function errorInfo(): array
         {
             return ['HY000', 1, 'synthetic transaction start failure'];
@@ -311,7 +319,7 @@ it('does not advance managed state when native transaction start returns false',
         expect(static fn() => DB::beginTransaction())
             ->toThrow(TransactionException::class, 'synthetic transaction start failure')
             ->and(DB::transactionLevel())->toBe(0)
-            ->and(DB::transactionStats()['in_transaction'])->toBeFalse();
+            ->and((DB::transactionStats()['in_transaction'] ?? null))->toBeFalse();
     } finally {
         $pdoProperty->setValue($connection, $nativePdo);
     }
@@ -327,7 +335,7 @@ it('preserves nesting when releasing a savepoint fails', function (): void {
         DB::statement('RELEASE SAVEPOINT trans_1');
         expect(fn() => DB::commit())->toThrow(ConnectionException::class)
             ->and(DB::transactionLevel())->toBe(2)
-            ->and(DB::transactionStats()['current_level'])->toBe(2);
+            ->and((DB::transactionStats()['current_level'] ?? null))->toBe(2);
     } finally {
         $connection->disconnect();
     }
@@ -344,13 +352,14 @@ it('keeps transaction counters non-negative across no-op and completed operation
 
     $stats = DB::transactionStats();
     foreach (['total', 'committed', 'rolled_back', 'deadlocks', 'current_level', 'savepoints'] as $key) {
+        Assert::assertIsInt($stats[$key] ?? null);
         expect($stats[$key])->toBeGreaterThanOrEqual(0);
     }
 
-    expect($stats['total'])->toBe(2)
-        ->and($stats['committed'])->toBe(1)
-        ->and($stats['rolled_back'])->toBe(1)
-        ->and($stats['current_level'])->toBe(0);
+    expect(($stats['total'] ?? null))->toBe(2)
+        ->and(($stats['committed'] ?? null))->toBe(1)
+        ->and(($stats['rolled_back'] ?? null))->toBe(1)
+        ->and(($stats['current_level'] ?? null))->toBe(0);
 });
 
 it('discards an uncertain commit connection without replay or masking the original failure', function (): void {
