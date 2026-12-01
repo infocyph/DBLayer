@@ -230,13 +230,20 @@ trait ConnectionInternals
             $payload = substr($payload, 0, $payloadBudget);
         }
 
-        // Validate the final comment after truncation: no SQL comment delimiters,
-        // quotes, control characters or other syntax can enter through metadata.
-        if (preg_match('/^[a-zA-Z0-9_.:@\/= -]*$/D', $payload) !== 1) {
-            return $sql;
+        // Validate and emit only fixed-alphabet bytes after truncation, never
+        // caller-owned SQL text. Invalid metadata leaves the original SQL intact.
+        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:@/= -';
+        $comment = '';
+        $length = strlen($payload);
+        for ($index = 0; $index < $length; $index++) {
+            $position = strpos($alphabet, $payload[$index]);
+            if ($position === false) {
+                return $sql;
+            }
+            $comment .= $alphabet[$position];
         }
 
-        return '/* ' . $marker . $payload . ' */ ' . $sql;
+        return '/* ' . $marker . $comment . ' */ ' . $sql;
     }
 
     /**
