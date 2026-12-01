@@ -101,12 +101,11 @@ trait QueryBuilderCompilation
             }
         }
 
-        $joinPayloads = [];
-        foreach ($this->joins as $join) {
+        $joinPayloads = $this->joins;
+        foreach ($joinPayloads as $index => $join) {
             if (is_array($join) && ($join['query'] ?? null) instanceof self) {
-                $join['query'] = $join['query']->toPayload();
+                $joinPayloads[$index]['query'] = $join['query']->toPayload();
             }
-            $joinPayloads[] = $join;
         }
 
         $ctePayloads = [];

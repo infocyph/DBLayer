@@ -337,7 +337,7 @@ final readonly class QueryPayload
      */
     private static function assertStringKeys(array $values): void
     {
-        foreach (array_keys($values) as $key) {
+        foreach ($values as $key => $_) {
             if (!is_string($key)) {
                 throw new LogicException('QueryPayload associative components must use string keys.');
             }
@@ -381,6 +381,10 @@ final readonly class QueryPayload
      */
     private static function normalizeColumns(array $values): array
     {
+        if ($values === ['*']) {
+            return ['*'];
+        }
+
         self::assertList($values, 'columns');
         $normalized = [];
 

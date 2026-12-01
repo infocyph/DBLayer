@@ -310,3 +310,15 @@ it('retains direct raw WHERE rows and their ordering across payload clones and o
         ->and($compiler->compile($replacement)->bindings)->toBe([3])
         ->and($compiler->compile($copy->with(['wheres' => [], 'bindings' => []]))->sql)->not->toContain('WHERE');
 });
+
+it('detaches validated wildcard and explicit projection lists from caller references', function (): void {
+    $column = '*';
+    $payload = planV2QueryPayload(columns: [&$column]);
+    $column = 'id';
+    $explicit = planV2QueryPayload(columns: [&$column]);
+    $column = 'name';
+
+    expect($payload->columns)->toBe(['*'])
+        ->and($explicit->columns)->toBe(['id'])
+        ->and($payload->containsRawFragments)->toBeFalse();
+});
