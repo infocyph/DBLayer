@@ -1,0 +1,99 @@
+name: "DBLayer Native Transport"
+
+on:
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dblayer-native-transport-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  postgres-proxy:
+    name: "PgBouncer (${{ matrix.mode }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [session, transaction]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: dblayer
+          POSTGRES_USER: dblayer
+          POSTGRES_PASSWORD: dblayer
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dblayer -d dblayer"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DBLAYER_PGSQL_HOST: 127.0.0.1
+      DBLAYER_PGSQL_PORT: "5432"
+      DBLAYER_PGSQL_DATABASE: dblayer
+      DBLAYER_PGSQL_USERNAME: dblayer
+      DBLAYER_PGSQL_PASSWORD: dblayer
+      DBLAYER_TEST_PROXY_PORT: "16432"
+      DBLAYER_TEST_PROXY_MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.6"
+          extensions: pdo_pgsql
+          coverage: none
+          tools: composer:v2
+      - run: composer update --no-interaction --prefer-dist --no-progress --prefer-stable
+      - name: Start native PgBouncer
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d "$RUNNER_TEMP/pgbouncer.XXXXXXXX")"
+          chmod 755 "$root"
+          cat > "$root/pgbouncer.ini" <<CONF
+          [databases]
+          dblayer = host=127.0.0.1 port=5432 dbname=dblayer
+          [pgbouncer]
+          listen_addr = 127.0.0.1
+          listen_port = 16432
+          auth_type = plain
+          auth_file = /config/users.txt
+          pool_mode = $DBLAYER_TEST_PROXY_MODE
+          default_pool_size = 3
+          max_client_conn = 20
+          max_prepared_statements = 100
+          unix_socket_dir =
+          server_reset_query = DISCARD ALL
+          CONF
+          printf '"dblayer" "dblayer"\n' > "$root/users.txt"
+          chmod 644 "$root/"*
+          docker build -t dblayer-pgbouncer - <<'DOCKER'
+          FROM debian:trixie-slim
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pgbouncer && rm -rf /var/lib/apt/lists/*
+          USER postgres
+          ENTRYPOINT ["pgbouncer"]
+          DOCKER
+          docker run -d --name dblayer-pgbouncer --network host -v "$root:/config:ro" dblayer-pgbouncer /config/pgbouncer.ini
+          ready=0
+          for attempt in {1..40}; do
+            if php -r 'try { $pdo = new PDO("pgsql:host=127.0.0.1;port=16432;dbname=dblayer", "dblayer", "dblayer"); echo $pdo->query("SELECT 1")->fetchColumn(); } catch (PDOException) { exit(1); }' | grep -qx 1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1
+      - name: Verify native pooler contract
+        run: php vendor/bin/pest tests/Integration/CrossDriverMatrixIntegrationTest.php --filter="server-managed startup schema"
+      - name: Capture pooler evidence
+        if: always()
+        run: |
+          docker logs dblayer-pgbouncer || true
+          docker rm -f dblayer-pgbouncer || true
