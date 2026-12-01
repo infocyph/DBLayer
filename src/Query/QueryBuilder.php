@@ -159,6 +159,9 @@ class QueryBuilder
      */
     private array $orders = [];
 
+    /** @var array<int,array{type:'raw',sql:string,boolean:string}> */
+    private array $rawWheres = [];
+
     /**
      * Query type (e.g. "select").
      */
@@ -1848,11 +1851,13 @@ class QueryBuilder
         $boolean = $this->normalizeBoolean($boolean);
         $this->validateRawFragment($sql, $bindings);
 
-        $this->wheres[] = [
+        $raw = [
             'type' => 'raw',
             'sql' => $sql,
             'boolean' => $boolean,
         ];
+        $this->rawWheres[count($this->wheres)] = $raw;
+        $this->wheres[] = $raw;
 
         $this->bindings = \array_merge($this->bindings, $bindings);
 

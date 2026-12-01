@@ -130,9 +130,11 @@ trait CompilesWhereClauses
     {
         $segments = [];
 
-        foreach ($payload->wheres as $where) {
+        foreach ($payload->wheres as $index => $where) {
             $type = $this->stringValue($where['type'] ?? 'basic', 'basic');
-            $segment = $this->compileWhereComponent($type, $where);
+            $segment = $type === 'raw'
+                ? $this->compileWhereRaw($payload->rawWhereAt($index))
+                : $this->compileWhereComponent($type, $where);
             if ($segment === '') {
                 throw new LogicException("WHERE component [{$type}] compiled to an empty expression.");
             }
@@ -156,7 +158,6 @@ trait CompilesWhereClauses
             'in' => $this->compileWhereIn($where),
             'between' => $this->compileWhereBetween($where),
             'null' => $this->compileWhereNull($where),
-            'raw' => $this->compileWhereRaw($where),
             'exists' => $this->compileWhereExists($where),
             'nested' => $this->compileWhereNested($where),
             default => throw new LogicException("Unsupported WHERE type: {$type}"),

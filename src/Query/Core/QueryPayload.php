@@ -97,6 +97,9 @@ final readonly class QueryPayload
     /** @var list<array<string,mixed>> */
     public array $wheres;
 
+    /** @var array<int,array<string,mixed>> */
+    private array $rawWheres;
+
     /**
      * @param list<string|Expression|WindowExpression> $columns
      * @param list<array<string,mixed>> $wheres
@@ -114,6 +117,8 @@ final readonly class QueryPayload
      * @param list<string> $uniqueBy
      * @param list<string> $upsertUpdate
      * @param list<string> $returning
+     * @param list<array<string,mixed>>|null $preparedWheres Internal builder/clone row snapshots.
+     * @param array<int,array<string,mixed>> $rawWheres Internal raw rows indexed by their WHERE position.
      * @throws LogicException
      */
     public function __construct(
@@ -142,10 +147,13 @@ final readonly class QueryPayload
         array $uniqueBy = [],
         array $upsertUpdate = [],
         array $returning = [],
+        ?array $preparedWheres = null,
+        array $rawWheres = [],
     ) {
         $this->columns = self::normalizeColumns($columns);
-        self::assertAssocRows($wheres);
-        $this->wheres = $wheres;
+        $this->wheres = $preparedWheres ?? $wheres;
+        self::assertAssocRows($this->wheres);
+        $this->rawWheres = $preparedWheres === null ? QueryRawProvenance::rawWhereRows($wheres) : $rawWheres;
         $this->joins = self::normalizeJoins($joins);
         $this->groups = self::normalizeStringList($groups);
         self::assertAssocRows($havings);
@@ -192,6 +200,23 @@ final readonly class QueryPayload
     public static function comparisonOperator(string $operator): ?string
     {
         return self::COMPARISON_OPERATORS[$operator] ?? null;
+    }
+
+    /**
+     * Retrieve the independently stored raw row, verifying the public snapshot agrees.
+     *
+     * @internal
+     * @return array<string,mixed>
+     * @throws LogicException
+     */
+    public function rawWhereAt(int $index): array
+    {
+        $raw = $this->rawWheres[$index] ?? throw new LogicException('Raw WHERE row is missing.');
+        if ($raw !== ($this->wheres[$index] ?? null)) {
+            throw new LogicException('Raw WHERE row does not match its public snapshot.');
+        }
+
+        return $raw;
     }
 
     /**
@@ -247,7 +272,7 @@ final readonly class QueryPayload
             $overrides['type'] ?? $this->type,
             array_key_exists('table', $overrides) ? $overrides['table'] : $this->table,
             $overrides['columns'] ?? $this->columns,
-            $overrides['wheres'] ?? $this->wheres,
+            $overrides['wheres'] ?? [],
             $overrides['joins'] ?? $this->joins,
             $overrides['groups'] ?? $this->groups,
             $overrides['havings'] ?? $this->havings,
@@ -269,6 +294,8 @@ final readonly class QueryPayload
             $overrides['uniqueBy'] ?? $this->uniqueBy,
             $overrides['upsertUpdate'] ?? $this->upsertUpdate,
             $overrides['returning'] ?? $this->returning,
+            isset($overrides['wheres']) ? null : $this->wheres,
+            $this->rawWheres,
         );
     }
 

@@ -130,7 +130,7 @@ trait QueryBuilderCompilation
             type: $this->mapTypeToEnum($this->type),
             table: $this->from,
             columns: $this->columns,
-            wheres: $wherePayloads,
+            wheres: [],
             joins: $joinPayloads,
             groups: $this->groups,
             havings: $this->havings,
@@ -146,6 +146,8 @@ trait QueryBuilderCompilation
             ctes: $ctePayloads,
             tableAlias: $this->fromAlias,
             sourceQuery: $this->fromSubquery?->toPayload(),
+            preparedWheres: $wherePayloads,
+            rawWheres: $this->rawWheres,
         );
     }
 }

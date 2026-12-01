@@ -289,3 +289,24 @@ it('does not classify bound arrays as executable raw SQL provenance', function (
         ->and($payload->bindings)->toBe([$data, $data])
         ->and($payload->with(['wheres' => [['type' => 'raw', 'sql' => 'id = ?']], 'bindings' => [1]])->containsRawFragments)->toBeTrue();
 });
+
+it('retains direct raw WHERE rows and their ordering across payload clones and overrides', function (): void {
+    $wheres = [
+        ['type' => 'basic', 'column' => 'id', 'operator' => '=', 'value' => 1],
+        ['type' => 'raw', 'sql' => 'id > ?', 'boolean' => 'or'],
+        ['type' => 'raw', 'sql' => 'id < ?', 'boolean' => 'and'],
+    ];
+    $payload = planV2QueryPayload(wheres: $wheres, bindings: [1, 2, 4]);
+    $compiler = new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler();
+    $copy = $payload->with(['limit' => 5]);
+    $replacement = $copy->with([
+        'wheres' => [['type' => 'raw', 'sql' => 'id <> ?']],
+        'bindings' => [3],
+    ]);
+    expect($copy->wheres)->toBe($wheres)
+        ->and($compiler->compile($copy)->sql)->toContain('OR id > ? AND id < ?')
+        ->and($compiler->compile($copy)->bindings)->toBe([1, 2, 4])
+        ->and($compiler->compile($replacement)->sql)->toContain('WHERE id <> ?')
+        ->and($compiler->compile($replacement)->bindings)->toBe([3])
+        ->and($compiler->compile($copy->with(['wheres' => [], 'bindings' => []]))->sql)->not->toContain('WHERE');
+});
