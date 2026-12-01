@@ -22,12 +22,15 @@ trait CompilesWhereClauses
 
         return sprintf(
             '%s %s ?',
-            $this->wrapColumnIdentifier($column),
+            $this->wrapPredicateIdentifier($column),
             $this->compileComparisonOperator($this->stringValue($where['operator'] ?? '=', '=')),
         );
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     protected function compileWhereBetween(array $where): string
     {
         $column = $this->stringValue($where['column'] ?? null);
@@ -38,7 +41,7 @@ trait CompilesWhereClauses
 
         return sprintf(
             '%s %sBETWEEN ? AND ?',
-            $this->wrapColumnIdentifier($column),
+            $this->wrapPredicateIdentifier($column),
             ($where['not'] ?? false) === true ? 'NOT ' : '',
         );
     }
@@ -57,13 +60,16 @@ trait CompilesWhereClauses
 
         return sprintf(
             '%s %s %s',
-            $this->wrapColumnIdentifier($first),
+            $this->wrapPredicateIdentifier($first),
             $this->compileComparisonOperator($this->stringValue($where['operator'] ?? '=', '=')),
-            $this->wrapColumnIdentifier($second),
+            $this->wrapPredicateIdentifier($second),
         );
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     protected function compileWhereIn(array $where): string
     {
         $column = $this->stringValue($where['column'] ?? null);
@@ -79,13 +85,16 @@ trait CompilesWhereClauses
 
         return sprintf(
             '%s %sIN (%s)',
-            $this->wrapColumnIdentifier($column),
+            $this->wrapPredicateIdentifier($column),
             $not ? 'NOT ' : '',
             implode(', ', array_fill(0, count($values), '?')),
         );
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     protected function compileWhereNull(array $where): string
     {
         $column = $this->stringValue($where['column'] ?? null);
@@ -95,7 +104,7 @@ trait CompilesWhereClauses
 
         return sprintf(
             '%s IS %sNULL',
-            $this->wrapColumnIdentifier($column),
+            $this->wrapPredicateIdentifier($column),
             ($where['not'] ?? false) === true ? 'NOT ' : '',
         );
     }

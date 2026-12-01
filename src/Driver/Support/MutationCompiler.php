@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Driver\Support;
 
+use Infocyph\DBLayer\Query\Core\QueryPayload;
 use LogicException;
 
 /**
@@ -38,7 +39,7 @@ final class MutationCompiler
                 throw new LogicException('INSERT payload contains an empty column name.');
             }
 
-            $wrappedColumns[] = $wrapIdentifier(self::validatedIdentifier($column));
+            $wrappedColumns[] = $wrapIdentifier(QueryPayload::validatedIdentifier($column));
         }
 
         $placeholdersPerRow = '(' . implode(', ', array_fill(0, count($columns), '?')) . ')';
@@ -61,7 +62,7 @@ final class MutationCompiler
 
         $sql = sprintf(
             'INSERT INTO %s (%s) VALUES %s',
-            $wrapIdentifier(self::validatedIdentifier($table)),
+            $wrapIdentifier(QueryPayload::validatedIdentifier($table)),
             implode(', ', $wrappedColumns),
             implode(', ', $valueGroups),
         );
@@ -94,31 +95,18 @@ final class MutationCompiler
                 throw new LogicException('UPDATE payload contains an empty column name.');
             }
 
-            $assignments[] = $wrapIdentifier(self::validatedIdentifier($column)) . ' = ?';
+            $assignments[] = $wrapIdentifier(QueryPayload::validatedIdentifier($column)) . ' = ?';
             $bindings[] = $value;
         }
 
         $sql = sprintf(
             'UPDATE %s SET %s',
-            $wrapIdentifier(self::validatedIdentifier($table)),
+            $wrapIdentifier(QueryPayload::validatedIdentifier($table)),
             implode(', ', $assignments),
         );
 
         $bindings = array_merge($bindings, $whereBindings);
 
         return [$sql, $bindings];
-    }
-
-    /**
-     * Structured mutation names must be identifiers, never SQL expressions.
-     * @throws LogicException
-     */
-    private static function validatedIdentifier(string $identifier): string
-    {
-        if (preg_match('/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/D', $identifier) !== 1) {
-            throw new LogicException('Structured mutation requires a plain qualified identifier.');
-        }
-
-        return $identifier;
     }
 }

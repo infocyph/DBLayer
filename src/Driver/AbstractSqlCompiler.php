@@ -138,7 +138,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             if ($column === '') {
                 throw new LogicException('HAVING clauses require a non-empty column.');
             }
-            $segment = sprintf('%s %s ?', $this->wrapColumnIdentifier($column), $operator);
+            $segment = sprintf('%s %s ?', $this->wrapPredicateIdentifier($column), $operator);
             $segments[] = $first ? $segment : $boolean . ' ' . $segment;
             $first = false;
         }
@@ -451,6 +451,12 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         }
 
         return $this->wrapIdentifier(implode('.', $parts));
+    }
+
+    /** @throws \LogicException */
+    private function wrapPredicateIdentifier(string $identifier): string
+    {
+        return $this->wrapColumnIdentifier(QueryPayload::validatedIdentifier($identifier));
     }
 
     private function wrapTableIdentifier(string $table): string

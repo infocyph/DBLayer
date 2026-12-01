@@ -234,3 +234,27 @@ it('rejects SQL expressions as structured mutation table and column identifiers'
             ->and($insert->bindings)->toBe([$value]);
     }
 });
+
+it('requires explicit raw SQL for expression-shaped structured predicate columns', function (): void {
+    $compilers = [
+        new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler(),
+        new \Infocyph\DBLayer\Driver\PostgreSQL\PostgreSQLCompiler(),
+        new \Infocyph\DBLayer\Driver\MySQL\MySQLCompiler(),
+        new \Infocyph\DBLayer\Driver\MariaDB\MariaDBCompiler(),
+        new \Infocyph\DBLayer\Driver\SQLServer\SQLServerCompiler(),
+    ];
+    foreach ($compilers as $compiler) {
+        $payload = planV2QueryPayload(wheres: [['type' => 'basic', 'column' => 'lower(name)', 'operator' => '=']], bindings: ['alice']);
+        expect(fn() => $compiler->compile($payload))
+            ->toThrow(LogicException::class, 'plain qualified identifier')
+            ->and(fn() => $compiler->compile(planV2QueryPayload()->with(['havings' => [['column' => 'count(id)', 'operator' => '>']], 'bindings' => [1]])))
+            ->toThrow(LogicException::class, 'plain qualified identifier')
+            ->and(fn() => $compiler->compile(planV2QueryPayload(joins: [['type' => 'inner', 'table' => 'other', 'first' => 'lower(users.name)', 'operator' => '=', 'second' => 'other.name']])))
+            ->toThrow(LogicException::class, 'plain qualified identifier');
+
+        $raw = $compiler->compile(planV2QueryPayload(wheres: [['type' => 'raw', 'sql' => 'lower(name) = ?']], bindings: ['alice']));
+        expect($raw->sql)->toContain('lower(name) = ?')
+            ->and($raw->bindings)->toBe(['alice'])
+            ->and($raw->containsRawFragments)->toBeTrue();
+    }
+});

@@ -193,6 +193,21 @@ final readonly class QueryPayload
     }
 
     /**
+     * Return a plain qualified identifier, never an executable SQL expression.
+     *
+     * @internal
+     * @throws LogicException
+     */
+    public static function validatedIdentifier(string $identifier): string
+    {
+        if (preg_match('/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/D', $identifier) !== 1) {
+            throw new LogicException('Structured query requires a plain qualified identifier.');
+        }
+
+        return $identifier;
+    }
+
+    /**
      * Lightweight clone with overridden pieces.
      *
      * @param array{

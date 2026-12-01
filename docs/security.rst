@@ -131,10 +131,13 @@ Driver requirements:
 Raw SQL Fragment Policy
 -----------------------
 
-Structured INSERT and UPDATE table/column targets must be plain qualified
-identifiers (ASCII letters, digits and underscores in each segment). They
-cannot contain expressions, aliases or SQL punctuation. Use an explicit raw
-statement with bound values for developer-owned nonstandard SQL syntax.
+Structured INSERT and UPDATE table/column targets, and structured WHERE,
+HAVING and JOIN condition columns, must be plain qualified identifiers
+(ASCII letters, digits and underscores in each segment). They cannot contain
+expressions, aliases or SQL punctuation. Use an explicit raw statement or
+``whereRaw()`` with bound values for developer-owned nonstandard SQL syntax.
+This compiler boundary applies even when strict builder identifier checks
+are disabled; the configured raw SQL policy still applies to raw entry points.
 
 Raw entry points (for example ``whereRaw()``, ``selectRaw()``, string
 ``fromSub()``, and string CTE bodies) are controlled by:
