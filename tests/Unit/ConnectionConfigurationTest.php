@@ -422,3 +422,27 @@ it('preserves effective security configuration across reads and immutable replac
     expect($replacement->securityConfig())->toMatchArray(['enabled' => true, 'max_params' => 64, 'strict_identifiers' => true])
         ->and($config->securityConfig()['max_params'] ?? null)->toBe(32);
 });
+
+it('reuses normalized replica descriptors and recomputes derived settings on immutable replacement', function (): void {
+    $config = ConnectionConfig::fromArray([
+        'driver' => 'pgsql',
+        'database' => 'app',
+        'username' => 'app',
+        'read' => ['host' => ['replica-a', 'replica-b'], 'weight' => 2],
+        'write' => ['host' => 'writer'],
+        'statement_cache_size' => '24',
+    ]);
+    $read = $config->getReadConfigs();
+    expect($read)->toBe([['host' => 'replica-a', 'weight' => 2], ['host' => 'replica-b', 'weight' => 2]])
+        ->and($config->getWriteConfigs())->toBe([['host' => 'writer']])
+        ->and($config->statementCacheSize())->toBe(24);
+    $read[0]['host'] = 'changed';
+    expect($config->getReadConfig())->toBe(['host' => 'replica-a', 'weight' => 2]);
+
+    $replacement = $config->with('read', [])->with('statement_cache_size', 0);
+    expect($replacement->hasReadConfig())->toBeFalse()
+        ->and($replacement->hasWriteConfig())->toBeTrue()
+        ->and($replacement->statementCacheSize())->toBe(0)
+        ->and($config->hasReadConfig())->toBeTrue()
+        ->and($config->statementCacheSize())->toBe(24);
+});

@@ -683,7 +683,13 @@ trait ConnectionInternals
      */
     private function hasResourceBindings(array $bindings): bool
     {
-        return array_any($bindings, fn($value) => is_resource($value));
+        foreach ($bindings as $value) {
+            if (is_resource($value)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -843,11 +849,9 @@ trait ConnectionInternals
         bool $isWrite,
         ?string $cacheFingerprintSql = null,
     ): PDOStatement {
-        $maxSize = $this->config->statementCacheSize();
-
         if (
             !$this->config->shouldUseStatementCache()
-            || $maxSize <= 0
+            || ($maxSize = $this->config->statementCacheSize()) <= 0
             || $this->managedTransactionLevel() > 0
             || $this->hasResourceBindings($bindings)
         ) {

@@ -43,6 +43,11 @@ final class ConnectionConfig
     /** @var array<string,mixed> */
     private readonly array $effectiveSecurityConfig;
 
+    /** @var array{read:list<array<string,mixed>>,write:list<array<string,mixed>>} */
+    private readonly array $replicaConfigs;
+
+    private readonly int $statementCacheSize;
+
     /** @var array<string,mixed> */
     private array $config;
 
@@ -73,11 +78,13 @@ final class ConnectionConfig
             $config = $driver->mergeDefaults($config);
         }
 
+        $replicaConfigs = ['read' => [], 'write' => []];
         foreach (['read', 'write'] as $replicaKey) {
             $replicas = $this->expandReplicaHostVariants(
                 $this->normalizeReplicaConfigs($this->requireReplicaArray($config[$replicaKey] ?? [], $replicaKey)),
             );
             $config[$replicaKey] = $replicas;
+            $replicaConfigs[$replicaKey] = $replicas;
 
             foreach ($replicas as $replica) {
                 $this->validateReplicaDescriptor($replica, $replicaKey);
@@ -90,6 +97,9 @@ final class ConnectionConfig
         $driver?->validateConfig($config);
         $this->config = $config;
         $this->effectiveSecurityConfig = array_replace(self::SECURITY_DEFAULT, $this->normalizeStringKeyArray($config['security'] ?? []));
+        $this->replicaConfigs = $replicaConfigs;
+        $cacheSize = $config['statement_cache_size'] ?? 64;
+        $this->statementCacheSize = (!is_int($cacheSize) && !is_numeric($cacheSize)) ? 64 : max(0, (int) $cacheSize);
     }
 
     /**
@@ -162,7 +172,7 @@ final class ConnectionConfig
      */
     public function getReadConfigs(): array
     {
-        return $this->resolveReplicaConfigs('read');
+        return $this->replicaConfigs['read'];
     }
 
     public function getReadHealthCooldown(): int
@@ -201,7 +211,7 @@ final class ConnectionConfig
      */
     public function getWriteConfigs(): array
     {
-        return $this->resolveReplicaConfigs('write');
+        return $this->replicaConfigs['write'];
     }
 
     /**
@@ -209,7 +219,7 @@ final class ConnectionConfig
      */
     public function hasReadConfig(): bool
     {
-        return $this->getReadConfigs() !== [];
+        return $this->replicaConfigs['read'] !== [];
     }
 
     /**
@@ -217,7 +227,7 @@ final class ConnectionConfig
      */
     public function hasWriteConfig(): bool
     {
-        return $this->getWriteConfigs() !== [];
+        return $this->replicaConfigs['write'] !== [];
     }
 
     public function isSecurityEnabled(): bool
@@ -255,9 +265,7 @@ final class ConnectionConfig
 
     public function statementCacheSize(): int
     {
-        $v = $this->config['statement_cache_size'] ?? 64;
-
-        return (!is_int($v) && !is_numeric($v)) ? 64 : max(0, (int) $v);
+        return $this->statementCacheSize;
     }
 
     /** @return array<string,mixed> */
@@ -428,20 +436,6 @@ final class ConnectionConfig
         } catch (ConnectionException) {
             return null;
         }
-    }
-
-    /**
-     * @return list<array<string,mixed>>
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     */
-    private function resolveReplicaConfigs(string $key): array
-    {
-        $replica = $this->config[$key] ?? [];
-        if (!is_array($replica) || $replica === []) {
-            return [];
-        }
-
-        return $this->normalizeReplicaConfigs($replica);
     }
 
     private function shouldRedactConfigKey(string $key): bool
