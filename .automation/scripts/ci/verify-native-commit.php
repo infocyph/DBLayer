@@ -47,7 +47,7 @@ try {
         throw new RuntimeException('Uncertain COMMIT durable outcome, callback replay or connection cleanup mismatch.');
     }
 
-    echo "Native COMMIT acknowledgement lost: one durable row, one attempt, no callback, detached handle\n";
+    fwrite(STDOUT, "Native COMMIT acknowledgement lost: one durable row, one attempt, no callback, detached handle\n");
 } finally {
     $connection->disconnect();
     $reference->disconnect();

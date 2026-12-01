@@ -36,7 +36,7 @@ try {
     if (!is_string($cipher) || $cipher === '' || $connection->scalar('select 1') !== 1) {
         throw new RuntimeException('Verified encrypted connection failed.');
     }
-    echo "Verified TLS cipher: $cipher\n";
+    fwrite(STDOUT, "Verified TLS cipher: $cipher\n");
 } finally {
     $connection->disconnect();
 }
@@ -49,7 +49,7 @@ foreach ([
     try {
         $invalid->getPdo();
     } catch (ConnectionException) {
-        echo "Rejected $label\n";
+        fwrite(STDOUT, "Rejected $label\n");
         continue;
     } finally {
         $invalid->disconnect();
