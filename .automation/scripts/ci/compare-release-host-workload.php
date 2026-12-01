@@ -346,7 +346,8 @@ final class ReleaseHostComparator
      */
     private function readResult(string $file): array
     {
-        $contents = file_get_contents(ReleaseEvidencePaths::evidence($file, true));
+        // Pin the local filesystem wrapper after canonical path validation.
+        $contents = file_get_contents('file://' . ReleaseEvidencePaths::evidence($file, true));
         if (!is_string($contents) || $contents === '') {
             throw new RuntimeException("Unable to read workload result: {$file}");
         }
