@@ -60,12 +60,14 @@ it('checks host cancellation activated inside a nested binding between rows', fu
     [$connection, $stream] = dblayerTransitionStream($pooled, false);
     $runtime = RuntimeContext::standalone();
     $request = RequestContext::create($runtime);
-    expect(fn(): mixed => $connection->withRunwire($runtime, function () use ($connection, $stream, $runtime, $request): void {
-        $request->cancel(CancellationReason::HOST_CANCELLED);
-        $connection->withRunwire($runtime, static function () use ($stream): void {
-            $stream->next();
+    expect(static function () use ($connection, $stream, $runtime, $request): void {
+        $connection->withRunwire($runtime, static function () use ($connection, $stream, $runtime, $request): void {
+            $request->cancel(CancellationReason::HOST_CANCELLED);
+            $connection->withRunwire($runtime, static function () use ($stream): void {
+                $stream->next();
+            }, $request);
         }, $request);
-    }, $request))->toThrow(ConnectionException::class, 'cancelled');
+    })->toThrow(ConnectionException::class, 'cancelled');
     expect($connection->runwireBinding())->toBeNull()
         ->and($connection->hasActiveQueryBudget())->toBeFalse();
 })->with([false, true]);

@@ -25,6 +25,9 @@ final class DBLayerCompilerBench
 
     private static ?Connection $connection = null;
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function benchBuildSelectSql(): void
     {
         self::connection()
@@ -37,6 +40,9 @@ final class DBLayerCompilerBench
             ->toSql();
     }
 
+    /**
+     * @throws \LogicException
+     */
     public function benchBulkInsertCompileHundredRows(): void
     {
         $connection = self::connection();
@@ -45,6 +51,9 @@ final class DBLayerCompilerBench
         );
     }
 
+    /**
+     * @throws \LogicException
+     */
     public function benchBulkInsertCompileThousandRows(): void
     {
         $connection = self::connection();
@@ -53,6 +62,9 @@ final class DBLayerCompilerBench
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function benchSchemaCompileCreate(): void
     {
         $blueprint = new Blueprint('benchmark_records', true);
