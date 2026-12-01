@@ -17,6 +17,7 @@ trait RepositoryQueryRelations
      * @param null|callable(QueryBuilder):void $constraint
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function whereDoesntHave(string $relation, ?callable $constraint = null): self
     {
@@ -30,6 +31,7 @@ trait RepositoryQueryRelations
      * @param null|callable(QueryBuilder):void $constraint
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function whereHas(string $relation, ?callable $constraint = null): self
     {
@@ -41,6 +43,7 @@ trait RepositoryQueryRelations
 
     /**
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function whereRelation(
         string $relation,
@@ -67,7 +70,10 @@ trait RepositoryQueryRelations
         );
     }
 
-    /** @param string|array<int|string,string|callable(QueryBuilder):void> ...$relations */
+    /**
+     * @param string|array<int|string,string|callable(QueryBuilder):void> ...$relations
+     * @throws \InvalidArgumentException
+     */
     public function with(string|array ...$relations): self
     {
         foreach ($relations as $relation) {
@@ -124,6 +130,8 @@ trait RepositoryQueryRelations
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function loadRelations(array $rows): array
     {

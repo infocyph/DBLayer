@@ -102,7 +102,10 @@ final class RepositoryQuery
         ));
     }
 
-    /** @param list<Expression|string> $columns */
+    /**
+     * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function all(array $columns = ['*']): Collection
     {
         return $this->get($columns);
@@ -228,6 +231,8 @@ final class RepositoryQuery
      * @param list<mixed> $ids
      * @param list<Expression|string> $columns
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function findMany(array $ids, array $columns = ['*']): Collection
     {
@@ -284,6 +289,8 @@ final class RepositoryQuery
      * @param class-string $className
      * @param list<Expression|string> $columns
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \ReflectionException
      */
     public function firstInto(string $className, array $columns = ['*']): ?object
     {
@@ -305,6 +312,8 @@ final class RepositoryQuery
     /**
      * @param list<Expression|string> $columns
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function get(array $columns = ['*']): Collection
     {
@@ -318,13 +327,19 @@ final class RepositoryQuery
     /**
      * @return array<string|int,list<array<string,mixed>>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function groupByKey(string $column): array
     {
         return $this->repository->groupByKey($column, $this->scope());
     }
 
-    /** @return Generator<mixed> */
+    /**
+     * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public function lazy(
         int $chunkSize = 1000,
         ?string $column = null,
@@ -344,6 +359,7 @@ final class RepositoryQuery
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function lazyById(
         int $chunkSize = 1000,
@@ -363,6 +379,7 @@ final class RepositoryQuery
     /**
      * @param callable(array<string,mixed>):mixed $mapper
      * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function map(callable $mapper, array $columns = ['*']): Collection
     {
@@ -380,6 +397,9 @@ final class RepositoryQuery
     /**
      * @param class-string $className
      * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \ReflectionException
      */
     public function mapInto(string $className, array $columns = ['*']): Collection
     {
@@ -409,6 +429,8 @@ final class RepositoryQuery
     /**
      * @return array<int|string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function pluck(string $column, ?string $keyColumn = null): array
     {
@@ -474,12 +496,17 @@ final class RepositoryQuery
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function value(string $column): mixed
     {
         return $this->repository->value($column, $this->scope());
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function withoutGlobalScope(string $name): self
     {
         if (!$this->repository instanceof TableQueryRepository) {
@@ -492,7 +519,10 @@ final class RepositoryQuery
         return $this;
     }
 
-    /** @param list<string>|null $names */
+    /**
+     * @param list<string>|null $names
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function withoutGlobalScopes(?array $names = null): self
     {
         if (!$this->repository instanceof TableQueryRepository) {
@@ -526,6 +556,7 @@ final class RepositoryQuery
     /**
      * @param list<Expression|string> $columns
      * @return list<Expression|string>
+     * @throws \InvalidArgumentException
      */
     private function projectionColumns(array $columns): array
     {
@@ -559,6 +590,7 @@ final class RepositoryQuery
     /**
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
+     * @throws \InvalidArgumentException
      */
     private function projectRows(array $rows): array
     {

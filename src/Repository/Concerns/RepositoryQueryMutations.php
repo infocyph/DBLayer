@@ -41,6 +41,7 @@ trait RepositoryQueryMutations
     /**
      * Delete rows matching the current repository-aware fluent query.
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function delete(): int
     {
@@ -151,6 +152,7 @@ trait RepositoryQueryMutations
     /**
      * Restrict this query to soft-deleted rows.
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function onlyTrashed(): self
     {
@@ -163,6 +165,7 @@ trait RepositoryQueryMutations
     /**
      * Restore soft-deleted rows matching the current fluent query.
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function restore(): int
     {
@@ -184,6 +187,7 @@ trait RepositoryQueryMutations
      *
      * @param array<string,mixed> $values
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function update(array $values): int
     {
@@ -242,6 +246,7 @@ trait RepositoryQueryMutations
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function upsert(array $values, array $uniqueBy, ?array $update = null): bool
     {
@@ -251,6 +256,7 @@ trait RepositoryQueryMutations
     /**
      * Restore default soft-delete visibility for this query.
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function withoutTrashed(): self
     {
@@ -263,6 +269,7 @@ trait RepositoryQueryMutations
     /**
      * Include soft-deleted rows for this query only.
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function withTrashed(): self
     {

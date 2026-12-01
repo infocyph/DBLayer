@@ -95,6 +95,8 @@ final class RelationLoader
      * @param null|callable(QueryBuilder):void $scope
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function manyToMany(
         array $parents,
@@ -205,6 +207,8 @@ final class RelationLoader
      * @param null|callable(QueryBuilder):void $scope
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     private function fetchByValues(
         array $values,
@@ -238,6 +242,7 @@ final class RelationLoader
      * @param list<string> $columns
      * @param null|callable(QueryBuilder):void $scope
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function fetchRelated(
         array $parents,

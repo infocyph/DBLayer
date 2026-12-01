@@ -32,6 +32,7 @@ final readonly class RepositoryThroughRelation
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function load(
         array $parents,
@@ -155,7 +156,10 @@ final readonly class RepositoryThroughRelation
         return $parents;
     }
 
-    /** @return list<int|float|string|bool> */
+    /**
+     * @return list<int|float|string|bool>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function distinctValues(RepositoryQuery $query, string $column): array
     {
         $column = RepositorySupport::column($column);

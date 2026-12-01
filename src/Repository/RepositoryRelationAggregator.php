@@ -32,6 +32,8 @@ final readonly class RepositoryRelationAggregator
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function aggregate(
         array $parents,
@@ -113,6 +115,7 @@ final readonly class RepositoryRelationAggregator
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function aggregateDirect(
         array $parents,
@@ -268,6 +271,7 @@ final readonly class RepositoryRelationAggregator
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function aggregatePivot(
         array $parents,
@@ -408,6 +412,8 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $parents
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     private function pivotRows(array $parents, RelationDefinition $definition): array
     {

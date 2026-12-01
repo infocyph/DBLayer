@@ -39,7 +39,10 @@ trait RepositoryQueryAggregates
         return $this;
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     public function withAvg(string $relation, string $column, ?string $alias = null, ?callable $constraint = null): self
     {
         return $this->withAggregate($relation, $column, 'avg', $alias, $constraint);
@@ -61,19 +64,28 @@ trait RepositoryQueryAggregates
         return $this;
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     public function withMax(string $relation, string $column, ?string $alias = null, ?callable $constraint = null): self
     {
         return $this->withAggregate($relation, $column, 'max', $alias, $constraint);
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     public function withMin(string $relation, string $column, ?string $alias = null, ?callable $constraint = null): self
     {
         return $this->withAggregate($relation, $column, 'min', $alias, $constraint);
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     public function withSum(string $relation, string $column, ?string $alias = null, ?callable $constraint = null): self
     {
         return $this->withAggregate($relation, $column, 'sum', $alias, $constraint);
@@ -167,7 +179,10 @@ trait RepositoryQueryAggregates
         return [$relation, $alias];
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     private function registerAggregate(
         string $expression,
         string $function,

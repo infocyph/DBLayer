@@ -102,6 +102,7 @@ final readonly class RepositoryRelationFilter
     /**
      * @param null|callable(QueryBuilder):void $constraint
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function applyDirectExists(
         RepositoryQuery $parentQuery,
@@ -138,6 +139,8 @@ final readonly class RepositoryRelationFilter
     /**
      * @param null|callable(QueryBuilder):void $constraint
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function applyMorphTo(
         RepositoryQuery $parentQuery,
@@ -305,6 +308,8 @@ final readonly class RepositoryRelationFilter
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<int|float|string|bool>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function matchingDirectParentKeys(RelationDefinition $definition, ?callable $constraint): array
     {
@@ -387,6 +392,7 @@ final readonly class RepositoryRelationFilter
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function matchingPivotParentKeys(RelationDefinition $definition, ?callable $constraint): array
     {
@@ -448,6 +454,7 @@ final readonly class RepositoryRelationFilter
      * @param null|callable(QueryBuilder):void $constraint
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function relatedQuery(
         string $related,

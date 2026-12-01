@@ -34,6 +34,8 @@ final readonly class RepositoryRelationLoader
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function load(
         array $parents,
@@ -77,6 +79,7 @@ final readonly class RepositoryRelationLoader
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function fetchByValues(
         array $values,
@@ -162,6 +165,7 @@ final readonly class RepositoryRelationLoader
      * @return array<string,array<string,array<string,mixed>>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function fetchMorphRows(
         array $groupedValues,
@@ -193,6 +197,8 @@ final readonly class RepositoryRelationLoader
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function fetchRelated(
         array $parents,
@@ -274,6 +280,9 @@ final readonly class RepositoryRelationLoader
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     private function manyToMany(
         array $parents,
@@ -346,6 +355,8 @@ final readonly class RepositoryRelationLoader
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function morphTo(
         array $parents,
