@@ -126,12 +126,12 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
      */
     protected function compileHavings(QueryPayload $payload): string
     {
-        if ($payload->havings === []) {
+        if ($payload->havingSyntax === []) {
             return '';
         }
         $segments = [];
         $first = true;
-        foreach ($payload->havings as $having) {
+        foreach ($payload->havingSyntax as $having) {
             $column = $this->arrayString($having, 'column');
             $operator = $this->compileComparisonOperator($this->stringValue($having['operator'] ?? '=', '='));
             $boolean = strtolower($this->arrayString($having, 'boolean', 'and')) === 'or' ? 'OR' : 'AND';

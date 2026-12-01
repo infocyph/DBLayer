@@ -131,6 +131,12 @@ class QueryBuilder
     private array $havings = [];
 
     /**
+     * Bound HAVING snapshot fields.
+     * @var array<int,array<string,mixed>>
+     */
+    private array $havingValues = [];
+
+    /**
      * JOIN clauses.
      *
      * @var list<array<string,mixed>|JoinClause>
@@ -177,6 +183,12 @@ class QueryBuilder
      * @var list<array<string,mixed>>
      */
     private array $wheres = [];
+
+    /**
+     * Bound WHERE snapshot fields.
+     * @var array<int,array<string,mixed>>
+     */
+    private array $whereValues = [];
 
     /**
      * Create a new query builder instance.
@@ -607,9 +619,9 @@ class QueryBuilder
             'from' => $this->from,
             'fromAlias' => $this->fromAlias,
             'joins' => $this->joins,
-            'wheres' => $this->wheres,
+            'wheres' => QueryPayload::predicateSnapshots($this->wheres, $this->whereValues),
             'groups' => $this->groups,
-            'havings' => $this->havings,
+            'havings' => QueryPayload::predicateSnapshots($this->havings, $this->havingValues),
             'orders' => $this->orders,
             'limit' => $this->limit,
             'offset' => $this->offset,
@@ -676,11 +688,12 @@ class QueryBuilder
         $operator = $this->assertValidOperator($operator);
         $this->validateColumnIdentifier($column, false);
 
+        $this->havingValues[count($this->havings)] = ['value' => $value];
         $this->havings[] = [
             'type' => 'basic',
             'column' => $column,
             'operator' => $operator,
-            'value' => $value,
+            'value' => null,
             'boolean' => $boolean,
         ];
 
@@ -1658,15 +1671,14 @@ class QueryBuilder
 
         $operator = $this->assertValidOperator($operator);
 
-        $where = [
+        $this->whereValues[count($this->wheres)] = ['value' => $value];
+        $this->wheres[] = [
             'type' => 'basic',
             'column' => $column,
             'operator' => $operator,
             'value' => null,
             'boolean' => $boolean,
         ];
-        $where['value'] = $value;
-        $this->wheres[] = $where;
         $this->bindings[] = $value;
 
         return $this;
@@ -1683,15 +1695,14 @@ class QueryBuilder
         $boolean = $this->normalizeBoolean($boolean);
         $this->validateColumnIdentifier($column, false);
 
-        $where = [
+        $this->whereValues[count($this->wheres)] = ['values' => $values];
+        $this->wheres[] = [
             'type' => 'between',
             'column' => $column,
-            'values' => [],
+            'values' => count($values),
             'boolean' => $boolean,
             'not' => $not,
         ];
-        $where['values'] = $values;
-        $this->wheres[] = $where;
         $this->bindings[] = $values[0];
         $this->bindings[] = $values[1];
 
@@ -1736,15 +1747,14 @@ class QueryBuilder
         $boolean = $this->normalizeBoolean($boolean);
         $this->validateColumnIdentifier($column, false);
 
-        $where = [
+        $this->whereValues[count($this->wheres)] = ['values' => $values];
+        $this->wheres[] = [
             'type' => 'in',
             'column' => $column,
-            'values' => [],
+            'values' => count($values),
             'boolean' => $boolean,
             'not' => $not,
         ];
-        $where['values'] = $values;
-        $this->wheres[] = $where;
         if ($values !== []) {
             $this->bindings = \array_merge($this->bindings, $values);
         }

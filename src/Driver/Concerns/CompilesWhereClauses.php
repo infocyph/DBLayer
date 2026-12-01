@@ -32,7 +32,8 @@ trait CompilesWhereClauses
     {
         $column = $this->stringValue($where['column'] ?? null);
         $values = $where['values'] ?? null;
-        if ($column === '' || !is_array($values) || count($values) < 2) {
+        $arity = is_array($values) ? count($values) : $values;
+        if ($column === '' || !is_int($arity) || $arity < 2) {
             return '';
         }
 
@@ -68,12 +69,13 @@ trait CompilesWhereClauses
     {
         $column = $this->stringValue($where['column'] ?? null);
         $values = $where['values'] ?? null;
-        if ($column === '' || !is_array($values)) {
+        $arity = is_array($values) ? count($values) : $values;
+        if ($column === '' || !is_int($arity) || $arity < 0) {
             return '';
         }
 
         $not = ($where['not'] ?? false) === true;
-        if ($values === []) {
+        if ($arity === 0) {
             return $not ? '1 = 1' : '0 = 1';
         }
 
@@ -81,7 +83,7 @@ trait CompilesWhereClauses
             '%s %sIN (%s)',
             $this->wrapColumnIdentifier($column),
             $not ? 'NOT ' : '',
-            implode(', ', array_fill(0, count($values), '?')),
+            implode(', ', array_fill(0, $arity, '?')),
         );
     }
 
@@ -113,7 +115,7 @@ trait CompilesWhereClauses
     {
         $segments = [];
 
-        foreach ($payload->wheres as $where) {
+        foreach ($payload->whereSyntax as $where) {
             $type = $this->stringValue($where['type'] ?? 'basic', 'basic');
             $segment = $this->compileWhereComponent($type, $where);
             if ($segment === '') {

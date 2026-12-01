@@ -70,6 +70,12 @@ final readonly class QueryPayload
     /** @var list<array<string,mixed>> */
     public array $havings;
 
+    /**
+     * @internal
+     * @var list<array<string,mixed>>
+     */
+    public array $havingSyntax;
+
     /** @var list<array<string,mixed>> */
     public array $insertRows;
 
@@ -98,6 +104,18 @@ final readonly class QueryPayload
     public array $wheres;
 
     /**
+     * @internal
+     * @var list<array<string,mixed>>
+     */
+    public array $whereSyntax;
+
+    /** @var array<int,array<string,mixed>> */
+    private array $havingValues;
+
+    /** @var array<int,array<string,mixed>> */
+    private array $whereValues;
+
+    /**
      * @param list<string|Expression|WindowExpression> $columns
      * @param list<array<string,mixed>> $wheres
      * @param list<array<string,mixed>|object> $joins JoinClause-like arrays or objects
@@ -114,6 +132,8 @@ final readonly class QueryPayload
      * @param list<string> $uniqueBy
      * @param list<string> $upsertUpdate
      * @param list<string> $returning
+     * @param array<int,array<string,mixed>>|null $whereValues Internal separated WHERE data; null accepts legacy rows.
+     * @param array<int,array<string,mixed>>|null $havingValues Internal separated HAVING data; null accepts legacy rows.
      * @throws LogicException
      */
     public function __construct(
@@ -142,12 +162,14 @@ final readonly class QueryPayload
         array $uniqueBy = [],
         array $upsertUpdate = [],
         array $returning = [],
+        ?array $whereValues = null,
+        ?array $havingValues = null,
     ) {
         $this->columns = self::normalizeColumns($columns);
-        $this->wheres = self::normalizeAssocRows($wheres);
+        [$this->whereSyntax, $this->whereValues, $this->wheres] = self::normalizePredicates($wheres, $whereValues);
         $this->joins = self::normalizeJoins($joins);
         $this->groups = self::normalizeStringList($groups);
-        $this->havings = self::normalizeAssocRows($havings);
+        [$this->havingSyntax, $this->havingValues, $this->havings] = self::normalizePredicates($havings, $havingValues);
         $this->orders = self::normalizeOrders($orders);
         $this->unions = self::normalizeUnions($unions);
         $this->aggregate = self::normalizeAggregate($aggregate);
@@ -193,6 +215,30 @@ final readonly class QueryPayload
     }
 
     /**
+     * Rehydrate the public component snapshot; only bound-data keys may be replaced.
+     *
+     * @internal
+     * @param list<array<string,mixed>> $syntax
+     * @param array<int,array<string,mixed>> $data
+     * @return list<array<string,mixed>>
+     */
+    public static function predicateSnapshots(array $syntax, array $data): array
+    {
+        if ($data === []) {
+            return $syntax;
+        }
+
+        $rows = [];
+        foreach ($syntax as $index => $row) {
+            $rows[] = isset($data[$index])
+                ? array_replace($row, array_intersect_key($data[$index], ['value' => true, 'values' => true]))
+                : $row;
+        }
+
+        return $rows;
+    }
+
+    /**
      * Lightweight clone with overridden pieces.
      *
      * @param array{
@@ -230,10 +276,10 @@ final readonly class QueryPayload
             $overrides['type'] ?? $this->type,
             array_key_exists('table', $overrides) ? $overrides['table'] : $this->table,
             $overrides['columns'] ?? $this->columns,
-            $overrides['wheres'] ?? $this->wheres,
+            $overrides['wheres'] ?? $this->whereSyntax,
             $overrides['joins'] ?? $this->joins,
             $overrides['groups'] ?? $this->groups,
-            $overrides['havings'] ?? $this->havings,
+            $overrides['havings'] ?? $this->havingSyntax,
             $overrides['orders'] ?? $this->orders,
             array_key_exists('limit', $overrides) ? $overrides['limit'] : $this->limit,
             array_key_exists('offset', $overrides) ? $overrides['offset'] : $this->offset,
@@ -252,6 +298,8 @@ final readonly class QueryPayload
             $overrides['uniqueBy'] ?? $this->uniqueBy,
             $overrides['upsertUpdate'] ?? $this->upsertUpdate,
             $overrides['returning'] ?? $this->returning,
+            isset($overrides['wheres']) ? null : $this->whereValues,
+            isset($overrides['havings']) ? null : $this->havingValues,
         );
     }
 
@@ -514,6 +562,26 @@ final readonly class QueryPayload
     }
 
     /**
+     * Normalize legacy predicates or the builder's separated syntax/data representation.
+     *
+     * @param list<array<string,mixed>> $rows
+     * @param array<int,array<string,mixed>>|null $data
+     * @return array{list<array<string,mixed>>,array<int,array<string,mixed>>,list<array<string,mixed>>}
+     * @throws LogicException
+     */
+    private static function normalizePredicates(array $rows, ?array $data): array
+    {
+        $rows = self::normalizeAssocRows($rows);
+        if ($data === null) {
+            return self::splitPredicates($rows);
+        }
+
+        self::validatePredicateData($rows, $data);
+
+        return [$rows, $data, self::predicateSnapshots($rows, $data)];
+    }
+
+    /**
      * @param array<int|string,mixed> $values
      * @return array<string,mixed>
      * @throws LogicException
@@ -580,5 +648,50 @@ final readonly class QueryPayload
         }
 
         return $normalized;
+    }
+
+    private static function predicateShape(string $key, mixed $value): ?int
+    {
+        return $key === 'values' && is_array($value) ? count($value) : null;
+    }
+
+    /**
+     * @param list<array<string,mixed>> $rows
+     * @return array{list<array<string,mixed>>,array<int,array<string,mixed>>,list<array<string,mixed>>}
+     */
+    private static function splitPredicates(array $rows): array
+    {
+        $syntax = [];
+        $data = [];
+        foreach ($rows as $index => $row) {
+            $bound = array_intersect_key($row, ['value' => true, 'values' => true]);
+            if ($bound !== []) {
+                $data[$index] = $bound;
+                foreach ($bound as $key => $value) {
+                    $row[$key] = self::predicateShape($key, $value);
+                }
+            }
+            $syntax[] = $row;
+        }
+
+        return [$syntax, $data, $rows];
+    }
+
+    /**
+     * @param list<array<string,mixed>> $syntax
+     * @param array<int,array<string,mixed>> $data
+     * @throws LogicException
+     */
+    private static function validatePredicateData(array $syntax, array $data): void
+    {
+        foreach ($data as $index => $bound) {
+            foreach ($bound as $key => $value) {
+                if (!in_array($key, ['value', 'values'], true)
+                    || !isset($syntax[$index]) || !array_key_exists($key, $syntax[$index])
+                    || $syntax[$index][$key] !== self::predicateShape($key, $value)) {
+                    throw new LogicException('QueryPayload predicate data does not match its syntax shape.');
+                }
+            }
+        }
     }
 }

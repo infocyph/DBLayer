@@ -146,6 +146,8 @@ trait QueryBuilderCompilation
             ctes: $ctePayloads,
             tableAlias: $this->fromAlias,
             sourceQuery: $this->fromSubquery?->toPayload(),
+            whereValues: $this->whereValues,
+            havingValues: $this->havingValues,
         );
     }
 }
