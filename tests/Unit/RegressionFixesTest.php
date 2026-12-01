@@ -24,11 +24,9 @@ beforeEach(function (): void {
 });
 
 it('creates exception instances without signature fatals', function (): void {
-    expect(ConnectionException::invalidConfiguration('x'))
-        ->toBeInstanceOf(ConnectionException::class);
+    dblayerAssertRuntimeType(ConnectionException::invalidConfiguration('x'), ConnectionException::class);
 
-    expect(SecurityException::invalidConfiguration('x'))
-        ->toBeInstanceOf(SecurityException::class);
+    dblayerAssertRuntimeType(SecurityException::invalidConfiguration('x'), SecurityException::class);
 });
 
 it('applies distinct correctly', function (string $driver): void {

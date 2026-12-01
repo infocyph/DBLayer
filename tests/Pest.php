@@ -74,6 +74,20 @@ function dblayerTestInt(mixed $value): int
     return (int) $value;
 }
 
+/**
+ * Assert actual runtime types at public API boundaries, including magic dispatch.
+ * Keep the runtime contract check independent of the caller's static inference.
+ * @param class-string|'array'|'string' $type
+ */
+function dblayerAssertRuntimeType(mixed $value, string $type): void
+{
+    match ($type) {
+        'array' => Assert::assertIsArray($value),
+        'string' => Assert::assertIsString($value),
+        default => Assert::assertInstanceOf($type, $value),
+    };
+}
+
 /** Remove only a test-owned path; never traverse directory symlinks. */
 function dblayerRemoveTestPath(string $path): void
 {

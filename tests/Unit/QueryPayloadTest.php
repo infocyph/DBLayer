@@ -64,17 +64,19 @@ it('derives raw provenance recursively from every structured child shape', funct
 });
 
 it('rejects malformed internal collection shapes instead of changing their semantics', function (): void {
-    expect(static fn() => planV2QueryPayload(columns: ['selected' => 'id']))
+    // Invoke with malformed shapes that intentionally violate the static contract.
+    $factory = new ReflectionFunction('planV2QueryPayload');
+    expect(static fn() => $factory->invokeArgs(['columns' => ['selected' => 'id']]))
         ->toThrow(\LogicException::class, 'columns must be a list')
-        ->and(static fn() => planV2QueryPayload(wheres: [[0 => 'invalid']]))
+        ->and(static fn() => $factory->invokeArgs(['wheres' => [[0 => 'invalid']]]))
         ->toThrow(\LogicException::class, 'associative components must use string keys')
-        ->and(static fn() => planV2QueryPayload(bindings: ['named' => 1]))
+        ->and(static fn() => $factory->invokeArgs(['bindings' => ['named' => 1]]))
         ->toThrow(\LogicException::class, 'bindings must be a list')
-        ->and(static fn() => planV2QueryPayload(ctes: [[
+        ->and(static fn() => $factory->invokeArgs(['ctes' => [[
             'name' => 'invalid_cte',
             'query' => 'select 1',
             'recursive' => 1,
-        ]]))
+        ]]]))
         ->toThrow(\LogicException::class, 'recursive flag must be boolean');
 });
 

@@ -234,11 +234,12 @@ it('invalidates a shared cache on writes before its first cached read', function
 
 it('rejects invalid cache resolver results without retaining them', function (): void {
     $connection = new Connection(ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']));
-    $connection->setQueryCacheResolver(static fn(): stdClass => new stdClass());
+    // Exercise the public runtime boundary with a deliberately invalid resolver.
+    (new ReflectionMethod($connection, 'setQueryCacheResolver'))->invoke($connection, static fn(): stdClass => new stdClass());
     expect(fn() => $connection->queryCache())->toThrow(TypeError::class);
     $connection->setQueryCache(null);
-    expect($connection->hasQueryCache())->toBeFalse()
-        ->and($connection->queryCache())->toBeInstanceOf(CacheInterface::class);
+    expect($connection->hasQueryCache())->toBeFalse();
+    dblayerAssertRuntimeType($connection->queryCache(), CacheInterface::class);
 });
 
 it('resolves and shares a configured cache for cached reads and write invalidation', function (): void {

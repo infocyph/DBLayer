@@ -408,7 +408,8 @@ it('keeps static reads free of bound instance state and respects scopes during b
 it('persists instance changes through defaults custom timestamps and static write hooks', function (): void {
     $post = new RepositoryEvolutionPost(['title' => 'Created by instance']);
     expect($post->save())->toBeTrue()->and($post->status)->toBe('draft')
-        ->and($post->created_on)->toBeString()->and($post->getDirty())->toBe([]);
+        ->and($post->getDirty())->toBe([]);
+    dblayerAssertRuntimeType($post->created_on, 'string');
     DB::table('repository_evolution_posts')->where('post_key', '=', $post->getKey())
         ->update(['updated_on' => '2000-01-01 00:00:00']);
     $post->refresh();

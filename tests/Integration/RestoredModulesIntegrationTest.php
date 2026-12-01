@@ -63,7 +63,7 @@ it('uses cachelayer file adapter through DB facade', function (string $driver): 
     expect($stored)->toBeTrue();
     expect($cache->get('greeting'))->toBe('hello');
     expect($cache->has('greeting'))->toBeTrue();
-    expect($cache->exportMetrics())->toBeArray();
+    dblayerAssertRuntimeType($cache->exportMetrics(), 'array');
     expect(is_dir($cacheDir))->toBeTrue();
 
     $resolverCalls = 0;
@@ -239,7 +239,7 @@ it('tracks transaction statistics through transaction manager wiring', function 
 
     $stats = DB::transactionStats();
 
-    expect($stats)->toBeArray();
+    dblayerAssertRuntimeType($stats, 'array');
     expect($stats['total'] ?? 0)->toBeGreaterThanOrEqual(2);
     expect($stats['committed'] ?? 0)->toBeGreaterThanOrEqual(1);
     expect($stats['rolled_back'] ?? 0)->toBeGreaterThanOrEqual(1);

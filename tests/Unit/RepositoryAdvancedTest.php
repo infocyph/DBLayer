@@ -291,7 +291,7 @@ it('covers repository read helpers and grouping accessors', function (string $dr
     $repository = DB::repository($table);
 
     $builder = $repository->builder();
-    expect($builder)->toBeInstanceOf(QueryBuilder::class);
+    dblayerAssertRuntimeType($builder, QueryBuilder::class);
     expect($builder->count())->toBe(3);
 
     expect($repository->exists(
@@ -430,7 +430,8 @@ it('throws clear exceptions for invalid repository configuration and DTO mapping
     })->toThrow(InvalidArgumentException::class);
 
     expect(static function () use ($repository): void {
-        $repository->mapInto('MissingDtoClass');
+        // A non-existent class deliberately violates the class-string contract.
+        (new ReflectionMethod($repository, 'mapInto'))->invoke($repository, 'MissingDtoClass');
     })->toThrow(InvalidArgumentException::class);
 
     expect(static function () use ($repository): void {

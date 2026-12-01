@@ -157,14 +157,14 @@ it('keeps repository query semantics and relation features portable across drive
     \PHPUnit\Framework\Assert::assertIsArray($direct[0]);
     \PHPUnit\Framework\Assert::assertIsArray($cursorRows[0]);
     \PHPUnit\Framework\Assert::assertIsArray($streamRows[0]);
-    expect(RepositoryMatrixPost::query())->toBeInstanceOf(RepositoryQuery::class)
-        ->and(RepositoryMatrixPost::builder())->toBeInstanceOf(QueryBuilder::class)
-        ->and(RepositoryMatrixPost::definition()->connection)->toBe('repository_evolution_matrix')
+    dblayerAssertRuntimeType(RepositoryMatrixPost::query(), RepositoryQuery::class);
+    dblayerAssertRuntimeType(RepositoryMatrixPost::builder(), QueryBuilder::class);
+    dblayerAssertRuntimeType($many, Collection::class);
+    expect(RepositoryMatrixPost::definition()->connection)->toBe('repository_evolution_matrix')
         ->and($direct)->toBe($fluent)
         ->and($direct)->toHaveCount(1)
         ->and($direct[0]['active'])->toBeTrue()
         ->and($found['post_key'] ?? null)->toBe($postKey)
-        ->and($many)->toBeInstanceOf(Collection::class)
         ->and($many->count())->toBe(1)
         ->and($cursorRows[0]['active'] ?? null)->toBeTrue()
         ->and($streamRows[0]['active'] ?? null)->toBeTrue()

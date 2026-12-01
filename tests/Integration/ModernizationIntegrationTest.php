@@ -10,7 +10,7 @@ use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\DB;
 
 it('lazily creates and explicitly replaces the CacheLayer cache', function (): void {
-    expect(DB::cache())->toBeInstanceOf(CacheInterface::class);
+    dblayerAssertRuntimeType(DB::cache(), CacheInterface::class);
 
     $custom = Cache::memory('dblayer-custom');
     DB::setCache($custom);
@@ -135,11 +135,11 @@ it('exposes ArrayKit collection contracts and bounded ordered repository batches
     $lazy = DB::table($table, 'arraykit')->lazyCollection(2);
     $found = DB::repository($table, 'arraykit')->findMany([4, 1, '1', 4, 3]);
 
-    expect($collection)->toBeInstanceOf(Collection::class);
+    dblayerAssertRuntimeType($collection, Collection::class);
     expect($collection->pluck('name')->all())->toBe(['one', 'two', 'three', 'four']);
-    expect($lazy)->toBeInstanceOf(LazyCollection::class);
+    dblayerAssertRuntimeType($lazy, LazyCollection::class);
     expect(array_column($lazy->take(2)->all(), 'id'))->toBe([1, 2]);
-    expect($found)->toBeInstanceOf(Collection::class);
+    dblayerAssertRuntimeType($found, Collection::class);
     expect(array_map(dblayerTestInt(...), array_column($found->all(), 'id')))->toBe([4, 1, 1, 4, 3]);
     expect(function_exists('collect'))->toBeFalse();
     expect(class_exists('Infocyph\\DBLayer\\Support\\Collection'))->toBeFalse();

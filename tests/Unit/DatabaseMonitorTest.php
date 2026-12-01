@@ -22,7 +22,7 @@ it('exposes database status only through the monitor surface', function (): void
     $monitor = DB::monitor();
     $status = $monitor->status();
 
-    \PHPUnit\Framework\Assert::assertInstanceOf(DatabaseMonitor::class, $monitor);
+    dblayerAssertRuntimeType($monitor, DatabaseMonitor::class);
     expect($status['driver'])->toBe('sqlite')
         ->and($status['database'])->toBe(':memory:');
     expect($status)->toHaveKey('server');

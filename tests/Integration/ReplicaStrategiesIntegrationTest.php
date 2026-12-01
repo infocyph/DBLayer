@@ -55,8 +55,8 @@ it('fails over to a healthy replica when weighted target is unhealthy', function
 it('routes reads to PHPForge physical replicas after primary writes replicate', function (): void {
     $replicationConnections = dblayerReplicationConnections();
 
-    expect($replicationConnections)->toBeArray()
-        ->and(array_keys($replicationConnections))
+    dblayerAssertRuntimeType($replicationConnections, 'array');
+    expect(array_keys($replicationConnections))
         ->each->toBeIn(['mysql', 'mariadb', 'pgsql', 'mssql']);
 
     foreach ($replicationConnections as $driver => $topology) {
