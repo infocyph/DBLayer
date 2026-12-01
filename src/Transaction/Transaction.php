@@ -119,11 +119,13 @@ final class Transaction
         beginning: $attempt++;
 
         $begun = false;
+        $committing = false;
 
         try {
             $this->begin();
             $begun = true;
             $result = $callback($this->connection);
+            $committing = true;
             $this->commit();
 
             return $result;
@@ -132,6 +134,7 @@ final class Transaction
                 throw $e;
             }
 
+            $uncertainCommit = $committing && $this->level === 1;
             try {
                 if ($begun) {
                     $this->rollBack();
@@ -141,7 +144,11 @@ final class Transaction
 
                 throw TransactionException::rollbackAlsoFailed($e, $rollbackFailure);
             }
-            if ($attempt < $attempts && $this->causedByRetryableTransactionError($e)) {
+            if ($uncertainCommit) {
+                // A failed COMMIT response is not proof that the write was rejected.
+                $this->connection->disconnect();
+            }
+            if (!$committing && $attempt < $attempts && $this->causedByRetryableTransactionError($e)) {
                 $this->stats['deadlocks']++;
                 $this->backoff($attempt);
                 goto beginning;

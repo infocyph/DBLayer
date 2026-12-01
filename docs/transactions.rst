@@ -70,7 +70,12 @@ Use retry attempts for transient failures:
 
 When retries are enabled, write logic must be idempotent or safely repeatable.
 Prefer transaction-level retry for deadlocks/serialization failures over
-retrying standalone non-idempotent statements.
+retrying standalone non-idempotent statements. Automatic callback replay is
+limited to failures before the commit phase. Once commit starts, DBLayer
+propagates a failure without replaying the callback, even when its message
+resembles a transient conflict. An uncertain top-level commit discards the
+native connection. Reconcile the durable result using an application-owned
+idempotency key before retrying; after-commit callbacks may not have run.
 
 Failed prepared statements are reset before query retry or transaction recovery,
 including when exception traces retain their arguments. Cursor cleanup preserves

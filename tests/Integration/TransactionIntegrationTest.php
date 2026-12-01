@@ -426,3 +426,96 @@ it('discards an uncertain commit connection without replay or masking the origin
         ->and($connection->isConnected())->toBeFalse()
         ->and($connection->transactionLevel())->toBe(0);
 });
+
+it('never replays a commit-phase error even when rollback reports success and the message is retryable', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $pdo = new class extends PDO {
+        private bool $active = false;
+
+        public function __construct() {}
+
+        #[\Override]
+        public function beginTransaction(): bool
+        {
+            return $this->active = true;
+        }
+
+        /** @throws PDOException */
+        #[\Override]
+        public function commit(): bool
+        {
+            throw new PDOException('database is locked');
+        }
+
+        #[\Override]
+        public function inTransaction(): bool
+        {
+            return $this->active;
+        }
+
+        #[\Override]
+        public function rollBack(): bool
+        {
+            $this->active = false;
+
+            return true;
+        }
+    };
+    (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
+    $attempts = 0;
+    $effects = 0;
+
+    expect(function () use ($connection, &$attempts, &$effects): void {
+        $connection->transaction(static function (Connection $active) use (&$attempts, &$effects): void {
+            ++$attempts;
+            $active->afterCommit(static function () use (&$effects): void {
+                ++$effects;
+            });
+        }, 3);
+    })->toThrow(TransactionException::class, 'database is locked');
+
+    expect($attempts)->toBe(1)
+        ->and($effects)->toBe(0)
+        ->and($connection->isConnected())->toBeFalse()
+        ->and($connection->transactionLevel())->toBe(0);
+});
+
+it('preserves exactly one native SQLite write when the commit response is lost', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $pdo = new class('sqlite::memory:') extends PDO {
+        /** @throws PDOException */
+        #[\Override]
+        public function commit(): bool
+        {
+            if (!parent::commit()) {
+                return false;
+            }
+
+            throw new PDOException('commit response lost after native success');
+        }
+    };
+    $pdo->exec('CREATE TABLE uncertain_commit (id INTEGER PRIMARY KEY)');
+    (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
+    $attempts = 0;
+    $effects = 0;
+
+    expect(function () use ($connection, &$attempts, &$effects): void {
+        $connection->transaction(static function (Connection $active) use (&$attempts, &$effects): void {
+            ++$attempts;
+            $active->getPdo()->exec('INSERT INTO uncertain_commit VALUES (1)');
+            $active->afterCommit(static function () use (&$effects): void {
+                ++$effects;
+            });
+        }, 3);
+    })->toThrow(TransactionException::class, 'commit response lost after native success');
+
+    $statement = $pdo->query('SELECT COUNT(*) FROM uncertain_commit');
+    Assert::assertInstanceOf(PDOStatement::class, $statement);
+    expect((int) $statement->fetchColumn())->toBe(1)
+        ->and($attempts)->toBe(1)
+        ->and($effects)->toBe(0)
+        ->and($connection->isConnected())->toBeFalse()
+        ->and($connection->transactionLevel())->toBe(0);
+});
