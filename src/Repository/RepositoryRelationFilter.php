@@ -30,6 +30,9 @@ final readonly class RepositoryRelationFilter
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function apply(
         RepositoryQuery $parentQuery,
@@ -320,6 +323,8 @@ final readonly class RepositoryRelationFilter
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function matchingDirectParentKeys(RelationDefinition $definition, ?callable $constraint): array
     {
@@ -453,6 +458,8 @@ final readonly class RepositoryRelationFilter
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function morphGroups(RelationDefinition $definition, ?callable $constraint): array
     {

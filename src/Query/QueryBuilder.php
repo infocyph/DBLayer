@@ -282,6 +282,8 @@ class QueryBuilder
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -337,6 +339,7 @@ class QueryBuilder
     /**
      * Get the count of results (ignores LIMIT/OFFSET for correctness in pagination).
      * @throws QueryException
+     * @throws \LogicException
      */
     public function count(string $column = '*'): int
     {
@@ -427,6 +430,7 @@ class QueryBuilder
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \LogicException
+     * @throws \Throwable
      */
     public function explain(
         bool $analyze = false,
@@ -451,6 +455,8 @@ class QueryBuilder
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function find(mixed $id, string $column = 'id'): ?array
     {
@@ -486,6 +492,8 @@ class QueryBuilder
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function firstWhere(
         string|callable $column,
@@ -1590,6 +1598,8 @@ class QueryBuilder
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function value(string $column): mixed
     {

@@ -90,6 +90,8 @@ final readonly class RepositoryOneOfManySelector
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function loadThroughMap(RelationDefinition $definition, ?array $parentValues): array
     {
@@ -274,6 +276,8 @@ final readonly class RepositoryOneOfManySelector
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function selectDirect(RelationDefinition $definition, ?array $parentValues): array
     {
@@ -333,6 +337,8 @@ final readonly class RepositoryOneOfManySelector
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function selectThroughRelated(
         RelationDefinition $definition,

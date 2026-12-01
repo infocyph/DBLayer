@@ -69,6 +69,8 @@ final class DBLayerBench
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function benchCollectFiftyRows(): void
     {
@@ -80,6 +82,9 @@ final class DBLayerBench
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function benchCursorPaginateComposite(): void
     {
@@ -128,6 +133,8 @@ final class DBLayerBench
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function benchFindManyHundredIds(): void
     {
@@ -179,6 +186,8 @@ final class DBLayerBench
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function benchQueryCacheHitFiftyRows(): void
     {
@@ -191,6 +200,8 @@ final class DBLayerBench
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function benchQueryCacheHitFiveHundredRows(): void
     {
@@ -203,6 +214,8 @@ final class DBLayerBench
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function benchQueryCacheHitFiveThousandRows(): void
     {
@@ -215,6 +228,8 @@ final class DBLayerBench
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function benchQueryCacheHitOneRow(): void
     {
@@ -281,6 +296,8 @@ final class DBLayerBench
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function benchSelectByPrimaryKey(): void
     {

@@ -30,6 +30,7 @@ final readonly class RepositoryThroughRelationAggregator
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function aggregate(
         array $parents,
@@ -58,6 +59,8 @@ final readonly class RepositoryThroughRelationAggregator
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function aggregateAverage(
         RelationDefinition $definition,
@@ -160,6 +163,8 @@ final readonly class RepositoryThroughRelationAggregator
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function aggregateScalar(
         RelationDefinition $definition,
