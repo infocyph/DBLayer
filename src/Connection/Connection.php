@@ -1056,7 +1056,7 @@ final class Connection
 
             if ($statement->columnCount() > 0) {
                 /** @var list<array<string,mixed>> $returned */
-                $returned = $this->fetchAllRows($statement, $this->fetchMode);
+                $returned = array_values($this->fetchAllRows($statement, $this->fetchMode));
                 $rows = $returned;
             }
 
