@@ -519,3 +519,32 @@ it('preserves exactly one native SQLite write when the commit response is lost',
         ->and($connection->isConnected())->toBeFalse()
         ->and($connection->transactionLevel())->toBe(0);
 });
+
+it('detaches both native handles even when their destructors throw', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+
+    $broken = static fn(): PDO => new class extends PDO {
+        public function __construct() {}
+
+        /** @throws PDOException */
+        public function __destruct()
+        {
+            throw new PDOException('native close failed');
+        }
+
+        #[\Override]
+        public function inTransaction(): bool
+        {
+            return false;
+        }
+    };
+
+    (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $broken());
+    (new ReflectionProperty($connection, 'readPdo'))->setValue($connection, $broken());
+    $connection->disconnect();
+
+    expect($connection->isConnected())->toBeFalse()
+        ->and($connection->transactionLevel())->toBe(0)
+        ->and($connection->scalar('select 1'))->toBe(1);
+});

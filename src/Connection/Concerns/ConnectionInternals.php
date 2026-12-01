@@ -80,9 +80,19 @@ trait ConnectionInternals
             // Discard it below without masking the original transaction failure.
         }
 
+        // Retain both handles until their owning properties and cached statements
+        // have been detached. PDO_SQLSRV can throw during native destruction.
+        $handles = [$this->pdo, $this->readPdo];
         $this->pdo = null;
         $this->readPdo = null;
         $this->clearStatementCache();
+        foreach ([0, 1] as $index) {
+            try {
+                unset($handles[$index]);
+            } catch (PDOException) {
+                // A failed native close must not mask the transaction failure.
+            }
+        }
         $this->replicaSelector->reset();
         $this->recordsModified = false;
         $this->transactionManager = null;
