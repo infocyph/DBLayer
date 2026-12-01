@@ -641,6 +641,7 @@ class DB
      * Get last insert ID.
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function lastInsertId(?string $name = null, ?string $connection = null): string
     {
@@ -1468,6 +1469,8 @@ class DB
      * @return Generator<mixed>
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public static function yieldRows(
         string $query,

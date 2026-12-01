@@ -100,6 +100,9 @@ trait CompilesWhereClauses
         return $this->arrayString($where, 'sql');
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function compileWheres(QueryPayload $payload): string
     {
         $segments = [];
@@ -134,7 +137,10 @@ trait CompilesWhereClauses
         };
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     private function compileWhereExists(array $where): string
     {
         $query = $where['query'] ?? null;
@@ -146,7 +152,10 @@ trait CompilesWhereClauses
             . 'EXISTS (' . $this->compileChildPayload($query) . ')';
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     private function compileWhereNested(array $where): string
     {
         $query = $where['query'] ?? null;

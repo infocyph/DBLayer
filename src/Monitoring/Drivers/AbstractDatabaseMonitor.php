@@ -49,6 +49,8 @@ abstract class AbstractDatabaseMonitor
      *
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     final protected function query(string $sql, array $bindings = []): array
     {
@@ -81,6 +83,10 @@ abstract class AbstractDatabaseMonitor
         return $row[array_key_first($row)];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     final protected function serverVersion(): string
     {
         $version = $this->connection->getPdo()->getAttribute(PDO::ATTR_SERVER_VERSION);

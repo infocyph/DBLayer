@@ -31,6 +31,9 @@ final class PrivateQueryCacheLockProvider implements LockProviderInterface
         $this->pid = getmypid();
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function acquire(string $key, float $waitSeconds, float $leaseSeconds = 30.0): ?LockHandle
     {
@@ -80,6 +83,9 @@ final class PrivateQueryCacheLockProvider implements LockProviderInterface
         }
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function expiration(float $now, float $leaseSeconds): float
     {
         $expires = $now + $leaseSeconds;

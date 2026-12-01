@@ -50,7 +50,10 @@ final class DriverRegistry
         return array_keys(self::$map);
     }
 
-    /** @param class-string<DriverInterface> $class */
+    /**
+     * @param class-string<DriverInterface> $class
+     * @throws \InvalidArgumentException
+     */
     public static function register(string $name, string $class): void
     {
         $name = strtolower($name);
@@ -67,6 +70,9 @@ final class DriverRegistry
         unset(self::$cache[$name]);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function resolve(string $driver): DriverInterface
     {
         $driver = strtolower($driver);

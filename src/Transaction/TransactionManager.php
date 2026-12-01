@@ -42,6 +42,9 @@ final class TransactionManager
     /**
      * Begin a transaction on a specific connection.
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function begin(Connection $connection): void
     {

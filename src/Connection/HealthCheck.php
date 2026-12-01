@@ -82,6 +82,7 @@ final class HealthCheck
      * Create a new health check instance.
      *
      * @param array<string,mixed> $config
+     * @throws \InvalidArgumentException
      */
     public function __construct(/**
      * Connection to monitor.

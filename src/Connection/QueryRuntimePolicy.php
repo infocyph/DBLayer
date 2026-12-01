@@ -10,6 +10,7 @@ final class QueryRuntimePolicy
 {
     /**
      * @param null|callable():bool $checker
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function assertNotCancelled(?callable $checker): void
     {
@@ -18,6 +19,9 @@ final class QueryRuntimePolicy
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function assertWithinDeadline(?float $deadlineAt, float $startedAt): void
     {
         if ($deadlineAt === null || microtime(true) <= $deadlineAt) {

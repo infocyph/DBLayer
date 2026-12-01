@@ -45,6 +45,8 @@ final readonly class ReleaseRepositoryWorkload
      * @param list<array<string,mixed>> $parents
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \RuntimeException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function execute(array $parents, int $worker, int $sequence): void
     {

@@ -329,6 +329,7 @@ final class Security
 
     /**
      * Set global security mode.
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     public static function setMode(SecurityMode $mode): void
     {
@@ -370,6 +371,7 @@ final class Security
      *
      * @param array<int|string,mixed> $bindings
      * @param array<string,mixed>|null $config
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     public static function validateGeneratedQuery(
         string $sql,
@@ -622,6 +624,7 @@ final class Security
      * Decide whether to skip validation for a specific connection config.
      *
      * @param array<string,mixed>|null $config
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     private static function shouldSkipForConnection(?array $config): bool
     {

@@ -28,6 +28,8 @@ trait ConnectionMonitoring
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \InvalidArgumentException
+     * @throws \Throwable
      */
     public function explain(
         string $sql,

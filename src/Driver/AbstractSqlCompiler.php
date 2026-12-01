@@ -78,6 +78,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $this->compileCtePrefix($recursive) . ' ' . implode(', ', $parts);
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function compileDelete(QueryPayload $payload): string
     {
         $sql = 'DELETE FROM ' . $this->wrapTableIdentifier($this->requireTable($payload));
@@ -216,6 +219,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         throw new LogicException('RETURNING is not supported by this SQL compiler.');
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function compileSelect(QueryPayload $payload): string
     {
         $sql = implode(' ', array_filter([
@@ -258,6 +264,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return ($payload->distinct ? 'SELECT DISTINCT ' : 'SELECT ') . implode(', ', $parts);
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function compileTruncate(QueryPayload $payload): string
     {
         return $this->truncateStatementForTable($this->wrapTableIdentifier($this->requireTable($payload)));

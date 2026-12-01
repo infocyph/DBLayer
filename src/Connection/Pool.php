@@ -374,6 +374,7 @@ final class Pool
      * This is host-invoked warmup only; it does not install timers or own a
      * worker/event-loop lifecycle. Active connected leases count toward target.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function warmUp(string $name = 'default', ?int $target = null): int
     {
@@ -476,6 +477,7 @@ final class Pool
      *
      * Each pooled connection gets its own HealthCheck instance
      * tuned with the pool's health_check_interval.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function createConnection(string $name): Connection
     {

@@ -24,6 +24,9 @@ final readonly class DatabaseMonitor
 {
     private AbstractDatabaseMonitor $driverMonitor;
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function __construct(private Connection $connection)
     {
         $this->driverMonitor = match ($connection->getDriverName()) {
@@ -80,6 +83,7 @@ final readonly class DatabaseMonitor
      * inspection), so it is opt-in even inside a full snapshot.
      *
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function snapshot(int $longRunningSeconds = 10, bool $includeMaintenance = false): array
     {
@@ -126,6 +130,7 @@ final readonly class DatabaseMonitor
      * monitor surface instead of adding another DB facade shortcut.
      *
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function status(): array
     {

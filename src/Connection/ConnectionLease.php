@@ -25,6 +25,9 @@ final class ConnectionLease
         private readonly int $token,
     ) {}
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function connection(): Connection
     {
         if ($this->released) {
@@ -44,6 +47,9 @@ final class ConnectionLease
         return $this->name;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function release(): void
     {
         if ($this->released) {

@@ -128,6 +128,9 @@ abstract class AbstractPdoDriver implements DriverInterface
         return $pdo->beginTransaction();
     }
 
+    /**
+     * @throws \LogicException
+     */
     #[\Override]
     final public function createCompiler(): QueryCompilerInterface
     {
@@ -191,6 +194,7 @@ abstract class AbstractPdoDriver implements DriverInterface
 
     /**
      * Canonical engine name, e.g. "mysql", "pgsql", "sqlite".
+     * @throws \LogicException
      */
     #[\Override]
     final public function getName(): string
@@ -506,6 +510,9 @@ abstract class AbstractPdoDriver implements DriverInterface
         return $default;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     protected function throwInvalidConfiguration(string $driver, ?string $message = null): never
     {
         throw ConnectionException::invalidConfiguration($message ?? $driver);
