@@ -70,13 +70,13 @@ final class ReleaseEvidencePaths
 
         $directory = realpath(dirname($path));
         $name = basename($path);
-        if ($directory === false || preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\.json\z/D', $name) !== 1) {
+        if ($directory === false || preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_.-]*\.json$/D', $name) !== 1) {
             throw new InvalidArgumentException('Invalid evidence file path.');
         }
 
-        $resolved = $directory . '/' . $name;
-        if (!self::isApprovedEvidenceDirectory($directory, $name) || is_link($resolved)
-            || (file_exists($resolved) && !is_file($resolved))
+        $approved = self::approvedEvidenceDirectory($directory, $name);
+        $resolved = $approved . '/' . $name;
+        if (is_link($resolved) || (file_exists($resolved) && !is_file($resolved))
             || ($mustExist && !is_file($resolved))) {
             throw new InvalidArgumentException('Evidence path is outside the approved local files.');
         }
@@ -84,21 +84,36 @@ final class ReleaseEvidencePaths
         return $resolved;
     }
 
-    private static function isApprovedEvidenceDirectory(string $directory, string $name): bool
+    /**
+     * Resolve approved roots from the checkout or the system temporary directory.
+     * @throws InvalidArgumentException
+     */
+    private static function approvedEvidenceDirectory(string $directory, string $name): string
     {
         $root = dirname(__DIR__, 3);
         $workspace = basename($root) === 'candidate' ? dirname($root) : $root;
         $evidence = $workspace . '/release-evidence';
 
-        if ($directory === $evidence || $directory === $evidence . '/pairs') {
-            return true;
+        if ($directory === $evidence) {
+            return $evidence;
+        }
+        if ($directory === $evidence . '/pairs') {
+            return $evidence . '/pairs';
         }
 
         $temp = realpath(sys_get_temp_dir());
+        if ($temp === false) {
+            throw new InvalidArgumentException('Evidence path is outside the approved local files.');
+        }
+        if ($directory === $temp && preg_match('/^dblayer-(repository-host|soak-test)-[a-f0-9]{12}\.json$/D', $name) === 1) {
+            return $temp;
+        }
 
-        return $temp !== false && (
-            ($directory === $temp && preg_match('/\Adblayer-(?:repository-host|soak-test)-[a-f0-9]{12}\.json\z/D', $name) === 1)
-            || (dirname($directory) === $temp && preg_match('/\Adblayer-evidence-[a-f0-9]{12}\z/D', basename($directory)) === 1)
-        );
+        $leaf = basename($directory);
+        if (dirname($directory) === $temp && preg_match('/^dblayer-evidence-[a-f0-9]{12}$/D', $leaf) === 1) {
+            return $temp . '/' . $leaf;
+        }
+
+        throw new InvalidArgumentException('Evidence path is outside the approved local files.');
     }
 }

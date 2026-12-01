@@ -190,3 +190,18 @@ it('rejects redirected JSON evidence files', function (): void {
         rmdir($directory);
     }
 });
+
+it('rejects evidence filenames outside the permitted grammar', function (): void {
+    $directory = sys_get_temp_dir() . '/dblayer-evidence-' . bin2hex(random_bytes(6));
+    mkdir($directory, 0700);
+    try {
+        foreach (['.hidden.json', 'wrong.txt', "trailing.json\n"] as $name) {
+            expect(fn() => \ReleaseEvidencePaths::evidence($directory . '/' . $name))
+                ->toThrow(InvalidArgumentException::class);
+        }
+        expect(\ReleaseEvidencePaths::evidence($directory . '/valid.json'))
+            ->toBe(realpath($directory) . '/valid.json');
+    } finally {
+        rmdir($directory);
+    }
+});
