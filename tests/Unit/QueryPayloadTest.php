@@ -144,3 +144,17 @@ it('rejects arbitrary operator syntax in direct structured compiler payloads', f
         ->and(fn() => $compiler->compile(planV2QueryPayload(joins: [['type' => 'inner', 'table' => 'other', 'first' => 'users.id', 'operator' => $invalid, 'second' => 'other.id']])))
         ->toThrow(LogicException::class, 'Unsupported structured comparison operator.');
 });
+
+it('escapes delimiter characters in direct structured identifier components', function (): void {
+    $sqlite = new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler();
+    $postgres = new \Infocyph\DBLayer\Driver\PostgreSQL\PostgreSQLCompiler();
+    $mysql = new \Infocyph\DBLayer\Driver\MySQL\MySQLCompiler();
+    $mariadb = new \Infocyph\DBLayer\Driver\MariaDB\MariaDBCompiler();
+    $sqlserver = new \Infocyph\DBLayer\Driver\SQLServer\SQLServerCompiler();
+
+    expect($sqlite->compile(planV2QueryPayload(columns: ['users.a"b']))->sql)->toBe('SELECT "users"."a""b" FROM "users"')
+        ->and($postgres->compile(planV2QueryPayload(columns: ['users.a"b']))->sql)->toBe('SELECT "users"."a""b" FROM "users"')
+        ->and($mysql->compile(planV2QueryPayload(columns: ['users.a`b']))->sql)->toBe('SELECT `users`.`a``b` FROM `users`')
+        ->and($mariadb->compile(planV2QueryPayload(columns: ['users.a`b']))->sql)->toBe('SELECT `users`.`a``b` FROM `users`')
+        ->and($sqlserver->compile(planV2QueryPayload(columns: ['users.a]b']))->sql)->toBe('SELECT [users].[a]]b] FROM [users]');
+});

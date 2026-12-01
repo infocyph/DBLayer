@@ -340,7 +340,10 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             return $identifier;
         }
 
-        return implode('.', array_map(static fn(string $part): string => $part === '*' ? '*' : $quote . $part . $quote, explode('.', $identifier)));
+        return implode('.', array_map(
+            static fn(string $part): string => $part === '*' ? '*' : $quote . str_replace($quote, $quote . $quote, $part) . $quote,
+            explode('.', $identifier),
+        ));
     }
 
     /**
