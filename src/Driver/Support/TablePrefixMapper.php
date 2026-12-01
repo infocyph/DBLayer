@@ -52,11 +52,13 @@ final class TablePrefixMapper
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    public static function validatePrefix(mixed $prefix): void
+    public static function validatedPrefix(mixed $prefix): string
     {
-        if (!is_string($prefix) || preg_match('/\A[A-Za-z0-9_]*\z/D', $prefix) !== 1) {
+        if (!is_string($prefix) || preg_match('/^[A-Za-z0-9_]*$/D', $prefix) !== 1) {
             throw ConnectionException::invalidConfiguration('Table prefix must contain only ASCII letters, digits and underscores.');
         }
+
+        return $prefix;
     }
 
     /** @param array<string,true> $tables */

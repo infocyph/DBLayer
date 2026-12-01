@@ -61,8 +61,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
     #[\Override]
     public function setTablePrefix(string $prefix): void
     {
-        TablePrefixMapper::validatePrefix($prefix);
-        $this->tablePrefix = $prefix;
+        $this->tablePrefix = TablePrefixMapper::validatedPrefix($prefix);
     }
 
     protected function compileCtePrefix(bool $recursive): string

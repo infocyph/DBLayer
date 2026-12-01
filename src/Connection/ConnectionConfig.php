@@ -82,6 +82,7 @@ final class ConnectionConfig
             }
         }
 
+        $config['prefix'] = TablePrefixMapper::validatedPrefix($config['prefix'] ?? '');
         $this->validateConfig($config);
         $driver?->validateConfig($config);
         $this->config = $config;
@@ -481,7 +482,6 @@ final class ConnectionConfig
                 throw ConnectionException::invalidConfiguration(sprintf("Config key '%s' is required for driver '%s'.", $key, $driver));
             }
         }
-        TablePrefixMapper::validatePrefix($config['prefix'] ?? '');
         $this->validateCacheScopes($config);
     }
 

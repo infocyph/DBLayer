@@ -156,7 +156,7 @@ abstract class SchemaDialect
      */
     public function wrap(string $identifier): string
     {
-        Blueprint::assertIdentifier($identifier);
+        $identifier = Blueprint::validatedIdentifier($identifier);
 
         return implode('.', array_map(static fn(string $part): string => '"' . $part . '"', explode('.', $identifier)));
     }

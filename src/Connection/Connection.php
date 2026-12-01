@@ -253,8 +253,7 @@ final class Connection
          */
         private readonly string $name = 'default',
     ) {
-        $prefix = $this->config->get('prefix');
-        $this->tablePrefix = is_string($prefix) ? $prefix : '';
+        $this->tablePrefix = TablePrefixMapper::validatedPrefix($this->config->get('prefix', ''));
         $this->securityChecks = $this->config->isSecurityEnabled();
         $this->queryCommentContext = $this->config->getQueryCommentContext();
 
@@ -1270,7 +1269,7 @@ final class Connection
      */
     public function setTablePrefix(string $prefix): self
     {
-        TablePrefixMapper::validatePrefix($prefix);
+        $prefix = TablePrefixMapper::validatedPrefix($prefix);
         $this->compiler->setTablePrefix($prefix);
         $this->tablePrefix = $prefix;
         $this->resetCacheIdentityFingerprints();

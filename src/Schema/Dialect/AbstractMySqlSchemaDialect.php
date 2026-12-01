@@ -98,7 +98,7 @@ abstract class AbstractMySqlSchemaDialect extends SchemaDialect
     #[\Override]
     public function wrap(string $identifier): string
     {
-        \Infocyph\DBLayer\Schema\Blueprint::assertIdentifier($identifier);
+        $identifier = \Infocyph\DBLayer\Schema\Blueprint::validatedIdentifier($identifier);
 
         return implode('.', array_map(static fn(string $part): string => '`' . $part . '`', explode('.', $identifier)));
     }

@@ -134,8 +134,8 @@ final class SQLServerSchemaDialect extends SchemaDialect
     #[\Override]
     public function wrap(string $identifier): string
     {
-        Blueprint::assertIdentifier($identifier);
+        $identifier = Blueprint::validatedIdentifier($identifier);
 
-        return implode('.', array_map(static fn(string $part): string => '[' . str_replace(']', ']]', $part) . ']', explode('.', $identifier)));
+        return implode('.', array_map(static fn(string $part): string => '[' . $part . ']', explode('.', $identifier)));
     }
 }

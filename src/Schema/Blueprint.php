@@ -35,11 +35,20 @@ final class Blueprint
      */
     public static function assertIdentifier(string $identifier): void
     {
-        foreach (explode('.', $identifier) as $part) {
-            if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $part) !== 1) {
-                throw SchemaException::invalid(sprintf('Invalid schema identifier "%s".', $identifier));
-            }
+        self::validatedIdentifier($identifier);
+    }
+
+    /**
+     * Return a validated schema identifier, with every qualified segment checked.
+     * @throws SchemaException
+     */
+    public static function validatedIdentifier(string $identifier): string
+    {
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/D', $identifier) !== 1) {
+            throw SchemaException::invalid(sprintf('Invalid schema identifier "%s".', $identifier));
         }
+
+        return $identifier;
     }
 
     /** @throws SchemaException */
