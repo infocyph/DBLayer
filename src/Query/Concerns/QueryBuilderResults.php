@@ -255,6 +255,14 @@ trait QueryBuilderResults
         }
     }
 
+    /** @return list<array<string,mixed>> */
+    private function normalizeCachedRows(mixed $result): array
+    {
+        $this->assertCachedRows($result);
+
+        return $result;
+    }
+
     /**
      * Resolve PDO's unqualified output label only for an unambiguous single source.
      * Joined or computed projections must use explicit output aliases.
@@ -285,13 +293,5 @@ trait QueryBuilderResults
         }
 
         return in_array($column, $this->columns, true) || in_array($label, $this->columns, true) ? $label : $column;
-    }
-
-    /** @return list<array<string,mixed>> */
-    private function normalizeCachedRows(mixed $result): array
-    {
-        $this->assertCachedRows($result);
-
-        return $result;
     }
 }
