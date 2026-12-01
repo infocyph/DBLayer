@@ -6,6 +6,10 @@ namespace Infocyph\DBLayer\Monitoring\Drivers;
 
 final class SQLiteMonitor extends AbstractDatabaseMonitor
 {
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function indexMetrics(): array
     {
@@ -56,6 +60,10 @@ final class SQLiteMonitor extends AbstractDatabaseMonitor
         return [];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function status(): array
     {
@@ -74,6 +82,10 @@ final class SQLiteMonitor extends AbstractDatabaseMonitor
         ];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function tableMetrics(): array
     {

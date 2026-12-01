@@ -6,6 +6,10 @@ namespace Infocyph\DBLayer\Monitoring\Drivers;
 
 final class SQLServerMonitor extends AbstractDatabaseMonitor
 {
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function indexMetrics(): array
     {
@@ -14,6 +18,10 @@ final class SQLServerMonitor extends AbstractDatabaseMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function locks(): array
     {
@@ -22,6 +30,10 @@ final class SQLServerMonitor extends AbstractDatabaseMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function longRunningQueries(int $seconds): array
     {
@@ -31,6 +43,10 @@ final class SQLServerMonitor extends AbstractDatabaseMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function maintenance(): array
     {
@@ -39,6 +55,10 @@ final class SQLServerMonitor extends AbstractDatabaseMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function replication(): array
     {
@@ -47,6 +67,10 @@ final class SQLServerMonitor extends AbstractDatabaseMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function sessions(): array
     {
@@ -55,6 +79,10 @@ final class SQLServerMonitor extends AbstractDatabaseMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function status(): array
     {
@@ -63,6 +91,10 @@ final class SQLServerMonitor extends AbstractDatabaseMonitor
         )[0] ?? [];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function tableMetrics(): array
     {

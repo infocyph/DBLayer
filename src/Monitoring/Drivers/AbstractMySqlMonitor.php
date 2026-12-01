@@ -7,6 +7,10 @@ namespace Infocyph\DBLayer\Monitoring\Drivers;
 /** @internal */
 abstract class AbstractMySqlMonitor extends AbstractDatabaseMonitor
 {
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function indexMetrics(): array
     {
@@ -15,6 +19,10 @@ abstract class AbstractMySqlMonitor extends AbstractDatabaseMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function longRunningQueries(int $seconds): array
     {
@@ -24,6 +32,10 @@ abstract class AbstractMySqlMonitor extends AbstractDatabaseMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function maintenance(): array
     {
@@ -32,6 +44,10 @@ abstract class AbstractMySqlMonitor extends AbstractDatabaseMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function sessions(): array
     {
@@ -40,6 +56,10 @@ abstract class AbstractMySqlMonitor extends AbstractDatabaseMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function status(): array
     {
@@ -74,6 +94,10 @@ abstract class AbstractMySqlMonitor extends AbstractDatabaseMonitor
         ];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function tableMetrics(): array
     {

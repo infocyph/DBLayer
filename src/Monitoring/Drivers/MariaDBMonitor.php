@@ -6,6 +6,10 @@ namespace Infocyph\DBLayer\Monitoring\Drivers;
 
 final class MariaDBMonitor extends AbstractMySqlMonitor
 {
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function locks(): array
     {
@@ -14,6 +18,10 @@ final class MariaDBMonitor extends AbstractMySqlMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function replication(): array
     {

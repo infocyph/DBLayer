@@ -72,7 +72,11 @@ abstract class AbstractDatabaseMonitor
         return $rows;
     }
 
-    /** @param array<int|string,mixed> $bindings */
+    /**
+     * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     final protected function scalar(string $sql, array $bindings = []): mixed
     {
         $row = $this->query($sql, $bindings)[0] ?? [];
