@@ -13,6 +13,7 @@ trait QueryBuilderCompilation
 {
     /**
      * Alias the current FROM source after identifier validation.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function as(string $alias): self
     {
@@ -31,6 +32,7 @@ trait QueryBuilderCompilation
      *
      * @param list<string> $partitionBy
      * @param list<string> $orderBy
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function selectWindow(
         string|Expression $functionExpression,
@@ -86,6 +88,7 @@ trait QueryBuilderCompilation
 
     /**
      * Convert the complete builder state into the compiler payload.
+     * @throws \LogicException
      */
     public function toPayload(): QueryPayload
     {

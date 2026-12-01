@@ -181,6 +181,7 @@ class DB
      * Dynamically pass methods to the default connection.
      *
      * @param array<int,mixed> $parameters
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function __callStatic(string $method, array $parameters): mixed
     {
@@ -216,6 +217,7 @@ class DB
      * Register a callback that runs after the selected connection commits.
      *
      * @param callable():void $callback
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function afterCommit(callable $callback, ?string $connection = null): void
     {
@@ -242,6 +244,7 @@ class DB
 
     /**
      * Get driver capabilities for the given connection.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function capabilities(?string $connection = null): Capabilities
     {
@@ -399,6 +402,7 @@ class DB
      *
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function explain(
         string $query,
@@ -820,6 +824,7 @@ class DB
 
     /**
      * Create an explicit, bounded relation loader for the selected connection.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function relations(
         ?string $connection = null,
@@ -927,6 +932,7 @@ class DB
 
     /**
      * Create an opt-in schema manager for the selected connection.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function schema(?string $connection = null): \Infocyph\DBLayer\Schema\SchemaManager
     {
@@ -960,6 +966,7 @@ class DB
      * @param array<int,mixed> $bindings
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     public static function selectOne(string $query, array $bindings = [], ?string $connection = null): mixed
     {
@@ -1052,6 +1059,7 @@ class DB
      * Values set here are enforced over per-connection security settings.
      *
      * @param array<string,mixed> $security
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function setSecurityDefaults(array $security, bool $refreshExisting = true): void
     {
@@ -1154,16 +1162,25 @@ class DB
         yield from static::connection($connection)->stream($query, $bindings, $fetchMode);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function supportsJson(?string $connection = null): bool
     {
         return static::connection($connection)->supportsJson();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function supportsReturning(?string $connection = null): bool
     {
         return static::connection($connection)->supportsReturning();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function supportsWindowFunctions(?string $connection = null): bool
     {
         return static::connection($connection)->supportsWindowFunctions();
@@ -1367,6 +1384,7 @@ class DB
 
     /**
      * Execute callback with temporary query cancellation checker.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function withQueryCancellation(
         callable $checker,
@@ -1378,6 +1396,7 @@ class DB
 
     /**
      * Execute callback with temporary query deadline relative to now.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function withQueryDeadline(
         float $seconds,
@@ -1391,6 +1410,7 @@ class DB
      * Execute callback with temporary retry policy for connection errors.
      *
      * Policy signature: fn(Throwable $error, int $attempt, string $sql, array $bindings): bool
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function withQueryRetryPolicy(
         callable $policy,
@@ -1402,6 +1422,7 @@ class DB
 
     /**
      * Execute callback with temporary query timeout budget.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function withQueryTimeout(
         ?int $milliseconds,
@@ -1526,6 +1547,7 @@ class DB
      * @param callable(Connection):TResult $operation
      * @param null|callable(TResult):int $rowsAffectedResolver
      * @return TResult
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private static function executeTimedRaw(
         string $query,
@@ -1590,6 +1612,10 @@ class DB
         );
     }
 
+    /**
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     */
     private static function initializeCache(): CacheInterface
     {
         $cache = Cache::memory('dblayer');

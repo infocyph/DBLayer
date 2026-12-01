@@ -61,6 +61,9 @@ final class Executor
         return $this->connection->getCompiler()->compile($query->toPayload());
     }
 
+    /**
+     * @throws \LogicException
+     */
     public function delete(QueryBuilder $query): int
     {
         $compiled = $this->connection->getCompiler()->compile($query->toDeletePayload());
@@ -150,7 +153,10 @@ final class Executor
         return \array_slice($queries, 0, $limit);
     }
 
-    /** @param array<int,array<string,mixed>>|array<string,mixed> $values */
+    /**
+     * @param array<int,array<string,mixed>>|array<string,mixed> $values
+     * @throws \LogicException
+     */
     public function insert(QueryBuilder $query, array $values): bool
     {
         $rows = $this->normalizeInsertValues($values);
@@ -187,6 +193,8 @@ final class Executor
      * Unsupported drivers fail explicitly; no plain INSERT fallback is used.
      *
      * @param array<int,array<string,mixed>>|array<string,mixed> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function insertIgnore(QueryBuilder $query, array $values): bool
     {
@@ -223,7 +231,11 @@ final class Executor
         return $this->runCompiledObserved($compiled)->rowCount > 0;
     }
 
-    /** @param array<int,array<string,mixed>>|array<string,mixed> $values */
+    /**
+     * @param array<int,array<string,mixed>>|array<string,mixed> $values
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function insertReturningResult(QueryBuilder $query, array $values, ?string $column = null): DriverResult
     {
         $rows = $this->normalizeInsertValues($values);
@@ -259,6 +271,7 @@ final class Executor
     /**
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function raw(string $sql, array $bindings = []): array
     {
@@ -320,6 +333,9 @@ final class Executor
         });
     }
 
+    /**
+     * @throws \LogicException
+     */
     public function truncate(QueryBuilder $query): bool
     {
         $compiled = $this->connection->getCompiler()->compile($query->toTruncatePayload());
@@ -328,7 +344,10 @@ final class Executor
         return true;
     }
 
-    /** @param array<string,mixed> $values */
+    /**
+     * @param array<string,mixed> $values
+     * @throws \LogicException
+     */
     public function update(QueryBuilder $query, array $values): int
     {
         if ($values === []) {
@@ -344,6 +363,8 @@ final class Executor
      * @param array<int,array<string,mixed>>|array<string,mixed> $values
      * @param list<string> $uniqueBy
      * @param list<string>|null $update
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function upsert(QueryBuilder $query, array $values, array $uniqueBy, ?array $update = null): bool
     {

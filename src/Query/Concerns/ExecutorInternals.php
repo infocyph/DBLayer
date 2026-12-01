@@ -153,6 +153,7 @@ trait ExecutorInternals
      * @param callable():TResult $operation
      * @param callable(TResult):(int|null) $resolveRowCount
      * @return TResult
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function executeObserved(
         string $sql,
@@ -223,6 +224,7 @@ trait ExecutorInternals
      * @param list<string> $uniqueBy
      * @param list<string> $returning
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function fetchRowsByUniqueKeys(
         string $table,
@@ -336,7 +338,10 @@ trait ExecutorInternals
         return $values;
     }
 
-    /** @return list<array<string,mixed>> */
+    /**
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function normalizeReturnedRows(mixed $result): array
     {
         if (!is_array($result) || !array_is_list($result)) {
@@ -452,6 +457,9 @@ trait ExecutorInternals
         return $updateAssoc;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function runCompiledObserved(CompiledQuery $compiled): DriverResult
     {
         try {
@@ -469,6 +477,7 @@ trait ExecutorInternals
      * @param array<string,mixed> $updateAssoc
      * @param list<string> $returning
      * @return list<array<string,mixed>>|null
+     * @throws \LogicException
      */
     private function runNativeUpsertReturning(
         QueryBuilder $query,
@@ -542,6 +551,7 @@ trait ExecutorInternals
      * Only checks "?" placeholders (named parameters are left to PDO).
      *
      * @param list<mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function validateBindingCount(string $sql, array $bindings): void
     {

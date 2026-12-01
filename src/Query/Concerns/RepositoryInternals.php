@@ -91,6 +91,7 @@ trait RepositoryInternals
 
     /**
      * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function applySelectedColumns(QueryBuilder $query, array $columns): QueryBuilder
     {
@@ -174,6 +175,7 @@ trait RepositoryInternals
      *
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
      */
     private function assertTenantAttributes(array $attributes): array
     {
@@ -217,6 +219,7 @@ trait RepositoryInternals
 
     /**
      * @param class-string<BackedEnum> $enumClass
+     * @throws \InvalidArgumentException
      */
     private function castBackedEnumValue(mixed $value, string $enumClass, bool $forWrite): mixed
     {
@@ -382,6 +385,7 @@ trait RepositoryInternals
      *
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>|null
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function firstByAttributes(array $attributes): ?array
     {
@@ -401,6 +405,7 @@ trait RepositoryInternals
     /**
      * @param ReflectionClass<object> $reflection
      * @param array<string,mixed> $row
+     * @throws \ReflectionException
      */
     private function hydratePublicProperties(ReflectionClass $reflection, object $instance, array $row): void
     {
@@ -558,6 +563,7 @@ trait RepositoryInternals
      * Normalize and validate SQL direction.
      *
      * @return non-empty-string
+     * @throws \InvalidArgumentException
      */
     private function normalizeDirection(string $direction): string
     {
@@ -623,6 +629,7 @@ trait RepositoryInternals
     /**
      * @param class-string $className
      * @param array<string,mixed> $row
+     * @throws \InvalidArgumentException
      */
     private function resolveDtoArgument(string $className, ReflectionParameter $parameter, array $row): mixed
     {
@@ -650,6 +657,7 @@ trait RepositoryInternals
     /**
      * @param class-string $className
      * @return ReflectionClass<object>
+     * @throws \InvalidArgumentException
      */
     private function resolveDtoReflection(string $className): ReflectionClass
     {

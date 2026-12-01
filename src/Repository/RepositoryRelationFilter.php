@@ -12,6 +12,9 @@ use InvalidArgumentException;
 /** Apply relation-existence constraints without loading relation graphs. */
 final readonly class RepositoryRelationFilter
 {
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __construct(
         private Connection $parentConnection,
         private int $batchSize = 500,
@@ -68,6 +71,7 @@ final readonly class RepositoryRelationFilter
     /**
      * @param list<int|float|string|bool> $values
      * @param positive-int $batchSize
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private static function applyChunkedIn(
         QueryBuilder $query,
@@ -90,7 +94,10 @@ final readonly class RepositoryRelationFilter
         }
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     private function applyDirectExists(
         RepositoryQuery $parentQuery,
         RelationDefinition $definition,
@@ -155,6 +162,7 @@ final readonly class RepositoryRelationFilter
     /**
      * @param list<int|float|string|bool> $ids
      * @param positive-int $batchSize
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function applyNegatedMorphGroup(
         QueryBuilder $query,
@@ -174,6 +182,9 @@ final readonly class RepositoryRelationFilter
         });
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function applyPivotMorphConstraint(QueryBuilder $query, RelationDefinition $definition): void
     {
         if ($definition->type !== RelationDefinition::MORPH_TO_MANY) {
@@ -191,6 +202,7 @@ final readonly class RepositoryRelationFilter
     /**
      * @param array<string,list<int|float|string|bool>> $groups
      * @param positive-int $batchSize
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function applyPositiveMorphGroups(
         QueryBuilder $query,
@@ -261,7 +273,10 @@ final readonly class RepositoryRelationFilter
         return $related !== null && $related::connection() === $this->parentConnection;
     }
 
-    /** @return list<int|float|string|bool> */
+    /**
+     * @return list<int|float|string|bool>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function distinctColumnValues(RepositoryQuery $query, string $column): array
     {
         $column = RepositorySupport::column($column);
@@ -294,6 +309,7 @@ final readonly class RepositoryRelationFilter
     /**
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function matchingOneOfManyParentKeys(
         RelationDefinition $definition,
@@ -355,6 +371,7 @@ final readonly class RepositoryRelationFilter
     /**
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<int|float|string|bool>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function matchingPivotParentKeys(RelationDefinition $definition, ?callable $constraint): array
     {
