@@ -1066,8 +1066,10 @@ trait ConnectionInternals
             $attempt++;
             $attemptsUsed = $attempt;
 
-            $this->assertNotCancelled();
-            $this->assertWithinQueryBudget($start);
+            if ($this->queryBudgetActive) {
+                $this->assertNotCancelled();
+                $this->assertWithinQueryBudget($start);
+            }
 
             try {
                 $result = $operation($pdo);

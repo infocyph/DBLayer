@@ -406,3 +406,19 @@ it('allows an explicit PostgreSQL server-managed search path without changing tr
         ->and(static fn(): ConnectionConfig => ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:', 'schema_startup' => false]))
         ->toThrow(ConnectionException::class);
 });
+
+it('preserves effective security configuration across reads and immutable replacements', function (): void {
+    $config = ConnectionConfig::fromArray([
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'security' => ['max_params' => 32, 'strict_identifiers' => false],
+    ]);
+    $snapshot = $config->securityConfig();
+    expect($snapshot)->toMatchArray(['enabled' => true, 'max_params' => 32, 'strict_identifiers' => false]);
+    $snapshot['max_params'] = 1;
+    expect($config->securityConfig()['max_params'] ?? null)->toBe(32);
+
+    $replacement = $config->with('security', ['max_params' => 64]);
+    expect($replacement->securityConfig())->toMatchArray(['enabled' => true, 'max_params' => 64, 'strict_identifiers' => true])
+        ->and($config->securityConfig()['max_params'] ?? null)->toBe(32);
+});

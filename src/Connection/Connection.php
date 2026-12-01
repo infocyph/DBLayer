@@ -1786,7 +1786,7 @@ final class Connection
         // A synchronous PDO mutation that returned successfully has already
         // completed. Reporting a cooperative elapsed-time timeout here would
         // invite callers to retry a mutation that may have committed.
-        if (!$isWrite) {
+        if (!$isWrite && $this->queryBudgetActive) {
             $this->assertWithinQueryBudget($start);
         }
 

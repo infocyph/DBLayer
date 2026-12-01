@@ -43,6 +43,9 @@ final class ConnectionConfig
     /** @var array<string,mixed> */
     private array $config;
 
+    /** @var array<string,mixed> */
+    private array $effectiveSecurityConfig;
+
     /**
      * @param array<string,mixed> $config
      * @throws \InvalidArgumentException
@@ -86,6 +89,7 @@ final class ConnectionConfig
         $this->validateConfig($config);
         $driver?->validateConfig($config);
         $this->config = $config;
+        $this->effectiveSecurityConfig = array_replace(self::SECURITY_DEFAULT, $this->normalizeStringKeyArray($config['security'] ?? []));
     }
 
     /**
@@ -231,7 +235,7 @@ final class ConnectionConfig
     /** @return array<string,mixed> */
     public function securityConfig(): array
     {
-        return array_replace(self::SECURITY_DEFAULT, $this->normalizeStringKeyArray($this->config['security'] ?? []));
+        return $this->effectiveSecurityConfig;
     }
 
     public function shouldEnforceReadSessionReadOnly(): bool
