@@ -916,6 +916,7 @@ trait ConnectionInternals
      * Roll back an active detached handle and always release native ownership.
      * PDO_SQLSRV may also throw during destruction after transport failure.
      *
+     * @param-out null $handle
      * @throws PDOException
      */
     private function releaseNativeHandle(?PDO &$handle): void
