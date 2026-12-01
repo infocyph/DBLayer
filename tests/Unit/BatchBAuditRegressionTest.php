@@ -158,16 +158,16 @@ it('restores native SQLite timeout state before pooled reuse', function (): void
     $connection->setQueryTimeoutMs(123);
 
     $before = $connection->getPdo()->query('pragma busy_timeout');
-    expect($before)->not->toBeFalse();
-    $beforeValue = (int) $before->fetchColumn();
+    \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $before);
+    $beforeValue = dblayerTestInt($before->fetchColumn());
 
     expect($beforeValue)->toBe(123)
         ->and($connection->resetRuntimeStateForReuse())->toBeTrue()
         ->and($connection->getQueryTimeoutMs())->toBeNull();
 
     $after = $connection->getPdo()->query('pragma busy_timeout');
-    expect($after)->not->toBeFalse()
-        ->and((int) $after->fetchColumn())->toBe(0);
+    \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $after);
+    expect(dblayerTestInt($after->fetchColumn()))->toBe(0);
 });
 
 it('escapes LIKE wildcard and escape characters exactly once', function (): void {

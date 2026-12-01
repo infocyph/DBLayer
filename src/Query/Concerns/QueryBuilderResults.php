@@ -33,6 +33,7 @@ trait QueryBuilderResults
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function collect(): Collection
     {
@@ -45,6 +46,8 @@ trait QueryBuilderResults
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function cursor(?int $fetchMode = null): Generator
     {
@@ -60,6 +63,8 @@ trait QueryBuilderResults
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function get(): array
     {
@@ -172,6 +177,7 @@ trait QueryBuilderResults
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function pluck(string $column, ?string $key = null): array
     {
@@ -206,6 +212,7 @@ trait QueryBuilderResults
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function simplePaginate(int $perPage = 15, ?int $page = null): SimplePaginator
     {

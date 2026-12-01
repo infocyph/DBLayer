@@ -5,9 +5,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07an. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07ao. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
-**Current checkpoint:** B07an implemented; B07ai completed hosted PHP 8.6 analysis with PHPStan 0 and Psalm 659 errors / 568 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46578176147/job/142406107337)). B07ai clean install and three benchmarks passed; docs/smoke passed. QA and release performance not yet qualified at current HEAD. B07ab performance failed at concurrency 1 (2.94%) and 2 (2.35%); 2% budget unchanged. B07aj/ak cumulative hosted verification pending.
+**Current checkpoint:** B07ao targets both PHPStan regressions and 58 B07an Psalm exception sites; hosted verification pending. B07an (`dac40a5`) completed with PHPStan 2, Psalm 525 errors / 568 other issues on PHP 8.4/8.5/8.6 ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46579028581/job/142408756206)); all six QA cells, clean install, three microbenchmarks, docs, smoke and [release performance/Runwire soak](https://github.com/infocyph/DBLayer/actions/runs/46579028241) passed. Security report skipped after analyzer failure. Current-head qualification requires a fresh run; 2% budget unchanged.
 
 ### Hosted evidence
 
@@ -187,3 +187,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07am: review 62 B07ai exception sites across 31 schema, migration, query builder and repository mutation/reload contracts. Preserve all execution semantics and error propagation; no runtime or gate changes. Hosted verification pending.
 
 - [x] B07an: review 54 B07ai exception sites across 43 facade, native transaction, connection and relation loading/filtering contracts. No runtime behavior, retry, query scope or gate changes; preserve precise validation failures and error propagation. Hosted verification pending.
+
+- [x] B07ao: review 58 B07an exception diagnostic sites across 33 query builder, result and repository query contracts; document exact propagated exceptions at inspected calls, including security, cancellation and callback/driver failure boundaries. Restore explicit PDOStatement assertions and numeric result validation in SQLite timeout regression, preserving expected values (both PHPStan failures targeted). CORE-01/TYPE/DATA/FLOW-02: no runtime API, policy, assertion or gate weakening. Hosted verification pending.

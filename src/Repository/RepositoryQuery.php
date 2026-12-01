@@ -107,6 +107,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function all(array $columns = ['*']): Collection
     {
@@ -125,6 +126,8 @@ final class RepositoryQuery
     /**
      * @param callable(list<array<string,mixed>>,int):bool $callback
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -172,6 +175,8 @@ final class RepositoryQuery
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function cursor(?int $fetchMode = null): Generator
     {
@@ -223,6 +228,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function find(mixed $id, array $columns = ['*']): ?array
     {
@@ -244,6 +250,7 @@ final class RepositoryQuery
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function findMany(array $ids, array $columns = ['*']): Collection
     {
@@ -290,6 +297,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function first(array $columns = ['*']): ?array
     {
@@ -304,6 +312,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \ReflectionException
+     * @throws \LogicException
      */
     public function firstInto(string $className, array $columns = ['*']): ?object
     {
@@ -315,6 +324,7 @@ final class RepositoryQuery
      * @param list<Expression|string> $columns
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function firstMap(callable $mapper, array $columns = ['*']): mixed
     {
@@ -329,6 +339,7 @@ final class RepositoryQuery
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function get(array $columns = ['*']): Collection
     {
@@ -345,6 +356,7 @@ final class RepositoryQuery
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function groupByKey(string $column): array
     {
@@ -377,6 +389,8 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function lazyById(
         int $chunkSize = 1000,
@@ -399,6 +413,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function map(callable $mapper, array $columns = ['*']): Collection
     {
@@ -420,6 +435,7 @@ final class RepositoryQuery
      * @throws \InvalidArgumentException
      * @throws \ReflectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function mapInto(string $className, array $columns = ['*']): Collection
     {
@@ -454,6 +470,7 @@ final class RepositoryQuery
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function pluck(string $column, ?string $keyColumn = null): array
     {
@@ -533,6 +550,7 @@ final class RepositoryQuery
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function value(string $column): mixed
     {
