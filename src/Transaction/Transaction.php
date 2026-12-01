@@ -116,7 +116,8 @@ final class Transaction
     {
         $attempts = max(1, min($attempts, self::MAX_ATTEMPTS));
         $attempt = 0;
-        beginning: $attempt++;
+        beginning:
+        $attempt++;
 
         $begun = false;
         $committing = false;
@@ -289,7 +290,8 @@ final class Transaction
     {
         if ($this->startedAt !== null) {
             $this->stats['elapsed_time'] += microtime(true) - $this->startedAt;
-        } $this->startedAt = null;
+        }
+        $this->startedAt = null;
         $this->stats['in_transaction'] = false;
     }
 
@@ -321,6 +323,7 @@ final class Transaction
         }
 
         $uncertainCommit = $committing && $this->level === 1;
+
         try {
             if ($begun) {
                 $this->rollBack();

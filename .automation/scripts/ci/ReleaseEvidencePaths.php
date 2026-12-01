@@ -8,25 +8,14 @@ declare(strict_types=1);
 final class ReleaseEvidencePaths
 {
     /**
+     * Verify that the launcher loaded the selected checkout, not another one.
      * @throws InvalidArgumentException
      */
-    public static function project(string $path): string
+    public static function assertAutoloaded(string $project): void
     {
-        $root = dirname(__DIR__, 3);
-        $resolved = realpath($path);
-
-        if ($resolved === $root) {
-            return $root;
+        if (!in_array(self::autoload($project), get_included_files(), true)) {
+            throw new InvalidArgumentException('Start the harness with the selected checkout Composer autoloader via auto_prepend_file.');
         }
-
-        if (basename($root) === 'candidate') {
-            $baseline = dirname($root) . '/baseline';
-            if ($resolved === $baseline && !is_link($baseline)) {
-                return $baseline;
-            }
-        }
-
-        throw new InvalidArgumentException('Project must be the current or matched baseline checkout.');
     }
 
     /**
@@ -42,17 +31,6 @@ final class ReleaseEvidencePaths
         }
 
         return $path;
-    }
-
-    /**
-     * Verify that the launcher loaded the selected checkout, not another one.
-     * @throws InvalidArgumentException
-     */
-    public static function assertAutoloaded(string $project): void
-    {
-        if (!in_array(self::autoload($project), get_included_files(), true)) {
-            throw new InvalidArgumentException('Start the harness with the selected checkout Composer autoloader via auto_prepend_file.');
-        }
     }
 
     /**
@@ -73,6 +51,28 @@ final class ReleaseEvidencePaths
         $requested = self::validatedOutput($path);
 
         return self::existingEvidence(dirname($requested), $requested);
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
+    public static function project(string $path): string
+    {
+        $root = dirname(__DIR__, 3);
+        $resolved = realpath($path);
+
+        if ($resolved === $root) {
+            return $root;
+        }
+
+        if (basename($root) === 'candidate') {
+            $baseline = dirname($root) . '/baseline';
+            if ($resolved === $baseline && !is_link($baseline)) {
+                return $baseline;
+            }
+        }
+
+        throw new InvalidArgumentException('Project must be the current or matched baseline checkout.');
     }
 
     /**
