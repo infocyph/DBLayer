@@ -465,7 +465,7 @@ trait ExecutorInternals
             ),
         );
 
-        return $this->normalizeRows($this->runCompiledObserved($compiled)->rows ?? []);
+        return $this->runCompiledObserved($compiled)->rows ?? [];
     }
 
     /**

@@ -347,7 +347,7 @@ final class Executor
      */
     public function selectCompiled(CompiledQuery $compiled): array
     {
-        return $this->normalizeRows($this->runCompiledObserved($compiled)->rows ?? []);
+        return $this->runCompiledObserved($compiled)->rows ?? [];
     }
 
     public function setMaxQueryLogEntries(?int $max): void

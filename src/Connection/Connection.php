@@ -1361,11 +1361,7 @@ final class Connection
             return $this->runWithRunwireBinding($binding, fn(): mixed => $this->transaction($callback, $attempts));
         }
 
-        return $this->getTransactionManager()->execute(
-            $this,
-            static fn(self $connection): mixed => $callback($connection),
-            $attempts,
-        );
+        return $this->getTransactionManager()->execute($this, $callback, $attempts);
     }
 
     /**
@@ -1373,7 +1369,7 @@ final class Connection
      */
     public function transactionLevel(): int
     {
-        return $this->getTransactionManager()->level($this);
+        return $this->managedTransactionLevel();
     }
 
     /**
@@ -1392,7 +1388,7 @@ final class Connection
      */
     public function transactionStats(): array
     {
-        return $this->getTransactionManager()->getStats($this);
+        return $this->transactionManager?->getStats($this) ?? [];
     }
 
     /**

@@ -28,7 +28,7 @@ use Infocyph\DBLayer\Support\ArrayNormalizer;
 use Infocyph\DBLayer\Support\ConnectionReplacementGuard;
 use Infocyph\DBLayer\Support\Logger;
 use Infocyph\DBLayer\Support\Profiler;
-use Infocyph\DBLayer\Support\QueryExecutedBridge;
+use Infocyph\DBLayer\Support\QueryBridgeSupport;
 use Infocyph\DBLayer\Support\QueryFailureBridge;
 use Infocyph\DBLayer\Support\TableNameNormalizer;
 use Infocyph\DBLayer\Support\Telemetry;
@@ -1621,7 +1621,7 @@ class DB
      */
     private static function handleQueryExecuted(QueryExecuted $event): void
     {
-        QueryExecutedBridge::handle(
+        QueryBridgeSupport::handleExecuted(
             $event,
             static::$connections,
             static::$profiler,

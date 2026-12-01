@@ -26,7 +26,14 @@ final class TransactionManager
      */
     public function activeCount(): int
     {
-        return $this->getGlobalStats()['active_transactions'];
+        $active = 0;
+        foreach ($this->transactions as $transaction) {
+            if ($transaction->inTransaction()) {
+                $active++;
+            }
+        }
+
+        return $active;
     }
 
     /**

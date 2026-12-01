@@ -28,7 +28,7 @@ final class QueryBridgeSupport
             'query' => $sql,
             'bindings' => self::normalizeBindings($bindings),
             'time' => $time,
-            'connection' => self::resolveConnectionName($connections, $connection),
+            'connection' => array_find_key($connections, fn(Connection $candidate): bool => $candidate === $connection),
         ];
     }
 
@@ -118,13 +118,5 @@ final class QueryBridgeSupport
         }
 
         return $normalized;
-    }
-
-    /**
-     * @param array<string,Connection> $connections
-     */
-    private static function resolveConnectionName(array $connections, Connection $connection): ?string
-    {
-        return array_find_key($connections, fn(Connection $candidate): bool => $candidate === $connection);
     }
 }

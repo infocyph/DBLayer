@@ -848,7 +848,7 @@ trait ConnectionInternals
         if (
             !$this->config->shouldUseStatementCache()
             || $maxSize <= 0
-            || $this->getTransactionManager()->level($this) > 0
+            || $this->managedTransactionLevel() > 0
             || $this->hasResourceBindings($bindings)
         ) {
             return $pdo->prepare($sql);
@@ -1173,7 +1173,7 @@ trait ConnectionInternals
      */
     private function shouldUseWritePdoForRead(): bool
     {
-        if ($this->getTransactionManager()->level($this) > 0) {
+        if ($this->managedTransactionLevel() > 0) {
             return true;
         }
 
