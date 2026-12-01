@@ -546,6 +546,32 @@ it('supports optional prepared statement caching with bounded lru size', functio
     expect($cacheAfter['read'])->toHaveCount(1);
 });
 
+it('evicts the least recently used prepared statement rather than the oldest inserted one', function (): void {
+    DB::addConnection([
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'statement_cache_enabled' => true,
+        'statement_cache_size' => 2,
+    ], 'regression_statement_cache_order');
+
+    $connection = DB::connection('regression_statement_cache_order');
+    $cacheProperty = (new \ReflectionClass($connection))->getProperty('statementCache');
+    $connection->select('select 1 as one');
+    $connection->select('select 2 as two');
+    /** @var array{read:array<string,\PDOStatement>,write:array<string,\PDOStatement>} $before */
+    $before = $cacheProperty->getValue($connection);
+    $connection->select('select 1 as one');
+    $connection->select('select 3 as three');
+    /** @var array{read:array<string,\PDOStatement>,write:array<string,\PDOStatement>} $after */
+    $after = $cacheProperty->getValue($connection);
+
+    $first = array_key_first($before['read']);
+    Assert::assertIsString($first);
+    expect($after['read'])->toHaveCount(2)
+        ->and(array_key_first($after['read']))->toBe($first)
+        ->and($after['read'][$first] ?? null)->toBe($before['read'][$first]);
+});
+
 it('uses stable statement-cache keys when query comments change dynamically', function (): void {
     DB::addConnection([
         'driver' => 'sqlite',

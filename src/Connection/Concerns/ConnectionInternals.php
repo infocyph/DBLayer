@@ -302,14 +302,12 @@ trait ConnectionInternals
     {
         if ($isWrite) {
             $this->statementCache['write'] = [];
-            $this->statementCacheLru['write'] = [];
             $this->statementCachePdoIds['write'] = null;
 
             return;
         }
 
         $this->statementCache['read'] = [];
-        $this->statementCacheLru['read'] = [];
         $this->statementCachePdoIds['read'] = null;
     }
 
@@ -555,11 +553,10 @@ trait ConnectionInternals
     {
         $bucket = $isWrite ? 'write' : 'read';
 
-        while (\count($this->statementCacheLru[$bucket]) > $maxSize) {
-            $oldest = array_shift($this->statementCacheLru[$bucket]);
-
-            if (!is_string($oldest)) {
-                continue;
+        while (\count($this->statementCache[$bucket]) > $maxSize) {
+            $oldest = array_key_first($this->statementCache[$bucket]);
+            if ($oldest === null) {
+                break;
             }
 
             unset($this->statementCache[$bucket][$oldest]);
@@ -854,14 +851,14 @@ trait ConnectionInternals
             }
 
             $cached->closeCursor();
-            $this->touchStatementCacheEntry($isWrite, $fingerprint);
+            unset($this->statementCache[$bucket][$fingerprint]);
+            $this->statementCache[$bucket][$fingerprint] = $cached;
 
             return $cached;
         }
 
         $statement = $pdo->prepare($sql);
         $this->statementCache[$bucket][$fingerprint] = $statement;
-        $this->touchStatementCacheEntry($isWrite, $fingerprint);
         $this->evictStatementCacheIfNeeded($isWrite, $maxSize);
 
         return $statement;
@@ -1195,24 +1192,5 @@ trait ConnectionInternals
 
         $this->clearStatementCacheBucket($isWrite);
         $this->statementCachePdoIds[$bucket] = $id;
-    }
-
-    /**
-     * Update LRU order for one cached statement entry.
-     */
-    private function touchStatementCacheEntry(bool $isWrite, string $fingerprint): void
-    {
-        $bucket = $isWrite ? 'write' : 'read';
-        $current = $this->statementCacheLru[$bucket];
-        $filtered = [];
-
-        foreach ($current as $entry) {
-            if ($entry !== $fingerprint) {
-                $filtered[] = $entry;
-            }
-        }
-
-        $filtered[] = $fingerprint;
-        $this->statementCacheLru[$bucket] = $filtered;
     }
 }

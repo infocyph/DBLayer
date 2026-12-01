@@ -197,21 +197,11 @@ final class Connection
     private bool $securityChecks;
 
     /**
-     * Prepared statement cache buckets keyed by "write"/"read" and SQL fingerprint.
+     * Prepared statement cache buckets in least-to-most-recently-used order.
      *
      * @var array{write:array<string,PDOStatement>,read:array<string,PDOStatement>}
      */
     private array $statementCache = [
-        'write' => [],
-        'read' => [],
-    ];
-
-    /**
-     * LRU order for prepared statement cache buckets.
-     *
-     * @var array{write:list<string>,read:list<string>}
-     */
-    private array $statementCacheLru = [
         'write' => [],
         'read' => [],
     ];
