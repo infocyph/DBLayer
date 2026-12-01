@@ -142,6 +142,7 @@ final class RuntimeLifecycleBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \Throwable
      */
     public function benchPoolUsingSelect(): void
     {

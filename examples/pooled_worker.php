@@ -18,6 +18,7 @@ use Infocyph\Runwire\RuntimeContext;
  * worker, event loop, request/task completion, and pool drain.
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
  * @throws \InvalidArgumentException
+ * @throws \Throwable
  */
 function runPooledTask(
     PoolManager $manager,

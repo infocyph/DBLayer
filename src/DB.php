@@ -1402,6 +1402,7 @@ class DB
      *
      * @throws ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \Throwable
      */
     public static function withPooledConnection(
         callable $callback,

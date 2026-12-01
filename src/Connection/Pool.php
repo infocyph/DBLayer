@@ -146,15 +146,14 @@ final class Pool
      */
     public function addConfig(string $name, ConnectionConfig $config): void
     {
-        if (isset($this->configs[$name])) {
-            foreach ($this->connections[$name] ?? [] as $id => $data) {
-                if (!isset($this->idle[$name][$id])) {
-                    throw ConnectionException::invalidConfiguration(
-                        "Cannot replace pool config [{$name}] while a connection is checked out.",
-                    );
-                }
-                $this->removeConnection($name, $data['connection']);
-            }
+        // Check all ownership before removing any idle wrapper.
+        if (count($this->connections[$name] ?? []) !== count($this->idle[$name] ?? [])) {
+            throw ConnectionException::invalidConfiguration(
+                "Cannot replace pool config [{$name}] while a connection is checked out.",
+            );
+        }
+        foreach ($this->idle[$name] ?? [] as $data) {
+            $this->removeConnection($name, $data['connection']);
         }
 
         $this->configs[$name] = $config;
@@ -227,16 +226,8 @@ final class Pool
      */
     public function getStats(): array
     {
-        $totalConnections = 0;
-        $idleCount = 0;
-
-        foreach ($this->connections as $connections) {
-            $totalConnections += count($connections);
-        }
-
-        foreach ($this->idle as $connections) {
-            $idleCount += count($connections);
-        }
+        $totalConnections = array_sum(array_map(count(...), $this->connections));
+        $idleCount = array_sum(array_map(count(...), $this->idle));
 
         $activeCount = max(0, $totalConnections - $idleCount);
         $max = $this->poolConfig['max_connections'];
@@ -347,15 +338,7 @@ final class Pool
     {
         $connectionId = spl_object_id($connection);
 
-        // Remove from known connections.
-        if (isset($this->connections[$name][$connectionId])) {
-            unset($this->connections[$name][$connectionId]);
-        }
-
-        // Remove from idle connections.
-        if (isset($this->idle[$name][$connectionId])) {
-            unset($this->idle[$name][$connectionId]);
-        }
+        unset($this->connections[$name][$connectionId], $this->idle[$name][$connectionId]);
 
         // Disconnect underlying connection.
         $connection->disconnect();
@@ -431,11 +414,7 @@ final class Pool
         $ready = 0;
 
         foreach ($this->connections[$name] ?? [] as $id => $data) {
-            if (isset($this->idle[$name][$id])) {
-                continue;
-            }
-
-            if ($data['connection']->isConnected()) {
+            if (!isset($this->idle[$name][$id]) && $data['connection']->isConnected()) {
                 $ready++;
             }
         }
