@@ -97,7 +97,7 @@ it('discards inherited active private-cache locks in forked children', function 
     }
     $status = 0;
     expect(pcntl_waitpid($pid, $status))->toBe($pid);
-    \PHPUnit\Framework\Assert::assertIsInt($status);
+    $status = dblayerRequireWaitStatus($status);
     expect(pcntl_wifexited($status))->toBeTrue()->and(pcntl_wexitstatus($status))->toBe(0)
         ->and($provider->acquire('same', 0))->toBeNull()
         ->and($provider->refresh($parentHandle, 30))->toBeTrue();

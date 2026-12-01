@@ -89,6 +89,14 @@ function dblayerAssertRuntimeType(mixed $value, string $type): void
     };
 }
 
+/** Require the native process wait status without coercing invalid values. */
+function dblayerRequireWaitStatus(mixed $status): int
+{
+    Assert::assertIsInt($status);
+
+    return $status;
+}
+
 /** Remove only a test-owned path; never traverse directory symlinks. */
 function dblayerRemoveTestPath(string $path): void
 {

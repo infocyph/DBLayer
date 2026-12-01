@@ -401,6 +401,12 @@ it('preserves statement execution and failure logging on the exposed executor', 
     expect($executor->getFailedQueries())->toHaveCount(1);
 });
 
+/** A signature-compatible named callback must still not be dispatched from a string. */
+function dblayerUnexpectedNestedCallback(\Infocyph\DBLayer\Query\QueryBuilder $query): void
+{
+    throw new RuntimeException('Named callback must never run.');
+}
+
 it('treats strings as raw SQL rather than callback names in subqueries and CTEs', function (): void {
     $connection = dblayerBatchAPopulatedConnection(['security' => ['raw_sql_policy' => 'deny']]);
     expect(fn() => $connection->query()->fromSub('strlen', 'derived'))
@@ -411,8 +417,8 @@ it('treats strings as raw SQL rather than callback names in subqueries and CTEs'
         ->toThrow(QueryException::class)
         ->and(fn() => $connection->query()->withRecursive('derived', 'strlen'))
         ->toThrow(QueryException::class)
-        ->and(fn() => $connection->table('items')->whereNested('strlen'))
-        ->toThrow(QueryException::class);
+        ->and(fn() => $connection->table('items')->whereNested('dblayerUnexpectedNestedCallback'))
+        ->toThrow(QueryException::class, 'Nested WHERE requires a Closure or invokable object.');
 
     expect($connection->table('items')->whereNested(static function (\Infocyph\DBLayer\Query\QueryBuilder $query): void {
         $query->where('id', 1);
