@@ -14,6 +14,9 @@ use Infocyph\DBLayer\Migration\MigrationRunner;
 use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ */
 function migrationEdgeConnection(string $name = 'default'): Connection
 {
     DB::purge();
@@ -257,6 +260,9 @@ it('preserves the primary migration failure when lock release also fails', funct
             return $handle instanceof LockHandle && $leaseSeconds > 0.0;
         }
 
+        /**
+         * @throws \RuntimeException
+         */
         #[\Override]
         public function release(?LockHandle $handle): void
         {
@@ -322,6 +328,12 @@ it('skips conditional migrations without applying or previewing them', function 
             return false;
         }
 
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+         * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \LogicException
+         */
         #[\Override]
         public function up(SchemaManager $schema, MigrationContext $context): void
         {

@@ -14,11 +14,11 @@ final class RepositoryThroughCountry extends TableRepository
 {
     protected static string $table = 'repository_through_countries';
 
-    /** @return array<string,RelationDefinition> */
-    #[\Override]
     /**
+     * @return array<string,RelationDefinition>
      * @throws \InvalidArgumentException
      */
+    #[\Override]
     protected static function relations(): array
     {
         $posts = Relation::hasManyThrough(
@@ -49,11 +49,11 @@ final class RepositoryThroughUser extends TableRepository
 {
     protected static string $table = 'repository_through_users';
 
-    /** @return array<string,RelationDefinition> */
-    #[\Override]
     /**
+     * @return array<string,RelationDefinition>
      * @throws \InvalidArgumentException
      */
+    #[\Override]
     protected static function relations(): array
     {
         $posts = Relation::hasMany(RepositoryThroughPost::class, 'user_id');
@@ -86,11 +86,11 @@ final class RepositoryThroughPost extends TableRepository
 {
     protected static string $table = 'repository_through_posts';
 
-    /** @return array<string,RelationDefinition> */
-    #[\Override]
     /**
+     * @return array<string,RelationDefinition>
      * @throws \InvalidArgumentException
      */
+    #[\Override]
     protected static function relations(): array
     {
         return [

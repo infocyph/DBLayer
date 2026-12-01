@@ -37,6 +37,11 @@ function dblayerValidReleaseEvidence(): array
  * @param array<string,mixed> $baseline
  * @param array<string,mixed> $candidate
  * @return array{?int,?array<array-key,mixed>,string}
+ * @throws \Symfony\Component\Process\Exception\LogicException
+ * @throws \Symfony\Component\Process\Exception\ProcessStartFailedException
+ * @throws \Symfony\Component\Process\Exception\RuntimeException
+ * @throws \Symfony\Component\Process\Exception\ProcessTimedOutException
+ * @throws \Symfony\Component\Process\Exception\ProcessSignaledException
  */
 function dblayerCompareReleaseEvidence(array $baseline, array $candidate, ?string $rawCandidate = null): array
 {

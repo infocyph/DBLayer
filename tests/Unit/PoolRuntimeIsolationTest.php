@@ -6,7 +6,11 @@ use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Connection\Pool;
 use Infocyph\DBLayer\Connection\PoolManager;
 
-/** @param array<string,mixed> $overrides */
+/**
+ * @param array<string,mixed> $overrides
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function dblayerRuntimeIsolationPoolManager(int $maxConnections = 2, array $overrides = []): PoolManager
 {
     $pool = new Pool([

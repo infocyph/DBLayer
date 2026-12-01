@@ -49,7 +49,10 @@ final class RepositoryMatrixPost extends TableRepository
         ];
     }
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     protected static function relations(): array
     {
@@ -83,6 +86,9 @@ final readonly class RepositoryMatrixPostData
     ) {}
 }
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ */
 function setupRepositoryEvolutionMatrix(string $driver): void
 {
     DB::setSecurityDefaults([], false);

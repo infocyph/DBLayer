@@ -10,12 +10,18 @@ use Infocyph\DBLayer\Tests\Fixtures\RepositoryUserDto;
 
 /**
  * @param list<array<string,mixed>> $rows
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ * @throws \LogicException
  */
 function seedRepositoryUsers(string $table, array $rows): void
 {
     DB::table($table)->insert($rows);
 }
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ */
 function setupRepositoryFixture(string $driver): string
 {
     // Keep repository fixtures independent from facade-level hardening defaults.

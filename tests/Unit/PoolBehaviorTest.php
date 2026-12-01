@@ -6,7 +6,11 @@ use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Connection\Pool;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 
-/** @param array<string,int> $poolConfig */
+/**
+ * @param array<string,int> $poolConfig
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function dblayerPoolWithSqliteConfig(array $poolConfig = []): Pool
 {
     $pool = new Pool($poolConfig);

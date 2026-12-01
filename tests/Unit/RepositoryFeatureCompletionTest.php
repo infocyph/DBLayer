@@ -19,11 +19,11 @@ final class CompletionAuthor extends TableRepository
 {
     protected static string $table = 'completion_authors';
 
-    /** @return array<string,RelationDefinition> */
-    #[\Override]
     /**
+     * @return array<string,RelationDefinition>
      * @throws \InvalidArgumentException
      */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -77,11 +77,11 @@ final class CompletionPost extends TableRepository
         return $repository;
     }
 
-    /** @return array<string,RelationDefinition> */
-    #[\Override]
     /**
+     * @return array<string,RelationDefinition>
      * @throws \InvalidArgumentException
      */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -120,11 +120,11 @@ final class CompletionComment extends TableRepository
         return ['score' => 'integer'];
     }
 
-    /** @return array<string,RelationDefinition> */
-    #[\Override]
     /**
+     * @return array<string,RelationDefinition>
      * @throws \InvalidArgumentException
      */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -143,11 +143,11 @@ final class CompletionTag extends TableRepository
 {
     protected static string $table = 'completion_tags';
 
-    /** @return array<string,RelationDefinition> */
-    #[\Override]
     /**
+     * @return array<string,RelationDefinition>
      * @throws \InvalidArgumentException
      */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -174,11 +174,11 @@ final class CompletionActivity extends TableRepository
 
     protected static string $table = 'completion_activities';
 
-    /** @return array<string,RelationDefinition> */
-    #[\Override]
     /**
+     * @return array<string,RelationDefinition>
      * @throws \InvalidArgumentException
      */
+    #[\Override]
     protected static function relations(): array
     {
         return [
