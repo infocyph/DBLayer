@@ -7,6 +7,7 @@ use Infocyph\CacheLayer\Cache\Lock\LockHandle;
 use Infocyph\CacheLayer\Cache\Lock\LockProviderInterface;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Exceptions\SchemaException;
@@ -478,3 +479,55 @@ it('creates and enforces the extended portable schema catalog on sqlite', functi
         'quantity' => 1,
     ]))->toThrow(QueryException::class);
 });
+
+it('enforces composite foreign keys and confines native cascades to the owning tenant', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'composite_foreign');
+    $connection = DB::connection('composite_foreign');
+    if ($driver === 'sqlite') {
+        $connection->getPdo()->exec('PRAGMA foreign_keys = ON');
+    }
+
+    $schema = new SchemaManager($connection);
+    $parent = dblayerTable('composite_parent');
+    $child = dblayerTable('composite_child');
+
+    try {
+        $schema->create($parent, static function (Blueprint $table): void {
+            $table->integer('tenant_id');
+            $table->integer('order_id');
+            $table->primary(['tenant_id', 'order_id']);
+        });
+        $schema->create($child, static function (Blueprint $table) use ($parent): void {
+            $table->integer('id')->primary();
+            $table->integer('tenant_id');
+            $table->integer('order_id');
+            $table->foreign(['tenant_id', 'order_id'])->references(['tenant_id', 'order_id'])
+                ->on($parent)->onDelete('cascade')->onUpdate('cascade');
+        });
+
+        expect($connection->table($parent)->insert([
+            ['tenant_id' => 1, 'order_id' => 7],
+            ['tenant_id' => 2, 'order_id' => 7],
+        ]))->toBeTrue()
+            ->and($connection->table($child)->insert([
+                ['id' => 1, 'tenant_id' => 1, 'order_id' => 7],
+                ['id' => 2, 'tenant_id' => 2, 'order_id' => 7],
+            ]))->toBeTrue();
+
+        expect(fn(): bool => $connection->table($child)->insert(['id' => 3, 'tenant_id' => 3, 'order_id' => 7]))
+            ->toThrow(ConnectionException::class)
+            ->and(fn(): bool => $connection->table($parent)->insert(['tenant_id' => 1, 'order_id' => 7]))
+            ->toThrow(ConnectionException::class);
+
+        expect($connection->table($parent)->where('tenant_id', 1)->where('order_id', 7)->update(['order_id' => 8]))
+            ->toBe(1)
+            ->and(array_map(dblayerTestInt(...), $connection->table($child)->orderBy('id')->pluck('order_id')))
+            ->toBe([8, 7])
+            ->and($connection->table($parent)->where('tenant_id', 1)->delete())->toBe(1)
+            ->and(array_map(dblayerTestInt(...), $connection->table($child)->pluck('id')))->toBe([2])
+            ->and($connection->table($parent)->count())->toBe(1);
+    } finally {
+        $schema->dropIfExists($child);
+        $schema->dropIfExists($parent);
+    }
+})->with('dblayer_drivers');
