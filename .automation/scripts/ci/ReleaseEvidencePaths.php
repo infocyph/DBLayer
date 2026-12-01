@@ -70,12 +70,17 @@ final class ReleaseEvidencePaths
 
         $directory = realpath(dirname($path));
         $name = basename($path);
-        if ($directory === false || preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_.-]*\.json$/D', $name) !== 1) {
+        if ($directory === false || !str_ends_with($name, '.json')) {
             throw new InvalidArgumentException('Invalid evidence file path.');
         }
 
-        $approved = self::approvedEvidenceDirectory($directory, $name);
-        $resolved = $approved . '/' . $name;
+        $stem = substr($name, 0, -5);
+        if (preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/D', $stem) !== 1) {
+            throw new InvalidArgumentException('Invalid evidence file path.');
+        }
+
+        $approved = self::approvedEvidenceDirectory($directory, $stem);
+        $resolved = $approved . '/' . $stem . '.json';
         if (is_link($resolved) || (file_exists($resolved) && !is_file($resolved))
             || ($mustExist && !is_file($resolved))) {
             throw new InvalidArgumentException('Evidence path is outside the approved local files.');
@@ -88,7 +93,7 @@ final class ReleaseEvidencePaths
      * Resolve approved roots from the checkout or the system temporary directory.
      * @throws InvalidArgumentException
      */
-    private static function approvedEvidenceDirectory(string $directory, string $name): string
+    private static function approvedEvidenceDirectory(string $directory, string $stem): string
     {
         $root = dirname(__DIR__, 3);
         $workspace = basename($root) === 'candidate' ? dirname($root) : $root;
@@ -105,7 +110,7 @@ final class ReleaseEvidencePaths
         if ($temp === false) {
             throw new InvalidArgumentException('Evidence path is outside the approved local files.');
         }
-        if ($directory === $temp && preg_match('/^dblayer-(repository-host|soak-test)-[a-f0-9]{12}\.json$/D', $name) === 1) {
+        if ($directory === $temp && preg_match('/^dblayer-(repository-host|soak-test)-[a-f0-9]{12}$/D', $stem) === 1) {
             return $temp;
         }
 
