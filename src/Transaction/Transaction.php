@@ -130,24 +130,7 @@ final class Transaction
 
             return $result;
         } catch (Throwable $e) {
-            if (!$this->inTransaction() && $begun) {
-                throw $e;
-            }
-
-            $uncertainCommit = $committing && $this->level === 1;
-            try {
-                if ($begun) {
-                    $this->rollBack();
-                }
-            } catch (Throwable $rollbackFailure) {
-                $this->connection->disconnect();
-
-                throw TransactionException::rollbackAlsoFailed($e, $rollbackFailure);
-            }
-            if ($uncertainCommit) {
-                // A failed COMMIT response is not proof that the write was rejected.
-                $this->connection->disconnect();
-            }
+            $this->recoverFailedAttempt($begun, $committing, $e);
             if (!$committing && $attempt < $attempts && $this->causedByRetryableTransactionError($e)) {
                 $this->stats['deadlocks']++;
                 $this->backoff($attempt);
@@ -323,6 +306,33 @@ final class Transaction
         unset($this->afterCommitCallbacks[$fromLevel]);
         if ($callbacks !== []) {
             $this->afterCommitCallbacks[$toLevel] = [...($this->afterCommitCallbacks[$toLevel] ?? []), ...$callbacks];
+        }
+    }
+
+    /**
+     * Recover failed attempts without replaying or masking an uncertain COMMIT.
+     * @throws \Throwable
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     */
+    private function recoverFailedAttempt(bool $begun, bool $committing, Throwable $e): void
+    {
+        if (!$this->inTransaction() && $begun) {
+            throw $e;
+        }
+
+        $uncertainCommit = $committing && $this->level === 1;
+        try {
+            if ($begun) {
+                $this->rollBack();
+            }
+        } catch (Throwable $rollbackFailure) {
+            $this->connection->disconnect();
+
+            throw TransactionException::rollbackAlsoFailed($e, $rollbackFailure);
+        }
+        if ($uncertainCommit) {
+            // A failed COMMIT response is not proof that the write was rejected.
+            $this->connection->disconnect();
         }
     }
 
