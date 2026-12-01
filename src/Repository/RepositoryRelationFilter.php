@@ -24,7 +24,11 @@ final readonly class RepositoryRelationFilter
         }
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public function apply(
         RepositoryQuery $parentQuery,
         RelationDefinition $definition,
@@ -130,7 +134,10 @@ final readonly class RepositoryRelationFilter
         });
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function applyMorphTo(
         RepositoryQuery $parentQuery,
         RelationDefinition $definition,
@@ -245,7 +252,10 @@ final readonly class RepositoryRelationFilter
         }
     }
 
-    /** @param list<int|float|string|bool> $values */
+    /**
+     * @param list<int|float|string|bool> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function applyValues(
         RepositoryQuery $query,
         string $column,
@@ -294,6 +304,7 @@ final readonly class RepositoryRelationFilter
     /**
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<int|float|string|bool>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function matchingDirectParentKeys(RelationDefinition $definition, ?callable $constraint): array
     {
@@ -310,6 +321,8 @@ final readonly class RepositoryRelationFilter
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function matchingOneOfManyParentKeys(
         RelationDefinition $definition,
@@ -412,6 +425,7 @@ final readonly class RepositoryRelationFilter
     /**
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,list<int|float|string|bool>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function morphGroups(RelationDefinition $definition, ?callable $constraint): array
     {

@@ -16,6 +16,9 @@ use InvalidArgumentException;
  */
 final readonly class RepositoryThroughRelation
 {
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __construct(private int $batchSize = 500)
     {
         if ($batchSize < 1) {
@@ -67,6 +70,8 @@ final readonly class RepositoryThroughRelation
      *
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<int|float|string|bool>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function matchingParentKeys(
         RelationDefinition $definition,
@@ -223,6 +228,8 @@ final readonly class RepositoryThroughRelation
      * @param list<array<string,mixed>> $throughRows
      * @param null|callable(QueryBuilder):void $constraint
      * @return array{0:list<array<string,mixed>>,1:list<string>}
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function relatedRows(
         array $throughRows,
@@ -277,6 +284,8 @@ final readonly class RepositoryThroughRelation
     /**
      * @param list<array<string,mixed>> $parents
      * @return array{0:list<array<string,mixed>>,1:non-empty-string,2:non-empty-string}
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function throughRows(array $parents, RelationDefinition $definition): array
     {

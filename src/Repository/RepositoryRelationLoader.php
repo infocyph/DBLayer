@@ -17,6 +17,9 @@ use InvalidArgumentException;
  */
 final readonly class RepositoryRelationLoader
 {
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __construct(
         private Connection $parentConnection,
         private int $batchSize = 500,
@@ -102,6 +105,8 @@ final readonly class RepositoryRelationLoader
      * @param list<string> $columns
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function fetchForClass(
         array $values,
@@ -198,6 +203,7 @@ final readonly class RepositoryRelationLoader
     /**
      * @param list<array<string,mixed>> $parents
      * @return array<string,array<string,int|float|string|bool>>
+     * @throws \InvalidArgumentException
      */
     private function groupMorphValues(
         array $parents,
@@ -261,6 +267,7 @@ final readonly class RepositoryRelationLoader
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function manyToMany(
         array $parents,

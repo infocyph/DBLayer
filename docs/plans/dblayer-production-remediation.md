@@ -5,9 +5,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07m. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07n. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
-**Current checkpoint:** B07m implemented; B07j (`8b1fd0a`) verified PHPStan 2, Psalm 857, 571 other issues ([PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46565594849/job/142363971852)). All six QA cells, all three benchmarks, clean install, docs and smoke passed. Release performance pending at snapshot; security report skipped following analysis failure. Exception propagation exposed additional caller contracts; no reduction claimed for B07k until hosted verification.
+**Current checkpoint:** B07n implemented; B07j (`8b1fd0a`) verified PHPStan 2, Psalm 857, 571 other issues ([PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46565594849/job/142363971852)). All six QA cells, all three benchmarks, clean install, docs and smoke passed. Release performance pending at snapshot; security report skipped following analysis failure. Exception propagation exposed additional caller contracts; no reduction claimed for B07k until hosted verification.
 
 ### Hosted evidence
 
@@ -133,3 +133,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07l: focused non-exception correction: remove invalid Fiber generic annotation, correct nullable compiler class contract, explicit float operands for timing and pool statistics, and remove two redundant sample-size casts from normalized health configuration. Nine reported findings targeted (including two Fiber and two compiler diagnostics). Preserve externally supplied pool/payload/callback normalization pending contract review. No budget changes. Hosted verification pending.
 
 - [x] B07m: 66 B07j reported exception sites across 42 connection configuration, native transaction, streaming, Runwire binding, replica selection and connection operation method declarations. Preserve retry, cancellation, transaction and resource lifecycle behavior. Exact exception propagation only; no runtime edits in this batch. Hosted verification pending.
+
+- [x] B07n: 72 B07j reported exception sites across 38 relation loading, filtering, aggregation, through-relation and one-of-many method declarations. Preserve actual query, connection and argument exception propagation; no relation or scope changes. Hosted verification pending.

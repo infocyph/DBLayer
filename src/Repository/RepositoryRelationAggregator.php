@@ -15,6 +15,9 @@ final readonly class RepositoryRelationAggregator
 {
     private const array FUNCTIONS = ['avg', 'count', 'max', 'min', 'sum'];
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __construct(
         private Connection $parentConnection,
         private int $batchSize = 500,
@@ -28,6 +31,7 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
      */
     public function aggregate(
         array $parents,
@@ -106,6 +110,8 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function aggregateDirect(
         array $parents,
@@ -159,6 +165,8 @@ final readonly class RepositoryRelationAggregator
      * @param array<string,mixed> $result
      * @param list<mixed> $values
      * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function aggregateMorphGroup(
         array &$result,
@@ -283,6 +291,9 @@ final readonly class RepositoryRelationAggregator
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function applyPivotMorphConstraint(QueryBuilder $query, RelationDefinition $definition): void
     {
         if ($definition->type !== RelationDefinition::MORPH_TO_MANY) {
@@ -298,6 +309,9 @@ final readonly class RepositoryRelationAggregator
         );
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function assertColumn(string $column): void
     {
         if (preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/D', trim($column)) !== 1) {
@@ -319,6 +333,7 @@ final readonly class RepositoryRelationAggregator
     /**
      * @param list<array<string,mixed>> $parents
      * @return array<string,array<string,mixed>>
+     * @throws \InvalidArgumentException
      */
     private function morphGroups(array $parents, RelationDefinition $definition): array
     {
@@ -347,6 +362,8 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $pivotRows
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function pivotRelatedValues(
         array $pivotRows,
@@ -382,6 +399,7 @@ final readonly class RepositoryRelationAggregator
     /**
      * @param list<array<string,mixed>> $parents
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function pivotRows(array $parents, RelationDefinition $definition): array
     {

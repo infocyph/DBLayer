@@ -14,6 +14,9 @@ use InvalidArgumentException;
  */
 final readonly class RepositoryOneOfManySelector
 {
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __construct(private int $batchSize = 500)
     {
         if ($batchSize < 1) {
@@ -24,6 +27,7 @@ final readonly class RepositoryOneOfManySelector
     /**
      * @param list<mixed>|null $parentValues null means all visible parents
      * @return array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}>
+     * @throws \InvalidArgumentException
      */
     public function select(RelationDefinition $definition, ?array $parentValues = null): array
     {
@@ -81,6 +85,8 @@ final readonly class RepositoryOneOfManySelector
     /**
      * @param list<mixed>|null $parentValues
      * @return array{0:array<string,mixed>,1:list<mixed>}
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function loadThroughMap(RelationDefinition $definition, ?array $parentValues): array
     {
@@ -112,6 +118,8 @@ final readonly class RepositoryOneOfManySelector
      * @param array<string,'asc'|'desc'> $orders
      * @param list<mixed>|null $parentValues
      * @param array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}> $winners
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function scanDirectBatch(
         RelationDefinition $definition,
@@ -161,6 +169,7 @@ final readonly class RepositoryOneOfManySelector
      * @param list<mixed>|null $parentValues
      * @param array<string,mixed> $parentByThrough
      * @param array<string,mixed> $throughValues
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function scanThroughBatch(
         string $through,
@@ -203,6 +212,8 @@ final readonly class RepositoryOneOfManySelector
      * @param list<mixed> $values
      * @param array<string,mixed> $parentByThrough
      * @param array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}> $winners
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function scanThroughRelatedBatch(
         RelationDefinition $definition,
@@ -243,6 +254,9 @@ final readonly class RepositoryOneOfManySelector
     /**
      * @param list<mixed>|null $parentValues
      * @return array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function selectDirect(RelationDefinition $definition, ?array $parentValues): array
     {
@@ -294,6 +308,9 @@ final readonly class RepositoryOneOfManySelector
      * @param array<string,mixed> $parentByThrough
      * @param list<mixed> $throughValues
      * @return array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function selectThroughRelated(
         RelationDefinition $definition,

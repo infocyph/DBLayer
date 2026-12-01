@@ -23,6 +23,10 @@ final class RelationLoader
 
     private int $lastRelatedRowCount = 0;
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public function __construct(
         private readonly Connection $connection,
         int $batchSize = 500,
@@ -90,6 +94,7 @@ final class RelationLoader
      * @param list<string> $columns
      * @param null|callable(QueryBuilder):void $scope
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function manyToMany(
         array $parents,
@@ -199,6 +204,7 @@ final class RelationLoader
      * @param list<string> $columns
      * @param null|callable(QueryBuilder):void $scope
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function fetchByValues(
         array $values,
