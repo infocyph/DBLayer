@@ -111,7 +111,7 @@ jobs:
                 revision="$candidate_sha"
               fi
 
-              php candidate/.automation/scripts/ci/release-host-workload.php \
+              php -d "auto_prepend_file=$target/vendor/autoload.php" candidate/.automation/scripts/ci/release-host-workload.php \
                 --project="$target" \
                 --output="release-evidence/pairs/conditioning-${target}-c${concurrency}.json" \
                 --duration=3 \
@@ -137,7 +137,7 @@ jobs:
                   revision="$candidate_sha"
                 fi
 
-                php candidate/.automation/scripts/ci/release-host-workload.php \
+                php -d "auto_prepend_file=$target/vendor/autoload.php" candidate/.automation/scripts/ci/release-host-workload.php \
                   --project="$target" \
                   --output="release-evidence/pairs/${target}-c${concurrency}-p${pair}.json" \
                   --duration=8 \
@@ -190,7 +190,7 @@ jobs:
 
       - name: Run sustained Runwire worker soak
         run: |
-          php candidate/.automation/scripts/ci/release-runwire-soak.php \
+          php -d auto_prepend_file=candidate/vendor/autoload.php candidate/.automation/scripts/ci/release-runwire-soak.php \
             --project=candidate \
             --output=release-evidence/runwire-soak.json \
             --requests=3000 \

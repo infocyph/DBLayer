@@ -45,7 +45,24 @@ final class ReleaseEvidencePaths
     }
 
     /**
+     * Verify that the launcher loaded the selected checkout, not another one.
      * @throws InvalidArgumentException
+     */
+    public static function assertAutoloaded(string $project): void
+    {
+        if (!in_array(self::autoload($project), get_included_files(), true)) {
+            throw new InvalidArgumentException('Start the harness with the selected checkout Composer autoloader via auto_prepend_file.');
+        }
+    }
+
+    /**
+     * Return a canonical local path inside the approved evidence locations.
+     * The directory is resolved, the filename grammar excludes path separators,
+     * and symlinks and non-regular files are rejected before returning.
+     *
+     * @throws InvalidArgumentException
+     * @psalm-taint-escape file
+     * @psalm-taint-escape ssrf
      */
     public static function evidence(string $path, bool $mustExist = false): string
     {

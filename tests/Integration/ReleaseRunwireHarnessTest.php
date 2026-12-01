@@ -9,7 +9,8 @@ it('runs until elapsed load duration and request count are both met without cert
     $output = sys_get_temp_dir() . '/dblayer-soak-test-' . bin2hex(random_bytes(6)) . '.json';
     $revision = str_repeat('a', 40);
     $process = new Process([
-        PHP_BINARY, dirname(__DIR__, 2) . '/.automation/scripts/ci/release-runwire-soak.php',
+        PHP_BINARY, '-d', 'auto_prepend_file=' . dirname(__DIR__, 2) . '/vendor/autoload.php',
+        dirname(__DIR__, 2) . '/.automation/scripts/ci/release-runwire-soak.php',
         '--project=' . dirname(__DIR__, 2), '--output=' . $output,
         '--requests=1000', '--concurrency=2', '--duration=1', '--revision=' . $revision,
     ], env: dblayerReleasePostgresEnvironment());

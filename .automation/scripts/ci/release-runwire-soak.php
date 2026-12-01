@@ -69,7 +69,7 @@ final class ReleaseRunwireSoak
      */
     public function run(): void
     {
-        require_once ReleaseEvidencePaths::autoload($this->project);
+        ReleaseEvidencePaths::assertAutoloaded($this->project);
 
         $this->startedNanoseconds = hrtime(true);
         $this->initialOpenSockets = ReleaseHostResources::snapshot(ReleaseHostResources::pid())['sockets'];

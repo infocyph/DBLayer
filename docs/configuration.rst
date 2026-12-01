@@ -123,6 +123,8 @@ schema-qualified table names are not rewritten. Raw SQL and raw expressions
 remain caller-owned and are never parsed to inject a prefix.
 
 Use the same named connection for schema, migrations, relations, and queries.
+Prefixes must be empty or contain only ASCII letters, digits and underscores.
+Invalid configured or runtime prefixes are rejected before SQL compilation.
 Do not manually add the configured prefix to normal logical table names.
 
 Read/Write Config Shape

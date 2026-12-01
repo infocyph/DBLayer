@@ -49,7 +49,7 @@ final class ReleaseHostWorkload
      */
     public function run(): void
     {
-        require_once ReleaseEvidencePaths::autoload($this->project);
+        ReleaseEvidencePaths::assertAutoloaded($this->project);
 
         if (!function_exists('pcntl_fork')) {
             throw new RuntimeException('The release workload requires ext-pcntl.');
