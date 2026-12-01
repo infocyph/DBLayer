@@ -111,8 +111,8 @@ final class Security
 
         if (self::$rateLimitHandler !== null) {
             (self::$rateLimitHandler)($identifier, [
-                'queries_per_second' => max(0, (int) $perSecond),
-                'queries_per_minute' => max(0, (int) $perMinute),
+                'queries_per_second' => max(0, $perSecond),
+                'queries_per_minute' => max(0, $perMinute),
             ]);
 
             return;

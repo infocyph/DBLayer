@@ -95,7 +95,7 @@ abstract class AbstractDatabaseMonitor
     {
         $version = $this->connection->getPdo()->getAttribute(PDO::ATTR_SERVER_VERSION);
 
-        return is_string($version) || is_int($version) || is_float($version)
+        return is_string($version) || is_int($version)
             ? (string) $version
             : '';
     }

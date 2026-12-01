@@ -115,39 +115,6 @@ trait ExecutorInternals
     }
 
     /**
-     * Execute an affecting query (DELETE/UPDATE) with consistent instrumentation.
-     *
-     * @param list<mixed> $bindings
-     * @param callable():int $operation
-     * @throws \Infocyph\DBLayer\Exceptions\QueryException
-     */
-    private function executeAffecting(string $sql, array $bindings, callable $operation): int
-    {
-        return $this->executeObserved(
-            $sql,
-            $bindings,
-            $operation,
-            static fn(int $affected): int => $affected,
-        );
-    }
-
-    /**
-     * Execute an INSERT-like statement with consistent logging/event behavior.
-     *
-     * @param list<mixed> $bindings
-     * @throws \Infocyph\DBLayer\Exceptions\QueryException
-     */
-    private function executeInsertLike(string $sql, array $bindings, int $eventRowCount): bool
-    {
-        return $this->executeObserved(
-            $sql,
-            $bindings,
-            fn(): bool => $this->connection->insert($sql, $bindings),
-            static fn(bool $result): int => $result ? $eventRowCount : 0,
-        );
-    }
-
-    /**
      * Execute a tracked operation and emit consistent query telemetry/events.
      *
      * @template TResult

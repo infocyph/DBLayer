@@ -294,10 +294,11 @@ final class Connection
      * Register hook executed right after connecting write/read PDO.
      *
      * Hook signature: fn(Connection $connection, bool $isWrite): void
+     * @param callable(self,bool):void $hook
      */
     public function afterConnect(callable $hook): self
     {
-        $this->registerLifecycleHook('afterConnect', $hook);
+        $this->lifecycleHooks['afterConnect'][] = $hook;
 
         return $this;
     }
@@ -306,10 +307,11 @@ final class Connection
      * Register hook executed after a successful reconnect.
      *
      * Hook signature: fn(Connection $connection, bool $isWrite, int $attempt): void
+     * @param callable(self,bool,int):void $hook
      */
     public function afterReconnect(callable $hook): self
     {
-        $this->registerLifecycleHook('afterReconnect', $hook);
+        $this->lifecycleHooks['afterReconnect'][] = $hook;
 
         return $this;
     }
@@ -326,10 +328,11 @@ final class Connection
      * Register hook executed right before connecting write/read PDO.
      *
      * Hook signature: fn(Connection $connection, bool $isWrite): void
+     * @param callable(self,bool):void $hook
      */
     public function beforeConnect(callable $hook): self
     {
-        $this->registerLifecycleHook('beforeConnect', $hook);
+        $this->lifecycleHooks['beforeConnect'][] = $hook;
 
         return $this;
     }
@@ -338,10 +341,11 @@ final class Connection
      * Register hook executed before each reconnect attempt.
      *
      * Hook signature: fn(Connection $connection, bool $isWrite, int $attempt): void
+     * @param callable(self,bool,int):void $hook
      */
     public function beforeReconnect(callable $hook): self
     {
-        $this->registerLifecycleHook('beforeReconnect', $hook);
+        $this->lifecycleHooks['beforeReconnect'][] = $hook;
 
         return $this;
     }
@@ -820,10 +824,11 @@ final class Connection
      * Register hook executed when connect/reconnect attempt fails.
      *
      * Hook signature: fn(Connection $connection, bool $isWrite, int $attempt, Throwable $error): void
+     * @param callable(self,bool,int,Throwable):void $hook
      */
     public function onConnectionFailure(callable $hook): self
     {
-        $this->registerLifecycleHook('onConnectionFailure', $hook);
+        $this->lifecycleHooks['onConnectionFailure'][] = $hook;
 
         return $this;
     }

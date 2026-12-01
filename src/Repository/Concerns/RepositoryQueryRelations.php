@@ -250,7 +250,7 @@ trait RepositoryQueryRelations
             }
         }
 
-        return $rows;
+        return array_values($rows);
     }
 
     /**

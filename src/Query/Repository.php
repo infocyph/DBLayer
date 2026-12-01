@@ -1336,7 +1336,7 @@ abstract class Repository
     }
 
     /**
-     * @param array<string,mixed> $attributes
+     * @param array<array-key,mixed> $attributes
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     protected function applyAttributes(QueryBuilder $query, array $attributes): QueryBuilder

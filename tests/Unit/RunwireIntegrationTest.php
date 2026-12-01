@@ -379,14 +379,16 @@ it('replaces worker-local pooled PDO handles across host generations', function 
 it('resolves a passed provider for native raw compiled transactional and lazy operations', function (): void {
     $connection = dblayerRunwireConnection();
     $context = null;
-    $connection->setRunwireContextProvider(static function () use (&$context): ?\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext {
+    $provider = static function () use (&$context): ?\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext {
         return $context;
-    });
+    };
+    $connection->setRunwireContextProvider($provider);
     expect($connection->scalar('select 1'))->toBe(1);
     $runtime = RuntimeContext::standalone();
     $request = RequestContext::create($runtime);
     $context = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $request);
     try {
+        expect($provider())->toBe($context);
         expect($connection->table('items')->count())->toBe(3)
             ->and($connection->transaction(static fn(Connection $db): mixed => $db->scalar('select 2')))->toBe(2);
         $rows = $connection->stream('select * from items');
@@ -398,6 +400,7 @@ it('resolves a passed provider for native raw compiled transactional and lazy op
             ->and(fn() => iterator_to_array($rows))->toThrow(ConnectionException::class)
             ->and(fn() => iterator_to_array($unbuffered))->toThrow(ConnectionException::class);
         $context = null;
+        expect($provider())->toBe($context);
         expect($connection->scalar('select 3'))->toBe(3)
             ->and($connection->runwireBinding())->toBeNull()
             ->and(CacheRunwireIntegration::runtime())->toBeNull();

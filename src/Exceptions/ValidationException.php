@@ -51,7 +51,7 @@ final class ValidationException extends DBException
                 return reset($error);
             }
 
-            return (string) $error;
+            return $error;
         }
 
         return null;

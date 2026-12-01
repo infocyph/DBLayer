@@ -741,7 +741,7 @@ trait ConnectionInternals
     /**
      * Normalize query comment context values to safe key/value pairs.
      *
-     * @param array<string,mixed> $context
+     * @param array<array-key,mixed> $context
      * @return array<string,string>
      */
     private function normalizeCommentContext(array $context): array
@@ -841,7 +841,7 @@ trait ConnectionInternals
 
         $this->syncStatementCachePdoBucket($isWrite, $pdo);
         $stableSql = $cacheFingerprintSql ?? $this->stripLeadingCommentPrefix($sql);
-        $fingerprint = sha1($stableSql);
+        $fingerprint = hash('sha256', $stableSql);
         $bucket = $isWrite ? 'write' : 'read';
         $cached = $this->statementCache[$bucket][$fingerprint] ?? null;
 
@@ -909,18 +909,6 @@ trait ConnectionInternals
         $this->queryBudgetActive = $this->queryCancellationChecker !== null
             || $this->queryDeadlineAt !== null
             || $this->queryTimeoutMs !== null;
-    }
-
-    /**
-     * Register one connection lifecycle hook.
-     */
-    private function registerLifecycleHook(string $name, callable $hook): void
-    {
-        if (!isset($this->lifecycleHooks[$name])) {
-            return;
-        }
-
-        $this->lifecycleHooks[$name][] = $hook;
     }
 
     /**

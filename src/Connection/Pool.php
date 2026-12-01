@@ -117,11 +117,11 @@ final class Pool
         $merged = array_merge(self::DEFAULTS, $poolConfig);
 
         $this->poolConfig = [
-            'min_connections' => (int) $merged['min_connections'],
-            'max_connections' => (int) $merged['max_connections'],
-            'idle_timeout' => (int) $merged['idle_timeout'],
-            'max_lifetime' => (int) $merged['max_lifetime'],
-            'health_check_interval' => (int) $merged['health_check_interval'],
+            'min_connections' => $merged['min_connections'],
+            'max_connections' => $merged['max_connections'],
+            'idle_timeout' => $merged['idle_timeout'],
+            'max_lifetime' => $merged['max_lifetime'],
+            'health_check_interval' => $merged['health_check_interval'],
         ];
 
         if ($this->poolConfig['max_connections'] <= 0) {
