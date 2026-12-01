@@ -301,6 +301,9 @@ final readonly class QueryPayload
         if (!is_string($function) || !is_string($column)) {
             throw new LogicException('QueryPayload aggregate must contain string function and column values.');
         }
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', trim($function)) !== 1) {
+            throw new LogicException('QueryPayload aggregate function must be a plain SQL function identifier.');
+        }
 
         return [
             'function' => $function,

@@ -175,3 +175,15 @@ it('requires explicit raw expressions for nonstandard direct window functions', 
     expect($structuredPayload->containsRawFragments)->toBeFalse()
         ->and($compiler->compile($structuredPayload)->sql)->toContain('ROW_NUMBER() OVER ()');
 });
+
+it('rejects non-identifier function syntax in direct aggregate payloads', function (): void {
+    $payload = planV2QueryPayload();
+    expect(fn() => $payload->with(['aggregate' => ['function' => 'COUNT(id)', 'column' => 'id']]))
+        ->toThrow(LogicException::class, 'plain SQL function identifier');
+
+    $compiler = new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler();
+    expect($compiler->compile($payload->with(['aggregate' => ['function' => 'count', 'column' => '*']]))->sql)
+        ->toBe('SELECT COUNT(*) AS aggregate FROM "users"')
+        ->and($compiler->compile($payload->with(['aggregate' => ['function' => 'custom_agg', 'column' => 'id']]))->sql)
+        ->toBe('SELECT CUSTOM_AGG("id") AS aggregate FROM "users"');
+});
