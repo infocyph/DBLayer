@@ -119,6 +119,7 @@ trait ExecutorInternals
      *
      * @param list<mixed> $bindings
      * @param callable():int $operation
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function executeAffecting(string $sql, array $bindings, callable $operation): int
     {
@@ -134,6 +135,7 @@ trait ExecutorInternals
      * Execute an INSERT-like statement with consistent logging/event behavior.
      *
      * @param list<mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function executeInsertLike(string $sql, array $bindings, int $eventRowCount): bool
     {
@@ -196,6 +198,7 @@ trait ExecutorInternals
      *
      * @param list<mixed> $bindings
      * @param callable():void $operation
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function executeStatementLike(string $sql, array $bindings, callable $operation): bool
     {
@@ -225,6 +228,8 @@ trait ExecutorInternals
      * @param list<string> $returning
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     private function fetchRowsByUniqueKeys(
         string $table,
@@ -295,6 +300,7 @@ trait ExecutorInternals
      *
      * @param array<string,mixed> $row
      * @return positive-int
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function maxRowsPerBatch(array $row, int $additionalBindings = 0): int
     {
@@ -478,6 +484,7 @@ trait ExecutorInternals
      * @param list<string> $returning
      * @return list<array<string,mixed>>|null
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function runNativeUpsertReturning(
         QueryBuilder $query,

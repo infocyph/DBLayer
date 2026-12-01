@@ -35,6 +35,7 @@ trait RepositoryInternals
 
     /**
      * Cast a single scalar through configured cast map when column is known.
+     * @throws \InvalidArgumentException
      */
     private function applyCastValueForColumn(string $column, mixed $value): mixed
     {
@@ -50,6 +51,7 @@ trait RepositoryInternals
      *
      * @param array<string,mixed>|null $row
      * @return array<string,mixed>|null
+     * @throws \InvalidArgumentException
      */
     private function applyReadCastsToRow(?array $row): ?array
     {
@@ -139,6 +141,7 @@ trait RepositoryInternals
      *
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
      */
     private function applyWriteCastsToAttributes(array $attributes): array
     {
@@ -610,6 +613,7 @@ trait RepositoryInternals
      * @param array<string,mixed> $payload
      * @return array<string,mixed>|null
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function reloadCreatedRow(array $payload): ?array
     {

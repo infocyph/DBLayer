@@ -312,7 +312,11 @@ final class Executor
         }
     }
 
-    /** @return list<array<string,mixed>> */
+    /**
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     */
     public function select(QueryBuilder $query): array
     {
         return $this->selectCompiled($this->compileSelect($query));
@@ -425,6 +429,10 @@ final class Executor
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function upsertReturning(QueryBuilder $query, array $values, array $uniqueBy, ?array $update = null, array $returning = ['*']): array
     {

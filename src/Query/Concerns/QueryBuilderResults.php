@@ -31,6 +31,7 @@ trait QueryBuilderResults
      *
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function collect(): Collection
     {
@@ -54,6 +55,7 @@ trait QueryBuilderResults
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function get(): array
     {
@@ -162,6 +164,7 @@ trait QueryBuilderResults
      * @return array<int|string,mixed>
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function pluck(string $column, ?string $key = null): array
     {
@@ -243,6 +246,9 @@ trait QueryBuilderResults
      * }|null $runwireBinding
      * @return Generator<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     private function lazyByIdGenerator(
         int $chunkSize,

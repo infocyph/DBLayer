@@ -302,6 +302,9 @@ class QueryBuilder
      * @param mixed $fromId Initial cursor value for the chunk column.
      * @param callable(list<array<string,mixed>>,int):bool $callback
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function chunkById(
         int $count,
@@ -373,6 +376,8 @@ class QueryBuilder
     /**
      * Delete records.
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function delete(): int
     {
@@ -411,6 +416,10 @@ class QueryBuilder
      * rejected when unsupported instead of being silently ignored.
      *
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \LogicException
      */
     public function explain(
         bool $analyze = false,
@@ -444,6 +453,8 @@ class QueryBuilder
      *
      * @return array<string,mixed>|null
      * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function first(): ?array
     {
@@ -675,6 +686,8 @@ class QueryBuilder
      *
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function insert(array $values): bool
     {
@@ -697,6 +710,7 @@ class QueryBuilder
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
      * @throws QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function insertGetId(array $values, ?string $sequence = null): string
     {
@@ -725,6 +739,7 @@ class QueryBuilder
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function insertIgnore(array $values): bool
     {
@@ -747,6 +762,7 @@ class QueryBuilder
      * @return array<string,mixed>|null
      * @throws QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function insertReturning(array $values, ?string $column = null): ?array
     {
@@ -949,6 +965,8 @@ class QueryBuilder
      * Lazy keyset iteration alias.
      *
      * @return Generator<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function lazy(
         int $chunkSize = 1000,
@@ -1121,6 +1139,8 @@ class QueryBuilder
      * Paginate the results with a known total.
      *
      * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function paginate(int $perPage = 15, ?int $page = null): LengthAwarePaginator
     {
@@ -1224,6 +1244,8 @@ class QueryBuilder
      * Stream rows lazily for this SELECT query.
      *
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function stream(?int $fetchMode = null): Generator
     {
@@ -1317,6 +1339,7 @@ class QueryBuilder
      * This is primarily intended for debugging/logging SELECTs.
      * Non-SELECT operations (insert/update/delete) are executed via the Executor
      * and may require additional context (e.g. values) that is not tracked here.
+     * @throws \LogicException
      */
     public function toSql(): string
     {
@@ -1351,6 +1374,8 @@ class QueryBuilder
     /**
      * Truncate the table.
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function truncate(): bool
     {
@@ -1371,6 +1396,8 @@ class QueryBuilder
      *
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function unbufferedStream(?int $fetchMode = null, int $fetchSize = 1000): Generator
     {
@@ -1441,6 +1468,8 @@ class QueryBuilder
      *
      * @param array<string,mixed> $values
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function update(array $values): int
     {
@@ -1465,6 +1494,7 @@ class QueryBuilder
      * @param list<string>|null $update
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function upsert(array $values, array $uniqueBy, ?array $update = null): bool
     {
@@ -1485,6 +1515,10 @@ class QueryBuilder
      * @param list<string>|null $update
      * @param list<string> $returning
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function upsertReturning(
         array $values,
@@ -1851,6 +1885,9 @@ class QueryBuilder
 
     /**
      * @return Generator<array{0:list<array<string,mixed>>,1:int}>
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     private function offsetChunks(int $chunkSize): Generator
     {

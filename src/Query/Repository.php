@@ -421,6 +421,7 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function cursorPaginate(
         ?int $perPage = null,
@@ -636,6 +637,7 @@ abstract class Repository
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function firstOrCreate(array $attributes, array $values = []): array
     {
@@ -738,6 +740,7 @@ abstract class Repository
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function lazy(
         int $chunkSize = 1000,
@@ -783,6 +786,8 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function map(callable $mapper, ?callable $scope = null, array $columns = ['*']): Collection
     {
@@ -811,6 +816,7 @@ abstract class Repository
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \ReflectionException
+     * @throws \LogicException
      */
     public function mapInto(string $className, ?callable $scope = null, array $columns = ['*']): Collection
     {
@@ -942,6 +948,7 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function simplePaginate(?int $perPage = null, ?int $page = null, ?callable $scope = null): SimplePaginator
     {
@@ -991,6 +998,7 @@ abstract class Repository
      * @param array<string,mixed> $values
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function updateById(mixed $id, array $values): int
     {

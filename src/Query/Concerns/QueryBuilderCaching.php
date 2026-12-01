@@ -59,6 +59,7 @@ trait QueryBuilderCaching
      * Add explicit CacheLayer tags to this query.
      *
      * @param array<string>|string ...$tags
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function cacheTags(array|string ...$tags): self
     {
