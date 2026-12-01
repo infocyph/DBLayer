@@ -560,6 +560,8 @@ final class ReleaseRunwireSoak
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function verifyRetryRecovery(
         PoolManager $manager,
@@ -601,6 +603,7 @@ final class ReleaseRunwireSoak
      * @throws LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \RuntimeException
      */
     private function verifyDeploymentOverlap(): bool
     {

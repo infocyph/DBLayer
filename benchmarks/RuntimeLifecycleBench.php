@@ -46,6 +46,7 @@ final class RuntimeLifecycleBench
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function benchInstanceQueryCacheHit(): void
     {
@@ -62,6 +63,7 @@ final class RuntimeLifecycleBench
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function benchInstanceQueryCacheMiss(): void
     {
@@ -76,6 +78,10 @@ final class RuntimeLifecycleBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function benchOpenUseDisconnect(): void
     {
@@ -96,6 +102,10 @@ final class RuntimeLifecycleBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function benchPoolCheckoutSelectRelease(): void
     {
@@ -107,6 +117,10 @@ final class RuntimeLifecycleBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function benchPoolPreparedStatementReuse(): void
     {
@@ -129,6 +143,10 @@ final class RuntimeLifecycleBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function benchWarmDedicatedSelect(): void
     {
@@ -138,6 +156,10 @@ final class RuntimeLifecycleBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function benchWarmPreparedStatementReuse(): void
     {

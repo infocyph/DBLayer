@@ -54,6 +54,7 @@ final class DBLayerBench
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function benchArrayResultFiftyRows(): void
     {
@@ -97,6 +98,7 @@ final class DBLayerBench
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function benchEventDispatchOn(): void
     {
@@ -127,6 +129,8 @@ final class DBLayerBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function benchLazyByIdRows(): void
     {
@@ -152,6 +156,7 @@ final class DBLayerBench
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function benchQueryCacheDisabled(): void
     {
@@ -207,6 +212,7 @@ final class DBLayerBench
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function benchQueryCacheMiss(): void
     {
@@ -224,6 +230,7 @@ final class DBLayerBench
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function benchRelationLoadTwentyParents(): void
     {
@@ -242,6 +249,7 @@ final class DBLayerBench
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function benchRepositoryCachedFind(): void
     {
@@ -276,6 +284,7 @@ final class DBLayerBench
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function benchStatementCacheOff(): void
     {
@@ -284,6 +293,7 @@ final class DBLayerBench
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function benchStatementCacheOn(): void
     {
@@ -292,6 +302,8 @@ final class DBLayerBench
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function benchStreamRows(): void
     {
@@ -374,6 +386,10 @@ final class DBLayerBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function benchWithLeastLatencyCachedReplica(): void
     {
@@ -383,6 +399,10 @@ final class DBLayerBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function benchWithLeastLatencyUncachedReplica(): void
     {
@@ -391,6 +411,7 @@ final class DBLayerBench
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function benchWithQueryCommentDisabled(): void
     {
@@ -399,6 +420,7 @@ final class DBLayerBench
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function benchWithQueryCommentEnabled(): void
     {
@@ -426,6 +448,8 @@ final class DBLayerBench
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private static function createSchema(): void
     {
@@ -588,6 +612,7 @@ final class DBLayerBench
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function runCachedRows(int $rowCount): void
     {
@@ -616,6 +641,10 @@ final class DBLayerBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function runConnectionValueSelect(string $connection): void
     {

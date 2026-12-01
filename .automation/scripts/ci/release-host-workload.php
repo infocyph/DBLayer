@@ -44,6 +44,7 @@ final class ReleaseHostWorkload
      * @throws JsonException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Throwable
      */
     public function run(): void
     {
@@ -98,6 +99,8 @@ final class ReleaseHostWorkload
      * @throws RuntimeException
      * @throws JsonException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function environment(): array
     {
@@ -221,6 +224,7 @@ final class ReleaseHostWorkload
 
     /**
      * @throws RuntimeException
+     * @throws \Throwable
      */
     private function verifyStream(Connection $connection, int $id): void
     {
@@ -515,6 +519,8 @@ final class ReleaseHostWorkload
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      * @throws \RuntimeException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function runWorker(int $worker, ReleaseHostStartBarrier $barrier): array
     {

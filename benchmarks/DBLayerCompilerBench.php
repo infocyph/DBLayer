@@ -27,6 +27,7 @@ final class DBLayerCompilerBench
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function benchBuildSelectSql(): void
     {
@@ -42,6 +43,7 @@ final class DBLayerCompilerBench
 
     /**
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function benchBulkInsertCompileHundredRows(): void
     {
@@ -53,6 +55,7 @@ final class DBLayerCompilerBench
 
     /**
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function benchBulkInsertCompileThousandRows(): void
     {

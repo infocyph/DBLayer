@@ -5,9 +5,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07ak. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07al. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
-**Current checkpoint:** B07ak implemented; B07ai completed hosted PHP 8.6 analysis with PHPStan 0 and Psalm 659 errors / 568 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46578176147/job/142406107337)). B07ai clean install and three benchmarks passed; docs/smoke passed. QA and release performance not yet qualified at current HEAD. B07ab performance failed at concurrency 1 (2.94%) and 2 (2.35%); 2% budget unchanged. B07aj/ak cumulative hosted verification pending.
+**Current checkpoint:** B07al implemented; B07ai completed hosted PHP 8.6 analysis with PHPStan 0 and Psalm 659 errors / 568 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46578176147/job/142406107337)). B07ai clean install and three benchmarks passed; docs/smoke passed. QA and release performance not yet qualified at current HEAD. B07ab performance failed at concurrency 1 (2.94%) and 2 (2.35%); 2% budget unchanged. B07aj/ak cumulative hosted verification pending.
 
 ### Hosted evidence
 
@@ -181,3 +181,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07aj: target 34 independent B07ag diagnostic sites across 12 regression suites: explicit nullable-result boundaries, numeric time operands, reflection callback return contracts, JSON encoding assertions, strict cleanup checks and Fiber resume assertions. Preserve all expected values and deliberate malformed-payload tests; no production runtime or gate changes. Smaller coherent corrective batch; hosted verification pending.
 
 - [x] B07ak: review 85 B07ai exception sites across 45 existing executor, fluent repository and repository result/mutation contracts. Document actual propagated security, cancellation, connection and callback/driver exceptions at the inspected call boundaries; no runtime or gate changes. Hosted verification pending.
+
+- [x] B07al: review 72 B07ai exception sites across 33 benchmark and release worker method contracts. Preserve all workload behavior, native checks, measurement configuration and budget enforcement. No runtime or gate changes. Hosted verification pending.
