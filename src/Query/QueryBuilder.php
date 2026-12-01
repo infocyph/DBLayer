@@ -266,6 +266,9 @@ class QueryBuilder
      * Get the average of a column.
      * @throws QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function avg(string $column): mixed
     {
@@ -420,6 +423,9 @@ class QueryBuilder
      * Determine if any rows exist.
      * @throws QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function exists(): bool
     {
@@ -1089,6 +1095,9 @@ class QueryBuilder
      * Get the max value.
      * @throws QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function max(string $column): mixed
     {
@@ -1099,6 +1108,9 @@ class QueryBuilder
      * Get the min value.
      * @throws QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function min(string $column): mixed
     {
@@ -1318,6 +1330,9 @@ class QueryBuilder
      * Get the sum of a column.
      * @throws QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function sum(string $column): mixed
     {

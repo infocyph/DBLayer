@@ -598,6 +598,7 @@ trait RepositoryInternals
     /**
      * Base query without soft-delete visibility constraints.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function queryWithoutSoftDeletes(): QueryBuilder
     {

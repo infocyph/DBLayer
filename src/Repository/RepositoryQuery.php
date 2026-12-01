@@ -229,6 +229,7 @@ final class RepositoryQuery
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function exists(): bool
     {
@@ -701,6 +702,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function projectRows(array $rows): array
     {

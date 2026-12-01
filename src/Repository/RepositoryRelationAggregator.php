@@ -36,6 +36,8 @@ final readonly class RepositoryRelationAggregator
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function aggregate(
         array $parents,
@@ -246,6 +248,7 @@ final readonly class RepositoryRelationAggregator
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function aggregateOneOfMany(
         array $parents,

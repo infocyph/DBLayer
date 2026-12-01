@@ -116,6 +116,8 @@ trait QueryBuilderResults
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function lazyById(
         int $chunkSize = 1000,

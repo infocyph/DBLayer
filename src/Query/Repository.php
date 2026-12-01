@@ -250,6 +250,7 @@ abstract class Repository
     /**
      * Get a ready-to-use QueryBuilder for advanced usage.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function builder(): QueryBuilder
     {
@@ -345,6 +346,8 @@ abstract class Repository
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function chunkById(
         int $count,
@@ -386,6 +389,10 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function count(?callable $scope = null): int
     {
@@ -543,6 +550,7 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function exists(?callable $scope = null): bool
     {

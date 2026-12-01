@@ -714,6 +714,7 @@ class DB
      *
      * @param array<string,int> $poolConfig
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function pool(array $poolConfig = []): Pool
     {

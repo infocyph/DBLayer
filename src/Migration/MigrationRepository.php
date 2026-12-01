@@ -147,6 +147,7 @@ final readonly class MigrationRepository
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function nextBatch(): int
     {

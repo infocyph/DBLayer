@@ -5,7 +5,7 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07bi. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07bj. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
 **Current checkpoint:** B07bh (`4a104db`) hosted PHP 8.6 analysis: PHPStan PASS / Psalm 203 errors (51 MissingThrowsDocblock, 41 security diagnostics) / 568 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46587264838/job/142436419406)). Clean install, all three microbenchmarks, docs and smoke passed. Six QA cells failed; PHP 8.6 lowest log confirms Pint class_attributes_separation in SchemaGrammar, with Pest and Rector passing ([QA](https://github.com/infocyph/DBLayer/actions/runs/46587264838/job/142436419477)). B07bi corrects this formatting only. Release performance in progress at snapshot; security report skipped by failed prerequisites. No release qualification; 2% budget unchanged.
 
@@ -229,3 +229,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07bh: review all 78 B07bf MissingThrowsDocblock diagnostic instances across 44 existing connection, migration, query, repository, relation, schema and logging contracts. Record exact propagated exceptions at inspected calls; preserve all public signatures, SQL, behavior and quality gates. CORE-01/TYPE/DATA/SEC/FLOW-02: no runtime or gate changes. Cumulative hosted verification pending.
 
 - [x] B07bi: correct five blank lines separating method docblocks from declarations in SchemaGrammar, the exact Pint failure at B07bh. No behavior, contract, test or gate changes. Hosted verification pending.
+
+- [x] B07bj: review all 51 B07bh MissingThrowsDocblock diagnostic instances across 29 existing method contracts in 14 files, using inspected call sites and exact propagated exception types. Preserve runtime behavior, public signatures, query scope and quality gates. Hosted verification pending.

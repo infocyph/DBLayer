@@ -37,6 +37,7 @@ final class PoolManager
     /**
      * Checkout a pooled connection with an exclusive ownership token.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function checkout(string $name = 'default'): ConnectionLease
     {
@@ -64,6 +65,7 @@ final class PoolManager
      * Prefer checkout() in persistent or interleaved execution models because a
      * bare Connection reference cannot prove which reuse generation owns it.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function get(string $name = 'default'): Connection
     {
