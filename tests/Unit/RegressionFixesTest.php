@@ -13,6 +13,7 @@ use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Exceptions\SecurityException;
+use Infocyph\DBLayer\Query\Expression;
 use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Security\QueryValidator;
 use Infocyph\DBLayer\Security\Security;
@@ -1828,6 +1829,11 @@ it('blocks raw SQL fragments when deny policy is enabled', function (string $dri
     expect(static function () use ($connectionName): void {
         DB::table('users', $connectionName)->whereRaw('id = 1');
     })->toThrow(QueryException::class);
+
+    expect(fn(): QueryBuilder => DB::table('users', $connectionName)->select(new Expression('count(*)')))
+        ->toThrow(QueryException::class)
+        ->and(fn(): QueryBuilder => DB::table('users', $connectionName)->addSelect(new Expression('count(*)')))
+        ->toThrow(QueryException::class);
 })->with('dblayer_drivers');
 
 it('supports allowlist raw SQL policy for explicit fragments only', function (string $driver): void {
@@ -1845,11 +1851,18 @@ it('supports allowlist raw SQL policy for explicit fragments only', function (st
     expect(static function () use ($connectionName): void {
         DB::table('users', $connectionName)->whereRaw('id = ?', [1]);
         DB::table('users', $connectionName)->selectRaw('count(*) as c');
+        DB::table('users', $connectionName)->select(new Expression('count(*) as c'));
+        DB::table('users', $connectionName)->addSelect(new Expression('count(*) as c'));
     })->not->toThrow(QueryException::class);
 
     expect(static function () use ($connectionName): void {
         DB::table('users', $connectionName)->whereRaw('name = ?', ['alice']);
     })->toThrow(QueryException::class);
+
+    expect(fn(): QueryBuilder => DB::table('users', $connectionName)->select(new Expression('sum(id)')))
+        ->toThrow(QueryException::class)
+        ->and(fn(): QueryBuilder => DB::table('users', $connectionName)->addSelect(new Expression('sum(id)')))
+        ->toThrow(QueryException::class);
 })->with('dblayer_drivers');
 
 it('rejects raw SQL allowlist bypass payloads that mutate a safe fragment', function (string $driver): void {

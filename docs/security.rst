@@ -139,7 +139,8 @@ expressions, aliases or SQL punctuation. Use an explicit raw statement or
 This compiler boundary applies even when strict builder identifier checks
 are disabled; the configured raw SQL policy still applies to raw entry points.
 
-Raw entry points (for example ``whereRaw()``, ``selectRaw()``, string
+Raw entry points (for example ``whereRaw()``, ``selectRaw()``, ``Expression``
+passed to ``select()`` or ``addSelect()``, string
 ``fromSub()``, and string CTE bodies) are controlled by:
 
 - ``raw_sql_policy = allow``: default behavior.

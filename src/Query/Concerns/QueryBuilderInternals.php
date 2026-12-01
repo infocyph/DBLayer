@@ -51,11 +51,11 @@ trait QueryBuilderInternals
         }
 
         foreach ($resolvedColumns as $column) {
-            if (!\is_string($column)) {
-                continue;
+            if ($column instanceof Expression) {
+                $this->validateRawFragment($column->getValue());
+            } elseif (\is_string($column)) {
+                $this->validateColumnIdentifier($column, true);
             }
-
-            $this->validateColumnIdentifier($column, true);
         }
 
         if ($resolvedColumns === []) {

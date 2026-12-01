@@ -198,7 +198,9 @@ class QueryBuilder
      */
     public function addSelect(string|Expression $column): self
     {
-        if (is_string($column)) {
+        if ($column instanceof Expression) {
+            $this->validateRawFragment($column->getValue());
+        } else {
             $this->validateColumnIdentifier($column, true);
         }
 
