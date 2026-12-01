@@ -81,7 +81,10 @@ abstract class TableRepository implements JsonSerializable
     /** @var array<string,string> */
     private array $originalValues = [];
 
-    /** @param array<string,mixed> $attributes */
+    /**
+     * @param array<string,mixed> $attributes
+     * @throws \InvalidArgumentException
+     */
     public function __construct(array $attributes = [])
     {
         $this->fill($attributes);
@@ -203,6 +206,7 @@ abstract class TableRepository implements JsonSerializable
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public static function fromBoundValue(mixed $value): static
     {
@@ -370,6 +374,7 @@ abstract class TableRepository implements JsonSerializable
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function refresh(): static
     {
@@ -389,6 +394,8 @@ abstract class TableRepository implements JsonSerializable
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function save(): bool
     {
@@ -507,6 +514,9 @@ abstract class TableRepository implements JsonSerializable
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     private function deleteRecord(): bool
     {
@@ -549,6 +559,7 @@ abstract class TableRepository implements JsonSerializable
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function updateRecord(array $arguments): bool
     {

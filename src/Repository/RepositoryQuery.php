@@ -130,6 +130,7 @@ final class RepositoryQuery
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -179,6 +180,8 @@ final class RepositoryQuery
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function cursor(?int $fetchMode = null): Generator
     {
@@ -254,6 +257,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function findMany(array $ids, array $columns = ['*']): Collection
     {
@@ -318,6 +323,7 @@ final class RepositoryQuery
      * @throws \ReflectionException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function firstInto(string $className, array $columns = ['*']): ?object
     {
@@ -331,6 +337,7 @@ final class RepositoryQuery
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function firstMap(callable $mapper, array $columns = ['*']): mixed
     {
@@ -346,6 +353,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function get(array $columns = ['*']): Collection
     {
@@ -363,6 +372,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function groupByKey(string $column): array
     {
@@ -482,6 +493,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function pluck(string $column, ?string $keyColumn = null): array
     {
@@ -515,6 +528,7 @@ final class RepositoryQuery
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function simplePaginate(?int $perPage = null, ?int $page = null): SimplePaginator
     {
@@ -564,6 +578,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function value(string $column): mixed
     {
@@ -659,6 +675,7 @@ final class RepositoryQuery
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     private function projectRows(array $rows): array
     {

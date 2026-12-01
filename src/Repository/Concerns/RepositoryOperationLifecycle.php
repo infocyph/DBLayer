@@ -36,19 +36,28 @@ trait RepositoryOperationLifecycle
     /** @var array<string,list<callable(array<string,mixed>,TableQueryRepository):void>> */
     private array $operationHooks = [];
 
-    /** @param callable(array<string,mixed>,TableQueryRepository):void $callback */
+    /**
+     * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
+     */
     public function afterBulkDelete(callable $callback): static
     {
         return $this->onOperation('afterBulkDelete', $callback);
     }
 
-    /** @param callable(array<string,mixed>,TableQueryRepository):void $callback */
+    /**
+     * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
+     */
     public function afterBulkInsert(callable $callback): static
     {
         return $this->onOperation('afterBulkInsert', $callback);
     }
 
-    /** @param callable(array<string,mixed>,TableQueryRepository):void $callback */
+    /**
+     * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
+     */
     public function afterBulkUpdate(callable $callback): static
     {
         return $this->onOperation('afterBulkUpdate', $callback);
@@ -72,55 +81,82 @@ trait RepositoryOperationLifecycle
         return $this;
     }
 
-    /** @param callable(array<string,mixed>,TableQueryRepository):void $callback */
+    /**
+     * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
+     */
     public function afterForceDelete(callable $callback): static
     {
         return $this->onOperation('afterForceDelete', $callback);
     }
 
-    /** @param callable(array<string,mixed>,TableQueryRepository):void $callback */
+    /**
+     * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
+     */
     public function afterRestore(callable $callback): static
     {
         return $this->onOperation('afterRestore', $callback);
     }
 
-    /** @param callable(array<string,mixed>,TableQueryRepository):void $callback */
+    /**
+     * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
+     */
     public function afterUpsert(callable $callback): static
     {
         return $this->onOperation('afterUpsert', $callback);
     }
 
-    /** @param callable(array<string,mixed>,TableQueryRepository):void $callback */
+    /**
+     * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
+     */
     public function beforeBulkDelete(callable $callback): static
     {
         return $this->onOperation('beforeBulkDelete', $callback);
     }
 
-    /** @param callable(array<string,mixed>,TableQueryRepository):void $callback */
+    /**
+     * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
+     */
     public function beforeBulkInsert(callable $callback): static
     {
         return $this->onOperation('beforeBulkInsert', $callback);
     }
 
-    /** @param callable(array<string,mixed>,TableQueryRepository):void $callback */
+    /**
+     * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
+     */
     public function beforeBulkUpdate(callable $callback): static
     {
         return $this->onOperation('beforeBulkUpdate', $callback);
     }
 
-    /** @param callable(array<string,mixed>,TableQueryRepository):void $callback */
+    /**
+     * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
+     */
     public function beforeForceDelete(callable $callback): static
     {
         return $this->onOperation('beforeForceDelete', $callback);
     }
 
-    /** @param callable(array<string,mixed>,TableQueryRepository):void $callback */
+    /**
+     * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
+     */
     public function beforeRestore(callable $callback): static
     {
         return $this->onOperation('beforeRestore', $callback);
     }
 
-    /** @param callable(array<string,mixed>,TableQueryRepository):void $callback */
+    /**
+     * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
+     */
     public function beforeUpsert(callable $callback): static
     {
         return $this->onOperation('beforeUpsert', $callback);
@@ -146,7 +182,10 @@ trait RepositoryOperationLifecycle
         return $this;
     }
 
-    /** @param array<string,mixed> $context */
+    /**
+     * @param array<string,mixed> $context
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function completeMutation(int $affected, string $event, string $operation, array $context): int
     {
         $context['affected'] = $affected;
@@ -184,6 +223,7 @@ trait RepositoryOperationLifecycle
     /**
      * @param array<string,mixed> $context
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function scheduleAfterCommit(string $operation, array $context): void
     {
