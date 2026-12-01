@@ -144,10 +144,12 @@ final readonly class QueryPayload
         array $returning = [],
     ) {
         $this->columns = self::normalizeColumns($columns);
-        $this->wheres = self::normalizeAssocRows($wheres);
+        self::assertAssocRows($wheres);
+        $this->wheres = $wheres;
         $this->joins = self::normalizeJoins($joins);
         $this->groups = self::normalizeStringList($groups);
-        $this->havings = self::normalizeAssocRows($havings);
+        self::assertAssocRows($havings);
+        $this->havings = $havings;
         $this->orders = self::normalizeOrders($orders);
         $this->unions = self::normalizeUnions($unions);
         $this->aggregate = self::normalizeAggregate($aggregate);
@@ -274,6 +276,26 @@ final readonly class QueryPayload
      * @param array<int|string,mixed> $values
      * @throws LogicException
      */
+    private static function assertAssocRows(array $values): void
+    {
+        if (!array_is_list($values)) {
+            throw new LogicException('QueryPayload row components must be a list.');
+        }
+
+        foreach ($values as $value) {
+            if (!is_array($value)) {
+                throw new LogicException('QueryPayload row components must be associative arrays.');
+            }
+
+            self::assertStringKeys($value);
+        }
+
+    }
+
+    /**
+     * @param array<int|string,mixed> $values
+     * @throws LogicException
+     */
     private static function assertList(array $values, string $component): void
     {
         if (!array_is_list($values)) {
@@ -324,31 +346,6 @@ final readonly class QueryPayload
             'function' => $function,
             'column' => $column,
         ];
-    }
-
-    /**
-     * @param array<int|string,mixed> $values
-     * @return list<array<string,mixed>>
-     * @throws LogicException
-     * @psalm-taint-specialize
-     */
-    private static function normalizeAssocRows(array $values): array
-    {
-        if (!array_is_list($values)) {
-            throw new LogicException('QueryPayload row components must be a list.');
-        }
-
-        foreach ($values as $value) {
-            if (!is_array($value)) {
-                throw new LogicException('QueryPayload row components must be associative arrays.');
-            }
-
-            self::assertStringKeys($value);
-        }
-
-        // The outer list and every inner string-keyed row have been checked.
-        /** @var list<array<string,mixed>> $values */
-        return $values;
     }
 
     /**
