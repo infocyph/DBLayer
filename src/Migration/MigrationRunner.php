@@ -67,6 +67,8 @@ final class MigrationRunner
      *
      * @param callable(string):bool|bool $authorized
      * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
      */
     public function fresh(callable|bool $authorized = false): array
     {
@@ -109,6 +111,8 @@ final class MigrationRunner
      *
      * @param callable(string):bool|bool $authorized
      * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
      */
     public function refresh(callable|bool $authorized = false): array
     {
@@ -127,6 +131,8 @@ final class MigrationRunner
      *
      * @param callable(string):bool|bool $authorized
      * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
      */
     public function reset(callable|bool $authorized = false): array
     {
@@ -139,6 +145,8 @@ final class MigrationRunner
      * Roll back the most recent migration batches.
      *
      * @return list<string> rolled-back identifiers
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
      */
     public function rollback(int $batches = 1): array
     {
@@ -161,6 +169,7 @@ final class MigrationRunner
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      * @throws \Throwable
+     * @throws \Throwable
      */
     public function rollbackBatch(int $batch): array
     {
@@ -182,6 +191,8 @@ final class MigrationRunner
      * Apply every pending migration.
      *
      * @return list<string> applied migration identifiers
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
      */
     public function run(bool $step = false): array
     {
@@ -240,7 +251,10 @@ final class MigrationRunner
         }
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     */
     private function applyPending(?LockHandle $handle, bool $step = false): array
     {
         $applied = $this->repository->applied();

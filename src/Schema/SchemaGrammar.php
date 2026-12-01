@@ -40,12 +40,18 @@ final readonly class SchemaGrammar
         return $this->dialect->columnExistsQuery($namespace, $table, $column, $database);
     }
 
-    /** @return non-empty-list<string> */
+    /**
+     * @return non-empty-list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compile(Blueprint $blueprint): array
     {
         return $blueprint->creating ? $this->compileCreate($blueprint) : $this->compileAlter($blueprint);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileDrop(string $table, bool $ifExists = false): string
     {
         Blueprint::assertIdentifier($table);
@@ -53,6 +59,9 @@ final readonly class SchemaGrammar
         return sprintf('DROP TABLE %s%s', $ifExists ? 'IF EXISTS ' : '', $this->wrapTable($table));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileRename(string $from, string $to): string
     {
         Blueprint::assertIdentifier($from);
@@ -88,7 +97,10 @@ final readonly class SchemaGrammar
         return $this->dialect->tablesQuery($database);
     }
 
-    /** @return non-empty-list<string> */
+    /**
+     * @return non-empty-list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileAlter(Blueprint $blueprint): array
     {
         $statements = $this->compileAlterColumns($blueprint);
@@ -153,7 +165,10 @@ final readonly class SchemaGrammar
         };
     }
 
-    /** @return non-empty-list<string> */
+    /**
+     * @return non-empty-list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileCreate(Blueprint $blueprint): array
     {
         if ($blueprint->columns() === []) {
@@ -213,6 +228,9 @@ final readonly class SchemaGrammar
         return $this->dialect->compileDropPrimary($this->physicalTable($table), $name);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileForeignConstraint(string $table, ForeignKeyDefinition $foreign): string
     {
         if ($foreign->referencedTable === '') {
@@ -279,6 +297,9 @@ final readonly class SchemaGrammar
         return $indexes;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function foreignAction(string $action): string
     {
         if (!in_array($action, self::FOREIGN_ACTIONS, true)) {

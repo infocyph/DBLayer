@@ -23,18 +23,28 @@ final readonly class SchemaManager
         return $this->connection;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function create(string $table, callable $definition): void
     {
         $this->execute($this->build($table, true, $definition));
         $this->invalidateTables([$table]);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function drop(string $table): void
     {
         $this->connection->statement($this->grammar->compileDrop($table));
         $this->invalidateTables([$table]);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
+     */
     public function dropAllTables(bool $authorized = false): void
     {
         if (!$authorized) {
@@ -65,12 +75,18 @@ final readonly class SchemaManager
         $this->invalidateTables($tables);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function dropIfExists(string $table): void
     {
         $this->connection->statement($this->grammar->compileDrop($table, true));
         $this->invalidateTables([$table]);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function hasColumn(string $table, string $column): bool
     {
         Blueprint::assertIdentifier($table);
@@ -85,6 +101,9 @@ final readonly class SchemaManager
         return $this->containsSchemaValue($rows, $query['key'], $query['value']);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function hasTable(string $table): bool
     {
         Blueprint::assertIdentifier($table);
@@ -98,6 +117,9 @@ final readonly class SchemaManager
         return $this->containsSchemaValue($rows, $query['key'], $query['value']);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function rename(string $from, string $to): void
     {
         $this->connection->statement($this->grammar->compileRename($from, $to));
@@ -109,13 +131,19 @@ final readonly class SchemaManager
         return $this->grammar->supportsTransactionalDdl();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function table(string $table, callable $definition): void
     {
         $this->execute($this->build($table, false, $definition));
         $this->invalidateTables([$table]);
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function tables(): array
     {
         $query = $this->grammar->tablesQuery($this->connection->getDatabaseName());
@@ -132,13 +160,19 @@ final readonly class SchemaManager
         return $tables;
     }
 
-    /** @return non-empty-list<string> */
+    /**
+     * @return non-empty-list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function toSql(string $table, bool $creating, callable $definition): array
     {
         return $this->build($table, $creating, $definition);
     }
 
-    /** @return non-empty-list<string> */
+    /**
+     * @return non-empty-list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function build(string $table, bool $creating, callable $definition): array
     {
         $blueprint = new Blueprint($table, $creating);
