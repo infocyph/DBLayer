@@ -32,6 +32,11 @@ function seedEdgeConnection(): Connection
 it('executes Seeder objects and generator manifests in order', function (): void {
     $connection = seedEdgeConnection();
     $objectSeeder = new class implements Seeder {
+        /**
+         * @throws \LogicException
+         * @throws \Infocyph\DBLayer\Exceptions\QueryException
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         */
         #[\Override]
         public function run(Connection $connection, SeedContext $context): void
         {
@@ -85,6 +90,11 @@ it('rejects invalid seed definitions without executing later entries', function 
 it('executes nested seeders synchronously in one seed context', function (): void {
     $connection = seedEdgeConnection();
     $parent = new class implements Seeder {
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\QueryException
+         * @throws \LogicException
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         */
         #[\Override]
         public function run(Connection $connection, SeedContext $context): void
         {
@@ -113,6 +123,11 @@ it('executes nested seeders synchronously in one seed context', function (): voi
 it('rolls back parent and child seed writes together', function (): void {
     $connection = seedEdgeConnection();
     $parent = new class implements Seeder {
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\QueryException
+         * @throws \LogicException
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         */
         #[\Override]
         public function run(Connection $connection, SeedContext $context): void
         {

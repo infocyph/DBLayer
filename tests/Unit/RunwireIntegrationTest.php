@@ -26,6 +26,13 @@ afterEach(function (): void {
     CacheRunwireIntegration::release();
 });
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ */
 function dblayerRunwireConnection(): Connection
 {
     $connection = new Connection(ConnectionConfig::fromArray([
