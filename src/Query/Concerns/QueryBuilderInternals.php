@@ -88,13 +88,15 @@ trait QueryBuilderInternals
         $this->validateColumnIdentifier($first, false);
         $this->validateColumnIdentifier($second, false);
 
-        return $this->appendWhere([
+        $this->wheres[] = [
             'type' => 'column',
             'first' => $first,
             'operator' => $operator,
             'second' => $second,
             'boolean' => $boolean,
-        ]);
+        ];
+
+        return $this;
     }
 
     /**

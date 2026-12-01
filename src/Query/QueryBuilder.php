@@ -1658,15 +1658,15 @@ class QueryBuilder
 
         $operator = $this->assertValidOperator($operator);
 
-        $index = count($this->wheres);
-        $this->wheres[] = [
+        $where = [
             'type' => 'basic',
             'column' => $column,
             'operator' => $operator,
             'value' => null,
             'boolean' => $boolean,
         ];
-        $this->wheres[$index]['value'] = $value;
+        $where['value'] = $value;
+        $this->wheres[] = $where;
         $this->bindings[] = $value;
 
         return $this;
@@ -1683,15 +1683,15 @@ class QueryBuilder
         $boolean = $this->normalizeBoolean($boolean);
         $this->validateColumnIdentifier($column, false);
 
-        $index = count($this->wheres);
-        $this->wheres[] = [
+        $where = [
             'type' => 'between',
             'column' => $column,
             'values' => [],
             'boolean' => $boolean,
             'not' => $not,
         ];
-        $this->wheres[$index]['values'] = $values;
+        $where['values'] = $values;
+        $this->wheres[] = $where;
         $this->bindings[] = $values[0];
         $this->bindings[] = $values[1];
 
@@ -1736,15 +1736,15 @@ class QueryBuilder
         $boolean = $this->normalizeBoolean($boolean);
         $this->validateColumnIdentifier($column, false);
 
-        $index = count($this->wheres);
-        $this->wheres[] = [
+        $where = [
             'type' => 'in',
             'column' => $column,
             'values' => [],
             'boolean' => $boolean,
             'not' => $not,
         ];
-        $this->wheres[$index]['values'] = $values;
+        $where['values'] = $values;
+        $this->wheres[] = $where;
         if ($values !== []) {
             $this->bindings = \array_merge($this->bindings, $values);
         }
