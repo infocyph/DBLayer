@@ -10,7 +10,7 @@ use Infocyph\DBLayer\Exceptions\TransactionException;
 /** @throws RuntimeException */
 function nativeSqlServerWaitMarker(string $path, int $seconds): void
 {
-    $deadline = microtime(true) + $seconds;
+    $deadline = microtime(true) + (float) $seconds;
     do {
         clearstatcache(true, $path);
         if (is_file($path)) {
@@ -31,6 +31,14 @@ function nativeSqlServerMark(string $path): void
     }
 }
 
+/** @throws RuntimeException */
+function nativeSqlServerAssertIdle(Connection $connection): void
+{
+    if ($connection->transactionLevel() !== 0) {
+        throw new RuntimeException('SQL Server reconciliation left a transaction open.');
+    }
+}
+
 /** @throws Throwable */
 function nativeSqlServerLedgerMatches(Connection $reference): bool
 {
@@ -41,15 +49,15 @@ function nativeSqlServerLedgerMatches(Connection $reference): bool
 }
 
 /** @throws Throwable */
-function nativeSqlServerObserve(Connection $reference, string $root): void
+function nativeSqlServerObserve(Connection $reference): void
 {
-    nativeSqlServerWaitMarker($root . '/response-held', 40);
+    nativeSqlServerWaitMarker('response-held', 40);
     $reference->getPdo()->exec('SET LOCK_TIMEOUT 1000');
-    $deadline = microtime(true) + 12;
+    $deadline = microtime(true) + 12.0;
     do {
         try {
             if (nativeSqlServerLedgerMatches($reference)) {
-                nativeSqlServerMark($root . '/commit-observed');
+                nativeSqlServerMark('commit-observed');
                 fwrite(STDOUT, "Independent SQL Server observer verified committed ledger and balances\n");
 
                 return;
@@ -65,7 +73,7 @@ function nativeSqlServerObserve(Connection $reference, string $root): void
 }
 
 /** @throws Throwable */
-function nativeSqlServerCommitLoss(Connection $reference, Connection $connection, string $root): void
+function nativeSqlServerCommitLoss(Connection $reference, Connection $connection): void
 {
     $reference->statement('CREATE TABLE commit_fault_ledger (id integer primary key, amount integer not null)');
     $reference->statement('CREATE TABLE commit_fault_balances (id integer primary key, balance integer not null)');
@@ -80,7 +88,7 @@ function nativeSqlServerCommitLoss(Connection $reference, Connection $connection
     $effects = 0;
     $failed = false;
     try {
-        $connection->transaction(static function (Connection $active) use (&$attempts, &$effects, $root): void {
+        $connection->transaction(static function (Connection $active) use (&$attempts, &$effects): void {
             ++$attempts;
             $active->table('commit_fault_ledger')->insert(['id' => $attempts, 'amount' => 10]);
             $active->table('commit_fault_balances')->where('id', 1)->update(['balance' => 90]);
@@ -88,14 +96,14 @@ function nativeSqlServerCommitLoss(Connection $reference, Connection $connection
             $active->afterCommit(static function () use (&$effects): void {
                 ++$effects;
             });
-            nativeSqlServerMark($root . '/arm');
-            nativeSqlServerWaitMarker($root . '/armed', 10);
+            nativeSqlServerMark('arm');
+            nativeSqlServerWaitMarker('armed', 10);
         }, 3);
     } catch (TransactionException) {
         $failed = true;
     }
 
-    nativeSqlServerWaitMarker($root . '/ack-dropped', 1);
+    nativeSqlServerWaitMarker('ack-dropped', 1);
     if (!$failed || $attempts !== 1 || $effects !== 0 || $connection->isConnected()
         || $connection->transactionLevel() !== 0 || !nativeSqlServerLedgerMatches($reference)) {
         throw new RuntimeException('SQL Server uncertain COMMIT outcome, callback replay or cleanup mismatch.');
@@ -104,24 +112,21 @@ function nativeSqlServerCommitLoss(Connection $reference, Connection $connection
     $result = $connection->transaction(static function (Connection $active): bool {
         return nativeSqlServerLedgerMatches($active);
     });
-    if ($result !== true || $connection->transactionLevel() !== 0) {
+    if ($result !== true) {
         throw new RuntimeException('SQL Server idempotent reconciliation after reconnect failed.');
     }
+
+    nativeSqlServerAssertIdle($connection);
 
     fwrite(STDOUT, "Encrypted SQL Server COMMIT response lost: one durable row, correct balances, no replay or callback, detached and reusable handle\n");
 }
 
 $port = getenv('DBLAYER_TEST_COMMIT_PORT');
-$root = getenv('DBLAYER_TEST_COMMIT_ROOT');
 $password = getenv('DBLAYER_TEST_MSSQL_PASSWORD');
 $mode = getenv('DBLAYER_TEST_COMMIT_MODE');
-if ($port === false || !ctype_digit($port) || $root === false || $password === false
+if ($port === false || !ctype_digit($port) || $password === false
     || !in_array($mode, ['worker', 'observe'], true)) {
     throw new RuntimeException('Missing native SQL Server fault configuration.');
-}
-$root = realpath($root);
-if ($root === false || !is_dir($root)) {
-    throw new RuntimeException('Invalid native SQL Server fault directory.');
 }
 
 $config = [
@@ -139,11 +144,11 @@ $config = [
 $reference = new Connection(ConnectionConfig::fromArray($config), 'sqlserver-commit-reference');
 try {
     if ($mode === 'observe') {
-        nativeSqlServerObserve($reference, $root);
+        nativeSqlServerObserve($reference);
     } else {
         $connection = new Connection(ConnectionConfig::fromArray(array_replace($config, ['port' => (int) $port])), 'sqlserver-commit-fault');
         try {
-            nativeSqlServerCommitLoss($reference, $connection, $root);
+            nativeSqlServerCommitLoss($reference, $connection);
         } finally {
             $connection->disconnect();
         }
