@@ -87,6 +87,7 @@ trait QueryBuilderKeysetPagination
     /**
      * @param list<array{column:string,direction:string}> $orders
      * @param list<bool|float|int|string> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function applyCursorSeek(
         QueryBuilder $query,
@@ -136,6 +137,7 @@ trait QueryBuilderKeysetPagination
 
     /**
      * @param list<array<string,mixed>> $results
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function chunkCursorValue(array $results, string $column, mixed $previous): mixed
     {
@@ -162,6 +164,7 @@ trait QueryBuilderKeysetPagination
 
     /**
      * @param list<array{column:string,direction:string}> $orders
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function cursorBaseQuery(array $orders): QueryBuilder
     {
@@ -218,6 +221,9 @@ trait QueryBuilderKeysetPagination
         return \substr(\hash('sha256', \implode("\0", $parts)), 0, 32);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function cursorResultKey(string $column): string
     {
         $selected = [];
@@ -283,6 +289,7 @@ trait QueryBuilderKeysetPagination
     /**
      * @param array<string,mixed> $row
      * @param list<array{column:string,direction:string}> $orders
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function encodeCursorForRow(
         array $row,
@@ -322,6 +329,7 @@ trait QueryBuilderKeysetPagination
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function fetchChunkById(
         int $chunkSize,
@@ -364,6 +372,7 @@ trait QueryBuilderKeysetPagination
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
      * @return Generator<array{0:list<array<string,mixed>>,1:int}>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function keysetChunks(
         int $chunkSize,
@@ -402,6 +411,9 @@ trait QueryBuilderKeysetPagination
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function normalizeKeysetDirection(string $direction): string
     {
         $direction = \strtolower($direction);
@@ -415,6 +427,7 @@ trait QueryBuilderKeysetPagination
 
     /**
      * @return list<array{column:string,direction:string}>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function resolveCursorOrders(string $uniqueColumn, ?string $direction): array
     {

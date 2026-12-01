@@ -97,7 +97,10 @@ abstract class TableRepository implements JsonSerializable
         };
     }
 
-    /** @param array<int,mixed> $arguments */
+    /**
+     * @param array<int,mixed> $arguments
+     * @throws \BadMethodCallException
+     */
     public static function __callStatic(string $method, array $arguments): mixed
     {
         $query = static::query();
@@ -132,11 +135,17 @@ abstract class TableRepository implements JsonSerializable
         return static::repository($connection)->builder();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function connection(?string $connection = null): Connection
     {
         return DB::connection(static::resolveConnectionName($connection));
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public static function definition(): RepositoryDefinition
     {
         $class = static::class;
@@ -176,7 +185,10 @@ abstract class TableRepository implements JsonSerializable
         unset(self::$definitionCache[static::class]);
     }
 
-    /** Convert a supplied identifier using the configured connection and scopes. */
+    /**
+     * Convert a supplied identifier using the configured connection and scopes.
+     * @throws \InvalidArgumentException
+     */
     public static function fromBoundValue(mixed $value): static
     {
         if ($value instanceof static) {
@@ -234,7 +246,10 @@ abstract class TableRepository implements JsonSerializable
         return static::configureRepository($repository);
     }
 
-    /** @param array<int,mixed> $bindings */
+    /**
+     * @param array<int,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function sqlScalar(string $query, array $bindings = [], ?string $connection = null): mixed
     {
         return DB::scalar($query, $bindings, static::resolveConnectionName($connection));
@@ -243,13 +258,18 @@ abstract class TableRepository implements JsonSerializable
     /**
      * @param array<int,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function sqlSelect(string $query, array $bindings = [], ?string $connection = null): array
     {
         return DB::select($query, $bindings, static::resolveConnectionName($connection));
     }
 
-    /** @param array<int,mixed> $bindings */
+    /**
+     * @param array<int,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function sqlStatement(string $query, array $bindings = [], ?string $connection = null): bool
     {
         return DB::statement($query, $bindings, static::resolveConnectionName($connection));
@@ -260,6 +280,10 @@ abstract class TableRepository implements JsonSerializable
         return static::definition()->table;
     }
 
+    /**
+     * @throws \Throwable
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function transaction(callable $callback, int $attempts = 1, ?string $connection = null): mixed
     {
         return DB::transaction($callback, $attempts, static::resolveConnectionName($connection));
@@ -373,6 +397,9 @@ abstract class TableRepository implements JsonSerializable
         return [];
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     protected static function primaryKeyName(): string
     {
         $primaryKey = trim(static::$primaryKey);
@@ -398,6 +425,9 @@ abstract class TableRepository implements JsonSerializable
         return $connection ?? static::connectionName();
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     protected static function tableName(): string
     {
         $table = trim(static::$table);
@@ -451,7 +481,10 @@ abstract class TableRepository implements JsonSerializable
         }
     }
 
-    /** @param array<int|string,mixed> $arguments */
+    /**
+     * @param array<int|string,mixed> $arguments
+     * @throws \InvalidArgumentException
+     */
     private function updateRecord(array $arguments): bool
     {
         if (count($arguments) !== 1) {

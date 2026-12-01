@@ -5,9 +5,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07g. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07h. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
-**Current checkpoint:** B07g implemented; latest verified analyzer checkpoint B07f (`e30c272`): PHPStan 26, Psalm 768, 571 other issues ([PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46562918054/job/142354948076)). All six functional QA cells, three microbenchmarks, clean install, docs and smoke passed at B07f; security report skipped after analysis failure; release performance running at snapshot. B07g hosted verification pending.
+**Current checkpoint:** B07h implemented; latest verified analyzer checkpoint B07g (`9985718`): PHPStan 0, Psalm 764, 571 other issues ([PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46564671231/job/142360595464)). Clean install, docs, smoke and all three microbenchmarks passed at B07g; functional QA and release performance were running at snapshot. B07h hosted verification pending.
 
 ### Hosted evidence
 
@@ -31,7 +31,7 @@ Latest verified reduction since B06o: PHPStan 549 (93.7%); Psalm errors 150. B07
 
 ### Remaining gates / execution queue
 
-- [ ] Finish PHPStan (26 last verified at B07f; B07g targets all 26); retain intentional invalid-input and runtime contract tests; reduce QueryBuilder complexity without public API break.
+- [ ] Keep PHPStan green (0 at B07g PHP 8.6; full latest-head matrix verification required); retain intentional invalid-input and runtime contract tests; reduce QueryBuilder complexity without public API break.
 - [ ] Finish Psalm in 50–100-site logical batches: independent type/operand/contract defects, then actual exception propagation; remeasure after every batch. Do not treat estimated targets as resolved.
 - [ ] Resolve and qualify DBL-001 recursive CTE prefix/consumer migration, DBL-002 projection contract, DBL-003 native uncertain-commit/lease, proxy session/transaction and TLS evidence; DBL-004 native regression breadth; DBL-005 Foundation-owned issues remain outside scope.
 - [ ] Complete PHPForge structural/reduction, hot-path and documentation audit.
@@ -119,3 +119,5 @@ Latest verified reduction since B06o: PHPStan 549 (93.7%); Psalm errors 150. B07
 EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, native semantics and regression thresholds. CORE-01/FLOW-02: fix root causes without suppressions. DATA-01/02, OPS-01/02/05: uncertain transaction cleanup and resource state; verify synthetic and native failures, durable effects, no replay and lease isolation. COMPAT-01: PHPForge defaults and 8.6 standalone workflows. STRUCT-01/03/05/11, PERF-01/03/07: pending full source/measurement review. All other applicable rule families pending detailed audit. No merge, release or external repository edits authorized.
 
 - [x] B07g: target all 26 B07f PHPStan findings. Preserve runtime type assertions via a shared test boundary and preserve deliberately malformed input tests through reflection invocation. Move cohesive pluck/qualified-label behavior to existing QueryBuilderResults (no new production types or intended behavior change). Hosted complexity, analysis, formatting, QA and performance verification pending.
+
+- [x] B07h: 65 B07g exception propagation sites across 43 existing repository, keyset and table-repository method contracts. Exact reported exceptions only; no catches, suppressions, or runtime changes. Hosted verification pending; newly exposed callers remain in queue.

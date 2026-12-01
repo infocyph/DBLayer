@@ -259,7 +259,10 @@ abstract class Repository
         return $inserted;
     }
 
-    /** Opt repository reads into CacheLayer-backed result caching. */
+    /**
+     * Opt repository reads into CacheLayer-backed result caching.
+     * @throws \InvalidArgumentException
+     */
     public function cacheFor(DateInterval|int|null $ttl): static
     {
         if (is_int($ttl) && $ttl < 1) {
@@ -277,6 +280,7 @@ abstract class Repository
      *
      * @param callable(list<array<string,mixed>>,int):bool $callback
      * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function chunk(int $count, callable $callback, ?callable $scope = null): bool
     {
@@ -333,7 +337,10 @@ abstract class Repository
         return $this;
     }
 
-    /** @param callable(QueryBuilder):void|null $scope */
+    /**
+     * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function count(?callable $scope = null): int
     {
         $query = $this->applyScope(
@@ -378,7 +385,10 @@ abstract class Repository
         return $this->castRows($query->cursor($fetchMode));
     }
 
-    /** @param callable(QueryBuilder):void|null $scope */
+    /**
+     * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function cursorPaginate(
         ?int $perPage = null,
         ?string $cursor = null,
@@ -399,6 +409,9 @@ abstract class Repository
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function deleteById(mixed $id): int
     {
         $this->runVoidHooks('beforeDelete', ['id' => $id, 'soft' => $this->softDeletes]);
@@ -456,7 +469,10 @@ abstract class Repository
         return $this;
     }
 
-    /** @param callable(QueryBuilder):void|null $scope */
+    /**
+     * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function exists(?callable $scope = null): bool
     {
         $query = $this->applyScope(
@@ -470,6 +486,7 @@ abstract class Repository
     /**
      * @param list<Expression|string> $columns
      * @return array<string,mixed>|null
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function find(mixed $id, array $columns = ['*']): ?array
     {
@@ -495,6 +512,7 @@ abstract class Repository
      * @param list<mixed> $ids
      * @param list<Expression|string> $columns
      * @return Collection<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function findMany(array $ids, array $columns = ['*']): Collection
     {
@@ -529,6 +547,7 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
      * @return array<string,mixed>|null
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function first(?callable $scope = null, array $columns = ['*']): ?array
     {
@@ -576,6 +595,7 @@ abstract class Repository
      * @param array<string,mixed> $attributes
      * @param array<string,mixed> $values
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function firstOrCreate(array $attributes, array $values = []): array
     {
@@ -608,6 +628,9 @@ abstract class Repository
         return $fallback ?? $this->applyTenantAttributes($payload);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function forceDeleteById(mixed $id): int
     {
         $this->runVoidHooks('beforeDelete', ['id' => $id, 'force' => true]);
@@ -751,6 +774,9 @@ abstract class Repository
         return new Collection($mapped);
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function on(string $event, callable $callback): static
     {
         if (!array_key_exists($event, $this->hooks)) {
@@ -773,7 +799,10 @@ abstract class Repository
         return $this;
     }
 
-    /** @param callable(QueryBuilder):void|null $scope */
+    /**
+     * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function paginate(?int $perPage = null, ?int $page = null, ?callable $scope = null): LengthAwarePaginator
     {
         $perPage = $this->resolvePerPage($perPage);
@@ -806,6 +835,9 @@ abstract class Repository
         return $this->results->processKeyValue($rows, $keyColumn, $column);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function restoreById(mixed $id): int
     {
         if (!$this->softDeletes) {
@@ -901,7 +933,10 @@ abstract class Repository
         return $this->updatePreparedById($id, $payload);
     }
 
-    /** @param array<string,mixed> $values */
+    /**
+     * @param array<string,mixed> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function updateByIdWithVersion(
         mixed $id,
         array $values,
@@ -972,6 +1007,7 @@ abstract class Repository
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
      * @param list<string> $uniqueBy
      * @param list<string>|null $update
+     * @throws \InvalidArgumentException
      */
     public function upsert(array $values, array $uniqueBy, ?array $update = null): bool
     {
@@ -1005,6 +1041,9 @@ abstract class Repository
         return $this->query()->upsert($payload, $uniqueBy, $update);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function value(string $column, ?callable $scope = null): mixed
     {
         $query = $this->applyScope(
@@ -1051,7 +1090,10 @@ abstract class Repository
         yield from $this->stream($scope, $fetchMode);
     }
 
-    /** @param array<string,mixed> $attributes */
+    /**
+     * @param array<string,mixed> $attributes
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     protected function applyAttributes(QueryBuilder $query, array $attributes): QueryBuilder
     {
         foreach ($attributes as $column => $value) {
@@ -1062,6 +1104,9 @@ abstract class Repository
         return $query;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     protected function applyRepositoryConstraints(QueryBuilder $query): QueryBuilder
     {
         foreach ($this->globalScopes as $scope) {
@@ -1112,6 +1157,9 @@ abstract class Repository
         return 'id';
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     protected function query(): QueryBuilder
     {
         $query = $this->applyRepositoryConstraints(
@@ -1160,7 +1208,10 @@ abstract class Repository
         }
     }
 
-    /** Ensure offset pagination is deterministic and valid on every driver. */
+    /**
+     * Ensure offset pagination is deterministic and valid on every driver.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function ensurePaginationOrder(QueryBuilder $query): QueryBuilder
     {
         if ($query->getComponents()['orders'] === []) {
@@ -1224,6 +1275,9 @@ abstract class Repository
         return $ordered;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function resolvePerPage(?int $perPage): int
     {
         $perPage ??= $this->defaultPerPage();
@@ -1261,7 +1315,10 @@ abstract class Repository
         return $unique;
     }
 
-    /** @param array<string,mixed> $payload */
+    /**
+     * @param array<string,mixed> $payload
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function updatePreparedById(mixed $id, array $payload): int
     {
         $affected = $this->queryWithoutSoftDeletes()
