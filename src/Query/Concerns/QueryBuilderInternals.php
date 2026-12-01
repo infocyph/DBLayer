@@ -64,6 +64,7 @@ trait QueryBuilderInternals
 
         $this->type = 'select';
         $this->columns = $resolvedColumns;
+        unset($this->bindingBuckets['select']);
 
         return $this;
     }

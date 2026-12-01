@@ -425,3 +425,32 @@ it('keeps bound predicate values and public component snapshots separate from ex
         ->and($query->toSql())->not->toContain($value)
         ->and($query->pluck('label'))->toBe([$value]);
 })->with('dblayer_drivers');
+
+it('replaces projection and source bindings without changing the original cloned query', function (string $driver): void {
+    $connection = 'replacement_bindings_' . $driver;
+    dblayerAddConnectionForDriver($driver, $connection);
+    $schemaDriver = dblayerConnectionDriver($connection);
+    $table = dblayerTable('replacement_bindings');
+    DB::statement(sprintf('create table %s (%s, score integer not null)', $table, dblayerAutoIncrementPrimaryKey($schemaDriver)), [], $connection);
+    DB::table($table, $connection)->insert([['score' => 10], ['score' => 20]]);
+
+    $source = DB::table($table, $connection)->select('score')->where('score', '>=', 10);
+    $original = DB::table($table, $connection)->fromSub($source, 'derived')
+        ->selectRaw('score + ? AS score', [100])
+        ->where('score', '=', 20);
+    $replacement = $original->cloneBuilder()->select('score')->from($table);
+
+    expect($original->getBindings())->toBe([100, 10, 20])
+        ->and($replacement->getBindings())->toBe([20])
+        ->and($replacement->get())->toHaveCount(1);
+
+    $newSource = DB::table($table, $connection)->select('score')->where('score', '>=', 20);
+    $replacement->fromSub($source, 'derived')->fromSub($newSource, 'derived');
+    expect($replacement->getBindings())->toBe([20, 20])
+        ->and($replacement->get())->toHaveCount(1);
+
+    $replacement->fromSub('select score from ' . $table . ' where score >= ?', 'derived', [15]);
+    expect($replacement->getBindings())->toBe([15, 20])
+        ->and($replacement->get())->toHaveCount(1)
+        ->and($original->getBindings())->toBe([100, 10, 20]);
+})->with('dblayer_drivers');
