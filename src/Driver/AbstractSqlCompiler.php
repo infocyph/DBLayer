@@ -113,6 +113,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return 'GROUP BY ' . implode(', ', array_map($this->wrapColumnIdentifier(...), $payload->groups));
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function compileHavings(QueryPayload $payload): string
     {
         if ($payload->havings === []) {
@@ -135,7 +138,10 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return implode(' ', $segments);
     }
 
-    /** @return array{0:string,1:list<mixed>} */
+    /**
+     * @return array{0:string,1:list<mixed>}
+     * @throws \LogicException
+     */
     protected function compileInsert(QueryPayload $payload): array
     {
         [$sql, $bindings] = MutationCompiler::compileInsert(
@@ -156,6 +162,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return [$sql, $bindings];
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function compileInsertIgnore(string $insertSql): string
     {
         throw new LogicException('INSERT IGNORE is not supported by this SQL compiler.');
@@ -198,7 +207,10 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return 'ORDER BY ' . implode(', ', $segments);
     }
 
-    /** @param list<string> $returning */
+    /**
+     * @param list<string> $returning
+     * @throws \LogicException
+     */
     protected function compileReturning(string $sql, array $returning): string
     {
         throw new LogicException('RETURNING is not supported by this SQL compiler.');
@@ -251,7 +263,10 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $this->truncateStatementForTable($this->wrapTableIdentifier($this->requireTable($payload)));
     }
 
-    /** @return array{0:string,1:list<mixed>} */
+    /**
+     * @return array{0:string,1:list<mixed>}
+     * @throws \LogicException
+     */
     protected function compileUpdate(QueryPayload $payload): array
     {
         [$sql, $bindings] = MutationCompiler::compileUpdate(
@@ -271,6 +286,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
     /**
      * @param list<string> $uniqueBy
      * @param list<string> $update
+     * @throws \LogicException
      */
     protected function compileUpsert(string $insertSql, array $uniqueBy, array $update): string
     {
@@ -282,6 +298,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $expression->getValue();
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function requireTable(QueryPayload $payload): string
     {
         $table = trim((string) $payload->table);

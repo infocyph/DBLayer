@@ -21,6 +21,7 @@ final readonly class WindowExpression
     /**
      * @param array<int,mixed> $partitionBy
      * @param array<int,mixed> $orderBy
+     * @throws \LogicException
      */
     public function __construct(
         public string|Expression $function,
@@ -61,6 +62,9 @@ final readonly class WindowExpression
         $this->orderBy = $normalizedOrders;
     }
 
+    /**
+     * @throws \LogicException
+     */
     private static function normalizeIdentifier(mixed $identifier, string $context): string
     {
         if (!is_string($identifier) || preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/D', $identifier) !== 1) {

@@ -12,6 +12,7 @@ final class SQLServerBindingInterpolator
 {
     /**
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public static function interpolate(PDO $pdo, string $sql, array $bindings): string
     {
@@ -201,6 +202,7 @@ final class SQLServerBindingInterpolator
     /**
      * @param array<int|string,mixed> $bindings
      * @return array{positional:list<string>,named:array<string,string>}
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private static function quotedBindings(PDO $pdo, array $bindings): array
     {

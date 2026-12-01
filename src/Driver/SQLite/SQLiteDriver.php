@@ -37,6 +37,9 @@ final class SQLiteDriver extends AbstractPdoDriver
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     #[\Override]
     public function compileExplain(
         string $sql,
@@ -59,6 +62,7 @@ final class SQLiteDriver extends AbstractPdoDriver
 
     /**
      * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     #[\Override]
     public function validateConfig(array $config): void

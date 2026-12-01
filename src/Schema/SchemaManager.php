@@ -28,6 +28,9 @@ final readonly class SchemaManager
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function create(string $table, callable $definition): void
     {
@@ -37,6 +40,9 @@ final readonly class SchemaManager
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function drop(string $table): void
     {
@@ -80,6 +86,9 @@ final readonly class SchemaManager
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function dropIfExists(string $table): void
     {
@@ -122,6 +131,9 @@ final readonly class SchemaManager
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function rename(string $from, string $to): void
     {
@@ -136,6 +148,9 @@ final readonly class SchemaManager
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function table(string $table, callable $definition): void
     {
@@ -228,6 +243,7 @@ final readonly class SchemaManager
     /**
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function readSchemaRows(string $sql, array $bindings): array
     {

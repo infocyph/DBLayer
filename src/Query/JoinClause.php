@@ -81,6 +81,7 @@ final class JoinClause
 
     /**
      * Create a new join clause instance.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function __construct(string $table, string $type = 'inner', ?string $alias = null)
     {
@@ -270,6 +271,7 @@ final class JoinClause
 
     /**
      * Validate and normalize a comparison operator.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function assertValidOperator(string $operator): string
     {
@@ -283,6 +285,9 @@ final class JoinClause
         return $normalized;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function normalizeBoolean(string $boolean): string
     {
         $boolean = strtolower(trim($boolean));
@@ -296,6 +301,7 @@ final class JoinClause
 
     /**
      * Validate join column identifier.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function validateColumnIdentifier(string $column): void
     {
@@ -308,6 +314,7 @@ final class JoinClause
 
     /**
      * Validate join table identifier.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function validateTableIdentifier(string $table): void
     {

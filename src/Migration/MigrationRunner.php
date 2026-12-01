@@ -33,6 +33,8 @@ final class MigrationRunner
      * @param iterable<Migration> $migrations
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
     public function __construct(
         private readonly Connection $connection,
@@ -254,6 +256,7 @@ final class MigrationRunner
     /**
      * @return list<string>
      * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function applyPending(?LockHandle $handle, bool $step = false): array
     {
