@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/ReleaseEvidencePaths.php';
+
 final class ReleaseHostComparator
 {
     public function __construct(
@@ -55,7 +57,7 @@ final class ReleaseHostComparator
         ];
 
         $encoded = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        if (file_put_contents($this->outputFile, $encoded . PHP_EOL) === false) {
+        if (file_put_contents(ReleaseEvidencePaths::evidence($this->outputFile), $encoded . PHP_EOL) === false) {
             throw new RuntimeException("Unable to write comparison result: {$this->outputFile}");
         }
 
@@ -342,7 +344,7 @@ final class ReleaseHostComparator
      */
     private function readResult(string $file): array
     {
-        $contents = file_get_contents($file);
+        $contents = file_get_contents(ReleaseEvidencePaths::evidence($file, true));
         if (!is_string($contents) || $contents === '') {
             throw new RuntimeException("Unable to read workload result: {$file}");
         }
@@ -428,7 +430,7 @@ if ($options === false) {
 (new ReleaseHostComparator(
     releaseCompareRequiredOption($options, 'baseline'),
     releaseCompareRequiredOption($options, 'candidate'),
-    releaseCompareRequiredOption($options, 'output'),
+    ReleaseEvidencePaths::evidence(releaseCompareRequiredOption($options, 'output')),
     max(0.0, (float) releaseCompareNumericOption($options, 'max-regression', 2.0)),
     releaseCompareRequiredOption($options, 'baseline-revision'),
     releaseCompareRequiredOption($options, 'candidate-revision'),

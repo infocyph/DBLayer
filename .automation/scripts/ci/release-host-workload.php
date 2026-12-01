@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 
+require_once __DIR__ . '/ReleaseEvidencePaths.php';
 require_once __DIR__ . '/ReleaseHostResources.php';
 require_once __DIR__ . '/ReleaseHostStartBarrier.php';
 require_once __DIR__ . '/ReleaseRepositoryWorkload.php';
@@ -48,12 +49,7 @@ final class ReleaseHostWorkload
      */
     public function run(): void
     {
-        $autoload = $this->project . '/vendor/autoload.php';
-        if (!is_file($autoload)) {
-            throw new RuntimeException("Missing target autoloader: {$autoload}");
-        }
-
-        require_once $autoload;
+        require_once ReleaseEvidencePaths::autoload($this->project);
 
         if (!function_exists('pcntl_fork')) {
             throw new RuntimeException('The release workload requires ext-pcntl.');
@@ -89,7 +85,7 @@ final class ReleaseHostWorkload
         ];
 
         $encoded = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        if (file_put_contents($this->output, $encoded . PHP_EOL) === false) {
+        if (file_put_contents(ReleaseEvidencePaths::evidence($this->output), $encoded . PHP_EOL) === false) {
             throw new RuntimeException("Unable to write workload result: {$this->output}");
         }
     }
@@ -624,13 +620,9 @@ $options = getopt('', ['project:', 'output:', 'duration::', 'trials::', 'concurr
 if ($options === false) {
     throw new InvalidArgumentException('Unable to parse command-line options.');
 }
-$projectOption = releaseHostRequiredOption($options, 'project');
-$project = realpath($projectOption);
-if (!is_string($project)) {
-    throw new InvalidArgumentException("Project path does not exist: {$projectOption}");
-}
+$project = ReleaseEvidencePaths::project(releaseHostRequiredOption($options, 'project'));
 
-$output = releaseHostRequiredOption($options, 'output');
+$output = ReleaseEvidencePaths::evidence(releaseHostRequiredOption($options, 'output'));
 $duration = max(1.0, (float) releaseHostNumericOption($options, 'duration', 3.0));
 $trials = max(1, (int) releaseHostNumericOption($options, 'trials', 3));
 $concurrency = explode(',', releaseHostRequiredOption($options + ['concurrency' => '1,2,4'], 'concurrency'));

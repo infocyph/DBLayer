@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Local-only paths for the matched release checkout and generated JSON evidence.
+ */
+final class ReleaseEvidencePaths
+{
+    /**
+     * @throws InvalidArgumentException
+     */
+    public static function project(string $path): string
+    {
+        $root = dirname(__DIR__, 3);
+        $resolved = realpath($path);
+
+        if ($resolved === $root) {
+            return $root;
+        }
+
+        if (basename($root) === 'candidate') {
+            $baseline = dirname($root) . '/baseline';
+            if ($resolved === $baseline && !is_link($baseline)) {
+                return $baseline;
+            }
+        }
+
+        throw new InvalidArgumentException('Project must be the current or matched baseline checkout.');
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
+    public static function autoload(string $project): string
+    {
+        $root = self::project($project);
+        $path = $root . '/vendor/autoload.php';
+
+        if (!is_file($path) || realpath($path) !== $path) {
+            throw new InvalidArgumentException('Missing or redirected target autoloader.');
+        }
+
+        return $path;
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
+    public static function evidence(string $path, bool $mustExist = false): string
+    {
+        if (str_contains($path, ':') || str_contains($path, "\0")) {
+            throw new InvalidArgumentException('Evidence must be a local JSON file.');
+        }
+
+        $directory = realpath(dirname($path));
+        $name = basename($path);
+        if ($directory === false || preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]*\.json\z/D', $name) !== 1) {
+            throw new InvalidArgumentException('Invalid evidence file path.');
+        }
+
+        $root = dirname(__DIR__, 3);
+        $workspace = basename($root) === 'candidate' ? dirname($root) : $root;
+        $evidence = $workspace . '/release-evidence';
+        $temp = realpath(sys_get_temp_dir());
+
+        $workspacePath = $directory === $evidence || $directory === $evidence . '/pairs';
+        $testPath = $temp !== false && (
+            ($directory === $temp && preg_match('/\Adblayer-(?:repository-host|soak-test)-[a-f0-9]{12}\.json\z/D', $name) === 1)
+            || (dirname($directory) === $temp && preg_match('/\Adblayer-evidence-[a-f0-9]{12}\z/D', basename($directory)) === 1)
+        );
+
+        $resolved = $directory . '/' . $name;
+        if ((!$workspacePath && !$testPath) || is_link($resolved)
+            || (file_exists($resolved) && !is_file($resolved))
+            || ($mustExist && !is_file($resolved))) {
+            throw new InvalidArgumentException('Evidence path is outside the approved local files.');
+        }
+
+        return $resolved;
+    }
+}

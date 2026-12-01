@@ -57,6 +57,7 @@
     },
     "autoload-dev": {
         "classmap": [
+            ".automation/scripts/ci/ReleaseEvidencePaths.php",
             ".automation/scripts/ci/ReleaseHostResources.php",
             ".automation/scripts/ci/ReleaseHostStartBarrier.php",
             "tests/"

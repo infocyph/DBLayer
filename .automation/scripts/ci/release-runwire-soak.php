@@ -16,6 +16,7 @@ use Infocyph\Runwire\Runtime\Enum\RuntimeDriver;
 use Infocyph\Runwire\RuntimeCapabilities;
 use Infocyph\Runwire\RuntimeContext;
 
+require_once __DIR__ . '/ReleaseEvidencePaths.php';
 require_once __DIR__ . '/ReleaseHostResources.php';
 
 final class ReleaseRunwireSoak
@@ -68,12 +69,7 @@ final class ReleaseRunwireSoak
      */
     public function run(): void
     {
-        $autoload = $this->project . '/vendor/autoload.php';
-        if (!is_file($autoload)) {
-            throw new RuntimeException("Missing target autoloader: {$autoload}");
-        }
-
-        require_once $autoload;
+        require_once ReleaseEvidencePaths::autoload($this->project);
 
         $this->startedNanoseconds = hrtime(true);
         $this->initialOpenSockets = ReleaseHostResources::snapshot(ReleaseHostResources::pid())['sockets'];
@@ -159,7 +155,7 @@ final class ReleaseRunwireSoak
         ];
 
         $encoded = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        if (file_put_contents($this->output, $encoded . PHP_EOL) === false) {
+        if (file_put_contents(ReleaseEvidencePaths::evidence($this->output), $encoded . PHP_EOL) === false) {
             throw new RuntimeException("Unable to write Runwire soak result: {$this->output}");
         }
 
@@ -748,15 +744,11 @@ $options = getopt('', ['project:', 'output:', 'requests::', 'concurrency::', 'du
 if ($options === false) {
     throw new InvalidArgumentException('Unable to parse command-line options.');
 }
-$projectOption = releaseSoakRequiredOption($options, 'project');
-$project = realpath($projectOption);
-if (!is_string($project)) {
-    throw new InvalidArgumentException("Project path does not exist: {$projectOption}");
-}
+$project = ReleaseEvidencePaths::project(releaseSoakRequiredOption($options, 'project'));
 
 (new ReleaseRunwireSoak(
     $project,
-    releaseSoakRequiredOption($options, 'output'),
+    ReleaseEvidencePaths::evidence(releaseSoakRequiredOption($options, 'output')),
     max(1_000, (int) releaseSoakNumericOption($options, 'requests', 3_000)),
     max(2, (int) releaseSoakNumericOption($options, 'concurrency', 4)),
     max(1.0, (float) releaseSoakNumericOption($options, 'duration', 300.0)),

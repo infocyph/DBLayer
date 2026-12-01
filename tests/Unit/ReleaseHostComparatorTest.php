@@ -146,3 +146,47 @@ it('rejects malformed JSON and nonfinite numeric evidence', function (bool $over
     [$exit] = dblayerCompareReleaseEvidence($evidence, $evidence, $raw);
     expect($exit)->not->toBe(0);
 })->with([false, true]);
+
+it('rejects remote and unrelated release evidence paths before reading them', function (): void {
+    $directory = sys_get_temp_dir() . '/dblayer-evidence-' . bin2hex(random_bytes(6));
+    mkdir($directory, 0700);
+    try {
+        $process = new Process([
+            PHP_BINARY, dirname(__DIR__, 2) . '/.automation/scripts/ci/compare-release-host-workload.php',
+            '--baseline=https://127.0.0.1/evidence.json',
+            '--candidate=' . $directory . '/candidate.json',
+            '--output=' . $directory . '/comparison.json',
+            '--baseline-revision=' . str_repeat('a', 40), '--candidate-revision=' . str_repeat('a', 40),
+        ]);
+        $process->run();
+        expect($process->isSuccessful())->toBeFalse()
+            ->and($process->getErrorOutput())->toContain('Evidence must be a local JSON file')
+            ->and(is_file($directory . '/comparison.json'))->toBeFalse();
+    } finally {
+        rmdir($directory);
+    }
+});
+
+it('rejects redirected JSON evidence files', function (): void {
+    $directory = sys_get_temp_dir() . '/dblayer-evidence-' . bin2hex(random_bytes(6));
+    mkdir($directory, 0700);
+    try {
+        file_put_contents($directory . '/original.json', '{}');
+        symlink($directory . '/original.json', $directory . '/baseline.json');
+        $process = new Process([
+            PHP_BINARY, dirname(__DIR__, 2) . '/.automation/scripts/ci/compare-release-host-workload.php',
+            '--baseline=' . $directory . '/baseline.json',
+            '--candidate=' . $directory . '/original.json',
+            '--output=' . $directory . '/comparison.json',
+            '--baseline-revision=' . str_repeat('a', 40), '--candidate-revision=' . str_repeat('a', 40),
+        ]);
+        $process->run();
+        expect($process->isSuccessful())->toBeFalse()
+            ->and($process->getErrorOutput())->toContain('Evidence path is outside')
+            ->and(is_file($directory . '/comparison.json'))->toBeFalse();
+    } finally {
+        unlink($directory . '/baseline.json');
+        unlink($directory . '/original.json');
+        rmdir($directory);
+    }
+});
