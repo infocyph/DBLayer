@@ -457,12 +457,14 @@ final readonly class QueryPayload
      */
     private static function normalizeStringKeyMap(array $values): array
     {
-        $normalized = ArrayNormalizer::stringKeyArray($values);
-        if ($normalized !== $values) {
-            throw new LogicException('QueryPayload associative components must use string keys.');
+        foreach (array_keys($values) as $key) {
+            if (!is_string($key)) {
+                throw new LogicException('QueryPayload associative components must use string keys.');
+            }
         }
 
-        return $normalized;
+        /** @var array<string,mixed> $values */
+        return $values;
     }
 
     /**

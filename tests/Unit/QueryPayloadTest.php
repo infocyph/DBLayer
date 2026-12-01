@@ -104,3 +104,20 @@ it('allows nullable fields to be explicitly cleared with with', function (): voi
         ->and($cleared->aggregate)->toBeNull()
         ->and($cleared->tableAlias)->toBeNull();
 });
+
+it('retains bound data separately from raw WHERE syntax during payload normalization', function (): void {
+    $value = "x' OR 1=1 --";
+    $payload = planV2QueryPayload(
+        wheres: [
+            ['type' => 'basic', 'column' => 'id', 'operator' => '=', 'value' => $value],
+            ['type' => 'raw', 'sql' => '1 = 1'],
+        ],
+        bindings: [$value],
+    );
+    $compiled = (new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler())->compile($payload);
+
+    expect($payload->wheres[0]['value'])->toBe($value)
+        ->and($compiled->bindings)->toBe([$value])
+        ->and($compiled->sql)->not->toContain($value)
+        ->and($compiled->sql)->toContain('1 = 1');
+});

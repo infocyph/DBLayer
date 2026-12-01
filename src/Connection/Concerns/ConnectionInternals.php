@@ -240,6 +240,12 @@ trait ConnectionInternals
             $payload = substr($payload, 0, $payloadBudget);
         }
 
+        // Validate the final comment after truncation: no SQL comment delimiters,
+        // quotes, control characters or other syntax can enter through metadata.
+        if (preg_match('/^[a-zA-Z0-9_.:@\/= -]*$/D', $payload) !== 1) {
+            return $sql;
+        }
+
         return '/* ' . $marker . $payload . ' */ ' . $sql;
     }
 

@@ -97,7 +97,7 @@ trait CompilesWhereClauses
     /** @param array<string,mixed> $where */
     protected function compileWhereRaw(array $where): string
     {
-        return $this->arrayString($where, 'sql');
+        return $this->stringValue($where['sql'] ?? null);
     }
 
     /**
