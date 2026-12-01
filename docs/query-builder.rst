@@ -162,7 +162,7 @@ Other advanced query helpers:
 
 - Subquery source: ``fromSub()``
 - Derived-table joins: ``joinSub()``, ``leftJoinSub()``, ``rightJoinSub()``
-- Window helper: ``selectWindow()``
+- Window helper: ``selectWindow()`` (structured parameterless functions or explicit ``Expression`` for other developer-owned SQL)
 - Upsert returning: ``upsertReturning()``
 - Native execution plans: ``explain()``
 - Structured source aliases: ``as()``

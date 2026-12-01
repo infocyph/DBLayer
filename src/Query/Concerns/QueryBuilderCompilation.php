@@ -49,7 +49,7 @@ trait QueryBuilderCompilation
             $this->validateRawFragment($functionSql);
         } else {
             $functionSql = strtolower(trim($functionExpression));
-            if (!in_array($functionSql, ['row_number()', 'rank()', 'dense_rank()', 'percent_rank()', 'cume_dist()'], true)) {
+            if (!in_array($functionSql, WindowExpression::PARAMETERLESS_FUNCTIONS, true)) {
                 throw QueryException::invalidParameter(
                     'functionExpression',
                     'Use a supported parameterless window function or an explicit Expression.',

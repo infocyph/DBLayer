@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Infocyph\DBLayer\Query\Core\QueryPayload;
 use Infocyph\DBLayer\Query\Core\QueryType;
+use Infocyph\DBLayer\Query\Core\WindowExpression;
 use Infocyph\DBLayer\Query\Expression;
 
 /**
@@ -157,4 +158,20 @@ it('escapes delimiter characters in direct structured identifier components', fu
         ->and($mysql->compile(planV2QueryPayload(columns: ['users.a`b']))->sql)->toBe('SELECT `users`.`a``b` FROM `users`')
         ->and($mariadb->compile(planV2QueryPayload(columns: ['users.a`b']))->sql)->toBe('SELECT `users`.`a``b` FROM `users`')
         ->and($sqlserver->compile(planV2QueryPayload(columns: ['users.a]b']))->sql)->toBe('SELECT [users].[a]]b] FROM [users]');
+});
+
+it('requires explicit raw expressions for nonstandard direct window functions', function (): void {
+    expect(fn() => new WindowExpression('sum(amount)', 'total', [], []))
+        ->toThrow(LogicException::class, 'supported parameterless window function');
+
+    $compiler = new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler();
+    $raw = new WindowExpression(new Expression('sum(amount)'), 'total', [], []);
+    $payload = planV2QueryPayload()->with(['columns' => [$raw]]);
+    expect($payload->containsRawFragments)->toBeTrue()
+        ->and($compiler->compile($payload)->sql)->toContain('sum(amount) OVER ()');
+
+    $structured = new WindowExpression('ROW_NUMBER()', 'row_num', [], []);
+    $structuredPayload = planV2QueryPayload()->with(['columns' => [$structured]]);
+    expect($structuredPayload->containsRawFragments)->toBeFalse()
+        ->and($compiler->compile($structuredPayload)->sql)->toContain('ROW_NUMBER() OVER ()');
 });

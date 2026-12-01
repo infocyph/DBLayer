@@ -12,6 +12,9 @@ use LogicException;
  */
 final readonly class WindowExpression
 {
+    /** @internal Supported structured, parameterless SQL window functions. */
+    public const array PARAMETERLESS_FUNCTIONS = ['row_number()', 'rank()', 'dense_rank()', 'percent_rank()', 'cume_dist()'];
+
     /** @var list<array{column:string,direction:string}> */
     public array $orderBy;
 
@@ -32,6 +35,9 @@ final readonly class WindowExpression
         $functionSql = $function instanceof Expression ? $function->getValue() : $function;
         if (trim($functionSql) === '') {
             throw new LogicException('Window function must not be empty.');
+        }
+        if (is_string($function) && !in_array(strtolower(trim($function)), self::PARAMETERLESS_FUNCTIONS, true)) {
+            throw new LogicException('Use a supported parameterless window function or an explicit Expression.');
         }
         if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $alias) !== 1) {
             throw new LogicException('Window alias must be a valid identifier.');
