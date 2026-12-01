@@ -188,6 +188,7 @@ abstract class TableRepository implements JsonSerializable
     /**
      * Convert a supplied identifier using the configured connection and scopes.
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\RecordNotFoundException
      */
     public static function fromBoundValue(mixed $value): static
     {
@@ -212,6 +213,10 @@ abstract class TableRepository implements JsonSerializable
         return new RepositoryPruner(static::class, $connection);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     public static function query(?string $connection = null): RepositoryQuery
     {
         $definition = static::definition();
@@ -230,6 +235,10 @@ abstract class TableRepository implements JsonSerializable
         return static::builder($connection);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     public static function repository(?string $connection = null): QueryRepository
     {
         $definition = static::definition();
@@ -275,6 +284,9 @@ abstract class TableRepository implements JsonSerializable
         return DB::statement($query, $bindings, static::resolveConnectionName($connection));
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public static function table(): string
     {
         return static::definition()->table;
@@ -313,6 +325,9 @@ abstract class TableRepository implements JsonSerializable
         );
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function getKey(): mixed
     {
         return $this->attributes[static::primaryKeyName()] ?? null;
@@ -336,7 +351,10 @@ abstract class TableRepository implements JsonSerializable
         return $this;
     }
 
-    /** Persist only explicit changes, using the existing write policies and hooks. */
+    /**
+     * Persist only explicit changes, using the existing write policies and hooks.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function save(): bool
     {
         $repository = static::repository();
@@ -449,6 +467,9 @@ abstract class TableRepository implements JsonSerializable
         return $column === '' ? $fallback : $column;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function deleteRecord(): bool
     {
         if (!$this->exists) {
@@ -464,6 +485,9 @@ abstract class TableRepository implements JsonSerializable
         return true;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function originalKey(): mixed
     {
         return $this->original[static::primaryKeyName()]

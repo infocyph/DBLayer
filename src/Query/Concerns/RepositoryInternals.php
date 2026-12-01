@@ -107,6 +107,7 @@ trait RepositoryInternals
      *
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
      */
     private function applyTenantAttributes(array $attributes): array
     {
@@ -355,6 +356,7 @@ trait RepositoryInternals
      *
      * @param string|callable(mixed):mixed|AttributeCast $cast
      * @param array<string,mixed> $context
+     * @throws \InvalidArgumentException
      */
     private function castValue(
         mixed $value,
@@ -461,6 +463,7 @@ trait RepositoryInternals
      * @param ReflectionClass<object> $reflection
      * @param class-string $className
      * @param array<string,mixed> $row
+     * @throws \InvalidArgumentException
      */
     private function instantiateDto(ReflectionClass $reflection, string $className, array $row): object
     {
@@ -483,6 +486,8 @@ trait RepositoryInternals
      *
      * @param class-string $className
      * @param array<string,mixed> $row
+     * @throws \InvalidArgumentException
+     * @throws \ReflectionException
      */
     private function mapRowIntoClass(string $className, array $row): object
     {
@@ -581,6 +586,7 @@ trait RepositoryInternals
 
     /**
      * Base query without soft-delete visibility constraints.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function queryWithoutSoftDeletes(): QueryBuilder
     {
@@ -603,6 +609,7 @@ trait RepositoryInternals
      *
      * @param array<string,mixed> $payload
      * @return array<string,mixed>|null
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function reloadCreatedRow(array $payload): ?array
     {

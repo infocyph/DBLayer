@@ -62,7 +62,10 @@ final class RepositoryQuery
         private readonly RepositoryDefinition $definition,
     ) {}
 
-    /** @param array<int,mixed> $arguments */
+    /**
+     * @param array<int,mixed> $arguments
+     * @throws \BadMethodCallException
+     */
     public function __call(string $method, array $arguments): mixed
     {
         if ($this->isBlockedBuilderMutation($method)) {
@@ -116,6 +119,7 @@ final class RepositoryQuery
 
     /**
      * @param callable(list<array<string,mixed>>,int):bool $callback
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -146,6 +150,9 @@ final class RepositoryQuery
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function count(): int
     {
         return $this->repository->count($this->scope());
@@ -157,6 +164,9 @@ final class RepositoryQuery
         return $this->projectStream($this->repository->cursor($this->scope(), $fetchMode));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function cursorPaginate(
         ?int $perPage = null,
         ?string $cursor = null,
@@ -182,6 +192,9 @@ final class RepositoryQuery
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function exists(): bool
     {
         return $this->repository->exists($this->scope());
@@ -190,6 +203,7 @@ final class RepositoryQuery
     /**
      * @param list<Expression|string> $columns
      * @return array<string,mixed>|null
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function find(mixed $id, array $columns = ['*']): ?array
     {
@@ -250,6 +264,7 @@ final class RepositoryQuery
     /**
      * @param list<Expression|string> $columns
      * @return array<string,mixed>|null
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function first(array $columns = ['*']): ?array
     {
@@ -352,6 +367,9 @@ final class RepositoryQuery
         return $this->repository->mapInto($className, $this->scope(), $this->projectionColumns($columns));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function paginate(?int $perPage = null, ?int $page = null): LengthAwarePaginator
     {
         $paginator = $this->repository->paginate(
@@ -421,6 +439,9 @@ final class RepositoryQuery
         return $this->projectStream($this->repository->unbufferedStream($this->scope(), $fetchMode, $fetchSize));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function value(string $column): mixed
     {
         return $this->repository->value($column, $this->scope());
@@ -553,6 +574,9 @@ final class RepositoryQuery
         }
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function resolvePerPage(?int $perPage): int
     {
         $perPage ??= $this->definition->perPage;

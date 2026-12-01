@@ -5,9 +5,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07j. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07k. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
-**Current checkpoint:** B07j implemented; latest verified analyzer checkpoint B07g (`9985718`): PHPStan 0, Psalm 764, 571 other issues ([PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46564671231/job/142360595464)). Clean install, docs, smoke and all three microbenchmarks passed at B07g; all six QA cells failed only on Pint ordered_class_elements in QueryBuilderResults ([QA](https://github.com/infocyph/DBLayer/actions/runs/46564671231/job/142360595531)); B07h-fix corrects alphabetical private method order. Release performance not yet qualified. B07h–j hosted verification pending (superseded runs are not passes).
+**Current checkpoint:** B07k implemented; B07j (`8b1fd0a`) verified PHPStan 2, Psalm 857, 571 other issues ([PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46565594849/job/142363971852)). All six QA cells, all three benchmarks, clean install, docs and smoke passed. Release performance pending at snapshot; security report skipped following analysis failure. Exception propagation exposed additional caller contracts; no reduction claimed for B07k until hosted verification.
 
 ### Hosted evidence
 
@@ -31,7 +31,7 @@ Latest verified reduction since B06o: PHPStan 549 (93.7%); Psalm errors 150. B07
 
 ### Remaining gates / execution queue
 
-- [ ] Keep PHPStan green (0 at B07g PHP 8.6; full latest-head matrix verification required); retain intentional invalid-input and runtime contract tests; reduce QueryBuilder complexity without public API break.
+- [ ] Restore PHPStan green (2 at B07j; B07k targets both exception contracts); retain intentional invalid-input and runtime contract tests; reduce QueryBuilder complexity without public API break.
 - [ ] Finish Psalm in 50–100-site logical batches: independent type/operand/contract defects, then actual exception propagation; remeasure after every batch. Do not treat estimated targets as resolved.
 - [ ] Resolve and qualify DBL-001 recursive CTE prefix/consumer migration, DBL-002 projection contract, DBL-003 native uncertain-commit/lease, proxy session/transaction and TLS evidence; DBL-004 native regression breadth; DBL-005 Foundation-owned issues remain outside scope.
 - [ ] Complete PHPForge structural/reduction, hot-path and documentation audit.
@@ -127,3 +127,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07i: 67 B07g exception propagation sites across 48 connection, pooling, Runwire and transaction method contracts. Exact reported exceptions only; no runtime or retry-policy changes. Hosted verification pending.
 
 - [x] B07j: 70 B07g exception propagation sites across 51 facade, executor, builder compilation and relation method contracts. Exact reported exceptions only; no runtime changes. Hosted verification pending.
+
+- [x] B07k: 86 reported exception sites across 62 repository, model binding and mutation method declarations; also document the explicit RecordNotFoundException thrown by fromBoundValue, and the QueryException propagated by upsert, restoring the two dead-catch contracts without removing the regression checks. Exact types only; no runtime changes. Hosted verification pending.

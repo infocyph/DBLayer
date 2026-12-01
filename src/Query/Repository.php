@@ -143,6 +143,7 @@ abstract class Repository
 
     /**
      * Add one default order. Applied on every query() call.
+     * @throws \InvalidArgumentException
      */
     public function addDefaultOrder(string $column, string $direction = 'asc'): static
     {
@@ -168,19 +169,28 @@ abstract class Repository
         return $this;
     }
 
-    /** Register callback after create. */
+    /**
+     * Register callback after create.
+     * @throws \InvalidArgumentException
+     */
     public function afterCreate(callable $callback): static
     {
         return $this->on('afterCreate', $callback);
     }
 
-    /** Register callback after delete. */
+    /**
+     * Register callback after delete.
+     * @throws \InvalidArgumentException
+     */
     public function afterDelete(callable $callback): static
     {
         return $this->on('afterDelete', $callback);
     }
 
-    /** Register callback after update. */
+    /**
+     * Register callback after update.
+     * @throws \InvalidArgumentException
+     */
     public function afterUpdate(callable $callback): static
     {
         return $this->on('afterUpdate', $callback);
@@ -191,6 +201,7 @@ abstract class Repository
      *
      * @param list<Expression|string> $columns
      * @return Collection<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function all(array $columns = ['*']): Collection
     {
@@ -204,25 +215,37 @@ abstract class Repository
         return $this->results->process($rows);
     }
 
-    /** Register callback before create. */
+    /**
+     * Register callback before create.
+     * @throws \InvalidArgumentException
+     */
     public function beforeCreate(callable $callback): static
     {
         return $this->on('beforeCreate', $callback);
     }
 
-    /** Register callback before delete. */
+    /**
+     * Register callback before delete.
+     * @throws \InvalidArgumentException
+     */
     public function beforeDelete(callable $callback): static
     {
         return $this->on('beforeDelete', $callback);
     }
 
-    /** Register callback before update. */
+    /**
+     * Register callback before update.
+     * @throws \InvalidArgumentException
+     */
     public function beforeUpdate(callable $callback): static
     {
         return $this->on('beforeUpdate', $callback);
     }
 
-    /** Get a ready-to-use QueryBuilder for advanced usage. */
+    /**
+     * Get a ready-to-use QueryBuilder for advanced usage.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function builder(): QueryBuilder
     {
         return $this->query();
@@ -232,6 +255,7 @@ abstract class Repository
      * Insert multiple rows.
      *
      * @param array<int,array<string,mixed>> $rows
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function bulkInsert(array $rows): bool
     {
@@ -300,6 +324,8 @@ abstract class Repository
      *
      * @param callable(list<array<string,mixed>>,int):bool $callback
      * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function chunkById(
         int $count,
@@ -354,6 +380,7 @@ abstract class Repository
     /**
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function create(array $attributes): array
     {
@@ -374,6 +401,7 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function cursor(?callable $scope = null, ?int $fetchMode = null): Generator
     {
@@ -388,6 +416,7 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function cursorPaginate(
         ?int $perPage = null,
@@ -563,6 +592,7 @@ abstract class Repository
      * @param class-string $className
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function firstInto(string $className, ?callable $scope = null, array $columns = ['*']): ?object
     {
@@ -579,6 +609,7 @@ abstract class Repository
      * @param callable(array<string,mixed>):mixed $mapper
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function firstMap(callable $mapper, ?callable $scope = null, array $columns = ['*']): mixed
     {
@@ -656,6 +687,7 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
      * @return Collection<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function get(?callable $scope = null, array $columns = ['*']): Collection
     {
@@ -673,6 +705,7 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return array<string|int,list<array<string,mixed>>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function groupByKey(string $column, ?callable $scope = null): array
     {
@@ -704,6 +737,8 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function lazyById(
         int $chunkSize = 1000,
@@ -802,6 +837,7 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function paginate(?int $perPage = null, ?int $page = null, ?callable $scope = null): LengthAwarePaginator
     {
@@ -817,6 +853,7 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return array<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function pluck(string $column, ?string $keyColumn = null, ?callable $scope = null): array
     {
@@ -877,7 +914,11 @@ abstract class Repository
         return $this->addDefaultOrder($column, $direction);
     }
 
-    /** @param callable(QueryBuilder):void|null $scope */
+    /**
+     * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public function simplePaginate(?int $perPage = null, ?int $page = null, ?callable $scope = null): SimplePaginator
     {
         $perPage = $this->resolvePerPage($perPage);
@@ -892,6 +933,7 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function stream(?callable $scope = null, ?int $fetchMode = null): Generator
     {
@@ -906,6 +948,7 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function unbufferedStream(
         ?callable $scope = null,
@@ -920,7 +963,11 @@ abstract class Repository
         return $this->castRows($query->unbufferedStream($fetchMode, $fetchSize));
     }
 
-    /** @param array<string,mixed> $values */
+    /**
+     * @param array<string,mixed> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public function updateById(mixed $id, array $values): int
     {
         if ($values === []) {
@@ -936,6 +983,7 @@ abstract class Repository
     /**
      * @param array<string,mixed> $values
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function updateByIdWithVersion(
         mixed $id,
@@ -969,6 +1017,8 @@ abstract class Repository
      * @param array<string,mixed> $attributes
      * @param array<string,mixed> $values
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function updateOrCreate(array $attributes, array $values = []): array
     {
@@ -1008,6 +1058,7 @@ abstract class Repository
      * @param list<string> $uniqueBy
      * @param list<string>|null $update
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function upsert(array $values, array $uniqueBy, ?array $update = null): bool
     {
@@ -1236,7 +1287,10 @@ abstract class Repository
         return null;
     }
 
-    /** @return positive-int */
+    /**
+     * @return positive-int
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function findManyBatchSize(): int
     {
         return $this->connection->safeBatchSize();

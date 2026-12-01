@@ -38,7 +38,10 @@ trait RepositoryQueryMutations
         return $this->tableRepository()->deleteWhere($this->scope());
     }
 
-    /** @param mixed $id Repository primary-key value. */
+    /**
+     * @param mixed $id Repository primary-key value.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function deleteById(mixed $id): int
     {
         return $this->tableRepository()->deleteById($id);
@@ -48,6 +51,7 @@ trait RepositoryQueryMutations
      * @param array<string,mixed> $attributes
      * @param array<string,mixed> $values
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function firstOrCreate(array $attributes, array $values = []): array
     {
@@ -60,7 +64,10 @@ trait RepositoryQueryMutations
         return $this->tableRepository()->forceDeleteWhere($this->scope());
     }
 
-    /** @param mixed $id Repository primary-key value. */
+    /**
+     * @param mixed $id Repository primary-key value.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function forceDeleteById(mixed $id): int
     {
         return $this->tableRepository()->forceDeleteById($id);
@@ -70,6 +77,7 @@ trait RepositoryQueryMutations
      * Insert one or many rows through repository write policy.
      *
      * @param array<string,mixed>|list<array<string,mixed>> $values
+     * @throws \InvalidArgumentException
      */
     public function insert(array $values): bool
     {
@@ -99,6 +107,8 @@ trait RepositoryQueryMutations
      *
      * @param array<string,mixed> $values
      * @param ?string $sequence Identifier column override.
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function insertGetId(array $values, ?string $sequence = null): string
     {
@@ -135,7 +145,10 @@ trait RepositoryQueryMutations
         return $this->tableRepository()->restoreWhere($this->scope());
     }
 
-    /** @param mixed $id Repository primary-key value. */
+    /**
+     * @param mixed $id Repository primary-key value.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function restoreById(mixed $id): int
     {
         return $this->tableRepository()->restoreById($id);
@@ -165,6 +178,7 @@ trait RepositoryQueryMutations
      * @param array<string,mixed> $values
      * @param int|float|string $expectedVersion Expected optimistic-lock value.
      * @param ?string $versionColumn Optimistic-lock column override.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function updateByIdWithVersion(
         mixed $id,
@@ -191,6 +205,7 @@ trait RepositoryQueryMutations
      * @param array<string,mixed>|list<array<string,mixed>> $values
      * @param list<string> $uniqueBy
      * @param list<string>|null $update
+     * @throws \InvalidArgumentException
      */
     public function upsert(array $values, array $uniqueBy, ?array $update = null): bool
     {
@@ -225,6 +240,9 @@ trait RepositoryQueryMutations
         ], true);
     }
 
+    /**
+     * @throws \LogicException
+     */
     private function tableRepository(): TableQueryRepository
     {
         if (!$this->repository instanceof TableQueryRepository) {
