@@ -100,6 +100,14 @@ Report Interpretation
   budget for the matched DBLayer host workload. Investigate the measurements
   rather than relaxing the gate; a different budget requires an explicit
   evidence-backed release decision.
+- Compare the release host workload using production-only Composer installs on
+  both revisions. The candidate is analyzed with its full development
+  dependencies first, then measured using its locked production dependency
+  subset. Restore the optional Runwire integration for the separate sustained
+  soak. Autoload-only heap/RSS and worker peak heap/RSS evidence distinguish
+  bootstrap overhead from workload growth. Process-tree RSS sums resident
+  pages across processes and can count shared pages more than once; it is not
+  a direct measurement of unique physical memory.
 - A component microbenchmark is not an application RPM claim. Validate material
   changes in a representative host application with correct responses, stable
   queues and memory, bounded connections, and acceptable error/timeout rates.
