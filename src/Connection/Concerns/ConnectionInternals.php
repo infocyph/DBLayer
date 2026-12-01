@@ -74,9 +74,17 @@ trait ConnectionInternals
         // Retain both handles until their owning properties and cached statements
         // have been detached. PDO_SQLSRV can throw during native destruction.
         $handles = [$this->pdo, $this->readPdo];
+        $statements = $this->statementCache;
         $this->pdo = null;
         $this->readPdo = null;
         $this->clearStatementCache();
+        foreach (['write', 'read'] as $bucket) {
+            try {
+                unset($statements[$bucket]);
+            } catch (Throwable) {
+                // A native statement destructor must not prevent handle disposal.
+            }
+        }
         foreach ([0, 1] as $index) {
             try {
                 $this->releaseNativeHandle($handles[$index]);

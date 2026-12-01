@@ -254,3 +254,39 @@ it('invalidates a failed lease release and retains the primary scoped callback e
     expect($next->connection()->scalar('select 42'))->toBe(42);
     $next->release();
 });
+
+it('reserves an idle connection during an interleaved health probe', function (): void {
+    $pool = new Pool(['min_connections' => 0, 'max_connections' => 1]);
+    $pool->addConfig('main', ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']));
+    $manager = new PoolManager($pool);
+    $lease = $manager->checkout('main');
+    $connection = $lease->connection();
+    $lease->release();
+
+    $pdo = new class('sqlite::memory:') extends PDO {
+        #[\Override]
+        public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
+        {
+            Fiber::suspend();
+
+            return parent::query($query, $fetchMode, ...$fetchModeArgs);
+        }
+    };
+    (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
+
+    $probe = new Fiber(static function () use ($pool): void {
+        $pool->healthCheck();
+    });
+    $probe->start();
+
+    expect($probe->isSuspended())->toBeTrue()
+        ->and(fn() => $manager->checkout('main'))->toThrow(ConnectionException::class);
+    $probe->resume();
+    expect($probe->isTerminated())->toBeTrue()
+        ->and($pool->getStats()['idle_connections'])->toBe(1);
+
+    $next = $manager->checkout('main');
+    expect($next->connection())->toBe($connection);
+    $connection->disconnect();
+    $next->release();
+});

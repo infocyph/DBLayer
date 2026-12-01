@@ -603,3 +603,27 @@ it('detaches both native handles even when their destructors throw', function ()
         ->and($connection->transactionLevel())->toBe(0)
         ->and($connection->scalar('select 1'))->toBe(1);
 });
+
+it('clears both cached statement buckets even when their destructors throw', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $connection->getPdo();
+    $broken = static fn(): PDOStatement => new class extends PDOStatement {
+        public function __construct() {}
+
+        /** @throws PDOException */
+        public function __destruct()
+        {
+            throw new PDOException('native statement close failed');
+        }
+    };
+
+    $cache = new ReflectionProperty($connection, 'statementCache');
+    $cache->setValue($connection, ['write' => ['broken' => $broken()], 'read' => ['broken' => $broken()]]);
+    $connection->disconnect();
+
+    expect($cache->getValue($connection))->toBe(['write' => [], 'read' => []])
+        ->and($connection->isConnected())->toBeFalse()
+        ->and($connection->transactionLevel())->toBe(0)
+        ->and($connection->scalar('select 1'))->toBe(1);
+});
