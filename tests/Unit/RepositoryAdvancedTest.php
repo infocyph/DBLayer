@@ -13,6 +13,9 @@ use Infocyph\DBLayer\Tests\Fixtures\RepositoryUserDto;
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
  * @throws \Infocyph\DBLayer\Exceptions\QueryException
  * @throws \LogicException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Infocyph\Runwire\Exception\CancelledException
+ * @throws \Throwable
  */
 function seedRepositoryUsers(string $table, array $rows): void
 {
@@ -21,6 +24,9 @@ function seedRepositoryUsers(string $table, array $rows): void
 
 /**
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
  */
 function setupRepositoryFixture(string $driver): string
 {

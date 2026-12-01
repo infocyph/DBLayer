@@ -14,7 +14,10 @@ final class RepositoryAdvancedOneParent extends TableRepository
 {
     protected static string $table = 'repository_advanced_one_parents';
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     protected static function relations(): array
     {
@@ -43,7 +46,10 @@ final class RepositoryAdvancedOneCountry extends TableRepository
 {
     protected static string $table = 'repository_advanced_one_countries';
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     protected static function relations(): array
     {

@@ -11,6 +11,12 @@ use Infocyph\DBLayer\Tests\Fixtures\BrokenTableRepository;
 use Infocyph\DBLayer\Tests\Fixtures\TableRepositoryUser;
 use InvalidArgumentException;
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ */
 function setupTableRepositoryFixture(string $driver): void
 {
     // Keep repository fixtures independent from facade-level hardening defaults.
@@ -39,6 +45,12 @@ function setupTableRepositoryFixture(string $driver): void
     );
 }
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ */
 function setupTableRepositoryAltFixture(): void
 {
     DB::addConnection([

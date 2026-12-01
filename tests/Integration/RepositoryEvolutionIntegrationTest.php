@@ -88,6 +88,9 @@ final readonly class RepositoryMatrixPostData
 
 /**
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
  */
 function setupRepositoryEvolutionMatrix(string $driver): void
 {

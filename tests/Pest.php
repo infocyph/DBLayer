@@ -30,6 +30,7 @@ function dblayerReadReleaseEvidence(string $path): array
 
 /**
  * @return array<string,string>
+ * @throws \RuntimeException
  */
 function dblayerReleasePostgresEnvironment(): array
 {
@@ -137,6 +138,8 @@ function dblayerTestConnections(): array
  * @param array<string,mixed> $overrides
  * @return array<string,mixed>
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \RuntimeException
+ * @throws \InvalidArgumentException
  */
 function dblayerAddConnectionForDriver(string $driver, string $name = 'default', array $overrides = []): array
 {
@@ -185,6 +188,8 @@ function dblayerTable(string $prefix): string
 }
 /**
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
  */
 function dblayerDropTable(string $table, ?string $connection = null): void
 {

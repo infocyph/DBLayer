@@ -50,6 +50,10 @@ function schemaTestMigration(
     };
 }
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function schemaTestConnection(): Connection
 {
     DB::purge();

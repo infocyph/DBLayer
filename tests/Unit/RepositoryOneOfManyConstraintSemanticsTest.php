@@ -14,7 +14,10 @@ final class RepositoryWinnerParent extends TableRepository
 {
     protected static string $table = 'repository_winner_parents';
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     protected static function relations(): array
     {
@@ -36,7 +39,10 @@ final class RepositoryWinnerCountry extends TableRepository
 {
     protected static string $table = 'repository_winner_countries';
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     protected static function relations(): array
     {

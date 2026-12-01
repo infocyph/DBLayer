@@ -16,6 +16,7 @@ use Infocyph\DBLayer\Schema\SchemaManager;
 
 /**
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
  */
 function migrationEdgeConnection(string $name = 'default'): Connection
 {
@@ -333,6 +334,8 @@ it('skips conditional migrations without applying or previewing them', function 
          * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
          * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
          * @throws \LogicException
+         * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+         * @throws \Throwable
          */
         #[\Override]
         public function up(SchemaManager $schema, MigrationContext $context): void

@@ -12,6 +12,9 @@ use Infocyph\DBLayer\Query\QueryBuilder;
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
  * @throws \Infocyph\DBLayer\Exceptions\QueryException
  * @throws \LogicException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ * @throws \Infocyph\Runwire\Exception\CancelledException
  */
 function setupKeysetFixture(string $driver, bool $signed = false): array
 {
