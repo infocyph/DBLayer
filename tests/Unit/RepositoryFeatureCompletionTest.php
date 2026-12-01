@@ -21,6 +21,9 @@ final class CompletionAuthor extends TableRepository
 
     /** @return array<string,RelationDefinition> */
     #[\Override]
+    /**
+     * @throws \InvalidArgumentException
+     */
     protected static function relations(): array
     {
         return [
@@ -76,6 +79,9 @@ final class CompletionPost extends TableRepository
 
     /** @return array<string,RelationDefinition> */
     #[\Override]
+    /**
+     * @throws \InvalidArgumentException
+     */
     protected static function relations(): array
     {
         return [
@@ -116,6 +122,9 @@ final class CompletionComment extends TableRepository
 
     /** @return array<string,RelationDefinition> */
     #[\Override]
+    /**
+     * @throws \InvalidArgumentException
+     */
     protected static function relations(): array
     {
         return [
@@ -136,6 +145,9 @@ final class CompletionTag extends TableRepository
 
     /** @return array<string,RelationDefinition> */
     #[\Override]
+    /**
+     * @throws \InvalidArgumentException
+     */
     protected static function relations(): array
     {
         return [
@@ -164,6 +176,9 @@ final class CompletionActivity extends TableRepository
 
     /** @return array<string,RelationDefinition> */
     #[\Override]
+    /**
+     * @throws \InvalidArgumentException
+     */
     protected static function relations(): array
     {
         return [

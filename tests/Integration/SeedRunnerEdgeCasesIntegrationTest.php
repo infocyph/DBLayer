@@ -10,6 +10,12 @@ use Infocyph\DBLayer\Migration\SeedRunner;
 use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
+/**
+ * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+ * @throws \LogicException
+ */
 function seedEdgeConnection(): Connection
 {
     DB::purge();

@@ -11,6 +11,13 @@ use Infocyph\DBLayer\Query\JoinClause;
 use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
+/**
+ * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+ * @throws \LogicException
+ */
 function prefixEdgeConnection(): \Infocyph\DBLayer\Connection\Connection
 {
     DB::purge();
