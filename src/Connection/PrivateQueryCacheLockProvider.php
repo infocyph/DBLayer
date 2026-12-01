@@ -59,6 +59,9 @@ final class PrivateQueryCacheLockProvider implements LockProviderInterface
         return $handle;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function refresh(?LockHandle $handle, float $leaseSeconds): bool
     {

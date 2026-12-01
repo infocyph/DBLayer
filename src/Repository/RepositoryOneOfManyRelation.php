@@ -28,6 +28,7 @@ final readonly class RepositoryOneOfManyRelation
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function load(
         array $parents,
@@ -100,6 +101,8 @@ final readonly class RepositoryOneOfManyRelation
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function winnerRows(
         string $related,

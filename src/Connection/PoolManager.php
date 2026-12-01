@@ -168,6 +168,7 @@ final class PoolManager
     /**
      * Explicitly warm distinct primary PDO handles for a worker-local pool.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function warmUp(string $name = 'default', ?int $target = null): int
     {

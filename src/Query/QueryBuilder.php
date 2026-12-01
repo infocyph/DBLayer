@@ -413,6 +413,7 @@ class QueryBuilder
     /**
      * Determine if any rows exist.
      * @throws QueryException
+     * @throws \LogicException
      */
     public function exists(): bool
     {

@@ -211,6 +211,9 @@ trait QueryBuilderCaching
         $this->connection->invalidateQueryCacheTagsAfterCommit($tags);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function resultCacheKey(string $sql, string $bindingFingerprint): string
     {
         $scope = $this->connection->cacheScopeFingerprint();

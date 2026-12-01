@@ -51,6 +51,9 @@ final class CompletionPost extends TableRepository
 
     protected static array $updatable = ['title', 'status'];
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     protected static function configureRepository(QueryRepository $repository): QueryRepository
     {

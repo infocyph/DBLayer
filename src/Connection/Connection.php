@@ -352,6 +352,8 @@ final class Connection
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function begin(): void
     {

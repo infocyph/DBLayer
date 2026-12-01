@@ -267,6 +267,7 @@ trait ConnectionInternals
 
     /**
      * Fail fast when cooperative cancellation requests query abort.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function assertNotCancelled(): void
     {
@@ -275,6 +276,7 @@ trait ConnectionInternals
 
     /**
      * Fail when active timeout/deadline budgets are exceeded.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function assertWithinQueryBudget(float $startedAt): void
     {

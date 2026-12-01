@@ -145,6 +145,9 @@ it('keeps the DBLayer 4.0 custom driver interface backward compatible', function
             return $this->driver->compileExplain($sql, $analyze, $buffers, $verbose, $serverVersion);
         }
 
+        /**
+         * @throws \LogicException
+         */
         #[\Override]
         public function createCompiler(): QueryCompilerInterface
         {
@@ -175,6 +178,9 @@ it('keeps the DBLayer 4.0 custom driver interface backward compatible', function
             return 'legacy_4_0';
         }
 
+        /**
+         * @throws \LogicException
+         */
         #[\Override]
         public function maxBindParameters(): int
         {
@@ -189,6 +195,7 @@ it('keeps the DBLayer 4.0 custom driver interface backward compatible', function
 
         /**
          * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \LogicException
          */
         #[\Override]
         public function validateConfig(array $config): void

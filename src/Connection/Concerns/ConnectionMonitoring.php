@@ -89,6 +89,9 @@ trait ConnectionMonitoring
         ));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function monitor(): DatabaseMonitor
     {
         return new DatabaseMonitor($this);

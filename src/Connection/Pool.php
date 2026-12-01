@@ -478,6 +478,7 @@ final class Pool
      * Each pooled connection gets its own HealthCheck instance
      * tuned with the pool's health_check_interval.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function createConnection(string $name): Connection
     {

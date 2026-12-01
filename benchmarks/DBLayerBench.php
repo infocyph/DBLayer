@@ -284,6 +284,8 @@ final class DBLayerBench
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function benchRepositoryCachedFind(): void
     {

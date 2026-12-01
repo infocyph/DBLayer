@@ -390,6 +390,8 @@ trait QueryBuilderKeysetPagination
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function keysetChunks(
         int $chunkSize,

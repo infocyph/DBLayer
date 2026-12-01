@@ -185,6 +185,7 @@ trait RepositoryOperationLifecycle
     /**
      * @param array<string,mixed> $context
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function completeMutation(int $affected, string $event, string $operation, array $context): int
     {

@@ -78,6 +78,7 @@ trait ConnectionCacheIdentity
 
     /**
      * Build a stable non-sensitive CacheLayer tag for a structured table dependency.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function cacheTableTag(string $table, ?string $suffix = null): string
     {

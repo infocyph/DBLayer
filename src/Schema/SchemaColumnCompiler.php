@@ -61,6 +61,9 @@ final readonly class SchemaColumnCompiler
         return $literals[(int) $value];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function choiceConstraint(ColumnDefinition $column): string
     {
         if ($column->type !== 'enum' || $this->dialect->isMySqlFamily()) {

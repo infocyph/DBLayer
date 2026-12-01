@@ -92,7 +92,7 @@ final class ReleaseHostResources
                     continue;
                 }
                 unset($pids[$index]);
-                if ($waited === -1 || !is_int($status) || !pcntl_wifexited($status) || pcntl_wexitstatus($status) !== 0) {
+                if ($waited === -1 || !pcntl_wifexited($status) || pcntl_wexitstatus($status) !== 0) {
                     $failures++;
                 }
             }

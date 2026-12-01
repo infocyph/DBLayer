@@ -314,6 +314,7 @@ final class Logger
      * Write a structured log entry to the log file.
      *
      * @param array<string, mixed> $context
+     * @throws \Psr\Log\InvalidArgumentException
      */
     private function write(array $context): void
     {

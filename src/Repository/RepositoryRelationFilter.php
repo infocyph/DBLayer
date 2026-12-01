@@ -147,6 +147,8 @@ final readonly class RepositoryRelationFilter
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function applyMorphTo(
         RepositoryQuery $parentQuery,

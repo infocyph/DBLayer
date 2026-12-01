@@ -15,6 +15,7 @@ trait QueryBuilderResults
     /**
      * Execute an aggregate on a cloned builder without mutating this query.
      * @throws QueryException
+     * @throws \LogicException
      */
     public function aggregate(string $function, string $column = '*'): mixed
     {

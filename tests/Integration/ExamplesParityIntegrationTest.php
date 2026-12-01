@@ -281,7 +281,6 @@ it('matches multi connections example flow', function (string $driver): void {
         ['user_id' => 1, 'event' => 'login', 'occurred_at' => '2025-01-02 00:00:00'],
     ]);
 
-    /** @var Connection $main */
     $main = DB::connection('main');
 
     $user = $main->table($usersTable)

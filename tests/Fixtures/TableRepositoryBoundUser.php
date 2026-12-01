@@ -25,7 +25,10 @@ class TableRepositoryBoundUser extends TableRepository
 
     public static int $constructions = 0;
 
-    /** @param array<string,mixed> $attributes */
+    /**
+     * @param array<string,mixed> $attributes
+     * @throws \InvalidArgumentException
+     */
     public function __construct(array $attributes = [])
     {
         self::$constructions++;

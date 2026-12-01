@@ -118,6 +118,9 @@ final readonly class RepositoryDefinition
         }
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function compileCast(string $cast): string|AttributeCast
     {
         $normalized = strtolower(trim($cast));

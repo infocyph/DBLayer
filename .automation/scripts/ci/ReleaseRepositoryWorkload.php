@@ -47,6 +47,7 @@ final readonly class ReleaseRepositoryWorkload
      * @throws \RuntimeException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Throwable
      */
     public function execute(array $parents, int $worker, int $sequence): void
     {

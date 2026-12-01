@@ -203,6 +203,7 @@ it('keeps repository query semantics and relation features portable across drive
         ->withMax('comments', 'score')
         ->first();
 
+    \PHPUnit\Framework\Assert::assertIsArray($aggregate);
     \PHPUnit\Framework\Assert::assertIsNumeric($aggregate['comments_avg_score'] ?? null);
     expect($aggregate['comments'] ?? null)->toHaveCount(2)
         ->and($aggregate['comments_count'] ?? null)->toBe(2)
