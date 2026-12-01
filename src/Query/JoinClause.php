@@ -154,6 +154,7 @@ final class JoinClause
 
     /**
      * Add an ON clause.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function on(string $first, string $operator, string $second, string $boolean = 'and'): self
     {
@@ -191,6 +192,7 @@ final class JoinClause
 
     /**
      * Add a WHERE clause to the join.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function where(string $column, string $operator, mixed $value, string $boolean = 'and'): self
     {
@@ -215,6 +217,7 @@ final class JoinClause
      * Add a WHERE IN clause to the join.
      *
      * @param list<mixed> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function whereIn(string $column, array $values, string $boolean = 'and'): self
     {
@@ -237,6 +240,7 @@ final class JoinClause
 
     /**
      * Add a WHERE NOT NULL clause to the join.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function whereNotNull(string $column, string $boolean = 'and'): self
     {
@@ -254,6 +258,7 @@ final class JoinClause
 
     /**
      * Add a WHERE NULL clause to the join.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function whereNull(string $column, string $boolean = 'and'): self
     {

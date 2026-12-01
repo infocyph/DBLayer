@@ -105,6 +105,8 @@ final class RepositoryQuery
     /**
      * @param list<Expression|string> $columns
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function all(array $columns = ['*']): Collection
     {
@@ -175,6 +177,7 @@ final class RepositoryQuery
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function cursorPaginate(
         ?int $perPage = null,
@@ -213,6 +216,7 @@ final class RepositoryQuery
      * @param list<Expression|string> $columns
      * @return array<string,mixed>|null
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function find(mixed $id, array $columns = ['*']): ?array
     {
@@ -277,6 +281,7 @@ final class RepositoryQuery
      * @param list<Expression|string> $columns
      * @return array<string,mixed>|null
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function first(array $columns = ['*']): ?array
     {
@@ -339,6 +344,7 @@ final class RepositoryQuery
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function lazy(
         int $chunkSize = 1000,
@@ -380,6 +386,8 @@ final class RepositoryQuery
      * @param callable(array<string,mixed>):mixed $mapper
      * @param list<Expression|string> $columns
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function map(callable $mapper, array $columns = ['*']): Collection
     {
@@ -400,6 +408,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \ReflectionException
+     * @throws \LogicException
      */
     public function mapInto(string $className, array $columns = ['*']): Collection
     {
@@ -440,6 +449,7 @@ final class RepositoryQuery
     /**
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
+     * @throws \InvalidArgumentException
      */
     public function project(array $rows): array
     {
@@ -459,6 +469,7 @@ final class RepositoryQuery
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function simplePaginate(?int $perPage = null, ?int $page = null): SimplePaginator
     {
@@ -591,6 +602,8 @@ final class RepositoryQuery
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function projectRows(array $rows): array
     {
@@ -600,6 +613,7 @@ final class RepositoryQuery
     /**
      * @param iterable<mixed> $rows
      * @return Generator<mixed>
+     * @throws \InvalidArgumentException
      */
     private function projectStream(iterable $rows): Generator
     {

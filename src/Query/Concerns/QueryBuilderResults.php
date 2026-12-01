@@ -32,6 +32,7 @@ trait QueryBuilderResults
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function collect(): Collection
     {
@@ -42,6 +43,8 @@ trait QueryBuilderResults
      * Iterate over rows lazily using the underlying PDO cursor.
      *
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function cursor(?int $fetchMode = null): Generator
     {
@@ -56,6 +59,7 @@ trait QueryBuilderResults
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function get(): array
     {
@@ -99,6 +103,8 @@ trait QueryBuilderResults
      * @return Generator<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function lazyById(
         int $chunkSize = 1000,
@@ -165,6 +171,7 @@ trait QueryBuilderResults
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function pluck(string $column, ?string $key = null): array
     {
@@ -198,6 +205,7 @@ trait QueryBuilderResults
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function simplePaginate(int $perPage = 15, ?int $page = null): SimplePaginator
     {

@@ -278,6 +278,8 @@ class QueryBuilder
      *
      * @param callable(list<array<string,mixed>>,int):bool $callback
      * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -440,6 +442,8 @@ class QueryBuilder
      *
      * @return array<string,mixed>|null
      * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function find(mixed $id, string $column = 'id'): ?array
     {
@@ -455,6 +459,7 @@ class QueryBuilder
      * @throws QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function first(): ?array
     {
@@ -467,6 +472,8 @@ class QueryBuilder
      * @param callable(self):void|non-empty-string $column
      * @return array<string,mixed>|null
      * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function firstWhere(
         string|callable $column,
@@ -1141,6 +1148,7 @@ class QueryBuilder
      * @throws QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function paginate(int $perPage = 15, ?int $page = null): LengthAwarePaginator
     {
@@ -1519,6 +1527,9 @@ class QueryBuilder
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function upsertReturning(
         array $values,
@@ -1535,6 +1546,8 @@ class QueryBuilder
     /**
      * Get a single column value from the first result.
      * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function value(string $column): mixed
     {
@@ -1806,6 +1819,8 @@ class QueryBuilder
      * Generator alias for stream().
      *
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function yieldRows(?int $fetchMode = null): Generator
     {
@@ -1888,6 +1903,7 @@ class QueryBuilder
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function offsetChunks(int $chunkSize): Generator
     {
