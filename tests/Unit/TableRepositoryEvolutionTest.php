@@ -140,6 +140,20 @@ final class RepositoryEvolutionChild extends TableRepository
     protected static string $table = 'repository_evolution_children';
 }
 
+/** @property \stdClass $payload */
+final class RepositoryEvolutionJsonRow extends TableRepository
+{
+    protected static string $table = 'bound_json_rows';
+
+    protected static array $updatable = ['payload'];
+
+    #[\Override]
+    protected static function casts(): array
+    {
+        return ['payload' => 'object'];
+    }
+}
+
 beforeEach(function (): void {
     RepositoryEvolutionDefinitionProbe::flushDefinition();
     RepositoryEvolutionDefinitionProbe::$castCalls = 0;
@@ -427,19 +441,7 @@ it('persists instance changes through defaults custom timestamps and static writ
 it('tracks mutable cast values without including unchanged read-only columns in writes', function (): void {
     DB::statement('create table bound_json_rows (id integer primary key, payload text, label text)');
     DB::table('bound_json_rows')->insert(['id' => 1, 'payload' => '{"count":1}', 'label' => 'Read only']);
-    $repository = new class extends TableRepository
-    {
-        protected static string $table = 'bound_json_rows';
-
-        protected static array $updatable = ['payload'];
-
-        #[\Override]
-        protected static function casts(): array
-        {
-            return ['payload' => 'object'];
-        }
-    };
-    $bound = $repository::fromBoundValue(1);
+    $bound = RepositoryEvolutionJsonRow::fromBoundValue(1);
     $payload = $bound->__get('payload');
     Assert::assertInstanceOf(\stdClass::class, $payload);
     $payload->count = 2;

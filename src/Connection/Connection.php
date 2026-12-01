@@ -170,7 +170,7 @@ final class Connection
     /**
      * Optional retry policy callback for connection errors.
      *
-     * @var null|callable(\Throwable,int,string,array<int|string,mixed>):bool
+     * @var null|callable(\Throwable,int,string,array<int|string,mixed>):mixed
      */
     private $queryRetryPolicy;
 

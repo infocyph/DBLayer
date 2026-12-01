@@ -471,12 +471,7 @@ it('rejects an overlapping carrier instead of borrowing another requests provide
     $connection->setRunwireContextProvider(static function () use ($contexts): ?\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext {
         $fiber = Fiber::getCurrent();
 
-        $context = $fiber === null ? null : ($contexts[$fiber] ?? null);
-        if ($context !== null && !$context instanceof \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext) {
-            throw new \UnexpectedValueException('Invalid fiber context.');
-        }
-
-        return $context;
+        return $fiber === null ? null : ($contexts[$fiber] ?? null);
     });
     $listener = static function () use ($first): void {
         if (Fiber::getCurrent() === $first) {

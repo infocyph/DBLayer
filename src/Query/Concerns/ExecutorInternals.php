@@ -117,19 +117,15 @@ trait ExecutorInternals
     /**
      * Execute a tracked operation and emit consistent query telemetry/events.
      *
-     * @template TResult
      * @param list<mixed> $bindings
-     * @param callable():TResult $operation
-     * @param callable(TResult):(int|null) $resolveRowCount
-     * @return TResult
+     * @param callable():void $operation
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function executeObserved(
         string $sql,
         array $bindings,
         callable $operation,
-        callable $resolveRowCount,
-    ): mixed {
+    ): void {
         $this->validateBindingCount($sql, $bindings);
         $startTime = \microtime(true);
 
@@ -141,15 +137,11 @@ trait ExecutorInternals
         }
 
         try {
-            $result = $this->connection->withoutQueryEvents(
-                static fn(): mixed => $operation(),
-            );
+            $this->connection->withoutQueryEvents($operation);
             $elapsed = \microtime(true) - $startTime;
 
             $this->logQuery($sql, $bindings, $elapsed);
-            $this->emitExecutedEvent($sql, $bindings, $elapsed, $resolveRowCount($result));
-
-            return $result;
+            $this->emitExecutedEvent($sql, $bindings, $elapsed, null);
         } catch (\Throwable $e) {
             $elapsed = \microtime(true) - $startTime;
 
@@ -169,20 +161,7 @@ trait ExecutorInternals
      */
     private function executeStatementLike(string $sql, array $bindings, callable $operation): bool
     {
-        $this->executeObserved(
-            $sql,
-            $bindings,
-            static function () use ($operation): bool {
-                $operation();
-
-                return true;
-            },
-            static function (bool $ok): ?int {
-                unset($ok);
-
-                return null;
-            },
-        );
+        $this->executeObserved($sql, $bindings, $operation);
 
         return true;
     }
