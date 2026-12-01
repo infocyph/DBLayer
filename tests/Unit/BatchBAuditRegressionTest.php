@@ -268,11 +268,11 @@ it('reserves an idle connection during an interleaved health probe', function ()
         #[\Override]
         public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
         {
-            if ($fetchModeArgs !== [] || Fiber::suspend('health-probe') !== 'resume-probe') {
+            if ($fetchMode !== null || $fetchModeArgs !== [] || Fiber::suspend('health-probe') !== 'resume-probe') {
                 throw new LogicException('Unexpected health probe arguments or resume value.');
             }
 
-            return parent::query($query, $fetchMode);
+            return parent::query($query);
         }
     };
     (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
