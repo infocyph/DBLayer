@@ -345,6 +345,10 @@ trait QueryBuilderInternals
     /** Execute preg_match while converting invalid-pattern warnings to "no match". */
     private function safePregMatch(string $pattern, string $subject): int|false
     {
+        if ($pattern === '') {
+            return false;
+        }
+
         set_error_handler(static fn(): bool => true);
 
         try {

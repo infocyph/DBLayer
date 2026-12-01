@@ -5,7 +5,7 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07bk. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07bl. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
 **Current checkpoint:** B07bj (`0ca79c0`) hosted PHP 8.6 analysis: PHPStan PASS / Psalm 189 errors (37 MissingThrowsDocblock, 41 security diagnostics) / 568 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46589204270/job/142442842206)). All six QA cells, three microbenchmarks, clean install, docs and smoke passed. Release preflight passed but concurrency 1 matched RPS regression 2.04% exceeded 2% ([performance](https://github.com/infocyph/DBLayer/actions/runs/46589203602/job/142442672034)); no budget changes. Security report skipped. Release not qualified.
 
@@ -233,3 +233,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07bj: review all 51 B07bh MissingThrowsDocblock diagnostic instances across 29 existing method contracts in 14 files, using inspected call sites and exact propagated exception types. Preserve runtime behavior, public signatures, query scope and quality gates. Hosted verification pending.
 
 - [x] B07bk: address all 37 newly exposed B07bj exception diagnostic instances across 20 method contracts in 13 files. Exact inspected call-site propagation, no runtime or gate changes. Smaller coherent exception batch because only 37 remain in the baseline category. Hosted verification pending.
+
+- [x] B07bl: correct independent production type contracts: public API markers on facade/builder/result processor and record-not-found exception; consistent existing constructor contracts; ring buffer storage shape; normalize reflection callback to Closure; append group/binding lists; exact never returns for unsupported operations; one conversion for Stringable cache binding; validate regex pattern and seeder list at real boundaries; explicit JSON failure handling. Retain public method call semantics and quality gates. No blanket suppression. Hosted verification pending.

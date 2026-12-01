@@ -31,6 +31,8 @@ use Infocyph\DBLayer\Query\Core\WindowExpression;
  * - Aggregate functions
  * - Conditional clauses (when / unless)
  * - Pagination helpers (forPage / chunk / cursor / paginate / simplePaginate / cursorPaginate)
+ *
+ * @api
  */
 class QueryBuilder
 {
@@ -679,7 +681,9 @@ class QueryBuilder
             $this->validateColumnIdentifier($group, false);
         }
 
-        array_push($this->groups, ...$groups);
+        foreach ($groups as $group) {
+            $this->groups[] = $group;
+        }
 
         return $this;
     }
@@ -1721,7 +1725,7 @@ class QueryBuilder
                 'boolean' => $boolean,
                 'not' => $not,
             ],
-            $values,
+            array_values($values),
         );
     }
 
@@ -1909,6 +1913,7 @@ class QueryBuilder
     }
 
     /**
+     * @param 'from'|'having'|'join'|'select'|'union' $bucket
      * @param list<mixed> $bindings
      */
     private function appendBindingBucket(string $bucket, array $bindings): void

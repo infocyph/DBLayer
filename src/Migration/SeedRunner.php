@@ -76,12 +76,13 @@ final readonly class SeedRunner
      */
     private function resolve(iterable $seeders): array
     {
-        $resolved = is_array($seeders) ? array_values($seeders) : iterator_to_array($seeders, false);
+        $resolved = [];
 
-        foreach ($resolved as $seeder) {
+        foreach ($seeders as $seeder) {
             if (!$seeder instanceof Seeder && !is_callable($seeder)) {
                 throw new InvalidArgumentException('Seed definitions must implement Seeder or be callable.');
             }
+            $resolved[] = $seeder;
         }
 
         return $resolved;

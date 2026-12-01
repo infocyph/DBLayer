@@ -21,6 +21,7 @@ use LogicException;
  * persist explicit changes through the same repository policies.
  *
  * @phpstan-consistent-constructor
+ * @psalm-consistent-constructor
  * @method static \Infocyph\ArrayKit\Collection\Collection<int,array<string,mixed>> all(list<\Infocyph\DBLayer\Query\Expression|string> $columns = ['*'])
  * @method static bool bulkInsert(list<array<string,mixed>> $rows)
  * @method static int count()

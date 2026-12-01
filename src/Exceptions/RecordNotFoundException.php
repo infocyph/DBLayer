@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Exceptions;
 
-/** A scoped repository binding or refresh did not find a visible record. */
+/**
+ * A scoped repository binding or refresh did not find a visible record.
+ *
+ * @api
+ */
 class RecordNotFoundException extends DBException
 {
     /** @param class-string $repository */

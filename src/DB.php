@@ -48,6 +48,7 @@ use Throwable;
  * - Bridge query events into a simple query-log & listener system.
  * - Expose per-connection health reports.
  *
+ * @api
  * @method static \Infocyph\DBLayer\Monitoring\DatabaseMonitor monitor()
  */
 class DB
@@ -135,7 +136,7 @@ class DB
      *  - connection (string|null)
      *  - rows (int|null)
      *
-     * @var list<array<string,mixed>>
+     * @var array<int,array<string,mixed>>
      */
     protected static array $queryLog = [];
 
@@ -1670,16 +1671,8 @@ class DB
      */
     private static function invokeQueryTimeMonitor(callable $callback, QueryExecuted $event): void
     {
-        if (\is_array($callback)) {
-            $reflection = new \ReflectionMethod($callback[0], $callback[1]);
-            $params = $reflection->getNumberOfParameters();
-        } elseif (\is_object($callback) && !$callback instanceof \Closure) {
-            $reflection = new \ReflectionMethod($callback, '__invoke');
-            $params = $reflection->getNumberOfParameters();
-        } else {
-            $reflection = new \ReflectionFunction(\Closure::fromCallable($callback));
-            $params = $reflection->getNumberOfParameters();
-        }
+        $callback = \Closure::fromCallable($callback);
+        $params = new \ReflectionFunction($callback)->getNumberOfParameters();
 
         if ($params <= 0) {
             $callback();

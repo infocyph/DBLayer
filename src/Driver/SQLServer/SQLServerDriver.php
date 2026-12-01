@@ -71,7 +71,7 @@ final class SQLServerDriver extends AbstractPdoDriver
         bool $buffers = false,
         bool $verbose = false,
         ?string $serverVersion = null,
-    ): string {
+    ): never {
         $mode = $analyze ? 'actual' : 'estimated';
         $unsupportedOptions = array_filter([
             $buffers ? 'buffers' : null,

@@ -257,7 +257,7 @@ trait QueryBuilderResults
                 throw QueryException::invalidParameter('cache', 'Cached query rows must be arrays.');
             }
 
-            foreach ($row as $key => $value) {
+            foreach (array_keys($row) as $key) {
                 if (!is_string($key)) {
                     throw QueryException::invalidParameter('cache', 'Cached query row keys must be strings.');
                 }

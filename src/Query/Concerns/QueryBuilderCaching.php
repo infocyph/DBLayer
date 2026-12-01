@@ -131,13 +131,16 @@ trait QueryBuilderCaching
         $encoded = [];
 
         foreach ($bindings as $binding) {
+            if ($binding instanceof \Stringable) {
+                $binding = (string) $binding;
+            }
+
             $value = match (true) {
                 $binding === null => 'n',
                 is_bool($binding) => 'b:' . (int) $binding,
                 is_int($binding) => 'i:' . $binding,
                 is_float($binding) => 'f:' . sprintf('%.17g', $binding),
                 is_string($binding) => 's:' . strlen($binding) . ':' . $binding,
-                $binding instanceof \Stringable => 's:' . strlen((string) $binding) . ':' . $binding,
                 default => null,
             };
 

@@ -343,7 +343,8 @@ final class Logger
         $payload = $context;
         $payload['message'] = $message;
 
-        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '{}';
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $json = $json === false ? '{}' : $json;
         $entry = sprintf("[%s] %s: %s\n", $timestamp, $level, $json);
         $isNewFile = !is_file($this->logFile);
 

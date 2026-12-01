@@ -11,6 +11,8 @@ use Infocyph\ArrayKit\Collection\Collection;
  *
  * Processes and transforms query results.
  * Separated from QueryBuilder for single responsibility.
+ *
+ * @api
  */
 class ResultProcessor
 {

@@ -501,7 +501,7 @@ abstract class AbstractPdoDriver implements DriverInterface
             return;
         }
 
-        if (!is_string($value) || preg_match($pattern, $value) !== 1) {
+        if (!is_string($value) || $pattern === '' || preg_match($pattern, $value) !== 1) {
             $this->throwInvalidConfiguration(
                 $driver,
                 sprintf("Config key '%s' contains an invalid value for driver '%s'.", $key, $driver),
