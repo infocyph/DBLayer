@@ -121,3 +121,15 @@ it('retains bound data separately from raw WHERE syntax during payload normaliza
         ->and($compiled->sql)->not->toContain($value)
         ->and($compiled->sql)->toContain('1 = 1');
 });
+
+it('validates overridden payload components at the constructor boundary', function (): void {
+    $payload = planV2QueryPayload(bindings: [1, 'two']);
+    $updated = $payload->with(['bindings' => [3, 'four'], 'limit' => 5]);
+    expect($payload->bindings)->toBe([1, 'two'])
+        ->and($updated->bindings)->toBe([3, 'four'])
+        ->and($updated->limit)->toBe(5);
+
+    $with = new ReflectionMethod($payload, 'with');
+    expect(fn() => $with->invoke($payload, ['bindings' => ['named' => 1]]))
+        ->toThrow(LogicException::class, 'bindings must be a list');
+});

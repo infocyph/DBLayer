@@ -218,17 +218,7 @@ trait ConnectionInternals
         $parts = [];
 
         foreach ($context as $key => $value) {
-            $normalized = $this->normalizeCommentValue($value);
-
-            if ($normalized === '') {
-                continue;
-            }
-
-            $parts[] = $key . '=' . $normalized;
-        }
-
-        if ($parts === []) {
-            return $sql;
+            $parts[] = $key . '=' . $value;
         }
 
         $payload = implode(' ', $parts);

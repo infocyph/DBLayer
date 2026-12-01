@@ -187,29 +187,29 @@ final readonly class QueryPayload
         return new self(
             $overrides['type'] ?? $this->type,
             array_key_exists('table', $overrides) ? $overrides['table'] : $this->table,
-            self::normalizeColumns($overrides['columns'] ?? $this->columns),
-            self::normalizeAssocRows($overrides['wheres'] ?? $this->wheres),
-            self::normalizeJoins($overrides['joins'] ?? $this->joins),
-            self::normalizeStringList($overrides['groups'] ?? $this->groups),
-            self::normalizeAssocRows($overrides['havings'] ?? $this->havings),
-            self::normalizeOrders($overrides['orders'] ?? $this->orders),
+            $overrides['columns'] ?? $this->columns,
+            $overrides['wheres'] ?? $this->wheres,
+            $overrides['joins'] ?? $this->joins,
+            $overrides['groups'] ?? $this->groups,
+            $overrides['havings'] ?? $this->havings,
+            $overrides['orders'] ?? $this->orders,
             array_key_exists('limit', $overrides) ? $overrides['limit'] : $this->limit,
             array_key_exists('offset', $overrides) ? $overrides['offset'] : $this->offset,
-            self::normalizeUnions($overrides['unions'] ?? $this->unions),
+            $overrides['unions'] ?? $this->unions,
             array_key_exists('lock', $overrides) ? $overrides['lock'] : $this->lock,
-            self::normalizeAggregate(array_key_exists('aggregate', $overrides) ? $overrides['aggregate'] : $this->aggregate),
-            self::normalizeMixedList($overrides['bindings'] ?? $this->bindings),
-            self::normalizeInsertRows($overrides['insertRows'] ?? $this->insertRows),
-            self::normalizeStringKeyMap($overrides['updateValues'] ?? $this->updateValues),
+            array_key_exists('aggregate', $overrides) ? $overrides['aggregate'] : $this->aggregate,
+            $overrides['bindings'] ?? $this->bindings,
+            $overrides['insertRows'] ?? $this->insertRows,
+            $overrides['updateValues'] ?? $this->updateValues,
             $overrides['containsRawFragments'] ?? $this->containsRawFragments,
             $overrides['distinct'] ?? $this->distinct,
-            self::normalizeCtes($overrides['ctes'] ?? $this->ctes),
+            $overrides['ctes'] ?? $this->ctes,
             array_key_exists('tableAlias', $overrides) ? $overrides['tableAlias'] : $this->tableAlias,
             array_key_exists('sourceQuery', $overrides) ? $overrides['sourceQuery'] : $this->sourceQuery,
             self::normalizeInsertMode($overrides['insertMode'] ?? $this->insertMode),
-            self::normalizeStringList($overrides['uniqueBy'] ?? $this->uniqueBy),
-            self::normalizeStringList($overrides['upsertUpdate'] ?? $this->upsertUpdate),
-            self::normalizeStringList($overrides['returning'] ?? $this->returning),
+            $overrides['uniqueBy'] ?? $this->uniqueBy,
+            $overrides['upsertUpdate'] ?? $this->upsertUpdate,
+            $overrides['returning'] ?? $this->returning,
         );
     }
 
@@ -406,13 +406,8 @@ final readonly class QueryPayload
     private static function normalizeMixedList(array $values): array
     {
         self::assertList($values, 'bindings');
-        $normalized = [];
 
-        foreach ($values as $value) {
-            $normalized[] = $value;
-        }
-
-        return $normalized;
+        return $values;
     }
 
     /**
