@@ -347,15 +347,3 @@ See Also
 
 - ``choosing-api`` for DB vs QueryBuilder vs Repository decisions.
 - ``repository`` for reusable table policy features.
-
-Compiler extension notes
-------------------------
-
-The public ``getComponents()`` and ``QueryPayload::wheres`` / ``havings``
-arrays retain their bound-value snapshots. Built-in compilation operates on
-separate syntax-only predicate rows: a basic value is represented by ``null``
-and an IN/BETWEEN value list by its cardinality. Custom implementations of
-``QueryCompilerInterface`` can continue to read the public snapshots; subclasses
-of ``AbstractSqlCompiler`` overriding protected predicate helpers must not
-assume those helpers receive the original bound values. Use the public payload
-snapshots at the compiler entry point if the values are required.

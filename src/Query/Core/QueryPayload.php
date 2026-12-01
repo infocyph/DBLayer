@@ -70,12 +70,6 @@ final readonly class QueryPayload
     /** @var list<array<string,mixed>> */
     public array $havings;
 
-    /**
-     * @internal
-     * @var list<array<string,mixed>>
-     */
-    public array $havingSyntax;
-
     /** @var list<array<string,mixed>> */
     public array $insertRows;
 
@@ -104,18 +98,6 @@ final readonly class QueryPayload
     public array $wheres;
 
     /**
-     * @internal
-     * @var list<array<string,mixed>>
-     */
-    public array $whereSyntax;
-
-    /** @var array<int,array<string,mixed>> */
-    private array $havingValues;
-
-    /** @var array<int,array<string,mixed>> */
-    private array $whereValues;
-
-    /**
      * @param list<string|Expression|WindowExpression> $columns
      * @param list<array<string,mixed>> $wheres
      * @param list<array<string,mixed>|object> $joins JoinClause-like arrays or objects
@@ -132,8 +114,6 @@ final readonly class QueryPayload
      * @param list<string> $uniqueBy
      * @param list<string> $upsertUpdate
      * @param list<string> $returning
-     * @param array<int,array<string,mixed>>|null $whereValues Internal separated WHERE data; null accepts legacy rows.
-     * @param array<int,array<string,mixed>>|null $havingValues Internal separated HAVING data; null accepts legacy rows.
      * @throws LogicException
      */
     public function __construct(
@@ -162,20 +142,12 @@ final readonly class QueryPayload
         array $uniqueBy = [],
         array $upsertUpdate = [],
         array $returning = [],
-        ?array $whereValues = null,
-        ?array $havingValues = null,
     ) {
         $this->columns = self::normalizeColumns($columns);
-        $wheres = self::normalizeAssocRows($wheres);
-        $this->whereSyntax = $whereValues === null ? self::predicateSyntax($wheres) : $wheres;
-        $this->whereValues = $whereValues ?? self::predicateData($wheres);
-        $this->wheres = $whereValues === null ? $wheres : self::checkedPredicateSnapshots($wheres, $whereValues);
+        $this->wheres = self::normalizeAssocRows($wheres);
         $this->joins = self::normalizeJoins($joins);
         $this->groups = self::normalizeStringList($groups);
-        $havings = self::normalizeAssocRows($havings);
-        $this->havingSyntax = $havingValues === null ? self::predicateSyntax($havings) : $havings;
-        $this->havingValues = $havingValues ?? self::predicateData($havings);
-        $this->havings = $havingValues === null ? $havings : self::checkedPredicateSnapshots($havings, $havingValues);
+        $this->havings = self::normalizeAssocRows($havings);
         $this->orders = self::normalizeOrders($orders);
         $this->unions = self::normalizeUnions($unions);
         $this->aggregate = self::normalizeAggregate($aggregate);
@@ -221,30 +193,6 @@ final readonly class QueryPayload
     }
 
     /**
-     * Rehydrate the public component snapshot; only bound-data keys may be replaced.
-     *
-     * @internal
-     * @param list<array<string,mixed>> $syntax
-     * @param array<int,array<string,mixed>> $data
-     * @return list<array<string,mixed>>
-     */
-    public static function predicateSnapshots(array $syntax, array $data): array
-    {
-        if ($data === []) {
-            return $syntax;
-        }
-
-        $rows = [];
-        foreach ($syntax as $index => $row) {
-            $rows[] = isset($data[$index])
-                ? array_replace($row, array_intersect_key($data[$index], ['value' => true, 'values' => true]))
-                : $row;
-        }
-
-        return $rows;
-    }
-
-    /**
      * Lightweight clone with overridden pieces.
      *
      * @param array{
@@ -282,10 +230,10 @@ final readonly class QueryPayload
             $overrides['type'] ?? $this->type,
             array_key_exists('table', $overrides) ? $overrides['table'] : $this->table,
             $overrides['columns'] ?? $this->columns,
-            $overrides['wheres'] ?? $this->whereSyntax,
+            $overrides['wheres'] ?? $this->wheres,
             $overrides['joins'] ?? $this->joins,
             $overrides['groups'] ?? $this->groups,
-            $overrides['havings'] ?? $this->havingSyntax,
+            $overrides['havings'] ?? $this->havings,
             $overrides['orders'] ?? $this->orders,
             array_key_exists('limit', $overrides) ? $overrides['limit'] : $this->limit,
             array_key_exists('offset', $overrides) ? $overrides['offset'] : $this->offset,
@@ -304,8 +252,6 @@ final readonly class QueryPayload
             $overrides['uniqueBy'] ?? $this->uniqueBy,
             $overrides['upsertUpdate'] ?? $this->upsertUpdate,
             $overrides['returning'] ?? $this->returning,
-            isset($overrides['wheres']) ? null : $this->whereValues,
-            isset($overrides['havings']) ? null : $this->havingValues,
         );
     }
 
@@ -333,33 +279,6 @@ final readonly class QueryPayload
                 throw new LogicException('QueryPayload associative components must use string keys.');
             }
         }
-    }
-
-    /**
-     * Validate internal data independently of SQL syntax, then restore public snapshots.
-     *
-     * @param list<array<string,mixed>> $syntax
-     * @param array<int,array<string,mixed>> $data
-     * @return list<array<string,mixed>>
-     * @throws LogicException
-     */
-    private static function checkedPredicateSnapshots(array $syntax, array $data): array
-    {
-        if (array_diff_key($data, $syntax) !== []) {
-            throw new LogicException('QueryPayload predicate data does not match its syntax shape.');
-        }
-
-        foreach ($syntax as $index => $row) {
-            $shape = [];
-            foreach ($data[$index] ?? [] as $key => $value) {
-                $shape[$key] = self::predicateShape($key, $value);
-            }
-            if (array_intersect_key($row, ['value' => true, 'values' => true]) !== $shape) {
-                throw new LogicException('QueryPayload predicate data does not match its syntax shape.');
-            }
-        }
-
-        return self::predicateSnapshots($syntax, $data);
     }
 
     /**
@@ -661,44 +580,5 @@ final readonly class QueryPayload
         }
 
         return $normalized;
-    }
-
-    /**
-     * @param list<array<string,mixed>> $rows
-     * @return array<int,array<string,mixed>>
-     */
-    private static function predicateData(array $rows): array
-    {
-        $data = [];
-        foreach ($rows as $index => $row) {
-            $bound = array_intersect_key($row, ['value' => true, 'values' => true]);
-            if ($bound !== []) {
-                $data[$index] = $bound;
-            }
-        }
-
-        return $data;
-    }
-
-    private static function predicateShape(string $key, mixed $value): ?int
-    {
-        return $key === 'values' && is_array($value) ? count($value) : null;
-    }
-
-    /**
-     * @param list<array<string,mixed>> $rows
-     * @return list<array<string,mixed>>
-     */
-    private static function predicateSyntax(array $rows): array
-    {
-        $syntax = [];
-        foreach ($rows as $row) {
-            foreach (array_intersect_key($row, ['value' => true, 'values' => true]) as $key => $value) {
-                $row[$key] = self::predicateShape($key, $value);
-            }
-            $syntax[] = $row;
-        }
-
-        return $syntax;
     }
 }
