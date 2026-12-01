@@ -226,3 +226,13 @@ it('isolates schema relation and migration state by named connection', function 
         ->and($alpha->table('users')->count())->toBe(1)
         ->and($beta->table('users')->count())->toBe(1);
 });
+
+it('rejects SQL syntax in a configured or runtime table prefix without changing the active prefix', function (): void {
+    $connection = prefixEdgeConnection();
+    expect(fn() => \Infocyph\DBLayer\Connection\ConnectionConfig::fromArray([
+        'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => 'unsafe prefix ',
+    ]))->toThrow(\Infocyph\DBLayer\Exceptions\ConnectionException::class)
+        ->and(fn() => $connection->setTablePrefix('unsafe;'))->toThrow(\Infocyph\DBLayer\Exceptions\ConnectionException::class)
+        ->and($connection->getTablePrefix())->toBe('edge_')
+        ->and($connection->table('items')->count())->toBe(1);
+});

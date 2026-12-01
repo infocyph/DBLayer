@@ -7,6 +7,7 @@ namespace Infocyph\DBLayer\Connection;
 use Infocyph\ArrayKit\Array\ArrayShape;
 use Infocyph\DBLayer\Driver\Contracts\DriverInterface;
 use Infocyph\DBLayer\Driver\Support\DriverRegistry;
+use Infocyph\DBLayer\Driver\Support\TablePrefixMapper;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Support\ArrayNormalizer;
 
@@ -480,6 +481,7 @@ final class ConnectionConfig
                 throw ConnectionException::invalidConfiguration(sprintf("Config key '%s' is required for driver '%s'.", $key, $driver));
             }
         }
+        TablePrefixMapper::validatePrefix($config['prefix'] ?? '');
         $this->validateCacheScopes($config);
     }
 

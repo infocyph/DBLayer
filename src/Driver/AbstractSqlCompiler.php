@@ -55,9 +55,13 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     #[\Override]
     public function setTablePrefix(string $prefix): void
     {
+        TablePrefixMapper::validatePrefix($prefix);
         $this->tablePrefix = $prefix;
     }
 

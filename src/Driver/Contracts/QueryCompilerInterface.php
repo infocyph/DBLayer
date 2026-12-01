@@ -16,6 +16,7 @@ interface QueryCompilerInterface
 
     /**
      * Set the connection table prefix once, outside query compilation.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function setTablePrefix(string $prefix): void;
 }

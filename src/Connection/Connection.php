@@ -15,6 +15,7 @@ use Infocyph\DBLayer\Driver\Contracts\DriverInterface;
 use Infocyph\DBLayer\Driver\Contracts\QueryCompilerInterface;
 use Infocyph\DBLayer\Driver\Support\Capabilities;
 use Infocyph\DBLayer\Driver\Support\DriverRegistry;
+use Infocyph\DBLayer\Driver\Support\TablePrefixMapper;
 use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
 use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuting;
 use Infocyph\DBLayer\Events\DatabaseEvents\QueryFailed;
@@ -1265,12 +1266,14 @@ final class Connection
 
     /**
      * Set the table prefix used by the active compiler.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function setTablePrefix(string $prefix): self
     {
+        TablePrefixMapper::validatePrefix($prefix);
+        $this->compiler->setTablePrefix($prefix);
         $this->tablePrefix = $prefix;
         $this->resetCacheIdentityFingerprints();
-        $this->compiler->setTablePrefix($prefix);
 
         return $this;
     }
