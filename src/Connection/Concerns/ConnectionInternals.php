@@ -88,7 +88,7 @@ trait ConnectionInternals
         $this->clearStatementCache();
         foreach ([0, 1] as $index) {
             try {
-                unset($handles[$index]);
+                $this->releaseNativeHandle($handles[$index]);
             } catch (PDOException) {
                 // A failed native close must not mask the transaction failure.
             }
@@ -919,6 +919,17 @@ trait ConnectionInternals
         $this->queryBudgetActive = $this->queryCancellationChecker !== null
             || $this->queryDeadlineAt !== null
             || $this->queryTimeoutMs !== null;
+    }
+
+    /**
+     * Release the final owner of a detached handle. PDO_SQLSRV may throw
+     * during destruction when the transport has already failed.
+     *
+     * @throws PDOException
+     */
+    private function releaseNativeHandle(?PDO &$handle): void
+    {
+        $handle = null;
     }
 
     /**
