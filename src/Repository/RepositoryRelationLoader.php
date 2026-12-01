@@ -37,6 +37,7 @@ final readonly class RepositoryRelationLoader
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function load(
         array $parents,
@@ -83,6 +84,8 @@ final readonly class RepositoryRelationLoader
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function fetchByValues(
         array $values,
@@ -175,6 +178,8 @@ final readonly class RepositoryRelationLoader
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function fetchMorphRows(
         array $groupedValues,
@@ -210,6 +215,7 @@ final readonly class RepositoryRelationLoader
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function fetchRelated(
         array $parents,
@@ -376,6 +382,7 @@ final readonly class RepositoryRelationLoader
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function morphTo(
         array $parents,

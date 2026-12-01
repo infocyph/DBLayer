@@ -35,6 +35,8 @@ final readonly class RepositoryThroughRelation
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function load(
         array $parents,

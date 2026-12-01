@@ -98,6 +98,7 @@ final class TableQueryRepository extends Repository
      * Delete all rows matching a repository-aware scope.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function deleteWhere(?callable $scope = null): int
     {

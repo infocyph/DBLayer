@@ -31,6 +31,8 @@ final readonly class RepositoryThroughRelationAggregator
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function aggregate(
         array $parents,

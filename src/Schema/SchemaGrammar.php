@@ -151,7 +151,10 @@ final readonly class SchemaGrammar
         return $statements;
     }
 
-    /** @param array{type:string,from?:string,to?:string,name?:string} $command */
+    /**
+     * @param array{type:string,from?:string,to?:string,name?:string} $command
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileCommand(string $table, array $command): string
     {
         $wrappedTable = $this->wrapTable($table);

@@ -16,6 +16,9 @@ trait QueryBuilderResults
      * Execute an aggregate on a cloned builder without mutating this query.
      * @throws QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function aggregate(string $function, string $column = '*'): mixed
     {
@@ -271,6 +274,8 @@ trait QueryBuilderResults
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function lazyByIdGenerator(
         int $chunkSize,

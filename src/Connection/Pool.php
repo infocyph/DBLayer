@@ -142,6 +142,7 @@ final class Pool
     /**
      * Add a connection configuration to the pool.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function addConfig(string $name, ConnectionConfig $config): void
     {
@@ -195,6 +196,7 @@ final class Pool
     /**
      * Get a connection from the pool.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function getConnection(string $name = 'default'): Connection
     {

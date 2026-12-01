@@ -133,6 +133,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -170,6 +172,7 @@ final class RepositoryQuery
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function count(): int
     {
@@ -333,6 +336,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function firstInto(string $className, array $columns = ['*']): ?object
     {
@@ -347,6 +352,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function firstMap(callable $mapper, array $columns = ['*']): mixed
     {

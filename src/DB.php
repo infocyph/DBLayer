@@ -233,6 +233,8 @@ class DB
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public static function beginTransaction(?string $connection = null): void
     {

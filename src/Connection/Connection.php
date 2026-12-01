@@ -385,6 +385,8 @@ final class Connection
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function beginTransaction(): bool
     {
@@ -1777,6 +1779,7 @@ final class Connection
 
     /**
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function markExecutionSuccess(float $start, bool $isWrite, string $sql, array $bindings): void
     {

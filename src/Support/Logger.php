@@ -80,6 +80,7 @@ final class Logger
 
     /**
      * Log an error message.
+     * @throws \Psr\Log\InvalidArgumentException
      */
     public function error(string $message, ?Throwable $exception = null): void
     {
@@ -134,6 +135,7 @@ final class Logger
      * @param string $sql The SQL statement
      * @param array<int|string, mixed> $bindings Bound parameters
      * @param float $time Execution time in milliseconds
+     * @throws \Psr\Log\InvalidArgumentException
      */
     public function query(string $sql, array $bindings = [], float $time = 0.0): void
     {

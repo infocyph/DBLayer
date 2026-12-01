@@ -207,6 +207,8 @@ abstract class TableRepository implements JsonSerializable
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public static function fromBoundValue(mixed $value): static
     {
@@ -375,6 +377,8 @@ abstract class TableRepository implements JsonSerializable
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function refresh(): static
     {

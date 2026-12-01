@@ -94,6 +94,9 @@ final class MigrationRunner
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function pretend(): array
     {
@@ -219,6 +222,9 @@ final class MigrationRunner
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function status(): array
     {
@@ -271,6 +277,9 @@ final class MigrationRunner
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function applyPending(?LockHandle $handle, bool $step = false): array
     {

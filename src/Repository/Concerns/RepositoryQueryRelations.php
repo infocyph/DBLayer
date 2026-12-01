@@ -54,6 +54,9 @@ trait RepositoryQueryRelations
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function whereRelation(
         string $relation,
@@ -171,6 +174,7 @@ trait RepositoryQueryRelations
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function projectNested(
         array $rows,
@@ -205,6 +209,7 @@ trait RepositoryQueryRelations
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function projectNestedMorphTo(
         array $rows,

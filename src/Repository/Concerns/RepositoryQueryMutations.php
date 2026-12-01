@@ -50,6 +50,7 @@ trait RepositoryQueryMutations
      * Delete rows matching the current repository-aware fluent query.
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function delete(): int
     {

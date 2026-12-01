@@ -265,6 +265,7 @@ class QueryBuilder
     /**
      * Get the average of a column.
      * @throws QueryException
+     * @throws \LogicException
      */
     public function avg(string $column): mixed
     {
@@ -311,6 +312,8 @@ class QueryBuilder
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function chunkById(
         int $count,
@@ -340,6 +343,9 @@ class QueryBuilder
      * Get the count of results (ignores LIMIT/OFFSET for correctness in pagination).
      * @throws QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function count(string $column = '*'): int
     {
@@ -1082,6 +1088,7 @@ class QueryBuilder
     /**
      * Get the max value.
      * @throws QueryException
+     * @throws \LogicException
      */
     public function max(string $column): mixed
     {
@@ -1091,6 +1098,7 @@ class QueryBuilder
     /**
      * Get the min value.
      * @throws QueryException
+     * @throws \LogicException
      */
     public function min(string $column): mixed
     {
@@ -1309,6 +1317,7 @@ class QueryBuilder
     /**
      * Get the sum of a column.
      * @throws QueryException
+     * @throws \LogicException
      */
     public function sum(string $column): mixed
     {

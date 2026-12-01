@@ -137,6 +137,7 @@ trait RepositoryQueryAggregates
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function loadAggregates(array $rows): array
     {

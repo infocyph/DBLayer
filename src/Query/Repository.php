@@ -542,6 +542,7 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function exists(?callable $scope = null): bool
     {
@@ -1388,6 +1389,7 @@ abstract class Repository
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function query(): QueryBuilder
     {
