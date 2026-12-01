@@ -44,7 +44,7 @@ final class ConnectionConfig
     private array $config;
 
     /** @var array<string,mixed> */
-    private array $effectiveSecurityConfig;
+    private readonly array $effectiveSecurityConfig;
 
     /**
      * @param array<string,mixed> $config
