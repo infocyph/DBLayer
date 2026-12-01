@@ -243,7 +243,7 @@ final class Pool
 
         $activeCount = max(0, $totalConnections - $idleCount);
         $max = $this->poolConfig['max_connections'];
-        $utilization = $max > 0 ? ($activeCount / $max) * 100.0 : 0.0;
+        $utilization = $max > 0 ? ((float) $activeCount / (float) $max) * 100.0 : 0.0;
 
         return [
             'created' => $this->stats['created'],

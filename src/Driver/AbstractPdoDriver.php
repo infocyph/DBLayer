@@ -73,7 +73,7 @@ abstract class AbstractPdoDriver implements DriverInterface
     ];
 
     /**
-     * @var class-string<QueryCompilerInterface>
+     * @var class-string<QueryCompilerInterface>|null
      */
     protected const ?string COMPILER_CLASS = null;
 

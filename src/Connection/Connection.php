@@ -891,7 +891,7 @@ final class Connection
                     throw ConnectionException::maxReconnectAttemptsReached(self::MAX_RECONNECT_ATTEMPTS);
                 }
 
-                $this->cooperativeSleep(0.1 * $attempt);
+                $this->cooperativeSleep(0.1 * (float) $attempt);
             }
         }
     }

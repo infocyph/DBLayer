@@ -17,7 +17,6 @@ use Infocyph\Runwire\RuntimeContext;
 
 trait ConnectionRunwire
 {
-    /** @var Fiber<mixed, mixed, mixed, mixed>|null */
     private ?Fiber $runwireCarrier = null;
 
     /** @var null|callable():?RunwireExecutionContext */
@@ -64,7 +63,7 @@ trait ConnectionRunwire
             return;
         }
 
-        usleep((int) min(PHP_INT_MAX, ceil($seconds * 1_000_000)));
+        usleep((int) min(PHP_INT_MAX, ceil($seconds * 1_000_000.0)));
         $this->assertQueryCheckpoint(microtime(true));
     }
 

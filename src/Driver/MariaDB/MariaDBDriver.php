@@ -31,7 +31,7 @@ final class MariaDBDriver extends AbstractMySqlFamilyDriver
     #[\Override]
     public function applyStatementTimeout(PDO $pdo, int $timeoutMs): void
     {
-        $seconds = number_format(max(0.0, $timeoutMs / 1_000.0), 3, '.', '');
+        $seconds = number_format(max(0.0, (float) $timeoutMs / 1_000.0), 3, '.', '');
 
         try {
             $pdo->exec('set session max_statement_time = ' . $seconds);

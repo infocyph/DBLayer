@@ -310,7 +310,7 @@ final class HealthCheck
             $this->samples,
             $this->sampleStart,
             $this->sampleCount,
-            (int) $this->config['sample_size'],
+            $this->config['sample_size'],
             $sample,
         );
     }
@@ -344,7 +344,7 @@ final class HealthCheck
             return [];
         }
 
-        $max = (int) $this->config['sample_size'];
+        $max = $this->config['sample_size'];
         if ($max <= 0) {
             return [];
         }
