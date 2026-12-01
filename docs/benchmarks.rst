@@ -96,8 +96,10 @@ Report Interpretation
 - Record PHP version, extensions, OPcache state, operating system, database
   engine/version, hardware class, and command with every comparison.
 - Compare repeated median results on the same environment. Treat a median
-  sustained-throughput regression above 2% as a reason to investigate; adjust
-  that tolerance only when measured variance justifies it.
+  sustained-throughput regression above 2% as a failed release acceptance
+  budget for the matched DBLayer host workload. Investigate the measurements
+  rather than relaxing the gate; a different budget requires an explicit
+  evidence-backed release decision.
 - A component microbenchmark is not an application RPM claim. Validate material
   changes in a representative host application with correct responses, stable
   queues and memory, bounded connections, and acceptable error/timeout rates.

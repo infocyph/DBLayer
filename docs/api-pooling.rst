@@ -68,4 +68,7 @@ carry opened PDO handles across a fork.
 Before an eligible connection returns to idle reuse, the pool invokes
 ``Connection::resetRuntimeStateForReuse()``. If sanitation fails, an active
 iterator remains, the connection is unhealthy, or lifetime limits are exceeded,
-the wrapper is discarded instead of reused.
+the wrapper is discarded instead of reused. Configuration replacement is
+rejected while any wrapper is checked out or reserved for health inspection;
+a rejected replacement leaves the existing idle wrappers intact. Health checks
+probe idle connections only, reserving each during the probe.

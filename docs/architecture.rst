@@ -36,7 +36,9 @@ These components are intentionally separate:
 - ``Pool`` owns reusable connections and DBLayer's native reset/health/lifetime
   policy before reuse.
 - ``PoolManager`` owns checkout bookkeeping; ``ConnectionLease`` proves the
-  active checkout generation for persistent/interleaved runtimes.
+  active checkout generation for persistent/interleaved runtimes. The pool
+  rejects releases from a different checkout API and reserves idle wrappers
+  during health checks.
 - ``QueryBuilder`` owns per-query mutable state (clauses, bindings, SQL payload).
 - ``Repository`` owns per-table policy state (tenant scope, soft deletes,
   optimistic locking, casts, hooks, default ordering).
@@ -118,6 +120,8 @@ Before an owned connection returns to idle reuse, ``Pool`` calls
 sticky, deadline, cancellation, query-comment, after-commit, and savepoint
 state must not cross that boundary. Prepared statements remain connection-owned
 so healthy warm pool reuse can retain its intended performance benefit.
+A manager-owned connection must not be used beyond its lease. This ownership
+contract is not a sandbox for arbitrary PHP code retaining native handles.
 
 Canonical Query Pipeline
 ------------------------

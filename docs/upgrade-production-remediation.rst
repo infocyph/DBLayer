@@ -53,8 +53,15 @@ result using an idempotency key or another authoritative record. After-commit
 callbacks may not have run. Recognized connection-loss or unknown-completion
 errors during explicit DBLayer-managed top-level commits also discard the
 handle and surface TransactionException; deterministic native errors retain
-their existing recovery contract. A pool handle with unknown native transaction state
-is discarded rather than returned idle. See :doc:`transactions`.
+their existing recovery contract. A pool handle with unknown native
+transaction state is discarded rather than returned idle. See :doc:`transactions`.
+
+PoolManager-owned checkouts must be released through the corresponding
+lease or manager, not directly through Pool. Duplicate idle releases are
+rejected. A failed lease release consumes that lease. Scoped callback cleanup
+preserves the primary exception if release also fails. Use checkout() for
+interleaved workers and never retain bare references beyond release.
+See :doc:`api-pooling`.
 
 Prepared statement caching uses bounded LRU ordering and SHA-256 statement
 identity. Active streaming cursors remain protected. No cache migration is
@@ -79,3 +86,18 @@ release decision, rather than treating the candidate as a routine patch.
 Before deploying, migrate affected expressions/callbacks and exercise the
 application's own database, transaction, role, and cache contracts. Library
 CI and native transport fixtures do not certify every external topology.
+
+Deployment checklist
+--------------------
+
+- Verify supported native PDO drivers, dependency versions and TLS peer
+  identity; exercise negative certificate/hostname controls.
+- Migrate raw recursive CTE consumers to structured queries and give
+  ambiguous result projections explicit aliases.
+- Confirm transaction idempotency/reconciliation and pool ownership under
+  worker reuse, including failures and deferred iteration.
+- Verify schema migrations, constraints, prepared statements, role/search-path
+  isolation and cache scopes using real consumer data.
+- Run matched application workload and sustained worker qualification; verify
+  external proxy/HA modes separately. Do not infer a consumer certification
+  from a successful library CI run.

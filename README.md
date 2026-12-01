@@ -22,7 +22,7 @@ multi-driver execution, and operational controls without requiring a full ORM.
 - **Replica Strategies** - `random`, `round_robin`, `least_latency`, `weighted`
 - **Multi-Driver** - MySQL, MariaDB, PostgreSQL, Microsoft SQL Server, SQLite
 - **Security** - Multi-layer SQL injection protection
-- **Transactions** - Nested transactions with savepoints
+- **Transactions** - Nested transactions with savepoints, commit-aware callbacks, and no automatic replay after COMMIT starts
 - **Caching** - Opt-in CacheLayer 4 query results with scoped identities, tags, and commit-safe invalidation
 - **Profiling** - Performance monitoring
 - **System Monitoring** - On-demand engine-native status, sessions, long queries, locks, table/index metrics, replication, and maintenance signals
@@ -199,7 +199,14 @@ The provider returns the current native `RunwireExecutionContext` or `null` for
 normal execution. Resolve the context on demand; do not capture one request in
 an application-owned connection. Explicit `withRunwire()` bindings take precedence.
 Pool sanitation removes the provider, so the owner must configure each new lease.
+Release a manager-owned connection through its owning lease/manager, not the
+low-level pool. Do not retain bare connection references beyond their checkout.
 Raw PDO operations remain the caller's responsibility.
+
+A lost COMMIT acknowledgement requires application reconciliation using a
+durable idempotency key; do not blindly replay the write. Recognized native
+connection-loss or unknown-completion errors invalidate managed handles and
+discard unconfirmed after-commit callbacks.
 
 See the DBLayer 6.0 upgrade guide for changed tenancy, cache, transaction, lazy
 lease, and persistent-worker contracts.

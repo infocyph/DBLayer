@@ -38,9 +38,12 @@ Connection and Consistency Notes
 - Read-replica failover and fallback to the write PDO do not provide
   health-aware writer failover. Writes are not automatically replayed after a
   connection failure.
-- External proxy/listener compatibility depends on deployment configuration;
-  PgBouncer transaction/statement pooling and SQL Server Always On require
-  additional validation. See :ref:`external-database-proxies`.
+- External proxy/listener compatibility depends on deployment configuration.
+  Native PgBouncer session and transaction fixtures cover the tested prepared
+  statement and search-path configuration; statement pooling cannot support
+  multi-statement transactions. SQL Server Always On and other external HA
+  topologies still require deployment-specific qualification. See
+  :ref:`external-database-proxies`.
 - Read-replica consistency is not guaranteed by default. For read-after-write
   behavior, use sticky mode, transactions, or force reads to write PDO.
 - Read-only transaction mode is best-effort and driver-dependent.
