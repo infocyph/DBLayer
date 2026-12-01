@@ -54,7 +54,9 @@ it('rejects unsupported SQLite execution options', function (): void {
 })->throws(QueryException::class, 'SQLite supports query-plan inspection only');
 
 it('keeps SQL Server execution plans on the connection-scoped executor', function (): void {
-    expect(static fn(): string => (new SQLServerDriver())->compileExplain('select 1'))
+    expect(static function (): void {
+        (new SQLServerDriver())->compileExplain('select 1');
+    })
         ->toThrow(QueryException::class, 'session scoped');
 
     $connection = new Connection(new ConnectionConfig([

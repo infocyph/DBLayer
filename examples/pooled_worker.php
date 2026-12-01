@@ -17,6 +17,7 @@ use Infocyph\Runwire\RuntimeContext;
  * objects. A null runtime uses ordinary synchronous PDO. The host owns the
  * worker, event loop, request/task completion, and pool drain.
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
  */
 function runPooledTask(
     PoolManager $manager,

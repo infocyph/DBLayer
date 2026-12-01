@@ -1401,6 +1401,7 @@ class DB
      * Execute a callback with a pooled connection and always release it.
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function withPooledConnection(
         callable $callback,
@@ -1615,6 +1616,7 @@ class DB
 
     /**
      * Handle post-execution query event.
+     * @throws \Psr\Log\InvalidArgumentException
      */
     private static function handleQueryExecuted(QueryExecuted $event): void
     {

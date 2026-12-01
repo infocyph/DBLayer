@@ -63,7 +63,7 @@ it('binds real InterMix constructor and invocation parameters without leaking re
         expect($invoked->name)->toBe('Zero')
             ->and($runtime->invoke($callback, [$first->user]))->toBe($first->user)
             ->and($runtime->invoke(static fn(?TableRepositoryBoundUser $user) => $user, ['user' => null]))->toBeNull();
-        expect(fn() => $runtime->invoke($callback, ['user' => 2]))->toThrow(RecordNotFoundException::class);
+        expect(fn(): mixed => $runtime->invoke($callback, ['user' => 2]))->toThrow(RecordNotFoundException::class);
         $one = new Fiber(fn() => $runtime->withinScope('request', function (RuntimeContainerInterface $scope) use ($consumer): mixed {
             $model = $consumer($scope)->user;
             expect(Fiber::suspend($model->name))->toBeNull();

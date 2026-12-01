@@ -187,6 +187,7 @@ trait RepositoryQueryMutations
      * Restrict this query to soft-deleted rows.
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function onlyTrashed(): self
     {
@@ -318,6 +319,7 @@ trait RepositoryQueryMutations
      * Restore default soft-delete visibility for this query.
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function withoutTrashed(): self
     {
@@ -331,6 +333,7 @@ trait RepositoryQueryMutations
      * Include soft-deleted rows for this query only.
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function withTrashed(): self
     {

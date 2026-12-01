@@ -283,7 +283,7 @@ function dblayerDsnOptions(?string $dsn): array
         return [];
     }
 
-    $settings = explode(':', $dsn, 2)[1] ?? '';
+    [, $settings] = explode(':', $dsn, 2);
     $options = [];
     foreach (explode(';', $settings) as $setting) {
         if (!str_contains($setting, '=')) {
@@ -292,7 +292,7 @@ function dblayerDsnOptions(?string $dsn): array
 
         $parts = explode('=', $setting, 2);
         $key = strtolower(trim($parts[0]));
-        $value = trim($parts[1] ?? '');
+        $value = trim($parts[1]);
         if ($key !== '' && $value !== '') {
             $options[$key] = $value;
         }
@@ -315,7 +315,7 @@ function dblayerMsSqlServer(?string $server): array
 
     $parts = explode(',', $server, 2);
 
-    return [trim($parts[0]), trim($parts[1] ?? '')];
+    return [trim($parts[0]), trim($parts[1])];
 }
 
 /**

@@ -1725,7 +1725,7 @@ class QueryBuilder
                 'boolean' => $boolean,
                 'not' => $not,
             ],
-            array_values($values),
+            [$values[0], $values[1]],
         );
     }
 
