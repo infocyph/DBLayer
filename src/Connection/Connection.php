@@ -1295,6 +1295,10 @@ final class Connection
      *
      * @param callable(self):mixed $callback
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function transaction(callable $callback, int $attempts = 1): mixed
     {

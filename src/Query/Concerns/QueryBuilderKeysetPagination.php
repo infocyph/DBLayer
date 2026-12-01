@@ -365,14 +365,12 @@ trait QueryBuilderKeysetPagination
             return $clone->get();
         }
 
-        $rows = $this->connection->withRunwire(
+        return $this->connection->withRunwire(
             $runwireBinding['runtime'],
             static fn(): array => $clone->get(),
             $runwireBinding['request'],
             $runwireBinding['scope'],
         );
-
-        return $rows;
     }
 
     /**

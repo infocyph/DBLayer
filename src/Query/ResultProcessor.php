@@ -30,7 +30,6 @@ class ResultProcessor
      * Process raw results into collection.
      *
      * @param list<array<string,mixed>> $results
-     * @return Collection
      */
     public function process(array $results): Collection
     {

@@ -91,6 +91,8 @@ final class TransactionManager
      * @template T
      * @param callable(Connection):T $callback
      * @return T
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Throwable
      */
     public function execute(Connection $connection, callable $callback, int $attempts = 1): mixed
     {

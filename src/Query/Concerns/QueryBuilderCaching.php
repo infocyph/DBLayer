@@ -136,7 +136,7 @@ trait QueryBuilderCaching
                 is_int($binding) => 'i:' . $binding,
                 is_float($binding) => 'f:' . sprintf('%.17g', $binding),
                 is_string($binding) => 's:' . strlen($binding) . ':' . $binding,
-                $binding instanceof \Stringable => 's:' . strlen((string) $binding) . ':' . (string) $binding,
+                $binding instanceof \Stringable => 's:' . strlen((string) $binding) . ':' . $binding,
                 default => null,
             };
 

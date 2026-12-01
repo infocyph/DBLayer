@@ -200,7 +200,6 @@ abstract class Repository
      * Get all rows for this table as a Collection.
      *
      * @param list<Expression|string> $columns
-     * @return Collection
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
@@ -546,7 +545,6 @@ abstract class Repository
     /**
      * @param list<mixed> $ids
      * @param list<Expression|string> $columns
-     * @return Collection
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
@@ -698,7 +696,6 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
-     * @return Collection
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
@@ -785,7 +782,6 @@ abstract class Repository
      * @param callable(array<string,mixed>):mixed $mapper
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
-     * @return Collection
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function map(callable $mapper, ?callable $scope = null, array $columns = ['*']): Collection
@@ -812,7 +808,6 @@ abstract class Repository
      * @param class-string $className
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
-     * @return Collection
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \ReflectionException

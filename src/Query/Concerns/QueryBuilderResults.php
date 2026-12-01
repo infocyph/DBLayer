@@ -29,7 +29,6 @@ trait QueryBuilderResults
     /**
      * Materialize this result as ArrayKit's Collection.
      *
-     * @return Collection
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      */

@@ -62,7 +62,6 @@ final class SQLServerDriver extends AbstractPdoDriver
     }
 
     /**
-     * @return never
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     #[\Override]
