@@ -32,16 +32,25 @@ abstract class SchemaDialect
         return [];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileAddColumn(string $table, string $definition): string
     {
         return sprintf('ALTER TABLE %s ADD COLUMN %s', $this->wrap($table), $definition);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileDropForeign(string $table, string $name): string
     {
         return sprintf('ALTER TABLE %s DROP CONSTRAINT %s', $this->wrap($table), $this->wrap($name));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileDropIndex(string $table, string $name): string
     {
         unset($table);
@@ -49,6 +58,9 @@ abstract class SchemaDialect
         return 'DROP INDEX ' . $this->wrap($name);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileDropPrimary(string $table, ?string $name): string
     {
         $name ??= str_replace('.', '_', $table) . '_pkey';
@@ -56,11 +68,17 @@ abstract class SchemaDialect
         return sprintf('ALTER TABLE %s DROP CONSTRAINT %s', $this->wrap($table), $this->wrap($name));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileRenameColumn(string $table, string $from, string $to): string
     {
         return sprintf('ALTER TABLE %s RENAME COLUMN %s TO %s', $this->wrap($table), $this->wrap($from), $this->wrap($to));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileRenameIndex(string $table, string $from, string $to): string
     {
         unset($table);
@@ -68,6 +86,9 @@ abstract class SchemaDialect
         return sprintf('ALTER INDEX %s RENAME TO %s', $this->wrap($from), $this->wrap($to));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileRenameTable(string $from, string $to): string
     {
         return sprintf('ALTER TABLE %s RENAME TO %s', $this->wrap($from), $this->wrap($to));

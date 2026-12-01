@@ -136,7 +136,11 @@ final class SQLServerDriver extends AbstractPdoDriver
         return 2_100;
     }
 
-    /** @param array<string,mixed> $config */
+    /**
+     * @param array<string,mixed> $config
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     #[\Override]
     public function validateConfig(array $config): void
     {

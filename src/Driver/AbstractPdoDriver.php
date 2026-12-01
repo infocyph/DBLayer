@@ -208,6 +208,9 @@ abstract class AbstractPdoDriver implements DriverInterface
         return $name;
     }
 
+    /**
+     * @throws \LogicException
+     */
     #[\Override]
     public function maxBindParameters(): int
     {
@@ -242,6 +245,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * By default, rely on ConnectionConfig to enforce core invariants.
      *
      * @param array<string,mixed> $config
+     * @throws \LogicException
      */
     #[\Override]
     public function validateConfig(array $config): void
@@ -381,6 +385,7 @@ abstract class AbstractPdoDriver implements DriverInterface
     /**
      * @param array<string,mixed> $config
      * @param list<string> $keys
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function rejectUnsupportedSettings(array $config, string $driver, array $keys): void
     {
@@ -400,6 +405,7 @@ abstract class AbstractPdoDriver implements DriverInterface
     /**
      * @param array<string,mixed> $config
      * @param list<string> $keys
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireAnyNonEmptyStringSetting(array $config, array $keys, string $driver): void
     {
@@ -432,6 +438,7 @@ abstract class AbstractPdoDriver implements DriverInterface
 
     /**
      * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireNonEmptyStringSetting(array $config, string $key, string $driver): void
     {
@@ -444,6 +451,7 @@ abstract class AbstractPdoDriver implements DriverInterface
 
     /**
      * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireOptionalBooleanSetting(array $config, string $key, string $driver): void
     {
@@ -457,6 +465,7 @@ abstract class AbstractPdoDriver implements DriverInterface
 
     /**
      * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireOptionalNumericPort(array $config, string $driver): void
     {
@@ -467,6 +476,7 @@ abstract class AbstractPdoDriver implements DriverInterface
 
     /**
      * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireOptionalStringSetting(array $config, string $key, string $driver): void
     {
@@ -477,6 +487,7 @@ abstract class AbstractPdoDriver implements DriverInterface
 
     /**
      * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireOptionalTokenSetting(
         array $config,
@@ -561,6 +572,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @param array<string,mixed> $config
      * @param callable(array<string,mixed>):bool $hasTlsConfiguration
      * @param null|callable(array<string,mixed>):bool $isTlsRequired
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function validateTlsPolicy(
         array $config,

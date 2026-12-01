@@ -63,6 +63,7 @@ final class SQLiteDriver extends AbstractPdoDriver
     /**
      * @param array<string,mixed> $config
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     #[\Override]
     public function validateConfig(array $config): void

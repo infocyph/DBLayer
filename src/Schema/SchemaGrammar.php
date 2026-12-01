@@ -321,6 +321,9 @@ final readonly class SchemaGrammar
         return $table;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function wrap(string $identifier): string
     {
         return $this->dialect->wrap($identifier);

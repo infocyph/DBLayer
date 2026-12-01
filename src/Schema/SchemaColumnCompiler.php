@@ -341,6 +341,9 @@ final readonly class SchemaColumnCompiler
         return sprintf('VECTOR(%d)', $column->dimensions ?? throw SchemaException::invalid('Vector dimensions are required.'));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function wrap(string $identifier): string
     {
         return $this->dialect->wrap($identifier);

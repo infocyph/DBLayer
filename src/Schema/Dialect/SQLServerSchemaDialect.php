@@ -21,18 +21,27 @@ final class SQLServerSchemaDialect extends SchemaDialect
         return ['sql' => "SELECT TOP (1) 1 FROM information_schema.columns WHERE table_catalog = ? AND table_schema = COALESCE(?, 'dbo') AND table_name = ? AND column_name = ?", 'bindings' => [$database, $namespace, $table, $column], 'key' => null, 'value' => null];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function compileAddColumn(string $table, string $definition): string
     {
         return sprintf('ALTER TABLE %s ADD %s', $this->wrap($table), $definition);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function compileDropIndex(string $table, string $name): string
     {
         return sprintf('DROP INDEX %s ON %s', $this->wrap($name), $this->wrap($table));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function compileDropPrimary(string $table, ?string $name): string
     {
