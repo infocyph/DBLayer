@@ -91,7 +91,10 @@ jobs:
           done
           test "$ready" = 1
       - name: Verify native pooler contract
-        run: php vendor/bin/pest tests/Integration/CrossDriverMatrixIntegrationTest.php --filter="server-managed startup schema"
+        run: >-
+          php vendor/bin/pest --configuration vendor/infocyph/phpforge/resources/pest.xml
+          --bootstrap vendor/autoload.php tests/Integration/CrossDriverMatrixIntegrationTest.php
+          --filter="server-managed startup schema" --no-coverage
       - name: Capture pooler evidence
         if: always()
         run: |
