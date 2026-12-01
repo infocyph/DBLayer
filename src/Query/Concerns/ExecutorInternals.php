@@ -231,6 +231,9 @@ trait ExecutorInternals
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function fetchRowsByUniqueKeys(
         string $table,
@@ -490,6 +493,9 @@ trait ExecutorInternals
      * @return list<array<string,mixed>>|null
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     private function runNativeUpsertReturning(
         QueryBuilder $query,

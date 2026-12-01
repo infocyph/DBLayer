@@ -328,6 +328,9 @@ final class Executor
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function select(QueryBuilder $query): array
     {

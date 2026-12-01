@@ -396,6 +396,7 @@ trait RepositoryInternals
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function firstByAttributes(array $attributes): ?array
     {
@@ -622,6 +623,7 @@ trait RepositoryInternals
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function reloadCreatedRow(array $payload): ?array
     {

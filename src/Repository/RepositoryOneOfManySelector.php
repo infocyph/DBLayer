@@ -125,6 +125,8 @@ final readonly class RepositoryOneOfManySelector
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function scanDirectBatch(
         RelationDefinition $definition,
@@ -178,6 +180,8 @@ final readonly class RepositoryOneOfManySelector
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function scanThroughBatch(
         string $through,
@@ -224,6 +228,8 @@ final readonly class RepositoryOneOfManySelector
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function scanThroughRelatedBatch(
         RelationDefinition $definition,
@@ -307,6 +313,7 @@ final readonly class RepositoryOneOfManySelector
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function selectThrough(RelationDefinition $definition, ?array $parentValues): array
     {

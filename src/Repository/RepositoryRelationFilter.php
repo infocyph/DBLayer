@@ -143,6 +143,7 @@ final readonly class RepositoryRelationFilter
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function applyMorphTo(
         RepositoryQuery $parentQuery,
@@ -295,6 +296,8 @@ final readonly class RepositoryRelationFilter
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function distinctColumnValues(RepositoryQuery $query, string $column): array
     {
@@ -336,6 +339,8 @@ final readonly class RepositoryRelationFilter
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function matchingOneOfManyParentKeys(
         RelationDefinition $definition,
@@ -402,6 +407,8 @@ final readonly class RepositoryRelationFilter
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function matchingPivotParentKeys(RelationDefinition $definition, ?callable $constraint): array
     {
