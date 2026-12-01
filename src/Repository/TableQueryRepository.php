@@ -269,6 +269,14 @@ final class TableQueryRepository extends Repository
      * @param array<string,mixed> $values
      * @return array<string,mixed>
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
      */
     #[\Override]
     public function updateOrCreate(array $attributes, array $values = []): array
