@@ -267,6 +267,21 @@ final readonly class QueryPayload
     }
 
     /**
+     * @param array<int|string,mixed> $values
+     * @phpstan-assert array<string,mixed> $values
+     * @psalm-assert array<string,mixed> $values
+     * @throws LogicException
+     */
+    private static function assertStringKeys(array $values): void
+    {
+        foreach (array_keys($values) as $key) {
+            if (!is_string($key)) {
+                throw new LogicException('QueryPayload associative components must use string keys.');
+            }
+        }
+    }
+
+    /**
      * @return array{function:string,column:string}|null
      * @throws LogicException
      */
@@ -308,7 +323,8 @@ final readonly class QueryPayload
                 throw new LogicException('QueryPayload row components must be associative arrays.');
             }
 
-            $normalized[] = self::normalizeStringKeyMap($value);
+            self::assertStringKeys($value);
+            $normalized[] = $value;
         }
 
         return $normalized;
@@ -495,13 +511,8 @@ final readonly class QueryPayload
      */
     private static function normalizeStringKeyMap(array $values): array
     {
-        foreach (array_keys($values) as $key) {
-            if (!is_string($key)) {
-                throw new LogicException('QueryPayload associative components must use string keys.');
-            }
-        }
+        self::assertStringKeys($values);
 
-        /** @var array<string,mixed> $values */
         return $values;
     }
 
