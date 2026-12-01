@@ -100,6 +100,8 @@ abstract class TableRepository implements JsonSerializable
     /**
      * @param array<int,mixed> $arguments
      * @throws \BadMethodCallException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function __callStatic(string $method, array $arguments): mixed
     {
@@ -130,6 +132,11 @@ abstract class TableRepository implements JsonSerializable
         $this->attributes[RepositorySupport::column($name)] = $value;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public static function builder(?string $connection = null): QueryBuilder
     {
         return static::repository($connection)->builder();
@@ -189,6 +196,8 @@ abstract class TableRepository implements JsonSerializable
      * Convert a supplied identifier using the configured connection and scopes.
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\RecordNotFoundException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public static function fromBoundValue(mixed $value): static
     {
@@ -216,6 +225,7 @@ abstract class TableRepository implements JsonSerializable
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public static function query(?string $connection = null): RepositoryQuery
     {
@@ -340,6 +350,11 @@ abstract class TableRepository implements JsonSerializable
         return $this->toArray();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public function refresh(): static
     {
         $row = static::query()->find($this->originalKey())
@@ -354,6 +369,8 @@ abstract class TableRepository implements JsonSerializable
     /**
      * Persist only explicit changes, using the existing write policies and hooks.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function save(): bool
     {
@@ -469,6 +486,8 @@ abstract class TableRepository implements JsonSerializable
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function deleteRecord(): bool
     {
@@ -508,6 +527,7 @@ abstract class TableRepository implements JsonSerializable
     /**
      * @param array<int|string,mixed> $arguments
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function updateRecord(array $arguments): bool
     {

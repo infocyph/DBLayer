@@ -17,6 +17,7 @@ use Infocyph\Runwire\RuntimeContext;
 
 trait ConnectionRunwire
 {
+    /** @phpstan-var Fiber<mixed, mixed, mixed, mixed>|null */
     private ?Fiber $runwireCarrier = null;
 
     /** @var null|callable():?RunwireExecutionContext */

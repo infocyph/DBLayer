@@ -132,6 +132,8 @@ final class RepositoryQuery
 
     /**
      * @param callable(list<array<string,mixed>>,int):bool $callback
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function chunkById(
         int $count,
@@ -158,7 +160,10 @@ final class RepositoryQuery
         return $this->repository->count($this->scope());
     }
 
-    /** @return Generator<mixed> */
+    /**
+     * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function cursor(?int $fetchMode = null): Generator
     {
         return $this->projectStream($this->repository->cursor($this->scope(), $fetchMode));
@@ -166,6 +171,7 @@ final class RepositoryQuery
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function cursorPaginate(
         ?int $perPage = null,
@@ -221,6 +227,7 @@ final class RepositoryQuery
     /**
      * @param list<mixed> $ids
      * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function findMany(array $ids, array $columns = ['*']): Collection
     {
@@ -276,6 +283,7 @@ final class RepositoryQuery
     /**
      * @param class-string $className
      * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function firstInto(string $className, array $columns = ['*']): ?object
     {
@@ -285,6 +293,7 @@ final class RepositoryQuery
     /**
      * @param callable(array<string,mixed>):mixed $mapper
      * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function firstMap(callable $mapper, array $columns = ['*']): mixed
     {
@@ -293,7 +302,10 @@ final class RepositoryQuery
         return $row === null ? null : $mapper($row);
     }
 
-    /** @param list<Expression|string> $columns */
+    /**
+     * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function get(array $columns = ['*']): Collection
     {
         $rows = $this->normalizeRows($this->repository
@@ -303,7 +315,10 @@ final class RepositoryQuery
         return new Collection($this->projectRows($rows));
     }
 
-    /** @return array<string|int,list<array<string,mixed>>> */
+    /**
+     * @return array<string|int,list<array<string,mixed>>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function groupByKey(string $column): array
     {
         return $this->repository->groupByKey($column, $this->scope());
@@ -325,7 +340,11 @@ final class RepositoryQuery
         ));
     }
 
-    /** @return Generator<mixed> */
+    /**
+     * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public function lazyById(
         int $chunkSize = 1000,
         ?string $column = null,
@@ -369,6 +388,7 @@ final class RepositoryQuery
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function paginate(?int $perPage = null, ?int $page = null): LengthAwarePaginator
     {
@@ -386,7 +406,10 @@ final class RepositoryQuery
         );
     }
 
-    /** @return array<int|string,mixed> */
+    /**
+     * @return array<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function pluck(string $column, ?string $keyColumn = null): array
     {
         return $this->repository->pluck($column, $keyColumn, $this->scope());
@@ -411,6 +434,10 @@ final class RepositoryQuery
         return $this->repository;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public function simplePaginate(?int $perPage = null, ?int $page = null): SimplePaginator
     {
         $paginator = $this->repository->simplePaginate(
@@ -427,13 +454,19 @@ final class RepositoryQuery
         );
     }
 
-    /** @return Generator<mixed> */
+    /**
+     * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function stream(?int $fetchMode = null): Generator
     {
         return $this->projectStream($this->repository->stream($this->scope(), $fetchMode));
     }
 
-    /** @return Generator<mixed> */
+    /**
+     * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function unbufferedStream(?int $fetchMode = null, int $fetchSize = 1000): Generator
     {
         return $this->projectStream($this->repository->unbufferedStream($this->scope(), $fetchMode, $fetchSize));
@@ -561,6 +594,9 @@ final class RepositoryQuery
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function rebuildBuilder(): void
     {
         $this->builder = $this->repository->builder();

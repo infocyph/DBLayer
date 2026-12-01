@@ -5,9 +5,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07n. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07o. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
-**Current checkpoint:** B07n implemented; B07j (`8b1fd0a`) verified PHPStan 2, Psalm 857, 571 other issues ([PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46565594849/job/142363971852)). All six QA cells, all three benchmarks, clean install, docs and smoke passed. Release performance pending at snapshot; security report skipped following analysis failure. Exception propagation exposed additional caller contracts; no reduction claimed for B07k until hosted verification.
+**Current checkpoint:** B07o implemented. B07n (`f2a538c`) verified PHPStan 1, Psalm 930, 571 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46566819231/job/142368044520)); six QA cells, three microbenchmarks, clean install, docs and smoke passed. [Release performance](https://github.com/infocyph/DBLayer/actions/runs/46566818869/job/142367845892) failed: concurrency 1 median matched-pair RPS regression 3.63% exceeds 2%; concurrency 2 and 4 within budget. Security report skipped after analysis failure. B07o verification pending; no performance budget changes.
 
 ### Hosted evidence
 
@@ -135,3 +135,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07m: 66 B07j reported exception sites across 42 connection configuration, native transaction, streaming, Runwire binding, replica selection and connection operation method declarations. Preserve retry, cancellation, transaction and resource lifecycle behavior. Exact exception propagation only; no runtime edits in this batch. Hosted verification pending.
 
 - [x] B07n: 72 B07j reported exception sites across 38 relation loading, filtering, aggregation, through-relation and one-of-many method declarations. Preserve actual query, connection and argument exception propagation; no relation or scope changes. Hosted verification pending.
+
+- [x] B07o: 88 reported repository mutation/model/read exception sites across 50 method contracts; restore PHPStan-specific Fiber generic arity without changing Psalm's distinct native Fiber signature or runtime behavior. CORE-01/TYPE/COMPAT: preserve public signatures, actual exception propagation and transaction/tenant semantics. FLOW-02: no suppression or scanner changes. PERF-01: 2% gate unchanged; previous performance failure explicitly tracked. Hosted verification pending.

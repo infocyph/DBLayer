@@ -381,6 +381,7 @@ abstract class Repository
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function create(array $attributes): array
     {
@@ -593,6 +594,8 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \ReflectionException
      */
     public function firstInto(string $className, ?callable $scope = null, array $columns = ['*']): ?object
     {
@@ -723,6 +726,8 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function lazy(
         int $chunkSize = 1000,
@@ -767,6 +772,7 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
      * @return Collection<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function map(callable $mapper, ?callable $scope = null, array $columns = ['*']): Collection
     {
@@ -793,6 +799,9 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
      * @return Collection<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \ReflectionException
      */
     public function mapInto(string $className, ?callable $scope = null, array $columns = ['*']): Collection
     {
@@ -907,6 +916,9 @@ abstract class Repository
         return $this;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function setDefaultOrder(string $column, string $direction = 'asc'): static
     {
         $this->defaultOrders = [];
@@ -1059,6 +1071,7 @@ abstract class Repository
      * @param list<string>|null $update
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function upsert(array $values, array $uniqueBy, ?array $update = null): bool
     {
@@ -1135,6 +1148,7 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function yieldRows(?callable $scope = null, ?int $fetchMode = null): Generator
     {

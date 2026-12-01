@@ -17,7 +17,11 @@ use LogicException;
  */
 trait RepositoryQueryMutations
 {
-    /** @param list<array<string,mixed>> $rows */
+    /**
+     * @param list<array<string,mixed>> $rows
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     */
     public function bulkInsert(array $rows): bool
     {
         return $this->tableRepository()->bulkInsert($rows);
@@ -26,13 +30,18 @@ trait RepositoryQueryMutations
     /**
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function create(array $attributes): array
     {
         return $this->tableRepository()->create($attributes);
     }
 
-    /** Delete rows matching the current repository-aware fluent query. */
+    /**
+     * Delete rows matching the current repository-aware fluent query.
+     * @throws \LogicException
+     */
     public function delete(): int
     {
         return $this->tableRepository()->deleteWhere($this->scope());
@@ -41,6 +50,7 @@ trait RepositoryQueryMutations
     /**
      * @param mixed $id Repository primary-key value.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function deleteById(mixed $id): int
     {
@@ -52,13 +62,17 @@ trait RepositoryQueryMutations
      * @param array<string,mixed> $values
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function firstOrCreate(array $attributes, array $values = []): array
     {
         return $this->tableRepository()->firstOrCreate($attributes, $values);
     }
 
-    /** Permanently delete rows matching the current fluent query. */
+    /**
+     * Permanently delete rows matching the current fluent query.
+     * @throws \LogicException
+     */
     public function forceDelete(): int
     {
         return $this->tableRepository()->forceDeleteWhere($this->scope());
@@ -67,6 +81,7 @@ trait RepositoryQueryMutations
     /**
      * @param mixed $id Repository primary-key value.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function forceDeleteById(mixed $id): int
     {
@@ -78,6 +93,8 @@ trait RepositoryQueryMutations
      *
      * @param array<string,mixed>|list<array<string,mixed>> $values
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function insert(array $values): bool
     {
@@ -109,6 +126,7 @@ trait RepositoryQueryMutations
      * @param ?string $sequence Identifier column override.
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function insertGetId(array $values, ?string $sequence = null): string
     {
@@ -130,7 +148,10 @@ trait RepositoryQueryMutations
         return (string) $id;
     }
 
-    /** Restrict this query to soft-deleted rows. */
+    /**
+     * Restrict this query to soft-deleted rows.
+     * @throws \LogicException
+     */
     public function onlyTrashed(): self
     {
         $this->tableRepository()->onlyTrashed();
@@ -139,7 +160,10 @@ trait RepositoryQueryMutations
         return $this;
     }
 
-    /** Restore soft-deleted rows matching the current fluent query. */
+    /**
+     * Restore soft-deleted rows matching the current fluent query.
+     * @throws \LogicException
+     */
     public function restore(): int
     {
         return $this->tableRepository()->restoreWhere($this->scope());
@@ -148,6 +172,7 @@ trait RepositoryQueryMutations
     /**
      * @param mixed $id Repository primary-key value.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function restoreById(mixed $id): int
     {
@@ -158,6 +183,7 @@ trait RepositoryQueryMutations
      * Update rows matching the current repository-aware fluent query.
      *
      * @param array<string,mixed> $values
+     * @throws \LogicException
      */
     public function update(array $values): int
     {
@@ -167,6 +193,9 @@ trait RepositoryQueryMutations
     /**
      * @param mixed $id Repository primary-key value.
      * @param array<string,mixed> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function updateById(mixed $id, array $values): int
     {
@@ -179,6 +208,8 @@ trait RepositoryQueryMutations
      * @param int|float|string $expectedVersion Expected optimistic-lock value.
      * @param ?string $versionColumn Optimistic-lock column override.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function updateByIdWithVersion(
         mixed $id,
@@ -193,6 +224,9 @@ trait RepositoryQueryMutations
      * @param array<string,mixed> $attributes
      * @param array<string,mixed> $values
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function updateOrCreate(array $attributes, array $values = []): array
     {
@@ -206,13 +240,18 @@ trait RepositoryQueryMutations
      * @param list<string> $uniqueBy
      * @param list<string>|null $update
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function upsert(array $values, array $uniqueBy, ?array $update = null): bool
     {
         return $this->tableRepository()->upsert($values, $uniqueBy, $update);
     }
 
-    /** Restore default soft-delete visibility for this query. */
+    /**
+     * Restore default soft-delete visibility for this query.
+     * @throws \LogicException
+     */
     public function withoutTrashed(): self
     {
         $this->tableRepository()->withoutTrashed();
@@ -221,7 +260,10 @@ trait RepositoryQueryMutations
         return $this;
     }
 
-    /** Include soft-deleted rows for this query only. */
+    /**
+     * Include soft-deleted rows for this query only.
+     * @throws \LogicException
+     */
     public function withTrashed(): self
     {
         $this->tableRepository()->withTrashed();
