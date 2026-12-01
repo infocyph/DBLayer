@@ -520,6 +520,61 @@ it('preserves exactly one native SQLite write when the commit response is lost',
         ->and($connection->transactionLevel())->toBe(0);
 });
 
+it('discards a manually managed transaction after an ambiguous native COMMIT', function (string $state, int $vendor, bool $returnsFalse): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $pdo = new class('sqlite::memory:', $state, $vendor, $returnsFalse) extends PDO {
+        public function __construct(string $dsn, private readonly string $state, private readonly int $vendor, private readonly bool $returnsFalse)
+        {
+            parent::__construct($dsn);
+        }
+
+        /** @throws PDOException */
+        #[\Override]
+        public function commit(): bool
+        {
+            if (!parent::commit() || $this->returnsFalse) {
+                return false;
+            }
+
+            $failure = new PDOException('manual commit response lost');
+            $failure->errorInfo = $this->errorInfo();
+
+            throw $failure;
+        }
+
+        /** @return array{string,int,string} */
+        #[\Override]
+        public function errorInfo(): array
+        {
+            return [$this->state, $this->vendor, 'manual commit response lost'];
+        }
+    };
+    $pdo->exec('CREATE TABLE manual_commit_fault (id INTEGER PRIMARY KEY)');
+    (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
+    $effects = 0;
+    $connection->beginTransaction();
+    $pdo->exec('INSERT INTO manual_commit_fault VALUES (1)');
+    $connection->afterCommit(static function () use (&$effects): void {
+        ++$effects;
+    });
+
+    expect(fn() => $connection->commit())->toThrow(TransactionException::class, 'manual commit response lost');
+    $connection->rollBack();
+
+    $statement = $pdo->query('SELECT COUNT(*) FROM manual_commit_fault');
+    Assert::assertInstanceOf(PDOStatement::class, $statement);
+    expect((int) $statement->fetchColumn())->toBe(1)
+        ->and($effects)->toBe(0)
+        ->and($connection->isConnected())->toBeFalse()
+        ->and($connection->transactionLevel())->toBe(0);
+})->with([
+    ['08S01', 0, false],
+    ['40003', 0, false],
+    ['HY000', 2013, false],
+    ['08007', 0, true],
+]);
+
 it('detaches both native handles even when their destructors throw', function (): void {
     dblayerAddConnectionForDriver('sqlite');
     $connection = DB::connection();

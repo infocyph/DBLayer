@@ -50,7 +50,10 @@ Automatic callback replay stops at the commit phase. A lost or uncertain
 top-level COMMIT response is not proof of rollback. DBLayer discards the native
 connection and surfaces failure; the application must reconcile the durable
 result using an idempotency key or another authoritative record. After-commit
-callbacks may not have run. A pool handle with unknown native transaction state
+callbacks may not have run. Recognized connection-loss or unknown-completion
+errors during explicit DBLayer-managed top-level commits also discard the
+handle and surface TransactionException; deterministic native errors retain
+their existing recovery contract. A pool handle with unknown native transaction state
 is discarded rather than returned idle. See :doc:`transactions`.
 
 Prepared statement caching uses bounded LRU ordering and SHA-256 statement

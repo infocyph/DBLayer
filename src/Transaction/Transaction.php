@@ -12,6 +12,7 @@ use Infocyph\DBLayer\Events\DatabaseEvents\TransactionRolledBack;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\TransactionException;
 use PDO;
+use PDOException;
 use Throwable;
 
 final class Transaction
@@ -95,9 +96,7 @@ final class Transaction
 
             return;
         }
-        if (!$this->connection->commitNativeTransaction()) {
-            throw TransactionException::commitFailed($this->nativeErrorMessage($this->connection->getPdo(), 'The PDO driver returned false.'));
-        }
+        $this->commitTopLevel();
         $durationMs = $this->transactionDurationMs();
         $this->stats['committed']++;
         $this->level = 0;
@@ -250,6 +249,40 @@ final class Transaction
     }
 
     /**
+     * Preserve deterministic native failures but discard an explicitly ambiguous
+     * top-level COMMIT for both manual and callback transaction owners.
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws PDOException
+     */
+    private function commitTopLevel(): void
+    {
+        try {
+            if ($this->connection->commitNativeTransaction()) {
+                return;
+            }
+            $info = $this->connection->getPdo()->errorInfo();
+        } catch (PDOException $failure) {
+            if ($this->isAmbiguousCommitState($failure->errorInfo ?? [], (string) $failure->getCode())) {
+                $this->discardAmbiguousCommit();
+
+                throw TransactionException::failed($failure);
+            }
+
+            throw $failure;
+        }
+
+        $message = $info[2] ?? null;
+        $failure = TransactionException::commitFailed(is_string($message) && $message !== '' ? $message : 'The PDO driver returned false.');
+        if ($this->isAmbiguousCommitState($info, '')) {
+            $this->discardAmbiguousCommit();
+        }
+
+        throw $failure;
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
@@ -273,6 +306,15 @@ final class Transaction
         }
     }
 
+    private function discardAmbiguousCommit(): void
+    {
+        $this->afterCommitCallbacks = [];
+        $this->level = 0;
+        $this->stats['current_level'] = 0;
+        $this->finishTopLevel();
+        $this->connection->disconnect();
+    }
+
     /** @return list<callable():void> */
     private function drainAfterCommitCallbacks(): array
     {
@@ -293,6 +335,24 @@ final class Transaction
         }
         $this->startedAt = null;
         $this->stats['in_transaction'] = false;
+    }
+
+    /**
+     * SQLSTATE connection exceptions and unknown completion, plus native
+     * connection-loss codes already recognized by the library.
+     *
+     * @param array<int,mixed> $info
+     */
+    private function isAmbiguousCommitState(array $info, string $code): bool
+    {
+        $state = $info[0] ?? $code;
+        if (is_string($state) && (str_starts_with($state, '08') || in_array($state, ['40003', '57P01', '57P02', '57P03'], true))) {
+            return true;
+        }
+
+        $vendor = $info[1] ?? null;
+
+        return in_array($code, ['2006', '2013'], true) || in_array($vendor, [2006, 2013, '2006', '2013'], true);
     }
 
     private function nativeErrorMessage(PDO $pdo, string $fallback): string
