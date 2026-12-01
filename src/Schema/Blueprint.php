@@ -20,6 +20,9 @@ final class Blueprint
     /** @var list<array{type:string,columns:list<string>,name:?string}> */
     private array $indexes = [];
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function __construct(
         public readonly string $table,
         public readonly bool $creating = false,
@@ -27,35 +30,52 @@ final class Blueprint
         self::assertIdentifier($table);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public static function assertIdentifier(string $identifier): void
     {
-        foreach (explode('.', $identifier) as $part) {
-            if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $part) !== 1) {
-                throw SchemaException::invalid(sprintf('Invalid schema identifier "%s".', $identifier));
-            }
-        }
+        self::validatedIdentifier($identifier);
     }
 
+    /**
+     * Return a validated schema identifier, with every qualified segment checked.
+     * @throws SchemaException
+     */
+    public static function validatedIdentifier(string $identifier): string
+    {
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/D', $identifier) !== 1) {
+            throw SchemaException::invalid(sprintf('Invalid schema identifier "%s".', $identifier));
+        }
+
+        return $identifier;
+    }
+
+    /** @throws SchemaException */
     public function bigIncrements(string $name = 'id'): ColumnDefinition
     {
         return $this->bigInteger($name)->unsigned()->autoIncrement()->primary();
     }
 
+    /** @throws SchemaException */
     public function bigInteger(string $name): ColumnDefinition
     {
         return $this->addColumn('bigInteger', $name);
     }
 
+    /** @throws SchemaException */
     public function binary(string $name): ColumnDefinition
     {
         return $this->addColumn('binary', $name);
     }
 
+    /** @throws SchemaException */
     public function boolean(string $name): ColumnDefinition
     {
         return $this->addColumn('boolean', $name);
     }
 
+    /** @throws SchemaException */
     public function char(string $name, int $length = 1): ColumnDefinition
     {
         $this->assertPositive($length, 'Character length');
@@ -75,11 +95,13 @@ final class Blueprint
         return $this->commands;
     }
 
+    /** @throws SchemaException */
     public function date(string $name): ColumnDefinition
     {
         return $this->addColumn('date', $name);
     }
 
+    /** @throws SchemaException */
     public function dateTime(string $name, int $precision = 0): ColumnDefinition
     {
         $this->assertTemporalPrecision($precision);
@@ -87,6 +109,7 @@ final class Blueprint
         return $this->addColumn('dateTime', $name, precision: $precision);
     }
 
+    /** @throws SchemaException */
     public function dateTimeTz(string $name, int $precision = 0): ColumnDefinition
     {
         $this->assertTemporalPrecision($precision);
@@ -94,6 +117,9 @@ final class Blueprint
         return $this->addColumn('dateTimeTz', $name, precision: $precision);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function decimal(string $name, int $precision = 8, int $scale = 2): ColumnDefinition
     {
         if ($precision < 1 || $scale < 0 || $scale > $precision) {
@@ -103,11 +129,15 @@ final class Blueprint
         return $this->addColumn('decimal', $name, precision: $precision, scale: $scale);
     }
 
+    /** @throws SchemaException */
     public function double(string $name): ColumnDefinition
     {
         return $this->addColumn('double', $name);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function dropColumn(string ...$columns): void
     {
         if ($columns === []) {
@@ -120,18 +150,21 @@ final class Blueprint
         }
     }
 
+    /** @throws SchemaException */
     public function dropForeign(string $name): void
     {
         self::assertIdentifier($name);
         $this->commands[] = ['type' => 'dropForeign', 'name' => $name];
     }
 
+    /** @throws SchemaException */
     public function dropIndex(string $name): void
     {
         self::assertIdentifier($name);
         $this->commands[] = ['type' => 'dropIndex', 'name' => $name];
     }
 
+    /** @throws SchemaException */
     public function dropPrimary(?string $name = null): void
     {
         if ($name !== null) {
@@ -146,39 +179,50 @@ final class Blueprint
         $this->commands[] = $command;
     }
 
+    /** @throws SchemaException */
     public function dropRememberToken(): void
     {
         $this->dropColumn('remember_token');
     }
 
+    /** @throws SchemaException */
     public function dropSoftDeletes(string $name = 'deleted_at'): void
     {
         $this->dropColumn($name);
     }
 
+    /** @throws SchemaException */
     public function dropTimestamps(): void
     {
         $this->dropColumn('created_at', 'updated_at');
     }
 
+    /** @throws SchemaException */
     public function dropUnique(string $name): void
     {
         self::assertIdentifier($name);
         $this->commands[] = ['type' => 'dropUnique', 'name' => $name];
     }
 
-    /** @param list<string> $allowed */
+    /**
+     * @param list<string> $allowed
+     * @throws SchemaException
+     */
     public function enum(string $name, array $allowed): ColumnDefinition
     {
         return $this->addChoiceColumn('enum', $name, $allowed);
     }
 
+    /** @throws SchemaException */
     public function float(string $name): ColumnDefinition
     {
         return $this->addColumn('float', $name);
     }
 
-    /** @param string|list<string> $columns */
+    /**
+     * @param string|list<string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function foreign(string|array $columns, ?string $name = null): ForeignKeyDefinition
     {
         $resolved = is_array($columns) ? $columns : [$columns];
@@ -195,6 +239,7 @@ final class Blueprint
         return $foreign;
     }
 
+    /** @throws SchemaException */
     public function foreignId(string $name): ColumnDefinition
     {
         return $this->unsignedBigInteger($name);
@@ -206,37 +251,46 @@ final class Blueprint
         return $this->foreignKeys;
     }
 
+    /** @throws SchemaException */
     public function foreignUlid(string $name): ColumnDefinition
     {
         return $this->ulid($name);
     }
 
+    /** @throws SchemaException */
     public function foreignUuid(string $name): ColumnDefinition
     {
         return $this->uuid($name);
     }
 
+    /** @throws SchemaException */
     public function geography(string $name, string $subtype = 'geometry', int $srid = 4326): ColumnDefinition
     {
         return $this->addSpatialColumn('geography', $name, $subtype, $srid);
     }
 
+    /** @throws SchemaException */
     public function geometry(string $name, string $subtype = 'geometry', int $srid = 0): ColumnDefinition
     {
         return $this->addSpatialColumn('geometry', $name, $subtype, $srid);
     }
 
+    /** @throws SchemaException */
     public function id(string $name = 'id'): ColumnDefinition
     {
         return $this->bigIncrements($name);
     }
 
+    /** @throws SchemaException */
     public function increments(string $name = 'id'): ColumnDefinition
     {
         return $this->integer($name)->unsigned()->autoIncrement()->primary();
     }
 
-    /** @param string|list<string> $columns */
+    /**
+     * @param string|list<string> $columns
+     * @throws SchemaException
+     */
     public function index(string|array $columns, ?string $name = null): void
     {
         $this->addIndex('index', $columns, $name);
@@ -248,62 +302,76 @@ final class Blueprint
         return $this->indexes;
     }
 
+    /** @throws SchemaException */
     public function integer(string $name): ColumnDefinition
     {
         return $this->addColumn('integer', $name);
     }
 
+    /** @throws SchemaException */
     public function ipAddress(string $name): ColumnDefinition
     {
         return $this->addColumn('ipAddress', $name);
     }
 
+    /** @throws SchemaException */
     public function json(string $name): ColumnDefinition
     {
         return $this->addColumn('json', $name);
     }
 
+    /** @throws SchemaException */
     public function jsonb(string $name): ColumnDefinition
     {
         return $this->addColumn('jsonb', $name);
     }
 
+    /** @throws SchemaException */
     public function longText(string $name): ColumnDefinition
     {
         return $this->addColumn('longText', $name);
     }
 
+    /** @throws SchemaException */
     public function macAddress(string $name): ColumnDefinition
     {
         return $this->addColumn('macAddress', $name);
     }
 
+    /** @throws SchemaException */
     public function mediumIncrements(string $name = 'id'): ColumnDefinition
     {
         return $this->mediumInteger($name)->unsigned()->autoIncrement()->primary();
     }
 
+    /** @throws SchemaException */
     public function mediumInteger(string $name): ColumnDefinition
     {
         return $this->addColumn('mediumInteger', $name);
     }
 
+    /** @throws SchemaException */
     public function mediumText(string $name): ColumnDefinition
     {
         return $this->addColumn('mediumText', $name);
     }
 
-    /** @param string|list<string> $columns */
+    /**
+     * @param string|list<string> $columns
+     * @throws SchemaException
+     */
     public function primary(string|array $columns, ?string $name = null): void
     {
         $this->addIndex('primary', $columns, $name);
     }
 
+    /** @throws SchemaException */
     public function rememberToken(): ColumnDefinition
     {
         return $this->string('remember_token', 100)->nullable();
     }
 
+    /** @throws SchemaException */
     public function renameColumn(string $from, string $to): void
     {
         self::assertIdentifier($from);
@@ -311,6 +379,7 @@ final class Blueprint
         $this->commands[] = ['type' => 'renameColumn', 'from' => $from, 'to' => $to];
     }
 
+    /** @throws SchemaException */
     public function renameIndex(string $from, string $to): void
     {
         self::assertIdentifier($from);
@@ -318,32 +387,42 @@ final class Blueprint
         $this->commands[] = ['type' => 'renameIndex', 'from' => $from, 'to' => $to];
     }
 
-    /** @param list<string> $allowed */
+    /**
+     * @param list<string> $allowed
+     * @throws SchemaException
+     */
     public function set(string $name, array $allowed): ColumnDefinition
     {
         return $this->addChoiceColumn('set', $name, $allowed);
     }
 
+    /** @throws SchemaException */
     public function smallIncrements(string $name = 'id'): ColumnDefinition
     {
         return $this->smallInteger($name)->unsigned()->autoIncrement()->primary();
     }
 
+    /** @throws SchemaException */
     public function smallInteger(string $name): ColumnDefinition
     {
         return $this->addColumn('smallInteger', $name);
     }
 
+    /** @throws SchemaException */
     public function softDeletes(string $name = 'deleted_at', int $precision = 0): ColumnDefinition
     {
         return $this->timestamp($name, $precision)->nullable();
     }
 
+    /** @throws SchemaException */
     public function softDeletesTz(string $name = 'deleted_at', int $precision = 0): ColumnDefinition
     {
         return $this->timestampTz($name, $precision)->nullable();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function string(string $name, int $length = 255): ColumnDefinition
     {
         if ($length < 1) {
@@ -353,11 +432,13 @@ final class Blueprint
         return $this->addColumn('string', $name, $length);
     }
 
+    /** @throws SchemaException */
     public function text(string $name): ColumnDefinition
     {
         return $this->addColumn('text', $name);
     }
 
+    /** @throws SchemaException */
     public function time(string $name, int $precision = 0): ColumnDefinition
     {
         $this->assertTemporalPrecision($precision);
@@ -365,6 +446,7 @@ final class Blueprint
         return $this->addColumn('time', $name, precision: $precision);
     }
 
+    /** @throws SchemaException */
     public function timestamp(string $name, int $precision = 0): ColumnDefinition
     {
         $this->assertTemporalPrecision($precision);
@@ -372,18 +454,21 @@ final class Blueprint
         return $this->addColumn('timestamp', $name, precision: $precision);
     }
 
+    /** @throws SchemaException */
     public function timestamps(int $precision = 0): void
     {
         $this->timestamp('created_at', $precision)->nullable();
         $this->timestamp('updated_at', $precision)->nullable();
     }
 
+    /** @throws SchemaException */
     public function timestampsTz(int $precision = 0): void
     {
         $this->timestampTz('created_at', $precision)->nullable();
         $this->timestampTz('updated_at', $precision)->nullable();
     }
 
+    /** @throws SchemaException */
     public function timestampTz(string $name, int $precision = 0): ColumnDefinition
     {
         $this->assertTemporalPrecision($precision);
@@ -391,6 +476,7 @@ final class Blueprint
         return $this->addColumn('timestampTz', $name, precision: $precision);
     }
 
+    /** @throws SchemaException */
     public function timeTz(string $name, int $precision = 0): ColumnDefinition
     {
         $this->assertTemporalPrecision($precision);
@@ -398,62 +484,76 @@ final class Blueprint
         return $this->addColumn('timeTz', $name, precision: $precision);
     }
 
+    /** @throws SchemaException */
     public function tinyIncrements(string $name = 'id'): ColumnDefinition
     {
         return $this->tinyInteger($name)->unsigned()->autoIncrement()->primary();
     }
 
+    /** @throws SchemaException */
     public function tinyInteger(string $name): ColumnDefinition
     {
         return $this->addColumn('tinyInteger', $name);
     }
 
+    /** @throws SchemaException */
     public function tinyText(string $name): ColumnDefinition
     {
         return $this->addColumn('tinyText', $name);
     }
 
+    /** @throws SchemaException */
     public function ulid(string $name): ColumnDefinition
     {
         return $this->addColumn('ulid', $name);
     }
 
-    /** @param string|list<string> $columns */
+    /**
+     * @param string|list<string> $columns
+     * @throws SchemaException
+     */
     public function unique(string|array $columns, ?string $name = null): void
     {
         $this->addIndex('unique', $columns, $name);
     }
 
+    /** @throws SchemaException */
     public function unsignedBigInteger(string $name): ColumnDefinition
     {
         return $this->bigInteger($name)->unsigned();
     }
 
+    /** @throws SchemaException */
     public function unsignedInteger(string $name): ColumnDefinition
     {
         return $this->integer($name)->unsigned();
     }
 
+    /** @throws SchemaException */
     public function unsignedMediumInteger(string $name): ColumnDefinition
     {
         return $this->mediumInteger($name)->unsigned();
     }
 
+    /** @throws SchemaException */
     public function unsignedSmallInteger(string $name): ColumnDefinition
     {
         return $this->smallInteger($name)->unsigned();
     }
 
+    /** @throws SchemaException */
     public function unsignedTinyInteger(string $name): ColumnDefinition
     {
         return $this->tinyInteger($name)->unsigned();
     }
 
+    /** @throws SchemaException */
     public function uuid(string $name): ColumnDefinition
     {
         return $this->addColumn('uuid', $name);
     }
 
+    /** @throws SchemaException */
     public function vector(string $name, int $dimensions): ColumnDefinition
     {
         $this->assertPositive($dimensions, 'Vector dimensions');
@@ -461,12 +561,16 @@ final class Blueprint
         return $this->addColumn('vector', $name, dimensions: $dimensions);
     }
 
+    /** @throws SchemaException */
     public function year(string $name): ColumnDefinition
     {
         return $this->addColumn('year', $name);
     }
 
-    /** @param list<string> $allowed */
+    /**
+     * @param list<string> $allowed
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function addChoiceColumn(string $type, string $name, array $allowed): ColumnDefinition
     {
         if ($allowed === []) {
@@ -486,7 +590,10 @@ final class Blueprint
         return $this->addColumn($type, $name, allowedValues: $allowed);
     }
 
-    /** @param list<string> $allowedValues */
+    /**
+     * @param list<string> $allowedValues
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function addColumn(
         string $type,
         string $name,
@@ -522,7 +629,10 @@ final class Blueprint
         return $column;
     }
 
-    /** @param string|list<string> $columns */
+    /**
+     * @param string|list<string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function addIndex(string $type, string|array $columns, ?string $name): void
     {
         $resolved = is_array($columns) ? $columns : [$columns];
@@ -539,6 +649,9 @@ final class Blueprint
         $this->indexes[] = ['type' => $type, 'columns' => $resolved, 'name' => $name];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function addSpatialColumn(string $type, string $name, string $subtype, int $srid): ColumnDefinition
     {
         if (preg_match('/^[A-Za-z][A-Za-z0-9]*$/D', $subtype) !== 1) {
@@ -557,7 +670,10 @@ final class Blueprint
         );
     }
 
-    /** @param list<string> $identifiers */
+    /**
+     * @param list<string> $identifiers
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function assertIdentifiers(array $identifiers): void
     {
         foreach ($identifiers as $identifier) {
@@ -565,6 +681,9 @@ final class Blueprint
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function assertPositive(int $value, string $description): void
     {
         if ($value < 1) {
@@ -572,6 +691,9 @@ final class Blueprint
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function assertTemporalPrecision(int $precision): void
     {
         if ($precision < 0 || $precision > 6) {

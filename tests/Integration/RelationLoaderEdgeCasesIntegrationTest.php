@@ -8,6 +8,17 @@ use Infocyph\DBLayer\Repository\RelationLoader;
 use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
+/**
+ * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+ * @throws \InvalidArgumentException
+ * @throws \LogicException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ * @throws \Infocyph\Runwire\Exception\CancelledException
+ */
 function relationEdgeLoader(int $batchSize = 500): RelationLoader
 {
     DB::purge();
@@ -76,7 +87,11 @@ it('uses the exact bounded query count at and across chunk boundaries', function
     expect($loader->lastQueryCount())->toBe(3)
         ->and($loader->lastRelatedRowCount())->toBe(5)
         ->and(array_map(
-            static fn(array $parent): int => count($parent['posts']),
+            static function (array $parent): int {
+                \PHPUnit\Framework\Assert::assertIsArray($parent['posts']);
+
+                return count($parent['posts']);
+            },
             $loaded,
         ))->toBe([2, 1, 0, 1, 1]);
 });
@@ -100,6 +115,7 @@ it('deduplicates lookup keys while preserving duplicate parent projections', fun
         ['title'],
     );
 
+    \PHPUnit\Framework\Assert::assertIsArray($loaded[0]['posts']);
     expect($loader->lastQueryCount())->toBe(1)
         ->and($loaded[0]['posts'])->toHaveCount(2)
         ->and($loaded[1]['posts'])->toBe($loaded[0]['posts'])
@@ -115,9 +131,11 @@ it('retains the first binding representation when equivalent parent identifiers 
     DB::enableQueryLog();
     $loaded = $loader->many([['id' => '1'], ['id' => 1], ['id' => null], []], 'id', 'edge_posts', 'user_id', 'posts', ['title']);
     foreach (DB::getQueryLog() as $query) {
+        \PHPUnit\Framework\Assert::assertIsArray($query['bindings']);
         array_push($bindings, ...$query['bindings']);
     }
 
+    \PHPUnit\Framework\Assert::assertIsArray($loaded[0]['posts']);
     expect($bindings)->toBe(['1'])
         ->and($loader->lastQueryCount())->toBe(1)
         ->and($loaded[0]['posts'])->toBe($loaded[1]['posts'])
@@ -144,6 +162,8 @@ it('applies scopes once per batch and makes one-relation ordering deterministic'
         },
     );
 
+    \PHPUnit\Framework\Assert::assertIsArray($loaded[0]['post']);
+    \PHPUnit\Framework\Assert::assertIsArray($loaded[1]['post']);
     expect($scopeCalls)->toBe(2)
         ->and($loader->lastQueryCount())->toBe(2)
         ->and($loaded[0]['post']['title'])->toBe('second')
@@ -172,6 +192,7 @@ it('preserves duplicate pivot projections skips missing rows and selects mapping
         ['name'],
     );
 
+    \PHPUnit\Framework\Assert::assertIsArray($loaded[0]['roles']);
     expect(array_column($loaded[0]['roles'], 'name'))->toBe(['admin', 'writer', 'admin'])
         ->and($loaded[0]['roles'][0])->toHaveKeys(['id', 'name'])
         ->and($loader->lastQueryCount())->toBe(3)

@@ -16,6 +16,9 @@ use Infocyph\Runwire\RuntimeContext;
  * A framework or intermediate library can pass its already active Runwire
  * objects. A null runtime uses ordinary synchronous PDO. The host owns the
  * worker, event loop, request/task completion, and pool drain.
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ * @throws \Throwable
  */
 function runPooledTask(
     PoolManager $manager,
@@ -24,7 +27,14 @@ function runPooledTask(
     ?CoroutineScope $scope = null,
 ): int {
     return $manager->using('worker', static function (Connection $connection) use ($runtime, $request, $scope): int {
-        $query = static fn(): int => (int) $connection->scalar('select 1');
+        $query = static function () use ($connection): int {
+            $value = $connection->scalar('select 1');
+            if (!is_numeric($value)) {
+                throw new \UnexpectedValueException('Expected a numeric query result.');
+            }
+
+            return (int) $value;
+        };
 
         return $runtime === null
             ? $query()

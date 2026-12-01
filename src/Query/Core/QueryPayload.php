@@ -8,7 +8,6 @@ namespace Infocyph\DBLayer\Query\Core;
 
 use Infocyph\DBLayer\Query\Expression;
 use Infocyph\DBLayer\Query\JoinClause;
-use Infocyph\DBLayer\Support\ArrayNormalizer;
 use LogicException;
 use Stringable;
 
@@ -19,6 +18,38 @@ use Stringable;
  */
 final readonly class QueryPayload
 {
+    /** @var array<string,string> */
+    private const array COMPARISON_OPERATORS = [
+        '=' => '=',
+        '!=' => '!=',
+        '<>' => '<>',
+        '<' => '<',
+        '>' => '>',
+        '<=' => '<=',
+        '>=' => '>=',
+        '<=>' => '<=>',
+        'like' => 'like',
+        'not like' => 'not like',
+        'ilike' => 'ilike',
+        'not ilike' => 'not ilike',
+        'regexp' => 'regexp',
+        'not regexp' => 'not regexp',
+        'rlike' => 'rlike',
+        'not rlike' => 'not rlike',
+        '~' => '~',
+        '~*' => '~*',
+        '!~' => '!~',
+        '!~*' => '!~*',
+        'similar to' => 'similar to',
+        'not similar to' => 'not similar to',
+        'is' => 'is',
+        'is not' => 'is not',
+        'between' => 'between',
+        'not between' => 'not between',
+        'in' => 'in',
+        'not in' => 'not in',
+    ];
+
     /** @var array{function:string,column:string}|null */
     public ?array $aggregate;
 
@@ -66,6 +97,9 @@ final readonly class QueryPayload
     /** @var list<array<string,mixed>> */
     public array $wheres;
 
+    /** @var array<int,array<string,mixed>> */
+    private array $rawWheres;
+
     /**
      * @param list<string|Expression|WindowExpression> $columns
      * @param list<array<string,mixed>> $wheres
@@ -83,6 +117,9 @@ final readonly class QueryPayload
      * @param list<string> $uniqueBy
      * @param list<string> $upsertUpdate
      * @param list<string> $returning
+     * @param list<array<string,mixed>>|null $preparedWheres Internal builder/clone row snapshots.
+     * @param array<int,array<string,mixed>> $rawWheres Internal raw rows indexed by their WHERE position.
+     * @throws LogicException
      */
     public function __construct(
         public QueryType $type,
@@ -110,12 +147,17 @@ final readonly class QueryPayload
         array $uniqueBy = [],
         array $upsertUpdate = [],
         array $returning = [],
+        ?array $preparedWheres = null,
+        array $rawWheres = [],
     ) {
         $this->columns = self::normalizeColumns($columns);
-        $this->wheres = self::normalizeAssocRows($wheres);
+        $this->wheres = $preparedWheres ?? $wheres;
+        self::assertAssocRows($this->wheres);
+        $this->rawWheres = $preparedWheres === null ? QueryRawProvenance::rawWhereRows($wheres) : $rawWheres;
         $this->joins = self::normalizeJoins($joins);
         $this->groups = self::normalizeStringList($groups);
-        $this->havings = self::normalizeAssocRows($havings);
+        self::assertAssocRows($havings);
+        $this->havings = $havings;
         $this->orders = self::normalizeOrders($orders);
         $this->unions = self::normalizeUnions($unions);
         $this->aggregate = self::normalizeAggregate($aggregate);
@@ -151,6 +193,48 @@ final readonly class QueryPayload
     }
 
     /**
+     * Return a fixed SQL token for a supported, normalized comparison operator.
+     *
+     * @internal
+     */
+    public static function comparisonOperator(string $operator): ?string
+    {
+        return self::COMPARISON_OPERATORS[$operator] ?? null;
+    }
+
+    /**
+     * Return a plain qualified identifier, never an executable SQL expression.
+     *
+     * @internal
+     * @throws LogicException
+     */
+    public static function validatedIdentifier(string $identifier): string
+    {
+        if (preg_match('/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/D', $identifier) !== 1) {
+            throw new LogicException('Structured query requires a plain qualified identifier.');
+        }
+
+        return $identifier;
+    }
+
+    /**
+     * Retrieve the independently stored raw row, verifying the public snapshot agrees.
+     *
+     * @internal
+     * @return array<string,mixed>
+     * @throws LogicException
+     */
+    public function rawWhereAt(int $index): array
+    {
+        $raw = $this->rawWheres[$index] ?? throw new LogicException('Raw WHERE row is missing.');
+        if ($raw !== ($this->wheres[$index] ?? null)) {
+            throw new LogicException('Raw WHERE row does not match its public snapshot.');
+        }
+
+        return $raw;
+    }
+
+    /**
      * Lightweight clone with overridden pieces.
      *
      * @param array{
@@ -180,40 +264,63 @@ final readonly class QueryPayload
      *   upsertUpdate?:list<string>,
      *   returning?:list<string>
      * } $overrides
+     * @throws LogicException
      */
     public function with(array $overrides): self
     {
         return new self(
             $overrides['type'] ?? $this->type,
             array_key_exists('table', $overrides) ? $overrides['table'] : $this->table,
-            self::normalizeColumns($overrides['columns'] ?? $this->columns),
-            self::normalizeAssocRows($overrides['wheres'] ?? $this->wheres),
-            self::normalizeJoins($overrides['joins'] ?? $this->joins),
-            self::normalizeStringList($overrides['groups'] ?? $this->groups),
-            self::normalizeAssocRows($overrides['havings'] ?? $this->havings),
-            self::normalizeOrders($overrides['orders'] ?? $this->orders),
+            $overrides['columns'] ?? $this->columns,
+            $overrides['wheres'] ?? [],
+            $overrides['joins'] ?? $this->joins,
+            $overrides['groups'] ?? $this->groups,
+            $overrides['havings'] ?? $this->havings,
+            $overrides['orders'] ?? $this->orders,
             array_key_exists('limit', $overrides) ? $overrides['limit'] : $this->limit,
             array_key_exists('offset', $overrides) ? $overrides['offset'] : $this->offset,
-            self::normalizeUnions($overrides['unions'] ?? $this->unions),
+            $overrides['unions'] ?? $this->unions,
             array_key_exists('lock', $overrides) ? $overrides['lock'] : $this->lock,
-            self::normalizeAggregate(array_key_exists('aggregate', $overrides) ? $overrides['aggregate'] : $this->aggregate),
-            self::normalizeMixedList($overrides['bindings'] ?? $this->bindings),
-            self::normalizeInsertRows($overrides['insertRows'] ?? $this->insertRows),
-            self::normalizeStringKeyMap($overrides['updateValues'] ?? $this->updateValues),
-            (bool) ($overrides['containsRawFragments'] ?? $this->containsRawFragments),
-            (bool) ($overrides['distinct'] ?? $this->distinct),
-            self::normalizeCtes($overrides['ctes'] ?? $this->ctes),
+            array_key_exists('aggregate', $overrides) ? $overrides['aggregate'] : $this->aggregate,
+            $overrides['bindings'] ?? $this->bindings,
+            $overrides['insertRows'] ?? $this->insertRows,
+            $overrides['updateValues'] ?? $this->updateValues,
+            $overrides['containsRawFragments'] ?? $this->containsRawFragments,
+            $overrides['distinct'] ?? $this->distinct,
+            $overrides['ctes'] ?? $this->ctes,
             array_key_exists('tableAlias', $overrides) ? $overrides['tableAlias'] : $this->tableAlias,
             array_key_exists('sourceQuery', $overrides) ? $overrides['sourceQuery'] : $this->sourceQuery,
             self::normalizeInsertMode($overrides['insertMode'] ?? $this->insertMode),
-            self::normalizeStringList($overrides['uniqueBy'] ?? $this->uniqueBy),
-            self::normalizeStringList($overrides['upsertUpdate'] ?? $this->upsertUpdate),
-            self::normalizeStringList($overrides['returning'] ?? $this->returning),
+            $overrides['uniqueBy'] ?? $this->uniqueBy,
+            $overrides['upsertUpdate'] ?? $this->upsertUpdate,
+            $overrides['returning'] ?? $this->returning,
+            isset($overrides['wheres']) ? null : $this->wheres,
+            $this->rawWheres,
         );
     }
 
     /**
      * @param array<int|string,mixed> $values
+     * @throws LogicException
+     */
+    private static function assertAssocRows(array $values): void
+    {
+        if (!array_is_list($values)) {
+            throw new LogicException('QueryPayload row components must be a list.');
+        }
+
+        foreach ($values as $value) {
+            if (!is_array($value)) {
+                throw new LogicException('QueryPayload row components must be associative arrays.');
+            }
+
+            self::assertStringKeys($value);
+        }
+    }
+
+    /**
+     * @param array<int|string,mixed> $values
+     * @throws LogicException
      */
     private static function assertList(array $values, string $component): void
     {
@@ -223,7 +330,23 @@ final readonly class QueryPayload
     }
 
     /**
+     * @param array<int|string,mixed> $values
+     * @phpstan-assert array<string,mixed> $values
+     * @psalm-assert array<string,mixed> $values
+     * @throws LogicException
+     */
+    private static function assertStringKeys(array $values): void
+    {
+        foreach ($values as $key => $_) {
+            if (!is_string($key)) {
+                throw new LogicException('QueryPayload associative components must use string keys.');
+            }
+        }
+    }
+
+    /**
      * @return array{function:string,column:string}|null
+     * @throws LogicException
      */
     private static function normalizeAggregate(mixed $value): ?array
     {
@@ -241,6 +364,9 @@ final readonly class QueryPayload
         if (!is_string($function) || !is_string($column)) {
             throw new LogicException('QueryPayload aggregate must contain string function and column values.');
         }
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', trim($function)) !== 1) {
+            throw new LogicException('QueryPayload aggregate function must be a plain SQL function identifier.');
+        }
 
         return [
             'function' => $function,
@@ -250,30 +376,15 @@ final readonly class QueryPayload
 
     /**
      * @param array<int|string,mixed> $values
-     * @return list<array<string,mixed>>
-     */
-    private static function normalizeAssocRows(array $values): array
-    {
-        self::assertList($values, 'row components');
-        $normalized = [];
-
-        foreach ($values as $value) {
-            if (!is_array($value)) {
-                throw new LogicException('QueryPayload row components must be associative arrays.');
-            }
-
-            $normalized[] = self::normalizeStringKeyMap($value);
-        }
-
-        return $normalized;
-    }
-
-    /**
-     * @param array<int|string,mixed> $values
      * @return list<string|Expression|WindowExpression>
+     * @throws LogicException
      */
     private static function normalizeColumns(array $values): array
     {
+        if ($values === ['*']) {
+            return ['*'];
+        }
+
         self::assertList($values, 'columns');
         $normalized = [];
 
@@ -294,6 +405,7 @@ final readonly class QueryPayload
     /**
      * @param array<array-key,mixed> $value
      * @return array{name:string,query:string|QueryPayload,recursive:bool}
+     * @throws LogicException
      */
     private static function normalizeCte(array $value): array
     {
@@ -316,6 +428,7 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<array{name:string,query:string|QueryPayload,recursive:bool}>
+     * @throws LogicException
      */
     private static function normalizeCtes(array $values): array
     {
@@ -333,6 +446,7 @@ final readonly class QueryPayload
         return $normalized;
     }
 
+    /** @throws LogicException */
     private static function normalizeInsertMode(mixed $value): string
     {
         if (!is_string($value)) {
@@ -345,6 +459,8 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<array<string,mixed>>
+     * @throws LogicException
+     * @psalm-taint-specialize
      */
     private static function normalizeInsertRows(array $values): array
     {
@@ -365,6 +481,8 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<array<string,mixed>|object>
+     * @throws LogicException
+     * @psalm-taint-specialize
      */
     private static function normalizeJoins(array $values): array
     {
@@ -391,22 +509,22 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<mixed>
+     * @throws LogicException
+     * @psalm-taint-specialize
      */
     private static function normalizeMixedList(array $values): array
     {
-        self::assertList($values, 'bindings');
-        $normalized = [];
-
-        foreach ($values as $value) {
-            $normalized[] = $value;
+        if (!array_is_list($values)) {
+            throw new LogicException('QueryPayload bindings must be a list.');
         }
 
-        return $normalized;
+        return $values;
     }
 
     /**
      * @param array<int|string,mixed> $values
      * @return list<array{column:string,direction:string}>
+     * @throws LogicException
      */
     private static function normalizeOrders(array $values): array
     {
@@ -440,20 +558,20 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return array<string,mixed>
+     * @throws LogicException
+     * @psalm-taint-specialize
      */
     private static function normalizeStringKeyMap(array $values): array
     {
-        $normalized = ArrayNormalizer::stringKeyArray($values);
-        if ($normalized !== $values) {
-            throw new LogicException('QueryPayload associative components must use string keys.');
-        }
+        self::assertStringKeys($values);
 
-        return $normalized;
+        return $values;
     }
 
     /**
      * @param array<int|string,mixed> $values
      * @return list<string>
+     * @throws LogicException
      */
     private static function normalizeStringList(array $values): array
     {
@@ -478,6 +596,7 @@ final readonly class QueryPayload
     /**
      * @param array<int|string,mixed> $values
      * @return list<array{query:QueryPayload,all:bool}>
+     * @throws LogicException
      */
     private static function normalizeUnions(array $values): array
     {

@@ -220,7 +220,11 @@ Session ``SET``/``RESET``, session advisory locks, temporary tables with session
 lifetime, and ``LISTEN`` cannot assume session affinity in transaction pooling.
 DBLayer's PostgreSQL statement timeout uses session ``SET statement_timeout``;
 read-session policy and startup ``schema``/``search_path`` also need validation
-with the proxy's supported parameter handling. Client-side deadline and
+with the proxy's supported parameter handling. For a proxy that rejects the
+startup parameter, the explicit PostgreSQL ``schema_startup=false`` option
+uses a deployment-managed search path; see :doc:`configuration` for its
+constraints. Do not use session SET to simulate tenant isolation in transaction
+pooling. Client-side deadline and
 cancellation checks do not guarantee interruption of a blocking PDO call.
 PgBouncer statement pooling disallows multi-statement transactions, so it does
 not support DBLayer workloads that require them. See the
@@ -376,12 +380,15 @@ with the same tokenized ownership semantics:
 ``PoolManager::get()``/``release()`` remain convenience APIs for strictly scoped
 legacy callers. Prefer ``checkout()`` for persistent or interleaved execution
 models because a bare ``Connection`` reference does not itself express checkout
-generation ownership.
+generation ownership. Do not return a manager-owned connection through the
+low-level pool API; it now rejects that ownership mismatch. A lease is consumed
+even if its release fails. Callback-scoped cleanup preserves the original
+callback exception.
 
 Runwire Runtime Composition
 ---------------------------
 
-Runwire 3.0 integration is optional and instance-oriented. The host lends its
+Runwire 4.0.1 integration is optional and instance-oriented. The host lends its
 already active runtime/request/scope to an exclusively owned connection:
 
 .. code-block:: php

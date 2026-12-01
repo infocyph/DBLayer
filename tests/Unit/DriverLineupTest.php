@@ -98,3 +98,21 @@ it('uses separate schema dialects for all five engines', function (): void {
         expect($sql)->not->toBe('');
     }
 });
+
+it('distinguishes deadlocks from unrelated failures through driver messages and native metadata', function (): void {
+    $native = new PDOException('transaction conflict');
+    $native->errorInfo = ['40P01', null, 'transaction conflict'];
+
+    expect(DriverProfile::causedByDeadlock('mysql', new RuntimeException('Deadlock found when trying to get lock')))->toBeTrue()
+        ->and(DriverProfile::causedByDeadlock('pgsql', $native))->toBeTrue()
+        ->and(DriverProfile::causedByDeadlock('mysql', new RuntimeException('Connection refused')))->toBeFalse();
+});
+
+it('preserves validated qualified schema identifiers and rejects malformed segments', function (): void {
+    expect(Blueprint::validatedIdentifier('tenant_1.items'))->toBe('tenant_1.items')
+        ->and(Blueprint::validatedIdentifier('_items'))->toBe('_items');
+    foreach (['items.', '.items', 'tenant..items', 'items name', "items\n", 'items;'] as $identifier) {
+        expect(fn() => Blueprint::assertIdentifier($identifier))->toThrow(\Infocyph\DBLayer\Exceptions\SchemaException::class);
+        expect(fn() => (new SchemaGrammar('mssql'))->compileDrop($identifier))->toThrow(\Infocyph\DBLayer\Exceptions\SchemaException::class);
+    }
+});

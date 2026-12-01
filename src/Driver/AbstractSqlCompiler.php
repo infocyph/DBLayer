@@ -38,14 +38,16 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         if ($this->tablePrefix === '') {
             return $this->compilePayload($payload);
         }
-        $this->logicalTables = TablePrefixMapper::logicalTables($payload, $this->tablePrefix);
-        $this->virtualTables = [];
-        foreach ($payload->ctes as $cte) {
-            $this->virtualTables[$cte['name']] = true;
-            unset($this->logicalTables[$cte['name']]);
-        }
 
         try {
+            foreach ($payload->ctes as $cte) {
+                $this->virtualTables[$cte['name']] = true;
+            }
+            $this->logicalTables = array_diff_key(
+                TablePrefixMapper::logicalTables($payload, $this->tablePrefix),
+                $this->virtualTables,
+            );
+
             return $this->compilePayload($payload);
         } finally {
             $this->logicalTables = [];
@@ -53,10 +55,13 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     #[\Override]
     public function setTablePrefix(string $prefix): void
     {
-        $this->tablePrefix = $prefix;
+        $this->tablePrefix = TablePrefixMapper::validatedPrefix($prefix);
     }
 
     protected function compileCtePrefix(bool $recursive): string
@@ -78,6 +83,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $this->compileCtePrefix($recursive) . ' ' . implode(', ', $parts);
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function compileDelete(QueryPayload $payload): string
     {
         $sql = 'DELETE FROM ' . $this->wrapTableIdentifier($this->requireTable($payload));
@@ -113,6 +121,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return 'GROUP BY ' . implode(', ', array_map($this->wrapColumnIdentifier(...), $payload->groups));
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function compileHavings(QueryPayload $payload): string
     {
         if ($payload->havings === []) {
@@ -122,12 +133,12 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         $first = true;
         foreach ($payload->havings as $having) {
             $column = $this->arrayString($having, 'column');
-            $operator = $this->arrayString($having, 'operator', '=');
+            $operator = $this->compileComparisonOperator($this->stringValue($having['operator'] ?? '=', '='));
             $boolean = strtolower($this->arrayString($having, 'boolean', 'and')) === 'or' ? 'OR' : 'AND';
             if ($column === '') {
                 throw new LogicException('HAVING clauses require a non-empty column.');
             }
-            $segment = sprintf('%s %s ?', $this->wrapColumnIdentifier($column), $operator);
+            $segment = sprintf('%s %s ?', $this->wrapPredicateIdentifier($column), $operator);
             $segments[] = $first ? $segment : $boolean . ' ' . $segment;
             $first = false;
         }
@@ -135,7 +146,10 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return implode(' ', $segments);
     }
 
-    /** @return array{0:string,1:list<mixed>} */
+    /**
+     * @return array{0:string,1:list<mixed>}
+     * @throws \LogicException
+     */
     protected function compileInsert(QueryPayload $payload): array
     {
         [$sql, $bindings] = MutationCompiler::compileInsert(
@@ -156,6 +170,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return [$sql, $bindings];
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function compileInsertIgnore(string $insertSql): string
     {
         throw new LogicException('INSERT IGNORE is not supported by this SQL compiler.');
@@ -198,12 +215,18 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return 'ORDER BY ' . implode(', ', $segments);
     }
 
-    /** @param list<string> $returning */
+    /**
+     * @param list<string> $returning
+     * @throws \LogicException
+     */
     protected function compileReturning(string $sql, array $returning): string
     {
         throw new LogicException('RETURNING is not supported by this SQL compiler.');
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function compileSelect(QueryPayload $payload): string
     {
         $sql = implode(' ', array_filter([
@@ -246,12 +269,18 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return ($payload->distinct ? 'SELECT DISTINCT ' : 'SELECT ') . implode(', ', $parts);
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function compileTruncate(QueryPayload $payload): string
     {
         return $this->truncateStatementForTable($this->wrapTableIdentifier($this->requireTable($payload)));
     }
 
-    /** @return array{0:string,1:list<mixed>} */
+    /**
+     * @return array{0:string,1:list<mixed>}
+     * @throws \LogicException
+     */
     protected function compileUpdate(QueryPayload $payload): array
     {
         [$sql, $bindings] = MutationCompiler::compileUpdate(
@@ -271,6 +300,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
     /**
      * @param list<string> $uniqueBy
      * @param list<string> $update
+     * @throws \LogicException
      */
     protected function compileUpsert(string $insertSql, array $uniqueBy, array $update): string
     {
@@ -282,6 +312,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $expression->getValue();
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function requireTable(QueryPayload $payload): string
     {
         $table = trim((string) $payload->table);
@@ -307,10 +340,16 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             return $identifier;
         }
 
-        return implode('.', array_map(static fn(string $part): string => $part === '*' ? '*' : $quote . $part . $quote, explode('.', $identifier)));
+        return implode('.', array_map(
+            static fn(string $part): string => $part === '*' ? '*' : $quote . str_replace($quote, $quote . $quote, $part) . $quote,
+            explode('.', $identifier),
+        ));
     }
 
-    /** @param array<string,mixed> $data */
+    /**
+     * @param array<string,mixed> $data
+     * @psalm-taint-specialize
+     */
     private function arrayString(array $data, string $key, string $default = ''): string
     {
         return array_key_exists($key, $data) ? $this->stringValue($data[$key], $default) : $default;
@@ -327,6 +366,15 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             $this->logicalTables = $logical;
             $this->virtualTables = $virtual;
         }
+    }
+
+    /**
+     * @throws \LogicException
+     */
+    private function compileComparisonOperator(string $operator): string
+    {
+        return QueryPayload::comparisonOperator($operator)
+            ?? throw new LogicException('Unsupported structured comparison operator.');
     }
 
     private function compilePayload(QueryPayload $payload): CompiledQuery
@@ -375,6 +423,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $clause === '' ? '' : $keyword . ' ' . $clause;
     }
 
+    /** @psalm-taint-specialize */
     private function stringValue(mixed $value, string $default = ''): string
     {
         if (is_string($value)) {
@@ -402,6 +451,12 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         }
 
         return $this->wrapIdentifier(implode('.', $parts));
+    }
+
+    /** @throws \LogicException */
+    private function wrapPredicateIdentifier(string $identifier): string
+    {
+        return $this->wrapColumnIdentifier(QueryPayload::validatedIdentifier($identifier));
     }
 
     private function wrapTableIdentifier(string $table): string

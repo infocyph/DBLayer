@@ -6,6 +6,7 @@ namespace Infocyph\DBLayer\Query\Concerns;
 
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Exceptions\SecurityException;
+use Infocyph\DBLayer\Query\Core\QueryPayload;
 use Infocyph\DBLayer\Query\Core\QueryType;
 use Infocyph\DBLayer\Query\Expression;
 use Infocyph\DBLayer\Query\QueryBuilder;
@@ -14,7 +15,10 @@ use Infocyph\DBLayer\Support\Numeric;
 
 trait QueryBuilderInternals
 {
-    /** Compare two columns with an OR boolean. */
+    /**
+     * Compare two columns with an OR boolean.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function orWhereColumn(string $first, string $operator, string $second): self
     {
         return $this->whereColumn($first, $operator, $second, 'or');
@@ -24,6 +28,7 @@ trait QueryBuilderInternals
      * Set the columns to select.
      *
      * @param array<int,string|Expression>|string|Expression ...$columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function select(array|string|Expression ...$columns): self
     {
@@ -46,11 +51,11 @@ trait QueryBuilderInternals
         }
 
         foreach ($resolvedColumns as $column) {
-            if (!\is_string($column)) {
-                continue;
+            if ($column instanceof Expression) {
+                $this->validateRawFragment($column->getValue());
+            } else {
+                $this->validateColumnIdentifier($column, true);
             }
-
-            $this->validateColumnIdentifier($column, true);
         }
 
         if ($resolvedColumns === []) {
@@ -59,12 +64,14 @@ trait QueryBuilderInternals
 
         $this->type = 'select';
         $this->columns = $resolvedColumns;
+        unset($this->bindingBuckets['select']);
 
         return $this;
     }
 
     /**
      * Compare two validated column identifiers without introducing raw SQL.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function whereColumn(
         string $first,
@@ -82,13 +89,15 @@ trait QueryBuilderInternals
         $this->validateColumnIdentifier($first, false);
         $this->validateColumnIdentifier($second, false);
 
-        return $this->appendWhere([
+        $this->wheres[] = [
             'type' => 'column',
             'first' => $first,
             'operator' => $operator,
             'second' => $second,
             'boolean' => $boolean,
-        ]);
+        ];
+
+        return $this;
     }
 
     /**
@@ -96,6 +105,7 @@ trait QueryBuilderInternals
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function addCte(
         string $name,
@@ -105,7 +115,7 @@ trait QueryBuilderInternals
     ): self {
         $this->validateColumnIdentifier($name, false);
 
-        if (\is_callable($query)) {
+        if (!is_string($query) && !$query instanceof self) {
             $builder = $this->newQuery();
             $query($builder);
             $query = $builder;
@@ -134,19 +144,20 @@ trait QueryBuilderInternals
         return $this;
     }
 
-    /** Validate and normalize a comparison operator. */
+    /**
+     * Validate and normalize a comparison operator.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function assertValidOperator(string $operator): string
     {
-        $normalized = $this->normalizeOperator($operator);
-
-        if (!\in_array($normalized, self::ALLOWED_OPERATORS, true)) {
-            throw QueryException::invalidOperator($operator);
-        }
-
-        return $normalized;
+        return QueryPayload::comparisonOperator($this->normalizeOperator($operator))
+            ?? throw QueryException::invalidOperator($operator);
     }
 
-    /** Enforce connection-level policy for raw SQL fragments. */
+    /**
+     * Enforce connection-level policy for raw SQL fragments.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function enforceRawSqlPolicy(string $sql): void
     {
         $security = $this->connection->getConfig()->securityConfig();
@@ -223,7 +234,10 @@ trait QueryBuilderInternals
         return str_contains(strtolower($sql), strtolower($rule));
     }
 
-    /** Normalize a SQL boolean combinator to its closed supported set. */
+    /**
+     * Normalize a SQL boolean combinator to its closed supported set.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function normalizeBoolean(string $boolean): string
     {
         $boolean = strtolower(trim($boolean));
@@ -235,7 +249,10 @@ trait QueryBuilderInternals
         return $boolean;
     }
 
-    /** Normalize a JOIN type to its closed supported set. */
+    /**
+     * Normalize a JOIN type to its closed supported set.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function normalizeJoinType(string $type, bool $allowCross = true): string
     {
         $type = strtolower(trim($type));
@@ -272,7 +289,10 @@ trait QueryBuilderInternals
         $this->orders[] = ['column' => $column, 'direction' => $direction];
     }
 
-    /** @return non-empty-string */
+    /**
+     * @return non-empty-string
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function requireNonEmptyString(string $value, string $name): string
     {
         if ($value === '') {
@@ -282,7 +302,14 @@ trait QueryBuilderInternals
         return $value;
     }
 
-    /** Internal helper to run aggregate queries. */
+    /**
+     * Internal helper to run aggregate queries.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     private function runAggregate(string $function, string $column = '*', bool $ignoreLimitOffset = false): mixed
     {
         $function = trim($function);
@@ -317,6 +344,10 @@ trait QueryBuilderInternals
     /** Execute preg_match while converting invalid-pattern warnings to "no match". */
     private function safePregMatch(string $pattern, string $subject): int|false
     {
+        if ($pattern === '') {
+            return false;
+        }
+
         set_error_handler(static fn(): bool => true);
 
         try {
@@ -360,7 +391,10 @@ trait QueryBuilderInternals
         return Numeric::toInt($value, $default);
     }
 
-    /** Validate a column/alias identifier when strict identifier policy is enabled. */
+    /**
+     * Validate a column/alias identifier when strict identifier policy is enabled.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function validateColumnIdentifier(string $column, bool $allowWildcard): void
     {
         if (!$this->shouldValidateIdentifiers()) {
@@ -392,6 +426,7 @@ trait QueryBuilderInternals
      * Validate raw SQL fragment with lightweight security checks.
      *
      * @param list<mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function validateRawFragment(string $sql, array $bindings = []): void
     {
@@ -410,7 +445,10 @@ trait QueryBuilderInternals
         $this->containsRawFragments = true;
     }
 
-    /** Validate a table identifier when strict identifier policy is enabled. */
+    /**
+     * Validate a table identifier when strict identifier policy is enabled.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function validateTableIdentifier(string $table): void
     {
         if (!$this->shouldValidateIdentifiers()) {

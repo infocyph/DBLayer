@@ -49,7 +49,7 @@ it('covers query builder CRUD operations end-to-end', function (string $driver):
         'age' => 19,
     ], 'id');
     expect($returned)->toBeArray();
-    expect((int) ($returned['id'] ?? 0))->toBeGreaterThan(0);
+    expect(dblayerTestInt($returned['id'] ?? null))->toBeGreaterThan(0);
 
     if (DB::connection()->supportsInsertIgnore()) {
         expect(DB::table($table)->insertIgnore([
@@ -67,13 +67,13 @@ it('covers query builder CRUD operations end-to-end', function (string $driver):
         })->toThrow(QueryException::class);
     }
 
-    expect((int) DB::table($table)->count())->toBe(5);
+    expect(DB::table($table)->count())->toBe(5);
 
     $updated = DB::table($table)
         ->where('email', 'b@example.com')
         ->update(['age' => 26]);
     expect($updated)->toBe(1);
-    expect((int) DB::table($table)->where('email', 'b@example.com')->value('age'))->toBe(26);
+    expect(dblayerTestInt(DB::table($table)->where('email', 'b@example.com')->value('age')))->toBe(26);
 
     expect(DB::table($table)->upsert([
         'email' => 'f@example.com',
@@ -86,10 +86,10 @@ it('covers query builder CRUD operations end-to-end', function (string $driver):
         ->where('email', 'c@example.com')
         ->delete();
     expect($deleted)->toBe(1);
-    expect((int) DB::table($table)->count())->toBe(5);
+    expect(DB::table($table)->count())->toBe(5);
 
     expect(DB::table($table)->truncate())->toBeTrue();
-    expect((int) DB::table($table)->count())->toBe(0);
+    expect(DB::table($table)->count())->toBe(0);
 })->with('dblayer_drivers');
 
 it('executes every insert-ignore chunk after an all-ignored batch', function (): void {
@@ -119,5 +119,5 @@ it('executes every insert-ignore chunk after an all-ignored batch', function ():
 
     expect(DB::table('chunk_items')->insertIgnore($rows))->toBeTrue()
         ->and(DB::table('chunk_items')->where('email', 'later@example.test')->exists())->toBeTrue()
-        ->and((int) DB::table('chunk_items')->count())->toBe(2);
+        ->and(DB::table('chunk_items')->count())->toBe(2);
 });

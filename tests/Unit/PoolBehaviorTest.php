@@ -6,6 +6,11 @@ use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Connection\Pool;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 
+/**
+ * @param array<string,int> $poolConfig
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function dblayerPoolWithSqliteConfig(array $poolConfig = []): Pool
 {
     $pool = new Pool($poolConfig);
@@ -74,7 +79,7 @@ it('treats a zero max lifetime as disabled', function (): void {
     $connections = $reflection->getProperty('connections');
     /** @var array<string,array<int,array{connection:\Infocyph\DBLayer\Connection\Connection,created_at:float}>> $known */
     $known = $connections->getValue($pool);
-    $known['default'][$firstId]['created_at'] = microtime(true) - 10;
+    $known['default'][$firstId]['created_at'] = microtime(true) - 10.0;
     $connections->setValue($pool, $known);
 
     $pool->releaseConnection('default', $first);
@@ -100,7 +105,7 @@ it('checks only idle connections and batches them instead of scanning borrowed c
     $pool->healthCheck();
     $reflection = new ReflectionClass($pool);
     $healthCursor = $reflection->getProperty('healthCursor');
-    expect((int) $healthCursor->getValue($pool))->toBe(0);
+    expect(dblayerTestInt($healthCursor->getValue($pool)))->toBe(0);
 
     foreach ($borrowed as $connection) {
         $pool->releaseConnection('default', $connection);
@@ -109,12 +114,12 @@ it('checks only idle connections and batches them instead of scanning borrowed c
     $lastHealthCheck = $reflection->getProperty('lastHealthCheck');
     $lastHealthCheck->setValue($pool, null);
     $pool->healthCheck();
-    expect((int) $healthCursor->getValue($pool))->toBe(5);
+    expect(dblayerTestInt($healthCursor->getValue($pool)))->toBe(5);
 
     $lastHealthCheck->setValue($pool, null);
     $pool->healthCheck();
 
-    expect((int) $healthCursor->getValue($pool))->toBe(3);
+    expect(dblayerTestInt($healthCursor->getValue($pool)))->toBe(3);
     expect((int) ($pool->getStats()['health_checks'] ?? 0))->toBe(3);
 });
 
@@ -143,7 +148,7 @@ it('resets sticky deadline cancellation and query context before pool reuse', fu
     $connection = $pool->getConnection('default');
     $connection->statement('create table runtime_state (id integer primary key)');
     $connection->table('runtime_state')->insert(['id' => 1]);
-    $connection->setQueryDeadlineAt(microtime(true) + 60);
+    $connection->setQueryDeadlineAt(microtime(true) + 60.0);
     $connection->setQueryTimeoutMs(500);
     $connection->setQueryCommentContext(['request' => 'first']);
 

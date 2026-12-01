@@ -35,6 +35,7 @@ trait RepositoryInternals
 
     /**
      * Cast a single scalar through configured cast map when column is known.
+     * @throws \InvalidArgumentException
      */
     private function applyCastValueForColumn(string $column, mixed $value): mixed
     {
@@ -50,6 +51,7 @@ trait RepositoryInternals
      *
      * @param array<string,mixed>|null $row
      * @return array<string,mixed>|null
+     * @throws \InvalidArgumentException
      */
     private function applyReadCastsToRow(?array $row): ?array
     {
@@ -73,6 +75,7 @@ trait RepositoryInternals
      *
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
+     * @throws \InvalidArgumentException
      */
     private function applyReadCastsToRows(array $rows): array
     {
@@ -91,6 +94,7 @@ trait RepositoryInternals
 
     /**
      * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function applySelectedColumns(QueryBuilder $query, array $columns): QueryBuilder
     {
@@ -106,6 +110,7 @@ trait RepositoryInternals
      *
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
      */
     private function applyTenantAttributes(array $attributes): array
     {
@@ -137,6 +142,7 @@ trait RepositoryInternals
      *
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
      */
     private function applyWriteCastsToAttributes(array $attributes): array
     {
@@ -174,6 +180,7 @@ trait RepositoryInternals
      *
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
      */
     private function assertTenantAttributes(array $attributes): array
     {
@@ -217,6 +224,7 @@ trait RepositoryInternals
 
     /**
      * @param class-string<BackedEnum> $enumClass
+     * @throws \InvalidArgumentException
      */
     private function castBackedEnumValue(mixed $value, string $enumClass, bool $forWrite): mixed
     {
@@ -352,6 +360,7 @@ trait RepositoryInternals
      *
      * @param string|callable(mixed):mixed|AttributeCast $cast
      * @param array<string,mixed> $context
+     * @throws \InvalidArgumentException
      */
     private function castValue(
         mixed $value,
@@ -382,6 +391,14 @@ trait RepositoryInternals
      *
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>|null
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function firstByAttributes(array $attributes): ?array
     {
@@ -401,6 +418,7 @@ trait RepositoryInternals
     /**
      * @param ReflectionClass<object> $reflection
      * @param array<string,mixed> $row
+     * @throws \ReflectionException
      */
     private function hydratePublicProperties(ReflectionClass $reflection, object $instance, array $row): void
     {
@@ -456,6 +474,7 @@ trait RepositoryInternals
      * @param ReflectionClass<object> $reflection
      * @param class-string $className
      * @param array<string,mixed> $row
+     * @throws \InvalidArgumentException
      */
     private function instantiateDto(ReflectionClass $reflection, string $className, array $row): object
     {
@@ -478,6 +497,8 @@ trait RepositoryInternals
      *
      * @param class-string $className
      * @param array<string,mixed> $row
+     * @throws \InvalidArgumentException
+     * @throws \ReflectionException
      */
     private function mapRowIntoClass(string $className, array $row): object
     {
@@ -558,6 +579,7 @@ trait RepositoryInternals
      * Normalize and validate SQL direction.
      *
      * @return non-empty-string
+     * @throws \InvalidArgumentException
      */
     private function normalizeDirection(string $direction): string
     {
@@ -575,6 +597,8 @@ trait RepositoryInternals
 
     /**
      * Base query without soft-delete visibility constraints.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function queryWithoutSoftDeletes(): QueryBuilder
     {
@@ -597,6 +621,14 @@ trait RepositoryInternals
      *
      * @param array<string,mixed> $payload
      * @return array<string,mixed>|null
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function reloadCreatedRow(array $payload): ?array
     {
@@ -623,6 +655,7 @@ trait RepositoryInternals
     /**
      * @param class-string $className
      * @param array<string,mixed> $row
+     * @throws \InvalidArgumentException
      */
     private function resolveDtoArgument(string $className, ReflectionParameter $parameter, array $row): mixed
     {
@@ -650,6 +683,7 @@ trait RepositoryInternals
     /**
      * @param class-string $className
      * @return ReflectionClass<object>
+     * @throws \InvalidArgumentException
      */
     private function resolveDtoReflection(string $className): ReflectionClass
     {

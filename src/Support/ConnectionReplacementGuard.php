@@ -14,6 +14,9 @@ final class ConnectionReplacementGuard
 {
     private function __construct() {}
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function disconnect(?Connection $connection, string $activeTransactionMessage): void
     {
         if (!$connection instanceof Connection) {

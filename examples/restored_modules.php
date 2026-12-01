@@ -31,6 +31,9 @@ $removeDirectory = static function (string $directory): void {
     );
 
     foreach ($iterator as $entry) {
+        if (!$entry instanceof SplFileInfo) {
+            throw new UnexpectedValueException('Expected a filesystem entry.');
+        }
         $path = $entry->getPathname();
         if ($entry->isDir()) {
             if (is_dir($path)) {
@@ -54,7 +57,11 @@ $cacheDir = '/tmp/dblayer-example-cache-' . bin2hex(random_bytes(6));
 $cache = Cache::file('dblayer', $cacheDir);
 DB::setCache($cache);
 $cache->set('hello', 'world', 60);
-$writeLine('Cache value: ' . (string) $cache->get('hello'));
+$cached = $cache->get('hello');
+if (!is_string($cached)) {
+    throw new UnexpectedValueException('Expected a string cache value.');
+}
+$writeLine('Cache value: ' . $cached);
 
 DB::poolManager([
     'max_connections' => 2,
@@ -65,7 +72,11 @@ DB::poolManager([
 
 DB::withPooledConnection(static function (Connection $connection): void {
     $rows = $connection->select('select 1 as ok');
-    fwrite(STDOUT, 'Pooled query result: ' . (string) ($rows[0]['ok'] ?? '0') . PHP_EOL);
+    $value = $rows[0]['ok'] ?? null;
+    if (!is_numeric($value)) {
+        throw new UnexpectedValueException('Expected a numeric query result.');
+    }
+    fwrite(STDOUT, 'Pooled query result: ' . (string) $value . PHP_EOL);
 });
 
 $logFile = '/tmp/dblayer-example-log-' . bin2hex(random_bytes(6)) . '.log';

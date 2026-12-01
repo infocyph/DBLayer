@@ -28,7 +28,7 @@ final class QueryBridgeSupport
             'query' => $sql,
             'bindings' => self::normalizeBindings($bindings),
             'time' => $time,
-            'connection' => self::resolveConnectionName($connections, $connection),
+            'connection' => array_find_key($connections, fn(Connection $candidate): bool => $candidate === $connection),
         ];
     }
 
@@ -56,6 +56,7 @@ final class QueryBridgeSupport
      * @param array<string,Connection> $connections
      * @param list<callable(array<string,mixed>):void> $listeners
      * @param callable(array<string,mixed>):void $appendQueryLog
+     * @throws \Psr\Log\InvalidArgumentException
      */
     public static function handleExecuted(
         QueryExecuted $event,
@@ -66,30 +67,7 @@ final class QueryBridgeSupport
         array $listeners,
         callable $appendQueryLog,
     ): void {
-        $profilerEnabled = $profiler !== null && $profiler->isEnabled();
-        $loggerEnabled = $logger !== null && $logger->isEnabled();
-
-        if (!self::shouldHandle($loggingQueries, $profilerEnabled, $loggerEnabled, $listeners)) {
-            return;
-        }
-
-        $payload = self::basePayload(
-            $event->sql,
-            $event->bindings,
-            $event->time,
-            $event->connection,
-            $connections,
-        ) + ['rows' => $event->rowsAffected];
-
-        if ($profilerEnabled) {
-            $profiler->record($event->sql, $event->bindings, $event->time);
-        }
-
-        if ($loggerEnabled) {
-            $logger->query($event->sql, $event->bindings, $event->time);
-        }
-
-        self::dispatchPayload($listeners, $loggingQueries, $appendQueryLog, $payload);
+        QueryExecutedBridge::handle($event, $connections, $profiler, $logger, $loggingQueries, $listeners, $appendQueryLog);
     }
 
     /**
@@ -117,13 +95,5 @@ final class QueryBridgeSupport
         }
 
         return $normalized;
-    }
-
-    /**
-     * @param array<string,Connection> $connections
-     */
-    private static function resolveConnectionName(array $connections, Connection $connection): ?string
-    {
-        return array_find_key($connections, fn(Connection $candidate): bool => $candidate === $connection);
     }
 }

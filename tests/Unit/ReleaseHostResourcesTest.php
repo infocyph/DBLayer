@@ -7,7 +7,7 @@ use Symfony\Component\Process\Process;
 require_once dirname(__DIR__, 2) . '/.automation/scripts/ci/ReleaseHostResources.php';
 
 it('measures live descendant native memory and sockets during load', function (): void {
-    $before = ReleaseHostResources::snapshot(getmypid());
+    $before = ReleaseHostResources::snapshot(dblayerTestInt(getmypid()));
     $process = new Process([PHP_BINARY, '-r', <<<'PHP'
         $buffer = str_repeat('x', 32 * 1024 * 1024);
         $socket = stream_socket_server('tcp://127.0.0.1:0');
@@ -19,14 +19,14 @@ it('measures live descendant native memory and sockets during load', function ()
     $pid = $process->getPid();
     try {
         $process->waitUntil(static fn(string $type, string $output): bool => ($type === Process::OUT && str_contains($output, 'ready')));
-        $during = ReleaseHostResources::snapshot(getmypid());
+        $during = ReleaseHostResources::snapshot(dblayerTestInt(getmypid()));
         expect($during['pids'])->toContain($pid)
             ->and($during['rss_bytes'])->toBeGreaterThan($before['rss_bytes'] + 32 * 1024 * 1024)
             ->and($during['sockets'])->toBeGreaterThan($before['sockets']);
     } finally {
         $process->stop();
     }
-    expect(ReleaseHostResources::snapshot(getmypid())['pids'])->not->toContain($pid);
+    expect(ReleaseHostResources::snapshot(dblayerTestInt(getmypid()))['pids'])->not->toContain($pid);
 });
 
 it('reports operating-system high-water memory including allocations outside PHP heap', function (): void {
@@ -83,11 +83,11 @@ it('keeps native peaks and successful exits while short-lived workers drain', fu
     expect($result['worker_process_failures'])->toBe(0)
         ->and($result['resource_samples'])->toBeGreaterThan(0)
         ->and($result['peak_rss_bytes'])->toBeGreaterThan(0)
-        ->and(ReleaseHostResources::snapshot(getmypid())['pids'])->toBe([getmypid()]);
+        ->and(ReleaseHostResources::snapshot(dblayerTestInt(getmypid()))['pids'])->toBe([getmypid()]);
 });
 
 it('retains workload memory peaks and failed exits with configuration-free termination', function (): void {
-    $before = ReleaseHostResources::snapshot(getmypid());
+    $before = ReleaseHostResources::snapshot(dblayerTestInt(getmypid()));
     $pid = pcntl_fork();
     if ($pid === -1) {
         throw new RuntimeException('Unable to fork telemetry test worker.');
@@ -95,10 +95,10 @@ it('retains workload memory peaks and failed exits with configuration-free termi
     if ($pid === 0) {
         $buffer = str_repeat('x', 32 * 1024 * 1024);
         usleep(200_000);
-        ReleaseHostResources::exitForkedWorker(17);
+        ReleaseHostResources::exitForkedWorker(strlen($buffer) === 32 * 1024 * 1024 ? 17 : 18);
     }
     $result = ReleaseHostResources::waitForWorkers([$pid]);
     expect($result['worker_process_failures'])->toBe(1)
         ->and($result['peak_rss_bytes'])->toBeGreaterThan($before['rss_bytes'] + 32 * 1024 * 1024)
-        ->and(ReleaseHostResources::snapshot(getmypid())['pids'])->toBe([getmypid()]);
+        ->and(ReleaseHostResources::snapshot(dblayerTestInt(getmypid()))['pids'])->toBe([getmypid()]);
 });

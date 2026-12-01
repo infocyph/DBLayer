@@ -30,16 +30,19 @@ function schemaTestMigration(
             private readonly Closure $revert,
         ) {}
 
+        #[\Override]
         public function id(): string
         {
             return $this->migrationId;
         }
 
+        #[\Override]
         public function up(SchemaManager $schema, MigrationContext $context): void
         {
             ($this->apply)($schema, $context);
         }
 
+        #[\Override]
         public function down(SchemaManager $schema, MigrationContext $context): void
         {
             ($this->revert)($schema, $context);
@@ -47,6 +50,10 @@ function schemaTestMigration(
     };
 }
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function schemaTestConnection(): Connection
 {
     DB::purge();
@@ -180,10 +187,10 @@ it('runs ordered migrations reports status and rolls back by batch', function ()
 
     expect($runner->run())->toBe([$first->id(), $second->id()])
         ->and($runner->run())->toBe([])
-        ->and($runner->status())->sequence(
-            fn($row) => $row->id->toBe($first->id())->applied->toBeTrue()->batch->toBe(1),
-            fn($row) => $row->id->toBe($second->id())->applied->toBeTrue()->batch->toBe(1),
-        )
+        ->and($runner->status())->toBe([
+            ['id' => $first->id(), 'applied' => true, 'batch' => 1],
+            ['id' => $second->id(), 'applied' => true, 'batch' => 1],
+        ])
         ->and($runner->rollback())->toBe([$second->id(), $first->id()])
         ->and((new SchemaManager($connection))->hasTable('users'))->toBeFalse();
 });
@@ -276,7 +283,7 @@ it('honors connection table prefixes throughout schema and ledger operations', f
         ->and(DB::table('items')->insert(['id' => 1, 'group_id' => 10, 'name' => 'before']))->toBeTrue()
         ->and(DB::table('items')->where('id', 1)->value('name'))->toBe('before')
         ->and(DB::table('items')->where('id', 1)->update(['name' => 'after']))->toBe(1)
-        ->and(DB::table('items')->select('items.name')->first()['name'])->toBe('after')
+        ->and(DB::table('items')->select('items.name')->first()['name'] ?? null)->toBe('after')
         ->and(
             DB::table('items')
                 ->join('groups', 'items.group_id', '=', 'groups.id')
@@ -294,13 +301,19 @@ it('refuses concurrent migration ownership', function (): void {
     $connection = schemaTestConnection();
     $directory = sys_get_temp_dir() . '/dblayer-migration-locks-' . bin2hex(random_bytes(4));
     $provider = new FileLockProvider($directory);
+    $part = static function (string $key) use ($connection): string {
+        $value = $connection->getConfig()->get($key, '');
+        \PHPUnit\Framework\Assert::assertIsScalar($value);
+
+        return (string) $value;
+    };
     $identity = implode("\0", [
         $connection->getDriverName(),
-        (string) $connection->getConfig()->get('host', ''),
-        (string) $connection->getConfig()->get('unix_socket', ''),
-        (string) $connection->getConfig()->get('port', ''),
+        $part('host'),
+        $part('unix_socket'),
+        $part('port'),
         $connection->getDatabaseName(),
-        (string) $connection->getConfig()->get('schema', ''),
+        $part('schema'),
         'migrations',
     ]);
     $key = 'dblayer:migrations:' . hash('sha256', $identity);
@@ -323,16 +336,19 @@ it('refuses concurrent migration ownership', function (): void {
 it('stops a migration when its distributed lease is lost', function (): void {
     $connection = schemaTestConnection();
     $provider = new class implements LockProviderInterface {
+        #[\Override]
         public function acquire(string $key, float $waitSeconds, float $leaseSeconds = 30.0): LockHandle
         {
             return new LockHandle($key, (string) $waitSeconds, leaseSeconds: $leaseSeconds);
         }
 
+        #[\Override]
         public function refresh(?LockHandle $handle, float $leaseSeconds): bool
         {
             return $handle === null && $leaseSeconds > 0.0;
         }
 
+        #[\Override]
         public function release(?LockHandle $handle): void
         {
             if ($handle === null) {
@@ -462,3 +478,55 @@ it('creates and enforces the extended portable schema catalog on sqlite', functi
         'quantity' => 1,
     ]))->toThrow(QueryException::class);
 });
+
+it('enforces composite foreign keys and confines native cascades to the owning tenant', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'composite_foreign');
+    $connection = DB::connection('composite_foreign');
+    if ($driver === 'sqlite') {
+        $connection->getPdo()->exec('PRAGMA foreign_keys = ON');
+    }
+
+    $schema = new SchemaManager($connection);
+    $parent = dblayerTable('composite_parent');
+    $child = dblayerTable('composite_child');
+
+    try {
+        $schema->create($parent, static function (Blueprint $table): void {
+            $table->integer('tenant_id');
+            $table->integer('order_id');
+            $table->primary(['tenant_id', 'order_id']);
+        });
+        $schema->create($child, static function (Blueprint $table) use ($parent): void {
+            $table->integer('id')->primary();
+            $table->integer('tenant_id');
+            $table->integer('order_id');
+            $table->foreign(['tenant_id', 'order_id'])->references(['tenant_id', 'order_id'])
+                ->on($parent)->onDelete('cascade')->onUpdate('cascade');
+        });
+
+        expect($connection->table($parent)->insert([
+            ['tenant_id' => 1, 'order_id' => 7],
+            ['tenant_id' => 2, 'order_id' => 7],
+        ]))->toBeTrue()
+            ->and($connection->table($child)->insert([
+                ['id' => 1, 'tenant_id' => 1, 'order_id' => 7],
+                ['id' => 2, 'tenant_id' => 2, 'order_id' => 7],
+            ]))->toBeTrue();
+
+        expect(fn(): bool => $connection->table($child)->insert(['id' => 3, 'tenant_id' => 3, 'order_id' => 7]))
+            ->toThrow(QueryException::class)
+            ->and(fn(): bool => $connection->table($parent)->insert(['tenant_id' => 1, 'order_id' => 7]))
+            ->toThrow(QueryException::class);
+
+        expect($connection->table($parent)->where('tenant_id', 1)->where('order_id', 7)->update(['order_id' => 8]))
+            ->toBe(1)
+            ->and(array_map(dblayerTestInt(...), $connection->table($child)->orderBy('id')->pluck('order_id')))
+            ->toBe([8, 7])
+            ->and($connection->table($parent)->where('tenant_id', 1)->delete())->toBe(1)
+            ->and(array_map(dblayerTestInt(...), $connection->table($child)->pluck('id')))->toBe([2])
+            ->and($connection->table($parent)->count())->toBe(1);
+    } finally {
+        $schema->dropIfExists($child);
+        $schema->dropIfExists($parent);
+    }
+})->with('dblayer_drivers');

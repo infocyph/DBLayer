@@ -111,8 +111,8 @@ final class Security
 
         if (self::$rateLimitHandler !== null) {
             (self::$rateLimitHandler)($identifier, [
-                'queries_per_second' => max(0, (int) $perSecond),
-                'queries_per_minute' => max(0, (int) $perMinute),
+                'queries_per_second' => max(0, $perSecond),
+                'queries_per_minute' => max(0, $perMinute),
             ]);
 
             return;
@@ -142,7 +142,7 @@ final class Security
 
         if ($elapsed > $maxTime) {
             throw SecurityException::unsafeOperation(
-                "Transaction exceeded max time of {$maxTime}s (elapsed: " . round($elapsed, 3) . 's).',
+                sprintf('Transaction exceeded max time of %ss (elapsed: %ss).', $maxTime, round($elapsed, 3)),
             );
         }
     }
@@ -254,7 +254,7 @@ final class Security
             'create table',
         ];
 
-        return array_any($dangerous, fn($operation) => str_starts_with($sql, (string) $operation));
+        return array_any($dangerous, fn($operation) => str_starts_with($sql, $operation));
     }
 
     /**
@@ -329,6 +329,7 @@ final class Security
 
     /**
      * Set global security mode.
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     public static function setMode(SecurityMode $mode): void
     {
@@ -370,6 +371,7 @@ final class Security
      *
      * @param array<int|string,mixed> $bindings
      * @param array<string,mixed>|null $config
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     public static function validateGeneratedQuery(
         string $sql,
@@ -622,6 +624,7 @@ final class Security
      * Decide whether to skip validation for a specific connection config.
      *
      * @param array<string,mixed>|null $config
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     private static function shouldSkipForConnection(?array $config): bool
     {

@@ -7,6 +7,12 @@ namespace Infocyph\DBLayer\Tests\Fixtures;
 use Infocyph\DBLayer\Query\Repository;
 use Infocyph\DBLayer\Repository\TableRepository;
 
+/**
+ * @property string|null $name
+ * @property string|null $email
+ * @property int|null $active
+ * @property-read string|null $deleted_at
+ */
 class TableRepositoryBoundUser extends TableRepository
 {
     protected static ?string $connection = 'table_repository_conn';
@@ -19,18 +25,23 @@ class TableRepositoryBoundUser extends TableRepository
 
     public static int $constructions = 0;
 
-    /** @param array<string,mixed> $attributes */
+    /**
+     * @param array<string,mixed> $attributes
+     * @throws \InvalidArgumentException
+     */
     public function __construct(array $attributes = [])
     {
         self::$constructions++;
         parent::__construct($attributes);
     }
 
+    #[\Override]
     protected static function casts(): array
     {
         return ['active' => 'integer'];
     }
 
+    #[\Override]
     protected static function configureRepository(Repository $repository): Repository
     {
         return $repository->forTenant(10)->enableSoftDeletes();

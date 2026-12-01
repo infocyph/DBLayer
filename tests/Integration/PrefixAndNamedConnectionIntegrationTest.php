@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Migration\Migration;
 use Infocyph\DBLayer\Migration\MigrationContext;
 use Infocyph\DBLayer\Migration\MigrationRunner;
@@ -10,6 +11,16 @@ use Infocyph\DBLayer\Query\JoinClause;
 use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
+/**
+ * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+ * @throws \LogicException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ * @throws \Infocyph\Runwire\Exception\CancelledException
+ */
 function prefixEdgeConnection(): \Infocyph\DBLayer\Connection\Connection
 {
     DB::purge();
@@ -52,11 +63,15 @@ it('applies prefixes to qualified compiler mutations', function (): void {
 
     $updated = $connection
         ->table('items')
-        ->where(static fn($query) => $query->where('items.id', 1))
+        ->where(static function (QueryBuilder $query): void {
+            $query->where('items.id', 1);
+        })
         ->update(['name' => 'updated']);
     $deleted = $connection
         ->table('items')
-        ->where(static fn($query) => $query->where('items.id', 1))
+        ->where(static function (QueryBuilder $query): void {
+            $query->where('items.id', 1);
+        })
         ->delete();
 
     expect($updated)->toBe(1)
@@ -164,17 +179,36 @@ it('isolates schema relation and migration state by named connection', function 
         'posts',
     );
     $migration = new class implements Migration {
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+         * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \LogicException
+         * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+         * @throws \Throwable
+         */
+        #[\Override]
         public function down(SchemaManager $schema, MigrationContext $context): void
         {
             $context->checkpoint();
             $schema->dropIfExists('migration_items');
         }
 
+        #[\Override]
         public function id(): string
         {
             return '20260729000000_named_connection';
         }
 
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+         * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \LogicException
+         * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+         * @throws \Throwable
+         */
+        #[\Override]
         public function up(SchemaManager $schema, MigrationContext $context): void
         {
             $context->checkpoint();
@@ -191,4 +225,14 @@ it('isolates schema relation and migration state by named connection', function 
         ->and($betaSchema->hasTable('migrations'))->toBeFalse()
         ->and($alpha->table('users')->count())->toBe(1)
         ->and($beta->table('users')->count())->toBe(1);
+});
+
+it('rejects SQL syntax in a configured or runtime table prefix without changing the active prefix', function (): void {
+    $connection = prefixEdgeConnection();
+    expect(fn() => \Infocyph\DBLayer\Connection\ConnectionConfig::fromArray([
+        'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => 'unsafe prefix ',
+    ]))->toThrow(\Infocyph\DBLayer\Exceptions\ConnectionException::class)
+        ->and(fn() => $connection->setTablePrefix('unsafe;'))->toThrow(\Infocyph\DBLayer\Exceptions\ConnectionException::class)
+        ->and($connection->getTablePrefix())->toBe('edge_')
+        ->and($connection->table('items')->count())->toBe(1);
 });

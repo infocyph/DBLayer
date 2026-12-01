@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 
+require_once __DIR__ . '/ReleaseEvidencePaths.php';
 require_once __DIR__ . '/ReleaseHostResources.php';
 require_once __DIR__ . '/ReleaseHostStartBarrier.php';
 require_once __DIR__ . '/ReleaseRepositoryWorkload.php';
@@ -17,7 +18,10 @@ final class ReleaseHostWorkload
     /** @var list<int> */
     private array $concurrencies;
 
-    /** @param list<int|string> $concurrencies */
+    /**
+     * @param list<int|string> $concurrencies
+     * @throws InvalidArgumentException
+     */
     public function __construct(
         private readonly string $project,
         private readonly string $output,
@@ -35,14 +39,17 @@ final class ReleaseHostWorkload
         $this->concurrencies = array_values(array_unique(array_map('intval', $concurrencies)));
     }
 
+    /**
+     * @throws RuntimeException
+     * @throws InvalidArgumentException
+     * @throws JsonException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     public function run(): void
     {
-        $autoload = $this->project . '/vendor/autoload.php';
-        if (!is_file($autoload)) {
-            throw new RuntimeException("Missing target autoloader: {$autoload}");
-        }
-
-        require_once $autoload;
+        ReleaseEvidencePaths::assertAutoloaded($this->project);
 
         if (!function_exists('pcntl_fork')) {
             throw new RuntimeException('The release workload requires ext-pcntl.');
@@ -78,17 +85,25 @@ final class ReleaseHostWorkload
         ];
 
         $encoded = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        if (file_put_contents($this->output, $encoded . PHP_EOL) === false) {
+        if (file_put_contents(ReleaseEvidencePaths::evidence($this->output), $encoded . PHP_EOL) === false) {
             throw new RuntimeException("Unable to write workload result: {$this->output}");
         }
     }
 
-    /** @return array<string,string> */
+    /**
+     * @return array<string,string>
+     * @throws RuntimeException
+     * @throws JsonException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     private function environment(): array
     {
         $extensions = [];
         foreach (get_loaded_extensions() as $extension) {
-            $extensions[$extension] = phpversion($extension) ?: 'builtin';
+            $version = phpversion($extension);
+            $extensions[$extension] = $version === false || $version === '' ? 'builtin' : $version;
         }
         ksort($extensions);
         $cpu = file_get_contents('/proc/cpuinfo');
@@ -115,20 +130,31 @@ final class ReleaseHostWorkload
         ];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     private function connection(string $name): Connection
     {
         return new Connection(ConnectionConfig::fromArray([
             'driver' => 'pgsql',
-            'host' => getenv('DBLAYER_PERF_HOST') ?: '127.0.0.1',
-            'port' => (int) (getenv('DBLAYER_PERF_PORT') ?: 5432),
-            'database' => getenv('DBLAYER_PERF_DATABASE') ?: 'dblayer_perf',
-            'username' => getenv('DBLAYER_PERF_USER') ?: 'dblayer',
-            'password' => getenv('DBLAYER_PERF_PASSWORD') ?: 'dblayer',
+            'host' => releaseHostEnv('DBLAYER_PERF_HOST', '127.0.0.1'),
+            'port' => (int) (releaseHostEnv('DBLAYER_PERF_PORT', '5432')),
+            'database' => releaseHostEnv('DBLAYER_PERF_DATABASE', 'dblayer_perf'),
+            'username' => releaseHostEnv('DBLAYER_PERF_USER', 'dblayer'),
+            'password' => releaseHostEnv('DBLAYER_PERF_PASSWORD', 'dblayer'),
             'statement_cache_enabled' => true,
             'statement_cache_size' => 64,
         ]), $name);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws RuntimeException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     private function executeRequest(
         Connection $connection,
         int $worker,
@@ -192,6 +218,10 @@ final class ReleaseHostWorkload
         }
     }
 
+    /**
+     * @throws RuntimeException
+     * @throws \Throwable
+     */
     private function verifyStream(Connection $connection, int $id): void
     {
         $streamed = 0;
@@ -257,7 +287,7 @@ final class ReleaseHostWorkload
             'trial' => $this->pair > 0 ? $this->pair : $trial,
             'successful_requests' => $successes,
             'errors' => $errors,
-            'successful_rps' => $successes / $this->durationSeconds,
+            'successful_rps' => (float) $successes / $this->durationSeconds,
             'p50_ms' => $this->percentile($latencies, 0.50),
             'p95_ms' => $this->percentile($latencies, 0.95),
             'p99_ms' => $this->percentile($latencies, 0.99),
@@ -280,11 +310,16 @@ final class ReleaseHostWorkload
             return 0.0;
         }
 
-        $index = (int) floor((count($sorted) - 1) * $quantile);
+        $index = (int) floor((float) (count($sorted) - 1) * $quantile);
 
         return $sorted[$index];
     }
 
+    /**
+     * @throws RuntimeException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     private function resetDataset(): void
     {
         $connection = $this->connection('release-host-setup');
@@ -319,6 +354,14 @@ final class ReleaseHostWorkload
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws RuntimeException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     private function warmUp(int $concurrency): void
     {
         if ($this->warmupSeconds <= 0.0) {
@@ -351,10 +394,17 @@ final class ReleaseHostWorkload
         }
     }
 
-    /** @return array<string,mixed> */
+    /**
+     * @return array<string,mixed>
+     * @throws RuntimeException
+     * @throws JsonException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     private function runTrial(int $concurrency, int $trial): array
     {
-        $directory = sys_get_temp_dir() . '/dblayer-release-host-' . getmypid() . '-' . $concurrency . '-' . $trial;
+        $directory = sys_get_temp_dir() . '/dblayer-release-host-' . ReleaseHostResources::pid() . '-' . $concurrency . '-' . $trial;
         if (!mkdir($directory, 0700, true) && !is_dir($directory)) {
             throw new RuntimeException("Unable to create trial directory: {$directory}");
         }
@@ -401,7 +451,11 @@ final class ReleaseHostWorkload
         return $result;
     }
 
-    /** @return WorkerResult */
+    /**
+     * @return WorkerResult
+     * @throws RuntimeException
+     * @throws JsonException
+     */
     private function readWorkerResult(string $file): array
     {
         $contents = file_get_contents($file);
@@ -437,6 +491,9 @@ final class ReleaseHostWorkload
         ];
     }
 
+    /**
+     * @throws RuntimeException
+     */
     private function nonNegativeNumber(mixed $value, string $error): float
     {
         if ((!is_float($value) && !is_int($value)) || !is_finite((float) $value) || $value < 0.0) {
@@ -447,13 +504,22 @@ final class ReleaseHostWorkload
     }
 
     /** @param list<mixed> $values
+     * @throws RuntimeException
      * @return list<float> */
     private function validateLatencies(array $values): array
     {
         return array_map(fn(mixed $value): float => $this->nonNegativeNumber($value, 'Invalid worker latency sample.'), $values);
     }
 
-    /** @return WorkerResult */
+    /**
+     * @return WorkerResult
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \RuntimeException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     private function runWorker(int $worker, ReleaseHostStartBarrier $barrier): array
     {
         $connection = $this->connection('release-host-' . $worker);
@@ -508,6 +574,7 @@ final class ReleaseHostWorkload
 }
 
 /** @param array<array-key,mixed> $options
+ * @throws InvalidArgumentException
  * @return non-empty-string */
 function releaseHostRequiredOption(array $options, string $key): string
 {
@@ -521,16 +588,43 @@ function releaseHostRequiredOption(array $options, string $key): string
     return $value;
 }
 
-$options = getopt('', ['project:', 'output:', 'duration::', 'trials::', 'concurrency::', 'revision::', 'warmup::', 'pair::']);
-$projectOption = releaseHostRequiredOption($options, 'project');
-$project = realpath($projectOption);
-if (!is_string($project)) {
-    throw new InvalidArgumentException("Project path does not exist: {$projectOption}");
+/**
+ * @param array<array-key,mixed> $options
+ * @throws InvalidArgumentException
+ */
+function releaseHostNumericOption(array $options, string $key, int|float $default): int|float
+{
+    if (!array_key_exists($key, $options)) {
+        return $default;
+    }
+    $value = $options[$key];
+    if (!is_string($value) || !is_numeric($value)) {
+        throw new InvalidArgumentException("Invalid numeric --{$key} option.");
+    }
+    $numeric = (float) $value;
+    if (!is_finite($numeric)) {
+        throw new InvalidArgumentException("Non-finite --{$key} option.");
+    }
+
+    return is_int($default) ? (int) $numeric : $numeric;
 }
 
-$output = releaseHostRequiredOption($options, 'output');
-$duration = max(1.0, (float) ($options['duration'] ?? 3.0));
-$trials = max(1, (int) ($options['trials'] ?? 3));
+function releaseHostEnv(string $key, string $default): string
+{
+    $value = getenv($key);
+
+    return $value === false || $value === '' ? $default : $value;
+}
+
+$options = getopt('', ['project:', 'output:', 'duration::', 'trials::', 'concurrency::', 'revision::', 'warmup::', 'pair::']);
+if ($options === false) {
+    throw new InvalidArgumentException('Unable to parse command-line options.');
+}
+$project = ReleaseEvidencePaths::project(releaseHostRequiredOption($options, 'project'));
+
+$output = ReleaseEvidencePaths::evidence(releaseHostRequiredOption($options, 'output'));
+$duration = max(1.0, (float) releaseHostNumericOption($options, 'duration', 3.0));
+$trials = max(1, (int) releaseHostNumericOption($options, 'trials', 3));
 $concurrency = explode(',', releaseHostRequiredOption($options + ['concurrency' => '1,2,4'], 'concurrency'));
 
 (new ReleaseHostWorkload(
@@ -539,7 +633,7 @@ $concurrency = explode(',', releaseHostRequiredOption($options + ['concurrency' 
     $duration,
     $trials,
     releaseHostRequiredOption($options, 'revision'),
-    max(0.0, (float) ($options['warmup'] ?? 1.0)),
-    max(0, (int) ($options['pair'] ?? 0)),
+    max(0.0, (float) releaseHostNumericOption($options, 'warmup', 1.0)),
+    max(0, (int) releaseHostNumericOption($options, 'pair', 0)),
     $concurrency,
 ))->run();

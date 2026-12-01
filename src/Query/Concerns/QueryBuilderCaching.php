@@ -6,8 +6,10 @@ namespace Infocyph\DBLayer\Query\Concerns;
 
 use DateInterval;
 use Infocyph\DBLayer\Exceptions\QueryException;
+use Infocyph\DBLayer\Query\Core\CompiledQuery;
+use Infocyph\DBLayer\Query\Core\UncacheableQueryResult;
 use Infocyph\DBLayer\Query\JoinClause;
-use Infocyph\DBLayer\Support\SqlFingerprint;
+use PDO;
 
 trait QueryBuilderCaching
 {
@@ -24,6 +26,7 @@ trait QueryBuilderCaching
 
     /**
      * Opt this query into CacheLayer-backed result caching.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function cacheFor(DateInterval|int|null $ttl): self
     {
@@ -39,6 +42,7 @@ trait QueryBuilderCaching
 
     /**
      * Set an optional explicit identity for this cached query.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function cacheKey(?string $key): self
     {
@@ -57,6 +61,7 @@ trait QueryBuilderCaching
      * Add explicit CacheLayer tags to this query.
      *
      * @param array<string>|string ...$tags
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function cacheTags(array|string ...$tags): self
     {
@@ -82,6 +87,9 @@ trait QueryBuilderCaching
         return $this;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private static function validateCallerCacheTag(string $tag): string
     {
         $tag = trim($tag);
@@ -125,13 +133,16 @@ trait QueryBuilderCaching
         $encoded = [];
 
         foreach ($bindings as $binding) {
+            if ($binding instanceof \Stringable) {
+                $binding = (string) $binding;
+            }
+
             $value = match (true) {
                 $binding === null => 'n',
                 is_bool($binding) => 'b:' . (int) $binding,
                 is_int($binding) => 'i:' . $binding,
                 is_float($binding) => 'f:' . sprintf('%.17g', $binding),
                 is_string($binding) => 's:' . strlen($binding) . ':' . $binding,
-                $binding instanceof \Stringable => 's:' . strlen((string) $binding) . ':' . $binding,
                 default => null,
             };
 
@@ -142,7 +153,7 @@ trait QueryBuilderCaching
             $encoded[] = $value;
         }
 
-        return hash('xxh3', implode("\0", $encoded));
+        return hash('sha256', implode("\0", $encoded), true);
     }
 
     private function canUseResultCache(): bool
@@ -150,6 +161,8 @@ trait QueryBuilderCaching
         if (
             !$this->cacheEnabled
             || $this->lock !== null
+            || $this->connection->isPretending()
+            || $this->connection->getFetchMode() !== PDO::FETCH_ASSOC
             || $this->connection->managedTransactionLevel() > 0
             || $this->connection->hasActiveNativeTransaction()
         ) {
@@ -186,6 +199,11 @@ trait QueryBuilderCaching
         return $this->wheresContainChildQueries($this->wheres);
     }
 
+    /**
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     */
     private function invalidateCachedTables(): void
     {
         if (!$this->connection->hasQueryCache()) {
@@ -200,17 +218,51 @@ trait QueryBuilderCaching
         $this->connection->invalidateQueryCacheTagsAfterCommit($tags);
     }
 
+    /**
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Throwable
+     */
+    private function rememberQueryRows(CompiledQuery $query, string $bindingFingerprint): array
+    {
+        try {
+            $result = $this->connection->queryCache()->remember(
+                $this->resultCacheKey($query->sql, $bindingFingerprint),
+                function () use ($query): array {
+                    $rows = $this->executor->selectCompiled($query);
+                    if ($this->connection->getFetchMode() !== PDO::FETCH_ASSOC) {
+                        // An execution observer can change the mode on a cache miss.
+                        throw new UncacheableQueryResult($rows);
+                    }
+
+                    return $rows;
+                },
+                $this->cacheTtl,
+                $this->resultCacheTags(),
+            );
+        } catch (UncacheableQueryResult $result) {
+            return $result->rows;
+        }
+
+        $this->assertCachedRows($result);
+
+        return $result;
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function resultCacheKey(string $sql, string $bindingFingerprint): string
     {
-        $scope = $this->connection->cacheScopeFingerprint();
-        $query = hash('xxh3', implode("\0", [
-            'select-array',
-            SqlFingerprint::hash($sql, 32),
-            $bindingFingerprint,
-            $this->cacheKey ?? '',
-        ]));
+        $query = hash('sha256', 'select-assoc-v2:'
+            . $this->connection->cacheScopeFingerprint()
+            . $bindingFingerprint
+            . strlen($sql) . ':' . $sql
+            . ($this->cacheKey ?? ''));
 
-        return 'dblayer.query.' . $scope . '.' . $query;
+        return 'dblayer.query.' . substr($query, 0, 48);
     }
 
     /** @return list<string> */

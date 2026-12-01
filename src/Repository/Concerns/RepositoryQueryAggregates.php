@@ -11,7 +11,10 @@ use InvalidArgumentException;
 
 trait RepositoryQueryAggregates
 {
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     public function withAggregate(
         string $relation,
         string $column,
@@ -36,13 +39,19 @@ trait RepositoryQueryAggregates
         return $this;
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     public function withAvg(string $relation, string $column, ?string $alias = null, ?callable $constraint = null): self
     {
         return $this->withAggregate($relation, $column, 'avg', $alias, $constraint);
     }
 
-    /** @param string|array<int|string,string|callable(QueryBuilder):void> ...$relations */
+    /**
+     * @param string|array<int|string,string|callable(QueryBuilder):void> ...$relations
+     * @throws \InvalidArgumentException
+     */
     public function withCount(string|array ...$relations): self
     {
         $this->registerAggregateList('count', '*', false, $relations);
@@ -50,7 +59,10 @@ trait RepositoryQueryAggregates
         return $this;
     }
 
-    /** @param string|array<int|string,string|callable(QueryBuilder):void> ...$relations */
+    /**
+     * @param string|array<int|string,string|callable(QueryBuilder):void> ...$relations
+     * @throws \InvalidArgumentException
+     */
     public function withExists(string|array ...$relations): self
     {
         $this->registerAggregateList('count', '*', true, $relations);
@@ -58,19 +70,28 @@ trait RepositoryQueryAggregates
         return $this;
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     public function withMax(string $relation, string $column, ?string $alias = null, ?callable $constraint = null): self
     {
         return $this->withAggregate($relation, $column, 'max', $alias, $constraint);
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     public function withMin(string $relation, string $column, ?string $alias = null, ?callable $constraint = null): self
     {
         return $this->withAggregate($relation, $column, 'min', $alias, $constraint);
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     public function withSum(string $relation, string $column, ?string $alias = null, ?callable $constraint = null): self
     {
         return $this->withAggregate($relation, $column, 'sum', $alias, $constraint);
@@ -99,6 +120,9 @@ trait RepositoryQueryAggregates
         return $function === 'count' ? $this->numericInt($value) : $value;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function assertAggregateAlias(string $alias): void
     {
         if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $alias) !== 1) {
@@ -109,6 +133,13 @@ trait RepositoryQueryAggregates
     /**
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function loadAggregates(array $rows): array
     {
@@ -143,12 +174,15 @@ trait RepositoryQueryAggregates
         return is_numeric($value) ? (int) $value : 0;
     }
 
-    /** @return array{0:string,1:?string} */
+    /**
+     * @return array{0:string,1:?string}
+     * @throws \InvalidArgumentException
+     */
     private function parseAggregateAlias(string $expression): array
     {
         $parts = preg_split('/\s+as\s+/i', trim($expression), 2);
-        $relation = trim((string) ($parts[0] ?? ''));
-        $alias = isset($parts[1]) ? trim((string) $parts[1]) : null;
+        $relation = trim($parts[0] ?? '');
+        $alias = isset($parts[1]) ? trim($parts[1]) : null;
 
         if ($relation === '' || $alias === '') {
             throw new InvalidArgumentException('Relation name and optional alias must be non-empty.');
@@ -157,7 +191,10 @@ trait RepositoryQueryAggregates
         return [$relation, $alias];
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     private function registerAggregate(
         string $expression,
         string $function,
@@ -182,6 +219,7 @@ trait RepositoryQueryAggregates
 
     /**
      * @param array<int|string,string|array<int|string,string|callable(QueryBuilder):void>> $relations
+     * @throws \InvalidArgumentException
      */
     private function registerAggregateList(
         string $function,

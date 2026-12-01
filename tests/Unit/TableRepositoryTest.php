@@ -2,12 +2,21 @@
 
 declare(strict_types=1);
 
+namespace Infocyph\DBLayer\Tests\Unit;
+
 use Infocyph\ArrayKit\Collection\Collection;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Repository\RepositoryQuery;
 use Infocyph\DBLayer\Tests\Fixtures\BrokenTableRepository;
 use Infocyph\DBLayer\Tests\Fixtures\TableRepositoryUser;
+use InvalidArgumentException;
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ */
 function setupTableRepositoryFixture(string $driver): void
 {
     // Keep repository fixtures independent from facade-level hardening defaults.
@@ -36,6 +45,12 @@ function setupTableRepositoryFixture(string $driver): void
     );
 }
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ */
 function setupTableRepositoryAltFixture(): void
 {
     DB::addConnection([
@@ -66,7 +81,7 @@ it('delegates to repository API with class-level repository defaults', function 
         ['tenant_id' => 20, 'email' => 'other-tenant@example.test', 'name' => 'Other Tenant', 'active' => 1, 'deleted_at' => null],
     ]);
 
-    expect(TableRepositoryUser::all())->toBeInstanceOf(Collection::class);
+    dblayerAssertRuntimeType(TableRepositoryUser::all(), Collection::class);
     expect(TableRepositoryUser::all()->count())->toBe(1);
     expect(TableRepositoryUser::find(1)['email'] ?? null)->toBe('visible@example.test');
     expect(TableRepositoryUser::find(2))->toBeNull();
@@ -96,7 +111,7 @@ it('delegates fluent reads through the repository-aware query boundary', functio
         ->pluck('email');
 
     expect($emails)->toBe(['a@example.test']);
-    expect(TableRepositoryUser::query())->toBeInstanceOf(RepositoryQuery::class);
+    dblayerAssertRuntimeType(TableRepositoryUser::query(), RepositoryQuery::class);
     expect(TableRepositoryUser::builder()->count())->toBe(2);
 })->with('dblayer_drivers');
 
@@ -119,15 +134,15 @@ it('keeps infrastructure explicit while retaining raw SQL helpers', function (st
     ))->toBeTrue();
 
     $rows = TableRepositoryUser::sqlSelect('select count(*) as c from users');
-    expect((int) ($rows[0]['c'] ?? 0))->toBe(1);
+    expect(dblayerTestInt($rows[0]['c'] ?? null))->toBe(1);
     expect(TableRepositoryUser::sqlScalar('select count(*) from users'))->toBe(1);
 
     $lastId = TableRepositoryUser::connection()->lastInsertId();
     expect($lastId)->not->toBeFalse();
 
     $stats = DB::stats('table_repository_conn');
-    expect($stats['database'] ?? null)->not->toBeNull();
-    expect($stats['driver'] ?? null)->toBe(dblayerConnectionDriver('table_repository_conn'));
+    expect($stats['database'])->not->toBeNull();
+    expect($stats['driver'])->toBe(dblayerConnectionDriver('table_repository_conn'));
 })->with('dblayer_drivers');
 
 it('supports per-call connection override for repository, query, and raw SQL helpers', function (string $driver): void {
@@ -156,8 +171,8 @@ it('supports per-call connection override for repository, query, and raw SQL hel
     expect(TableRepositoryUser::query()->pluck('email'))->toBe(['default@example.test']);
     expect(TableRepositoryUser::query('table_repository_alt')->pluck('email'))->toBe(['alt@example.test']);
 
-    expect((int) TableRepositoryUser::sqlScalar('select count(*) from users'))->toBe(1);
-    expect((int) TableRepositoryUser::sqlScalar('select count(*) from users', [], 'table_repository_alt'))->toBe(1);
+    expect(dblayerTestInt(TableRepositoryUser::sqlScalar('select count(*) from users')))->toBe(1);
+    expect(dblayerTestInt(TableRepositoryUser::sqlScalar('select count(*) from users', [], 'table_repository_alt')))->toBe(1);
 })->with('dblayer_drivers');
 
 it('throws a clear exception when table is not configured', function (): void {
@@ -170,7 +185,7 @@ it('binds inherited model instances with scoped data and a custom primary key', 
     $row = \Infocyph\DBLayer\Tests\Fixtures\TableRepositoryBoundUser::create([
         'email' => 'bound@example.test', 'name' => 'Bound', 'active' => 1,
     ]);
-    $model = \Infocyph\DBLayer\Tests\Fixtures\TableRepositoryBoundUser::fromBoundValue((string) $row['id']);
+    $model = \Infocyph\DBLayer\Tests\Fixtures\TableRepositoryBoundUser::fromBoundValue((string) dblayerTestInt($row['id']));
     expect($model->name)->toBe('Bound')->and($model->active)->toBe(1)
         ->and($model->exists)->toBeTrue()->and($model->getKey())->toBe($row['id'])
         ->and($model->getDirty())->toBe([])->and($model->toArray())->toBe($row)
@@ -178,10 +193,10 @@ it('binds inherited model instances with scoped data and a custom primary key', 
         ->and(isset($model->email))->toBeTrue()->and(isset($model->deleted_at))->toBeFalse()
         ->and(\Infocyph\DBLayer\Tests\Fixtures\TableRepositoryBoundUser::fromBoundValue($model))->toBe($model);
     $custom = \Infocyph\DBLayer\Tests\Fixtures\TableRepositoryEmailUser::fromBoundValue('bound@example.test');
-    expect($custom)->toBeInstanceOf(\Infocyph\DBLayer\Tests\Fixtures\TableRepositoryEmailUser::class)
-        ->and($custom->getKey())->toBe('bound@example.test')->and($custom->name)->toBe('Bound');
+    dblayerAssertRuntimeType($custom, \Infocyph\DBLayer\Tests\Fixtures\TableRepositoryEmailUser::class);
+    expect($custom->getKey())->toBe('bound@example.test')->and($custom->name)->toBe('Bound');
     $custom->name = 'Custom';
-    expect($custom->save())->toBeTrue()->and(TableRepositoryUser::find($row['id'])['name'])->toBe('Custom');
+    expect($custom->save())->toBeTrue()->and(TableRepositoryUser::find($row['id'])['name'] ?? null)->toBe('Custom');
 })->with('dblayer_drivers');
 
 it('keeps instance updates explicit and preserves static mutations and write policy', function (string $driver): void {
@@ -192,10 +207,10 @@ it('keeps instance updates explicit and preserves static mutations and write pol
     expect($model->exists)->toBeFalse()->and($model->save())->toBeTrue()->and($model->exists)->toBeTrue();
     $id = $model->getKey();
     $model->name = 'Edited';
-    expect(TableRepositoryUser::find($id)['name'])->toBe('Original')
+    expect(TableRepositoryUser::find($id)['name'] ?? null)->toBe('Original')
         ->and($model->getDirty())->toBe(['name' => 'Edited'])
         ->and($model->save())->toBeTrue()->and($model->getDirty())->toBe([])
-        ->and(TableRepositoryUser::find($id)['name'])->toBe('Edited');
+        ->and(TableRepositoryUser::find($id)['name'] ?? null)->toBe('Edited');
     expect($model->update(['active' => 0]))->toBeTrue();
     $model->refresh();
     expect($model->active)->toBe(0)
@@ -203,12 +218,12 @@ it('keeps instance updates explicit and preserves static mutations and write pol
         ->and($model->refresh()->name)->toBe('Static');
     $model->email = 'forbidden@example.test';
     expect(fn() => $model->save())->toThrow(\Infocyph\DBLayer\Exceptions\UnwritableAttributeException::class)
-        ->and(TableRepositoryUser::find($id)['email'])->toBe('save@example.test');
+        ->and(TableRepositoryUser::find($id)['email'] ?? null)->toBe('save@example.test');
     $model->refresh();
     expect($model->delete())->toBeTrue()->and($model->exists)->toBeFalse()
         ->and($model->delete())->toBeFalse()->and($model->save())->toBeFalse()
         ->and(TableRepositoryUser::find($id))->toBeNull()
-        ->and(TableRepositoryUser::withTrashed()->find($id)['deleted_at'])->not->toBeNull();
+        ->and(TableRepositoryUser::withTrashed()->find($id)['deleted_at'] ?? null)->not->toBeNull();
 })->with('dblayer_drivers');
 
 it('rejects invisible and missing model bindings without exposing supplied identifiers', function (string $driver): void {
@@ -230,7 +245,7 @@ it('rejects invisible and missing model bindings without exposing supplied ident
 it('rejects invalid bound identifiers without coercing their type', function (mixed $value): void {
     expect(fn() => \Infocyph\DBLayer\Tests\Fixtures\TableRepositoryBoundUser::fromBoundValue($value))
         ->toThrow(InvalidArgumentException::class);
-})->with([null, true, 1.5, [[]], [new stdClass()]]);
+})->with([null, true, 1.5, [[]], [new \stdClass()]]);
 
 it('keeps bound rows independent and detects missing rows before syncing failed writes', function (): void {
     setupTableRepositoryFixture('sqlite');

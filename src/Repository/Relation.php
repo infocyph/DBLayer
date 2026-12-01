@@ -10,7 +10,10 @@ final class Relation
 {
     private function __construct() {}
 
-    /** @param class-string<TableRepository> $related */
+    /**
+     * @param class-string<TableRepository> $related
+     * @throws \InvalidArgumentException
+     */
     public static function belongsTo(
         string $related,
         string $foreignKey,
@@ -24,7 +27,10 @@ final class Relation
         );
     }
 
-    /** @param class-string<TableRepository> $related */
+    /**
+     * @param class-string<TableRepository> $related
+     * @throws \InvalidArgumentException
+     */
     public static function belongsToMany(
         string $related,
         string $pivot,
@@ -44,7 +50,10 @@ final class Relation
         );
     }
 
-    /** @param class-string<TableRepository> $related */
+    /**
+     * @param class-string<TableRepository> $related
+     * @throws \InvalidArgumentException
+     */
     public static function hasMany(
         string $related,
         string $foreignKey,
@@ -63,6 +72,7 @@ final class Relation
      *
      * @param class-string<TableRepository> $related
      * @param class-string<TableRepository> $through
+     * @throws \InvalidArgumentException
      */
     public static function hasManyThrough(
         string $related,
@@ -83,7 +93,10 @@ final class Relation
         );
     }
 
-    /** @param class-string<TableRepository> $related */
+    /**
+     * @param class-string<TableRepository> $related
+     * @throws \InvalidArgumentException
+     */
     public static function hasOne(
         string $related,
         string $foreignKey,
@@ -102,6 +115,7 @@ final class Relation
      *
      * @param class-string<TableRepository> $related
      * @param class-string<TableRepository> $through
+     * @throws \InvalidArgumentException
      */
     public static function hasOneThrough(
         string $related,
@@ -127,6 +141,7 @@ final class Relation
      * naming this factory keeps repository definitions readable.
      *
      * @param class-string<TableRepository> $related
+     * @throws \InvalidArgumentException
      */
     public static function morphedByMany(
         string $related,
@@ -154,6 +169,7 @@ final class Relation
      * Define a polymorphic has-many relation using an explicit discriminator.
      *
      * @param class-string<TableRepository> $related
+     * @throws \InvalidArgumentException
      */
     public static function morphMany(
         string $related,
@@ -178,6 +194,7 @@ final class Relation
      * Define a polymorphic has-one relation using an explicit discriminator.
      *
      * @param class-string<TableRepository> $related
+     * @throws \InvalidArgumentException
      */
     public static function morphOne(
         string $related,
@@ -203,6 +220,7 @@ final class Relation
      * resolved only through the supplied map; class names are never inferred.
      *
      * @param array<string,class-string<TableRepository>> $morphMap
+     * @throws \InvalidArgumentException
      */
     public static function morphTo(
         string $typeColumn,
@@ -230,6 +248,7 @@ final class Relation
      * explicit and never derived from a PHP class name.
      *
      * @param class-string<TableRepository> $related
+     * @throws \InvalidArgumentException
      */
     public static function morphToMany(
         string $related,
@@ -254,7 +273,10 @@ final class Relation
         );
     }
 
-    /** @return array{0:string,1:string} */
+    /**
+     * @return array{0:string,1:string}
+     * @throws \InvalidArgumentException
+     */
     private static function morphColumns(string $name): array
     {
         $name = self::requireName($name, 'morph name');
@@ -262,6 +284,9 @@ final class Relation
         return [$name . '_type', $name . '_id'];
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private static function requireName(string $value, string $label): string
     {
         $value = trim($value);

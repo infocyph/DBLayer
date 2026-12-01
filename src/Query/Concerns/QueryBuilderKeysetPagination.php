@@ -29,6 +29,12 @@ trait QueryBuilderKeysetPagination
      * @param string|null $direction Tie-breaker direction, or inherited/default ASC
      *
      * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function cursorPaginate(
         int $perPage = 15,
@@ -87,6 +93,7 @@ trait QueryBuilderKeysetPagination
     /**
      * @param list<array{column:string,direction:string}> $orders
      * @param list<bool|float|int|string> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function applyCursorSeek(
         QueryBuilder $query,
@@ -126,7 +133,10 @@ trait QueryBuilderKeysetPagination
         );
     }
 
-    /** @param list<array{column:string,direction:string}> $orders */
+    /**
+     * @param list<array{column:string,direction:string}> $orders
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function assertCursorResultMappings(array $orders): void
     {
         foreach ($orders as $order) {
@@ -135,7 +145,8 @@ trait QueryBuilderKeysetPagination
     }
 
     /**
-     * @param list<array<string,mixed>> $results
+     * @param non-empty-list<array<string,mixed>> $results
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function chunkCursorValue(array $results, string $column, mixed $previous): mixed
     {
@@ -162,6 +173,7 @@ trait QueryBuilderKeysetPagination
 
     /**
      * @param list<array{column:string,direction:string}> $orders
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function cursorBaseQuery(array $orders): QueryBuilder
     {
@@ -207,6 +219,9 @@ trait QueryBuilderKeysetPagination
         return $ascending ? '>' : '<';
     }
 
+    /**
+     * @throws \LogicException
+     */
     private function cursorFingerprint(QueryBuilder $query): string
     {
         $parts = [SqlFingerprint::normalize($query->toSelectSql())];
@@ -218,6 +233,9 @@ trait QueryBuilderKeysetPagination
         return \substr(\hash('sha256', \implode("\0", $parts)), 0, 32);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function cursorResultKey(string $column): string
     {
         $selected = [];
@@ -283,6 +301,7 @@ trait QueryBuilderKeysetPagination
     /**
      * @param array<string,mixed> $row
      * @param list<array{column:string,direction:string}> $orders
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function encodeCursorForRow(
         array $row,
@@ -322,6 +341,12 @@ trait QueryBuilderKeysetPagination
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function fetchChunkById(
         int $chunkSize,
@@ -346,15 +371,12 @@ trait QueryBuilderKeysetPagination
             return $clone->get();
         }
 
-        /** @var list<array<string,mixed>> $rows */
-        $rows = $this->connection->withRunwire(
+        return $this->connection->withRunwire(
             $runwireBinding['runtime'],
             static fn(): array => $clone->get(),
             $runwireBinding['request'],
             $runwireBinding['scope'],
         );
-
-        return $rows;
     }
 
     /**
@@ -364,6 +386,12 @@ trait QueryBuilderKeysetPagination
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
      * @return Generator<array{0:list<array<string,mixed>>,1:int}>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function keysetChunks(
         int $chunkSize,
@@ -402,6 +430,9 @@ trait QueryBuilderKeysetPagination
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function normalizeKeysetDirection(string $direction): string
     {
         $direction = \strtolower($direction);
@@ -415,6 +446,7 @@ trait QueryBuilderKeysetPagination
 
     /**
      * @return list<array{column:string,direction:string}>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function resolveCursorOrders(string $uniqueColumn, ?string $direction): array
     {

@@ -14,7 +14,11 @@ final class RepositoryAdvancedOneParent extends TableRepository
 {
     protected static string $table = 'repository_advanced_one_parents';
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
+    #[\Override]
     protected static function relations(): array
     {
         $children = Relation::hasMany(RepositoryAdvancedOneChild::class, 'parent_id');
@@ -42,7 +46,11 @@ final class RepositoryAdvancedOneCountry extends TableRepository
 {
     protected static string $table = 'repository_advanced_one_countries';
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
+    #[\Override]
     protected static function relations(): array
     {
         $posts = Relation::hasManyThrough(
@@ -206,10 +214,12 @@ it('selects advanced direct one-of-many rows lexicographically after candidate s
         ->withCount('current_child')
         ->withSum('current_child', 'amount')
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
 
+    \PHPUnit\Framework\Assert::assertIsArray($parent['current_child']);
     expect($parent['current_child']['title'])->toBe('Tie Winner')
         ->and($parent['current_child_count'])->toBe(1)
-        ->and((int) $parent['current_child_sum_amount'])->toBe(40);
+        ->and(dblayerTestInt($parent['current_child_sum_amount']))->toBe(40);
 });
 
 it('uses the advanced selected winner for relation existence filters', function (): void {
@@ -237,10 +247,12 @@ it('applies advanced one-of-many criteria across through relations', function ()
         ->withCount('current_post')
         ->withSum('current_post', 'amount')
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($country);
 
+    \PHPUnit\Framework\Assert::assertIsArray($country['current_post']);
     expect($country['current_post']['title'])->toBe('Through Tie Winner')
         ->and($country['current_post_count'])->toBe(1)
-        ->and((int) $country['current_post_sum_amount'])->toBe(60);
+        ->and(dblayerTestInt($country['current_post_sum_amount']))->toBe(60);
 
     $winner = RepositoryAdvancedOneCountry::query()
         ->whereRelation('current_post', 'title', '=', 'Through Tie Winner')

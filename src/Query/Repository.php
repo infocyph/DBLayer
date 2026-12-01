@@ -143,6 +143,7 @@ abstract class Repository
 
     /**
      * Add one default order. Applied on every query() call.
+     * @throws \InvalidArgumentException
      */
     public function addDefaultOrder(string $column, string $direction = 'asc'): static
     {
@@ -168,19 +169,28 @@ abstract class Repository
         return $this;
     }
 
-    /** Register callback after create. */
+    /**
+     * Register callback after create.
+     * @throws \InvalidArgumentException
+     */
     public function afterCreate(callable $callback): static
     {
         return $this->on('afterCreate', $callback);
     }
 
-    /** Register callback after delete. */
+    /**
+     * Register callback after delete.
+     * @throws \InvalidArgumentException
+     */
     public function afterDelete(callable $callback): static
     {
         return $this->on('afterDelete', $callback);
     }
 
-    /** Register callback after update. */
+    /**
+     * Register callback after update.
+     * @throws \InvalidArgumentException
+     */
     public function afterUpdate(callable $callback): static
     {
         return $this->on('afterUpdate', $callback);
@@ -190,7 +200,13 @@ abstract class Repository
      * Get all rows for this table as a Collection.
      *
      * @param list<Expression|string> $columns
-     * @return Collection<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function all(array $columns = ['*']): Collection
     {
@@ -204,25 +220,38 @@ abstract class Repository
         return $this->results->process($rows);
     }
 
-    /** Register callback before create. */
+    /**
+     * Register callback before create.
+     * @throws \InvalidArgumentException
+     */
     public function beforeCreate(callable $callback): static
     {
         return $this->on('beforeCreate', $callback);
     }
 
-    /** Register callback before delete. */
+    /**
+     * Register callback before delete.
+     * @throws \InvalidArgumentException
+     */
     public function beforeDelete(callable $callback): static
     {
         return $this->on('beforeDelete', $callback);
     }
 
-    /** Register callback before update. */
+    /**
+     * Register callback before update.
+     * @throws \InvalidArgumentException
+     */
     public function beforeUpdate(callable $callback): static
     {
         return $this->on('beforeUpdate', $callback);
     }
 
-    /** Get a ready-to-use QueryBuilder for advanced usage. */
+    /**
+     * Get a ready-to-use QueryBuilder for advanced usage.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function builder(): QueryBuilder
     {
         return $this->query();
@@ -232,6 +261,12 @@ abstract class Repository
      * Insert multiple rows.
      *
      * @param array<int,array<string,mixed>> $rows
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function bulkInsert(array $rows): bool
     {
@@ -259,7 +294,10 @@ abstract class Repository
         return $inserted;
     }
 
-    /** Opt repository reads into CacheLayer-backed result caching. */
+    /**
+     * Opt repository reads into CacheLayer-backed result caching.
+     * @throws \InvalidArgumentException
+     */
     public function cacheFor(DateInterval|int|null $ttl): static
     {
         if (is_int($ttl) && $ttl < 1) {
@@ -277,6 +315,13 @@ abstract class Repository
      *
      * @param callable(list<array<string,mixed>>,int):bool $callback
      * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function chunk(int $count, callable $callback, ?callable $scope = null): bool
     {
@@ -296,6 +341,13 @@ abstract class Repository
      *
      * @param callable(list<array<string,mixed>>,int):bool $callback
      * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function chunkById(
         int $count,
@@ -333,7 +385,15 @@ abstract class Repository
         return $this;
     }
 
-    /** @param callable(QueryBuilder):void|null $scope */
+    /**
+     * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function count(?callable $scope = null): int
     {
         $query = $this->applyScope(
@@ -347,6 +407,13 @@ abstract class Repository
     /**
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function create(array $attributes): array
     {
@@ -367,6 +434,12 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function cursor(?callable $scope = null, ?int $fetchMode = null): Generator
     {
@@ -378,7 +451,16 @@ abstract class Repository
         return $this->castRows($query->cursor($fetchMode));
     }
 
-    /** @param callable(QueryBuilder):void|null $scope */
+    /**
+     * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function cursorPaginate(
         ?int $perPage = null,
         ?string $cursor = null,
@@ -399,6 +481,14 @@ abstract class Repository
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function deleteById(mixed $id): int
     {
         $this->runVoidHooks('beforeDelete', ['id' => $id, 'soft' => $this->softDeletes]);
@@ -456,7 +546,15 @@ abstract class Repository
         return $this;
     }
 
-    /** @param callable(QueryBuilder):void|null $scope */
+    /**
+     * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function exists(?callable $scope = null): bool
     {
         $query = $this->applyScope(
@@ -470,6 +568,14 @@ abstract class Repository
     /**
      * @param list<Expression|string> $columns
      * @return array<string,mixed>|null
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function find(mixed $id, array $columns = ['*']): ?array
     {
@@ -494,7 +600,13 @@ abstract class Repository
     /**
      * @param list<mixed> $ids
      * @param list<Expression|string> $columns
-     * @return Collection<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function findMany(array $ids, array $columns = ['*']): Collection
     {
@@ -529,6 +641,14 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
      * @return array<string,mixed>|null
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function first(?callable $scope = null, array $columns = ['*']): ?array
     {
@@ -544,6 +664,14 @@ abstract class Repository
      * @param class-string $className
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \ReflectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function firstInto(string $className, ?callable $scope = null, array $columns = ['*']): ?object
     {
@@ -560,6 +688,14 @@ abstract class Repository
      * @param callable(array<string,mixed>):mixed $mapper
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function firstMap(callable $mapper, ?callable $scope = null, array $columns = ['*']): mixed
     {
@@ -576,6 +712,13 @@ abstract class Repository
      * @param array<string,mixed> $attributes
      * @param array<string,mixed> $values
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function firstOrCreate(array $attributes, array $values = []): array
     {
@@ -608,6 +751,14 @@ abstract class Repository
         return $fallback ?? $this->applyTenantAttributes($payload);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function forceDeleteById(mixed $id): int
     {
         $this->runVoidHooks('beforeDelete', ['id' => $id, 'force' => true]);
@@ -632,7 +783,13 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
-     * @return Collection<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function get(?callable $scope = null, array $columns = ['*']): Collection
     {
@@ -650,6 +807,13 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return array<string|int,list<array<string,mixed>>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function groupByKey(string $column, ?callable $scope = null): array
     {
@@ -667,6 +831,13 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function lazy(
         int $chunkSize = 1000,
@@ -681,6 +852,13 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function lazyById(
         int $chunkSize = 1000,
@@ -708,7 +886,13 @@ abstract class Repository
      * @param callable(array<string,mixed>):mixed $mapper
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
-     * @return Collection<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function map(callable $mapper, ?callable $scope = null, array $columns = ['*']): Collection
     {
@@ -734,7 +918,14 @@ abstract class Repository
      * @param class-string $className
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
-     * @return Collection<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \ReflectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function mapInto(string $className, ?callable $scope = null, array $columns = ['*']): Collection
     {
@@ -751,6 +942,9 @@ abstract class Repository
         return new Collection($mapped);
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function on(string $event, callable $callback): static
     {
         if (!array_key_exists($event, $this->hooks)) {
@@ -773,7 +967,16 @@ abstract class Repository
         return $this;
     }
 
-    /** @param callable(QueryBuilder):void|null $scope */
+    /**
+     * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function paginate(?int $perPage = null, ?int $page = null, ?callable $scope = null): LengthAwarePaginator
     {
         $perPage = $this->resolvePerPage($perPage);
@@ -788,6 +991,13 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return array<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function pluck(string $column, ?string $keyColumn = null, ?callable $scope = null): array
     {
@@ -806,6 +1016,14 @@ abstract class Repository
         return $this->results->processKeyValue($rows, $keyColumn, $column);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function restoreById(mixed $id): int
     {
         if (!$this->softDeletes) {
@@ -838,6 +1056,9 @@ abstract class Repository
         return $this;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function setDefaultOrder(string $column, string $direction = 'asc'): static
     {
         $this->defaultOrders = [];
@@ -845,7 +1066,16 @@ abstract class Repository
         return $this->addDefaultOrder($column, $direction);
     }
 
-    /** @param callable(QueryBuilder):void|null $scope */
+    /**
+     * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function simplePaginate(?int $perPage = null, ?int $page = null, ?callable $scope = null): SimplePaginator
     {
         $perPage = $this->resolvePerPage($perPage);
@@ -860,6 +1090,11 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function stream(?callable $scope = null, ?int $fetchMode = null): Generator
     {
@@ -874,6 +1109,9 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function unbufferedStream(
         ?callable $scope = null,
@@ -888,7 +1126,16 @@ abstract class Repository
         return $this->castRows($query->unbufferedStream($fetchMode, $fetchSize));
     }
 
-    /** @param array<string,mixed> $values */
+    /**
+     * @param array<string,mixed> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function updateById(mixed $id, array $values): int
     {
         if ($values === []) {
@@ -901,7 +1148,16 @@ abstract class Repository
         return $this->updatePreparedById($id, $payload);
     }
 
-    /** @param array<string,mixed> $values */
+    /**
+     * @param array<string,mixed> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function updateByIdWithVersion(
         mixed $id,
         array $values,
@@ -934,6 +1190,13 @@ abstract class Repository
      * @param array<string,mixed> $attributes
      * @param array<string,mixed> $values
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function updateOrCreate(array $attributes, array $values = []): array
     {
@@ -972,6 +1235,13 @@ abstract class Repository
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
      * @param list<string> $uniqueBy
      * @param list<string>|null $update
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function upsert(array $values, array $uniqueBy, ?array $update = null): bool
     {
@@ -1005,6 +1275,15 @@ abstract class Repository
         return $this->query()->upsert($payload, $uniqueBy, $update);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function value(string $column, ?callable $scope = null): mixed
     {
         $query = $this->applyScope(
@@ -1045,13 +1324,21 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function yieldRows(?callable $scope = null, ?int $fetchMode = null): Generator
     {
         yield from $this->stream($scope, $fetchMode);
     }
 
-    /** @param array<string,mixed> $attributes */
+    /**
+     * @param array<array-key,mixed> $attributes
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     protected function applyAttributes(QueryBuilder $query, array $attributes): QueryBuilder
     {
         foreach ($attributes as $column => $value) {
@@ -1062,6 +1349,9 @@ abstract class Repository
         return $query;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     protected function applyRepositoryConstraints(QueryBuilder $query): QueryBuilder
     {
         foreach ($this->globalScopes as $scope) {
@@ -1112,6 +1402,10 @@ abstract class Repository
         return 'id';
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     protected function query(): QueryBuilder
     {
         $query = $this->applyRepositoryConstraints(
@@ -1145,6 +1439,7 @@ abstract class Repository
     /**
      * @param iterable<mixed> $rows
      * @return Generator<mixed>
+     * @throws \InvalidArgumentException
      */
     private function castRows(iterable $rows): Generator
     {
@@ -1160,7 +1455,10 @@ abstract class Repository
         }
     }
 
-    /** Ensure offset pagination is deterministic and valid on every driver. */
+    /**
+     * Ensure offset pagination is deterministic and valid on every driver.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function ensurePaginationOrder(QueryBuilder $query): QueryBuilder
     {
         if ($query->getComponents()['orders'] === []) {
@@ -1185,7 +1483,10 @@ abstract class Repository
         return null;
     }
 
-    /** @return positive-int */
+    /**
+     * @return positive-int
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function findManyBatchSize(): int
     {
         return $this->connection->safeBatchSize();
@@ -1224,6 +1525,9 @@ abstract class Repository
         return $ordered;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function resolvePerPage(?int $perPage): int
     {
         $perPage ??= $this->defaultPerPage();
@@ -1261,7 +1565,15 @@ abstract class Repository
         return $unique;
     }
 
-    /** @param array<string,mixed> $payload */
+    /**
+     * @param array<string,mixed> $payload
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     private function updatePreparedById(mixed $id, array $payload): int
     {
         $affected = $this->queryWithoutSoftDeletes()

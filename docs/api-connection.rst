@@ -38,6 +38,9 @@ Transactions
 ``afterCommit()`` is a DBLayer-managed transaction primitive. It is rejected
 when the application has opened an externally owned native PDO transaction.
 Cache-aware DBLayer writes follow the same ownership boundary.
+``transactionLevel()`` and ``managedTransactionLevel()`` inspect managed state
+without opening PDO or initializing a transaction manager. ``transactionStats()``
+returns an empty array before managed transaction activity.
 
 Execution Budgets
 -----------------

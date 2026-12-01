@@ -6,16 +6,21 @@ use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Connection\Pool;
 use Infocyph\DBLayer\Connection\PoolManager;
 
+/**
+ * @param array<string,mixed> $overrides
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function dblayerRuntimeIsolationPoolManager(int $maxConnections = 2, array $overrides = []): PoolManager
 {
     $pool = new Pool([
         'min_connections' => 0,
         'max_connections' => $maxConnections,
     ]);
-    $pool->addConfig('default', ConnectionConfig::fromArray(array_replace_recursive([
+    $pool->addConfig('default', ConnectionConfig::fromArray(dblayerStringKeyedConfig(array_replace_recursive([
         'driver' => 'sqlite',
         'database' => ':memory:',
-    ], $overrides)));
+    ], $overrides))));
 
     return new PoolManager($pool);
 }
@@ -27,20 +32,24 @@ it('keeps interleaved fiber checkouts on distinct active connections', function 
     $first = new Fiber(static function () use ($manager, &$ids): void {
         $lease = $manager->checkout();
         $ids['first'] = spl_object_id($lease->connection());
-        Fiber::suspend();
+        \PHPUnit\Framework\Assert::assertNull(Fiber::suspend());
         $lease->release();
     });
     $second = new Fiber(static function () use ($manager, &$ids): void {
         $lease = $manager->checkout();
         $ids['second'] = spl_object_id($lease->connection());
-        Fiber::suspend();
+        \PHPUnit\Framework\Assert::assertNull(Fiber::suspend());
         $lease->release();
     });
 
     $first->start();
     $second->start();
 
-    expect($ids['first'])->not->toBe($ids['second'])
+    $firstId = $ids['first'] ?? null;
+    $secondId = $ids['second'] ?? null;
+    \PHPUnit\Framework\Assert::assertIsInt($firstId);
+    \PHPUnit\Framework\Assert::assertIsInt($secondId);
+    expect($firstId)->not->toBe($secondId)
         ->and($manager->getPool()->getStats()['active_connections'])->toBe(2);
 
     $first->resume();
@@ -74,7 +83,7 @@ it('clears sticky routing and query deadlines before reusing a pooled wrapper', 
 
     expect(spl_object_id($reused))->toBe($firstId)
         ->and($reused->hasStickyWrite())->toBeFalse()
-        ->and((int) $reused->scalar('select 1'))->toBe(1);
+        ->and(dblayerTestInt($reused->scalar('select 1')))->toBe(1);
 
     $second->release();
 });
@@ -155,7 +164,7 @@ it('reconciles expired idle handles before reporting warm readiness', function (
     /** @var array<string,array<int,array{connection:\Infocyph\DBLayer\Connection\Connection,idle_since:float}>> $idle */
     $idle = $idleProperty->getValue($pool);
     foreach ($idle['main'] as &$data) {
-        $data['idle_since'] = microtime(true) - 2;
+        $data['idle_since'] = microtime(true) - 2.0;
     }
     unset($data);
     $idleProperty->setValue($pool, $idle);

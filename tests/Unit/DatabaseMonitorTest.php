@@ -22,10 +22,9 @@ it('exposes database status only through the monitor surface', function (): void
     $monitor = DB::monitor();
     $status = $monitor->status();
 
-    expect($monitor)->toBeInstanceOf(DatabaseMonitor::class);
-    expect($status)
-        ->driver->toBe('sqlite')
-        ->database->toBe(':memory:');
+    dblayerAssertRuntimeType($monitor, DatabaseMonitor::class);
+    expect($status['driver'])->toBe('sqlite')
+        ->and($status['database'])->toBe(':memory:');
     expect($status)->toHaveKey('server');
 });
 
@@ -41,15 +40,21 @@ it('collects an on-demand sqlite system snapshot without synthetic server featur
     $monitor = DB::monitor();
     $snapshot = $monitor->snapshot();
 
-    expect($snapshot)
-        ->driver->toBe('sqlite')
-        ->database->toBe(':memory:')
-        ->sessions->toBe([])
-        ->long_running_queries->toBe([])
-        ->locks->toBe([])
-        ->replication->toBe([])
-        ->errors->toBe([])
-        ->not->toHaveKey('maintenance');
+    expect($snapshot['driver'])->toBe('sqlite')
+        ->and($snapshot['database'])->toBe(':memory:')
+        ->and($snapshot['sessions'])->toBe([])
+        ->and($snapshot['long_running_queries'])->toBe([])
+        ->and($snapshot['locks'])->toBe([])
+        ->and($snapshot['replication'])->toBe([])
+        ->and($snapshot['errors'])->toBe([])
+        ->and($snapshot)->not->toHaveKey('maintenance');
+
+    \PHPUnit\Framework\Assert::assertIsArray($snapshot['status']);
+    \PHPUnit\Framework\Assert::assertIsArray($snapshot['status']['server']);
+    \PHPUnit\Framework\Assert::assertIsArray($snapshot['table_metrics']);
+    \PHPUnit\Framework\Assert::assertIsArray($snapshot['table_metrics'][0]);
+    \PHPUnit\Framework\Assert::assertIsArray($snapshot['index_metrics']);
+    \PHPUnit\Framework\Assert::assertIsArray($snapshot['index_metrics'][0]);
 
     expect($snapshot['status']['server']['page_size'])->toBeGreaterThan(0);
     expect($snapshot['table_metrics'][0]['table_name'])->toBe('monitor_items');
@@ -65,6 +70,7 @@ it('keeps heavier maintenance inspection opt in', function (): void {
     $snapshot = DB::monitor()->snapshot(includeMaintenance: true);
 
     expect($snapshot)->toHaveKey('maintenance');
+    \PHPUnit\Framework\Assert::assertIsArray($snapshot['maintenance']);
     expect($snapshot['maintenance'][0])
         ->toHaveKeys(['page_count', 'page_size', 'free_pages', 'reclaimable_bytes', 'reclaimable_percent']);
 });

@@ -12,6 +12,9 @@ use InvalidArgumentException;
 /** Apply relation-existence constraints without loading relation graphs. */
 final readonly class RepositoryRelationFilter
 {
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __construct(
         private Connection $parentConnection,
         private int $batchSize = 500,
@@ -21,7 +24,16 @@ final readonly class RepositoryRelationFilter
         }
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     */
     public function apply(
         RepositoryQuery $parentQuery,
         RelationDefinition $definition,
@@ -68,6 +80,7 @@ final readonly class RepositoryRelationFilter
     /**
      * @param list<int|float|string|bool> $values
      * @param positive-int $batchSize
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private static function applyChunkedIn(
         QueryBuilder $query,
@@ -90,7 +103,12 @@ final readonly class RepositoryRelationFilter
         }
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function applyDirectExists(
         RepositoryQuery $parentQuery,
         RelationDefinition $definition,
@@ -123,7 +141,15 @@ final readonly class RepositoryRelationFilter
         });
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     private function applyMorphTo(
         RepositoryQuery $parentQuery,
         RelationDefinition $definition,
@@ -155,6 +181,7 @@ final readonly class RepositoryRelationFilter
     /**
      * @param list<int|float|string|bool> $ids
      * @param positive-int $batchSize
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function applyNegatedMorphGroup(
         QueryBuilder $query,
@@ -174,6 +201,10 @@ final readonly class RepositoryRelationFilter
         });
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     private function applyPivotMorphConstraint(QueryBuilder $query, RelationDefinition $definition): void
     {
         if ($definition->type !== RelationDefinition::MORPH_TO_MANY) {
@@ -191,6 +222,7 @@ final readonly class RepositoryRelationFilter
     /**
      * @param array<string,list<int|float|string|bool>> $groups
      * @param positive-int $batchSize
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function applyPositiveMorphGroups(
         QueryBuilder $query,
@@ -224,7 +256,6 @@ final readonly class RepositoryRelationFilter
         ?callable $constraint,
     ): void {
         if ($definition->scope !== null) {
-            /** @var callable(QueryBuilder):void $scope */
             $scope = $definition->scope;
             $query->apply($scope);
         }
@@ -233,7 +264,11 @@ final readonly class RepositoryRelationFilter
         }
     }
 
-    /** @param list<int|float|string|bool> $values */
+    /**
+     * @param list<int|float|string|bool> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     private function applyValues(
         RepositoryQuery $query,
         string $column,
@@ -261,7 +296,14 @@ final readonly class RepositoryRelationFilter
         return $related !== null && $related::connection() === $this->parentConnection;
     }
 
-    /** @return list<int|float|string|bool> */
+    /**
+     * @return list<int|float|string|bool>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     private function distinctColumnValues(RepositoryQuery $query, string $column): array
     {
         $column = RepositorySupport::column($column);
@@ -279,6 +321,12 @@ final readonly class RepositoryRelationFilter
     /**
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<int|float|string|bool>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function matchingDirectParentKeys(RelationDefinition $definition, ?callable $constraint): array
     {
@@ -294,6 +342,12 @@ final readonly class RepositoryRelationFilter
     /**
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function matchingOneOfManyParentKeys(
         RelationDefinition $definition,
@@ -355,6 +409,13 @@ final readonly class RepositoryRelationFilter
     /**
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<int|float|string|bool>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function matchingPivotParentKeys(RelationDefinition $definition, ?callable $constraint): array
     {
@@ -395,6 +456,12 @@ final readonly class RepositoryRelationFilter
     /**
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,list<int|float|string|bool>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function morphGroups(RelationDefinition $definition, ?callable $constraint): array
     {
@@ -411,6 +478,9 @@ final readonly class RepositoryRelationFilter
     /**
      * @param class-string<TableRepository> $related
      * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function relatedQuery(
         string $related,

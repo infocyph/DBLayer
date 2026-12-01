@@ -8,6 +8,9 @@ final class ReleaseHostStartBarrier
     private readonly float $deadline;
     private bool $released = false;
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __construct(
         private readonly string $directory,
         private readonly int $workers,
@@ -19,6 +22,10 @@ final class ReleaseHostStartBarrier
         $this->deadline = microtime(true) + $timeoutSeconds;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     * @throws \RuntimeException
+     */
     public function awaitRelease(int $worker): void
     {
         if ($worker < 0 || $worker >= $this->workers) {
@@ -39,6 +46,9 @@ final class ReleaseHostStartBarrier
         }
     }
 
+    /**
+     * @throws \RuntimeException
+     */
     public function releaseIfReady(): void
     {
         if ($this->released) {

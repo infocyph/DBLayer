@@ -6,7 +6,13 @@ use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\CacheLayer\Cache\CacheInterface;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
+use Infocyph\DBLayer\Events\Events;
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function dblayerInstanceCachedSqliteConnection(): Connection
 {
     return new Connection(
@@ -16,6 +22,20 @@ function dblayerInstanceCachedSqliteConnection(): Connection
         ]),
         'instance-cache',
     );
+}
+
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ * @throws \Throwable
+ */
+function dblayerSeededQueryCacheConnection(): Connection
+{
+    $connection = dblayerInstanceCachedSqliteConnection();
+    $connection->statement('create table cache_items (id integer primary key)');
+    $connection->table('cache_items')->insert(['id' => 1]);
+
+    return $connection;
 }
 
 it('invalidates qualified and joined PostgreSQL dependencies across default schemas', function (): void {
@@ -44,16 +64,16 @@ it('invalidates qualified and joined PostgreSQL dependencies across default sche
             ->join("{$schemaB}.labels", 'items.id', '=', "{$schemaB}.labels.item_id")
             ->select('items.value', "{$schemaB}.labels.label")->cacheFor(60)->get();
 
-        expect($read()['value'])->toBe('original')
+        expect($read()['value'] ?? null)->toBe('original')
             ->and($join()[0]['label'])->toBe('before');
         $first->table('items')->where('id', '=', 1)->update(['value' => 'changed']);
         $second->table('labels')->where('item_id', '=', 1)->update(['label' => 'after']);
 
-        expect($read()['value'])->toBe('changed')
+        expect($read()['value'] ?? null)->toBe('changed')
             ->and($join()[0]['label'])->toBe('after')
-            ->and($second->table('items')->cacheFor(60)->first()['value'])->toBe('isolated');
+            ->and($second->table('items')->cacheFor(60)->first()['value'] ?? null)->toBe('isolated');
         $second->table("{$schemaA}.items")->where('id', '=', 1)->update(['value' => 'qualified-write']);
-        expect($first->table('items')->cacheFor(60)->first()['value'])->toBe('qualified-write');
+        expect($first->table('items')->cacheFor(60)->first()['value'] ?? null)->toBe('qualified-write');
     } finally {
         $first->disconnect();
         $second->disconnect();
@@ -85,6 +105,69 @@ it('uses an explicitly connection-owned cache without static DB registration', f
         ->update(['value' => 'second']);
 
     expect($read()['value'] ?? null)->toBe('second');
+});
+
+it('keys cached raw queries by the exact compiled SQL', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $first = $connection->table('cache_items')->whereRaw('id = 1')->cacheFor(60)->cacheTags('items');
+    $second = $connection->table('cache_items')->whereRaw('id  =  1')->cacheFor(60)->cacheTags('items');
+    $before = $connection->getStats()['reads'];
+
+    expect($first->get())->toBe([['id' => 1]])
+        ->and($second->get())->toBe([['id' => 1]])
+        ->and($connection->getStats()['reads'])->toBe($before + 2);
+    $first->get();
+    $second->get();
+    expect($connection->getStats()['reads'])->toBe($before + 2);
+});
+
+it('records cached reads in pretend mode without populating or evicting cache entries', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $read = $connection->table('cache_items')->cacheFor(60);
+    $expected = [['id' => 1]];
+
+    expect($connection->pretend(static function () use ($read): void {
+        expect($read->get())->toBe([]);
+    }))->toHaveCount(1)->and($read->get())->toBe($expected);
+
+    $before = $connection->getStats()['reads'];
+    expect($connection->pretend(static function (Connection $connection) use ($read): void {
+        $connection->invalidateQueryCacheTagsAfterCommit([$connection->cacheTableTag('cache_items')]);
+        expect($read->get())->toBe([]);
+    }))->toHaveCount(1)->and($read->get())->toBe($expected)
+        ->and($connection->getStats()['reads'])->toBe($before);
+});
+
+it('bypasses cached associative results when the requested fetch mode is numeric', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $read = $connection->table('cache_items')->cacheFor(60);
+    expect($read->get())->toBe([['id' => 1]]);
+
+    $connection->setFetchMode(PDO::FETCH_NUM);
+    expect($read->get())->toBe([[1]]);
+
+    $connection->setFetchMode(PDO::FETCH_ASSOC);
+    expect($read->get())->toBe([['id' => 1]]);
+});
+
+it('keeps rows fetched in an observer-selected mode out of the associative cache', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $read = $connection->table('cache_items')->cacheFor(60);
+    $listener = static function (QueryExecuted $event) use ($connection): void {
+        if ($event->connection === $connection) {
+            $connection->setFetchMode(PDO::FETCH_NUM);
+        }
+    };
+
+    Events::listen('db.query.executed', $listener);
+    try {
+        expect($read->get())->toBe([[1]]);
+    } finally {
+        Events::forget('db.query.executed', $listener);
+        $connection->setFetchMode(PDO::FETCH_ASSOC);
+    }
+
+    expect($read->get())->toBe([['id' => 1]]);
 });
 
 it('invalidates only after a successful top-level commit', function (): void {
@@ -201,7 +284,7 @@ it('coordinates invalidation across instances that deliberately share one cache 
 it('does not resolve a query cache for connection setup ordinary reads or cleanup', function (): void {
     $calls = 0;
     $connection = new Connection(ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']));
-    $connection->setQueryCacheResolver(static function () use (&$calls): CacheInterface {
+    $connection->setQueryCacheResolver(static function () use (&$calls): never {
         ++$calls;
         throw new RuntimeException('Unused query cache was initialized.');
     });
@@ -234,11 +317,12 @@ it('invalidates a shared cache on writes before its first cached read', function
 
 it('rejects invalid cache resolver results without retaining them', function (): void {
     $connection = new Connection(ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']));
-    $connection->setQueryCacheResolver(static fn(): stdClass => new stdClass());
+    // Exercise the public runtime boundary with a deliberately invalid resolver.
+    (new ReflectionMethod($connection, 'setQueryCacheResolver'))->invoke($connection, static fn(): stdClass => new stdClass());
     expect(fn() => $connection->queryCache())->toThrow(TypeError::class);
     $connection->setQueryCache(null);
-    expect($connection->hasQueryCache())->toBeFalse()
-        ->and($connection->queryCache())->toBeInstanceOf(CacheInterface::class);
+    expect($connection->hasQueryCache())->toBeFalse();
+    dblayerAssertRuntimeType($connection->queryCache(), CacheInterface::class);
 });
 
 it('resolves and shares a configured cache for cached reads and write invalidation', function (): void {

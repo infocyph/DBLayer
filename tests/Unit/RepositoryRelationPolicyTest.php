@@ -14,7 +14,11 @@ final class RepositoryRelationPolicyParent extends TableRepository
 {
     protected static string $table = 'repository_relation_policy_parents';
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -30,6 +34,7 @@ final class RepositoryRelationPolicyChild extends TableRepository
 {
     protected static string $table = 'repository_relation_policy_children';
 
+    #[\Override]
     protected static function casts(): array
     {
         return [
@@ -38,6 +43,7 @@ final class RepositoryRelationPolicyChild extends TableRepository
     }
 
     /** @return array<string,callable(QueryBuilder):void> */
+    #[\Override]
     protected static function globalScopes(): array
     {
         return [
@@ -87,7 +93,10 @@ it('preserves related repository global scopes and casts during eager loading', 
     $parent = RepositoryRelationPolicyParent::query()
         ->with('children')
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
 
+    \PHPUnit\Framework\Assert::assertIsArray($parent['children']);
+    \PHPUnit\Framework\Assert::assertIsArray($parent['children'][0]);
     expect(array_column($parent['children'], 'name'))->toBe(['Visible'])
         ->and($parent['children'][0]['active'])->toBeTrue();
 });
@@ -96,6 +105,7 @@ it('counts relations without hydrating rows and preserves related scopes', funct
     $parent = RepositoryRelationPolicyParent::query()
         ->withCount('children')
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
 
     expect($parent['children_count'])->toBe(1)
         ->and(array_key_exists('children', $parent))->toBeFalse();
@@ -109,6 +119,7 @@ it('supports constrained and aliased relation counts', function (): void {
             },
         ])
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
 
     expect($parent['visible_named_count'])->toBe(1);
 });

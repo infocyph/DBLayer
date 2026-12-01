@@ -41,6 +41,24 @@ final class QueryRawProvenance
     }
 
     /**
+     * Extract raw rows from the legacy public constructor representation.
+     *
+     * @param list<array<string,mixed>> $wheres
+     * @return array<int,array<string,mixed>>
+     */
+    public static function rawWhereRows(array $wheres): array
+    {
+        $raw = [];
+        foreach ($wheres as $index => $where) {
+            if (($where['type'] ?? null) === 'raw') {
+                $raw[$index] = $where;
+            }
+        }
+
+        return $raw;
+    }
+
+    /**
      * @param list<string|Expression|WindowExpression> $columns
      */
     private static function columnsContainRaw(array $columns): bool
@@ -68,7 +86,16 @@ final class QueryRawProvenance
      */
     private static function componentsContainRaw(array $components): bool
     {
-        return array_any($components, fn($component) => self::componentIsRaw($component));
+        foreach ($components as $key => $component) {
+            if ($key === 'value' || $key === 'values') {
+                continue;
+            }
+            if (self::componentIsRaw($component)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

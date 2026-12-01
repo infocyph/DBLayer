@@ -40,12 +40,18 @@ final readonly class SchemaGrammar
         return $this->dialect->columnExistsQuery($namespace, $table, $column, $database);
     }
 
-    /** @return non-empty-list<string> */
+    /**
+     * @return non-empty-list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compile(Blueprint $blueprint): array
     {
         return $blueprint->creating ? $this->compileCreate($blueprint) : $this->compileAlter($blueprint);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileDrop(string $table, bool $ifExists = false): string
     {
         Blueprint::assertIdentifier($table);
@@ -53,6 +59,9 @@ final readonly class SchemaGrammar
         return sprintf('DROP TABLE %s%s', $ifExists ? 'IF EXISTS ' : '', $this->wrapTable($table));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileRename(string $from, string $to): string
     {
         Blueprint::assertIdentifier($from);
@@ -88,7 +97,10 @@ final readonly class SchemaGrammar
         return $this->dialect->tablesQuery($database);
     }
 
-    /** @return non-empty-list<string> */
+    /**
+     * @return non-empty-list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileAlter(Blueprint $blueprint): array
     {
         $statements = $this->compileAlterColumns($blueprint);
@@ -119,7 +131,10 @@ final readonly class SchemaGrammar
         return $statements;
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileAlterColumns(Blueprint $blueprint): array
     {
         $statements = [];
@@ -136,7 +151,10 @@ final readonly class SchemaGrammar
         return $statements;
     }
 
-    /** @param array{type:string,from?:string,to?:string,name?:string} $command */
+    /**
+     * @param array{type:string,from?:string,to?:string,name?:string} $command
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileCommand(string $table, array $command): string
     {
         $wrappedTable = $this->wrapTable($table);
@@ -153,7 +171,10 @@ final readonly class SchemaGrammar
         };
     }
 
-    /** @return non-empty-list<string> */
+    /**
+     * @return non-empty-list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileCreate(Blueprint $blueprint): array
     {
         if ($blueprint->columns() === []) {
@@ -190,7 +211,10 @@ final readonly class SchemaGrammar
         return $statements;
     }
 
-    /** @param list<string> $columns */
+    /**
+     * @param list<string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileCreateIndex(string $table, array $columns, bool $unique, ?string $name): string
     {
         $resolvedName = $name ?? $this->defaultIndexName($table, $columns, $unique ? 'unique' : 'index');
@@ -198,21 +222,33 @@ final readonly class SchemaGrammar
         return sprintf('CREATE %sINDEX %s ON %s (%s)', $unique ? 'UNIQUE ' : '', $this->wrap($resolvedName), $this->wrapTable($table), $this->wrapList($columns));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileDropForeign(string $table, string $name): string
     {
         return $this->dialect->compileDropForeign($this->physicalTable($table), $name);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileDropIndex(string $table, string $name): string
     {
         return $this->dialect->compileDropIndex($this->physicalTable($table), $name);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileDropPrimary(string $table, ?string $name): string
     {
         return $this->dialect->compileDropPrimary($this->physicalTable($table), $name);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileForeignConstraint(string $table, ForeignKeyDefinition $foreign): string
     {
         if ($foreign->referencedTable === '') {
@@ -245,6 +281,9 @@ final readonly class SchemaGrammar
         return sprintf('%sPRIMARY KEY (%s)', $prefix, $this->wrapList($columns));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileRenameIndex(string $table, string $from, string $to): string
     {
         return $this->dialect->compileRenameIndex($this->physicalTable($table), $from, $to);
@@ -279,6 +318,9 @@ final readonly class SchemaGrammar
         return $indexes;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function foreignAction(string $action): string
     {
         if (!in_array($action, self::FOREIGN_ACTIONS, true)) {
@@ -297,6 +339,9 @@ final readonly class SchemaGrammar
         return $table;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function wrap(string $identifier): string
     {
         return $this->dialect->wrap($identifier);
@@ -308,6 +353,9 @@ final readonly class SchemaGrammar
         return implode(', ', array_map($this->wrap(...), $identifiers));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function wrapTable(string $table): string
     {
         return $this->wrap($this->physicalTable($table));

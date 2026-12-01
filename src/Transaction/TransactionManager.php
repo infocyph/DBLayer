@@ -26,7 +26,14 @@ final class TransactionManager
      */
     public function activeCount(): int
     {
-        return $this->getGlobalStats()['active_transactions'];
+        $active = 0;
+        foreach ($this->transactions as $transaction) {
+            if ($transaction->inTransaction()) {
+                $active++;
+            }
+        }
+
+        return $active;
     }
 
     /**
@@ -41,6 +48,10 @@ final class TransactionManager
 
     /**
      * Begin a transaction on a specific connection.
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function begin(Connection $connection): void
     {
@@ -91,6 +102,8 @@ final class TransactionManager
      * @template T
      * @param callable(Connection):T $callback
      * @return T
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Throwable
      */
     public function execute(Connection $connection, callable $callback, int $attempts = 1): mixed
     {

@@ -13,6 +13,7 @@ trait DBBatchOperations
      *
      * @param list<array<string,mixed>> $queries
      * @return list<mixed>
+     * @throws \InvalidArgumentException
      */
     public static function batch(array $queries, ?string $connection = null): array
     {

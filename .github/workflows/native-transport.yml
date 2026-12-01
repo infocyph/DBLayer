@@ -1,0 +1,242 @@
+name: "DBLayer Native Transport"
+
+on:
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dblayer-native-transport-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  postgres-proxy:
+    name: "PgBouncer (${{ matrix.mode }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [session, transaction]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: dblayer
+          POSTGRES_USER: dblayer
+          POSTGRES_PASSWORD: dblayer
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dblayer -d dblayer"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DBLAYER_PGSQL_HOST: 127.0.0.1
+      DBLAYER_PGSQL_PORT: "5432"
+      DBLAYER_PGSQL_DATABASE: dblayer
+      DBLAYER_PGSQL_USERNAME: dblayer
+      DBLAYER_PGSQL_PASSWORD: dblayer
+      DBLAYER_TEST_PROXY_PORT: "16432"
+      DBLAYER_TEST_PROXY_MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.6"
+          extensions: pdo_pgsql
+          coverage: none
+          tools: composer:v2
+      - run: composer update --no-interaction --prefer-dist --no-progress --prefer-stable
+      - name: Start native PgBouncer
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d "$RUNNER_TEMP/pgbouncer.XXXXXXXX")"
+          chmod 755 "$root"
+          cat > "$root/pgbouncer.ini" <<CONF
+          [databases]
+          dblayer = host=127.0.0.1 port=5432 dbname=dblayer
+          [pgbouncer]
+          listen_addr = 127.0.0.1
+          listen_port = 16432
+          auth_type = plain
+          auth_file = /config/users.txt
+          pool_mode = $DBLAYER_TEST_PROXY_MODE
+          default_pool_size = 3
+          max_client_conn = 20
+          max_prepared_statements = 100
+          unix_socket_dir =
+          server_reset_query = DISCARD ALL
+          CONF
+          printf '"dblayer" "dblayer"\n' > "$root/users.txt"
+          chmod 644 "$root/"*
+          docker build -t dblayer-pgbouncer - <<'DOCKER'
+          FROM debian:trixie-slim
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pgbouncer && rm -rf /var/lib/apt/lists/*
+          USER postgres
+          ENTRYPOINT ["pgbouncer"]
+          DOCKER
+          docker run -d --name dblayer-pgbouncer --network host -v "$root:/config:ro" dblayer-pgbouncer /config/pgbouncer.ini
+          ready=0
+          for attempt in {1..40}; do
+            if php -r 'try { $pdo = new PDO("pgsql:host=127.0.0.1;port=16432;dbname=dblayer", "dblayer", "dblayer"); echo $pdo->query("SELECT 1")->fetchColumn(); } catch (PDOException) { exit(1); }' | grep -qx 1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1
+      - name: Verify native pooler contract
+        run: >-
+          php vendor/bin/pest --configuration vendor/infocyph/phpforge/resources/pest.xml
+          --bootstrap vendor/autoload.php tests/Integration/CrossDriverMatrixIntegrationTest.php
+          --filter="server-managed startup schema" --no-coverage
+      - name: Capture pooler evidence
+        if: always()
+        run: |
+          docker logs dblayer-pgbouncer || true
+          docker rm -f dblayer-pgbouncer || true
+
+  mysql-tls:
+    name: "Native TLS (${{ matrix.backend }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [mysql, mariadb]
+    env:
+      DB_BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.6"
+          extensions: pdo_mysql
+          coverage: none
+          tools: composer:v2
+      - run: composer update --no-interaction --prefer-dist --no-progress --prefer-stable
+      - name: Verify encrypted transport and rejected peer identities
+        run: bash .automation/scripts/ci/native-mysql-tls.sh
+
+  postgres-commit-loss:
+    name: "Native PostgreSQL uncertain COMMIT"
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: dblayer
+          POSTGRES_USER: dblayer
+          POSTGRES_PASSWORD: dblayer
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dblayer -d dblayer"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.6"
+          extensions: pdo_pgsql
+          coverage: none
+          tools: composer:v2
+      - run: composer update --no-interaction --prefer-dist --no-progress --prefer-stable
+      - name: Lose the actual server COMMIT acknowledgement
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d "$RUNNER_TEMP/commit-fault.XXXXXXXX")"
+          python3 .automation/scripts/ci/native-postgres-commit-proxy.py "$root" &
+          proxy_pid=$!
+          trap 'kill "$proxy_pid" 2>/dev/null || true; rm -rf "$root"' EXIT
+          for attempt in {1..30}; do
+            if test -s "$root/port"; then break; fi
+            sleep 1
+          done
+          test -s "$root/port"
+          export DBLAYER_TEST_COMMIT_PORT="$(cat "$root/port")"
+          timeout 60s php -d auto_prepend_file=vendor/autoload.php .automation/scripts/ci/verify-native-commit.php
+          test -f "$root/ack-dropped"
+
+  sqlserver-commit-loss:
+    name: "Native SQL Server encrypted uncertain COMMIT"
+    runs-on: ubuntu-latest
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-22.04
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: "DBLayer_Strong!2026"
+          MSSQL_MEMORY_LIMIT_MB: "3072"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'DBLayer_Strong!2026' -C -Q 'SELECT 1' >/dev/null"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 40
+    env:
+      DBLAYER_TEST_MSSQL_PASSWORD: "DBLayer_Strong!2026"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.6"
+          extensions: pdo_sqlsrv
+          coverage: none
+          tools: composer:v2
+      - run: composer update --no-interaction --prefer-dist --no-progress --prefer-stable
+      - name: Install Microsoft ODBC client
+        shell: bash
+        run: |
+          set -euo pipefail
+          driver_major="$(php -r '$runtime = require "vendor/infocyph/phpforge/resources/runtime.php"; echo $runtime["service_client_versions"]["mssql_odbc"] ?? "";')"
+          [[ "$driver_major" =~ ^[0-9]+$ ]]
+          driver_name="ODBC Driver ${driver_major} for SQL Server"
+          if ! command -v odbcinst >/dev/null 2>&1 || ! odbcinst -q -d -n "$driver_name" >/dev/null 2>&1; then
+            source /etc/os-release
+            repository_package="$(mktemp --suffix=.deb)"
+            trap 'rm -f "$repository_package"' EXIT
+            curl --fail --location --silent --show-error "https://packages.microsoft.com/config/${ID}/${VERSION_ID}/packages-microsoft-prod.deb" --output "$repository_package"
+            sudo dpkg -i "$repository_package"
+            sudo apt-get update -qq
+            sudo env ACCEPT_EULA=Y DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "msodbcsql${driver_major}"
+          fi
+          odbcinst -q -d -n "$driver_name"
+      - name: Create isolated database
+        env:
+          MSSQL_CONTAINER: ${{ job.services.mssql.id }}
+        run: |
+          docker exec "$MSSQL_CONTAINER" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$DBLAYER_TEST_MSSQL_PASSWORD" -C -b -Q "CREATE DATABASE dblayer"
+      - name: Hold encrypted response until independent durable observation
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d "$RUNNER_TEMP/sqlserver-commit-fault.XXXXXXXX")"
+          python3 .automation/scripts/ci/native-sqlserver-commit-proxy.py "$root" 1433 &
+          proxy_pid=$!
+          trap 'kill "$proxy_pid" 2>/dev/null || true; rm -rf "$root"' EXIT
+          for attempt in {1..30}; do
+            if test -s "$root/port"; then break; fi
+            sleep 1
+          done
+          test -s "$root/port"
+          export DBLAYER_TEST_COMMIT_PORT="$(cat "$root/port")"
+          probe="$GITHUB_WORKSPACE/.automation/scripts/ci/verify-native-sqlserver-commit.php"
+          autoload="$GITHUB_WORKSPACE/vendor/autoload.php"
+          cd "$root"
+          DBLAYER_TEST_COMMIT_MODE=worker timeout 90s php -d "auto_prepend_file=$autoload" "$probe" > "$root/worker.log" 2>&1 &
+          worker_pid=$!
+          trap 'cat "$root/worker.log"; kill "$worker_pid" "$proxy_pid" 2>/dev/null || true; cd "$GITHUB_WORKSPACE"; rm -rf "$root"' EXIT
+          DBLAYER_TEST_COMMIT_MODE=observe timeout 60s php -d "auto_prepend_file=$autoload" "$probe"
+          wait "$worker_pid"
+          test -f "$root/commit-observed"
+          test -f "$root/ack-dropped"

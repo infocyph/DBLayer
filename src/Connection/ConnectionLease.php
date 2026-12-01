@@ -25,6 +25,9 @@ final class ConnectionLease
         private readonly int $token,
     ) {}
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function connection(): Connection
     {
         if ($this->released) {
@@ -44,13 +47,16 @@ final class ConnectionLease
         return $this->name;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function release(): void
     {
         if ($this->released) {
             throw ConnectionException::invalidConfiguration('Connection lease has already been released.');
         }
 
-        $this->manager->releaseLease($this->connection, $this->name, $this->token);
         $this->released = true;
+        $this->manager->releaseLease($this->connection, $this->name, $this->token);
     }
 }

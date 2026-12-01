@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+namespace Infocyph\DBLayer\Tests\Unit;
+
+use Fiber;
+use LogicException;
+use WeakMap;
 use Infocyph\CacheLayer\Integration\Runwire\RunwireIntegration as CacheRunwireIntegration;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
@@ -21,6 +26,13 @@ afterEach(function (): void {
     CacheRunwireIntegration::release();
 });
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ */
 function dblayerRunwireConnection(): Connection
 {
     $connection = new Connection(ConnectionConfig::fromArray([
@@ -142,7 +154,7 @@ it('retains exact Runwire binding across lazy ArrayKit and database batch lifeti
 
     $lazy = $connection->withRunwire(
         $runtime,
-        fn() => $connection->table('items')->orderBy('id')->lazyCollection(chunkSize: 1),
+        fn(): mixed => $connection->table('items')->orderBy('id')->lazyCollection(chunkSize: 1),
         $request,
     );
 
@@ -151,7 +163,7 @@ it('retains exact Runwire binding across lazy ArrayKit and database batch lifeti
 
     $unfinished = $connection->withRunwire(
         $runtime,
-        fn() => $connection->table('items')->orderBy('id')->lazyCollection(chunkSize: 1),
+        fn(): mixed => $connection->table('items')->orderBy('id')->lazyCollection(chunkSize: 1),
         $request,
     );
     $request->complete();
@@ -166,7 +178,7 @@ it('checks Runwire cancellation between buffered lazy rows', function (): void {
     $request = RequestContext::create($runtime);
     $lazy = $connection->withRunwire(
         $runtime,
-        fn() => $connection->table('items')->lazyById(chunkSize: 3),
+        fn(): mixed => $connection->table('items')->lazyById(chunkSize: 3),
         $request,
     );
 
@@ -313,7 +325,10 @@ it('keeps concurrent Runwire requests on distinct pooled connections', function 
                 }
             });
 
-            return [$first->await(), $second->await()];
+            $firstResult = $first->await();
+            $secondResult = $second->await();
+
+            return [[\dblayerTestInt($firstResult[0]), $firstResult[1], $firstResult[2]], [\dblayerTestInt($secondResult[0]), $secondResult[1], $secondResult[2]]];
         },
     );
 
@@ -364,25 +379,28 @@ it('replaces worker-local pooled PDO handles across host generations', function 
 it('resolves a passed provider for native raw compiled transactional and lazy operations', function (): void {
     $connection = dblayerRunwireConnection();
     $context = null;
-    $connection->setRunwireContextProvider(static function () use (&$context): ?\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext {
+    $provider = static function () use (&$context): ?\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext {
         return $context;
-    });
+    };
+    $connection->setRunwireContextProvider($provider);
     expect($connection->scalar('select 1'))->toBe(1);
     $runtime = RuntimeContext::standalone();
     $request = RequestContext::create($runtime);
     $context = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $request);
     try {
+        expect($provider())->toBe($context);
         expect($connection->table('items')->count())->toBe(3)
             ->and($connection->transaction(static fn(Connection $db): mixed => $db->scalar('select 2')))->toBe(2);
         $rows = $connection->stream('select * from items');
         $unbuffered = $connection->unbufferedStream('select * from items');
         $request->cancel(CancellationReason::HOST_CANCELLED);
-        expect(fn() => $connection->scalar('select 1'))->toThrow(ConnectionException::class)
-            ->and(fn() => $connection->table('items')->get())->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
-            ->and(fn() => $connection->transaction(static fn(): bool => true))->toThrow(ConnectionException::class)
+        expect(fn(): mixed => $connection->scalar('select 1'))->toThrow(ConnectionException::class)
+            ->and(fn(): mixed => $connection->table('items')->get())->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn(): mixed => $connection->transaction(static fn(): bool => true))->toThrow(ConnectionException::class)
             ->and(fn() => iterator_to_array($rows))->toThrow(ConnectionException::class)
             ->and(fn() => iterator_to_array($unbuffered))->toThrow(ConnectionException::class);
         $context = null;
+        expect($provider())->toBe($context);
         expect($connection->scalar('select 3'))->toBe(3)
             ->and($connection->runwireBinding())->toBeNull()
             ->and(CacheRunwireIntegration::runtime())->toBeNull();
@@ -397,14 +415,14 @@ it('checks provider cancellation on a cached hit and removes providers on pool r
     $request = RequestContext::create($runtime);
     $connection->setQueryCache(new \Infocyph\CacheLayer\Cache\Cache(new \Infocyph\CacheLayer\Cache\Adapter\ArrayCacheAdapter()));
     $context = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $request);
-    $connection->setRunwireContextProvider(static fn() => $context);
+    $connection->setRunwireContextProvider(static fn(): \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext => $context);
     try {
         expect($connection->table('items')->cacheFor(60)->get())->toHaveCount(3);
         $connection->resetStats();
         expect($connection->table('items')->cacheFor(60)->get())->toHaveCount(3)
             ->and($connection->getStats()['queries'])->toBe(0);
         $request->cancel(CancellationReason::HOST_CANCELLED);
-        expect(fn() => $connection->table('items')->cacheFor(60)->get())->toThrow(ConnectionException::class);
+        expect(fn(): mixed => $connection->table('items')->cacheFor(60)->get())->toThrow(ConnectionException::class);
         expect($connection->resetRuntimeStateForReuse())->toBeTrue()
             ->and($connection->runwireBinding())->toBeNull()
             ->and($connection->scalar('select 1'))->toBe(1);
@@ -419,7 +437,7 @@ it('keeps the provider identity and rejects cancellation after native query entr
     $runtime = RuntimeContext::standalone();
     $request = RequestContext::create($runtime);
     $context = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $request);
-    $connection->setRunwireContextProvider(static fn() => $context);
+    $connection->setRunwireContextProvider(static fn(): \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext => $context);
     $observed = null;
     $listener = static function () use ($connection, $request, &$observed): void {
         $observed = $connection->runwireBinding();
@@ -427,7 +445,7 @@ it('keeps the provider identity and rejects cancellation after native query entr
     };
     \Infocyph\DBLayer\Events\Events::listen('db.query.executing', $listener);
     try {
-        expect(fn() => $connection->scalar('select 1'))->toThrow(ConnectionException::class)
+        expect(fn(): mixed => $connection->scalar('select 1'))->toThrow(ConnectionException::class)
             ->and($observed['runtime'] ?? null)->toBe($runtime)
             ->and($observed['request'] ?? null)->toBe($request)
             ->and($connection->getStats()['queries'])->toBe(0);
@@ -444,29 +462,31 @@ it('rejects an overlapping carrier instead of borrowing another requests provide
     $runtime = RuntimeContext::standalone();
     $one = RequestContext::create($runtime);
     $two = RequestContext::create($runtime);
+    /** @var WeakMap<object, \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext> $contexts */
     $contexts = new WeakMap();
+    $first = new Fiber(static fn(): mixed => $connection->scalar('select 1'));
+    $second = new Fiber(static fn(): mixed => $connection->scalar('select 2'));
+    $contexts[$first] = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $one);
+    $secondContext = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $two);
+    $contexts[$second] = $secondContext;
     $connection->setRunwireContextProvider(static function () use ($contexts): ?\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext {
         $fiber = Fiber::getCurrent();
 
         return $fiber === null ? null : ($contexts[$fiber] ?? null);
     });
-    $first = new Fiber(static fn() => $connection->scalar('select 1'));
-    $second = new Fiber(static fn() => $connection->scalar('select 2'));
-    $contexts[$first] = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $one);
-    $contexts[$second] = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $two);
     $listener = static function () use ($first): void {
         if (Fiber::getCurrent() === $first) {
-            Fiber::suspend();
+            expect(Fiber::suspend())->toBeNull();
         }
     };
     \Infocyph\DBLayer\Events\Events::listen('db.query.executing', $listener);
     try {
         $first->start();
-        expect(fn() => $second->start())->toThrow(ConnectionException::class, 'another execution carrier');
+        expect(fn(): mixed => $second->start())->toThrow(ConnectionException::class, 'another execution carrier');
         $first->resume();
         expect($first->getReturn())->toBe(1);
-        $retry = new Fiber(static fn() => $connection->scalar('select 2'));
-        $contexts[$retry] = $contexts[$second];
+        $retry = new Fiber(static fn(): mixed => $connection->scalar('select 2'));
+        $contexts[$retry] = $secondContext;
         $retry->start();
         expect($retry->getReturn())->toBe(2)->and($connection->runwireBinding())->toBeNull();
     } finally {

@@ -2,13 +2,22 @@
 
 declare(strict_types=1);
 
+namespace Infocyph\DBLayer\Tests\Unit;
+
+use Generator;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\Runwire\RequestContext;
 use Infocyph\Runwire\Runtime\Enum\CancellationReason;
 use Infocyph\Runwire\RuntimeContext;
+use PHPUnit\Framework\Assert;
 
+/**
+ * @return array{Connection,Generator<mixed>}
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function dblayerTransitionStream(bool $pooled, bool $unbuffered): array
 {
     $connection = new Connection(ConnectionConfig::fromArray([
@@ -22,25 +31,31 @@ function dblayerTransitionStream(bool $pooled, bool $unbuffered): array
     $sql = 'select 1 as id union all select 2 union all select 3';
     $stream = $unbuffered ? $connection->unbufferedStream($sql) : $connection->stream($sql);
     $stream->rewind();
-    expect($stream->current()['id'])->toBe(1);
+    $row = $stream->current();
+    Assert::assertIsArray($row);
+    expect($row['id'])->toBe(1);
 
     return [$connection, $stream];
 }
 
 it('enforces cancellation introduced while a stream is paused', function (bool $pooled, bool $unbuffered): void {
     [$connection, $stream] = dblayerTransitionStream($pooled, $unbuffered);
-    expect(fn() => $connection->withQueryCancellation(
+    expect(fn(): mixed => $connection->withQueryCancellation(
         static fn(): bool => true,
-        fn() => $stream->next(),
+        static function () use ($stream): void {
+            $stream->next();
+        },
     ))->toThrow(ConnectionException::class, 'cancelled');
     expect($connection->scalar('select 42'))->toBe(42);
 })->with([[false, false], [true, false], [false, true], [true, true]]);
 
 it('keeps the strictest nested deadline introduced between rows', function (bool $pooled, bool $unbuffered): void {
     [$connection, $stream] = dblayerTransitionStream($pooled, $unbuffered);
-    expect(fn() => $connection->withQueryDeadline(
+    expect(fn(): mixed => $connection->withQueryDeadline(
         0.0,
-        fn() => $connection->withQueryDeadline(60.0, fn() => $stream->next()),
+        fn(): mixed => $connection->withQueryDeadline(60.0, static function () use ($stream): void {
+            $stream->next();
+        }),
     ))->toThrow(ConnectionException::class);
     expect($connection->hasActiveQueryBudget())->toBeFalse();
 })->with([[false, false], [true, false], [false, true], [true, true]]);
@@ -49,10 +64,14 @@ it('checks host cancellation activated inside a nested binding between rows', fu
     [$connection, $stream] = dblayerTransitionStream($pooled, false);
     $runtime = RuntimeContext::standalone();
     $request = RequestContext::create($runtime);
-    expect(fn() => $connection->withRunwire($runtime, function () use ($connection, $stream, $runtime, $request): void {
-        $request->cancel(CancellationReason::HOST_CANCELLED);
-        $connection->withRunwire($runtime, fn() => $stream->next(), $request);
-    }, $request))->toThrow(ConnectionException::class, 'cancelled');
+    expect(static function () use ($connection, $stream, $runtime, $request): void {
+        $connection->withRunwire($runtime, static function () use ($connection, $stream, $runtime, $request): void {
+            $request->cancel(CancellationReason::HOST_CANCELLED);
+            $connection->withRunwire($runtime, static function () use ($stream): void {
+                $stream->next();
+            }, $request);
+        }, $request);
+    })->toThrow(ConnectionException::class, 'cancelled');
     expect($connection->runwireBinding())->toBeNull()
         ->and($connection->hasActiveQueryBudget())->toBeFalse();
 })->with([false, true]);
@@ -61,18 +80,26 @@ it('checks cancellation after a native fetch before yielding its row', function 
     [$connection, $stream] = dblayerTransitionStream($pooled, false);
     $checks = 0;
     $checker = static function () use (&$checks): bool { return ++$checks >= 2; };
-    expect(fn() => $connection->withQueryCancellation(
+    expect(fn(): mixed => $connection->withQueryCancellation(
         $checker,
-        fn() => $stream->next(),
+        static function () use ($stream): void {
+            $stream->next();
+        },
     ))->toThrow(ConnectionException::class, 'cancelled');
     expect($checks)->toBe(2);
 })->with([false, true]);
 
 it('restores temporary policy after a successful stream advance', function (): void {
     [$connection, $stream] = dblayerTransitionStream(false, false);
-    $connection->withQueryCancellation(static fn(): bool => false, fn() => $stream->next());
-    expect($stream->current()['id'])->toBe(2)
+    $connection->withQueryCancellation(static fn(): bool => false, static function () use ($stream): void {
+            $stream->next();
+        });
+    $row = $stream->current();
+    Assert::assertIsArray($row);
+    expect($row['id'])->toBe(2)
         ->and($connection->hasActiveQueryBudget())->toBeFalse();
     $stream->next();
-    expect($stream->current()['id'])->toBe(3);
+    $row = $stream->current();
+    Assert::assertIsArray($row);
+    expect($row['id'])->toBe(3);
 });

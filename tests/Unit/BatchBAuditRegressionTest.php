@@ -10,14 +10,26 @@ use Infocyph\DBLayer\Connection\PoolManager;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Security\SecurityValidator;
 
+/**
+ * @param array<string,mixed> $overrides
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function dblayerBatchBConnection(array $overrides = []): Connection
 {
-    return new Connection(ConnectionConfig::fromArray(array_replace_recursive([
+    return new Connection(ConnectionConfig::fromArray(dblayerStringKeyedConfig(array_replace_recursive([
         'driver' => 'sqlite',
         'database' => ':memory:',
-    ], $overrides)), 'batch-b');
+    ], $overrides))), 'batch-b');
 }
 
+/**
+ * @param array<string,mixed> $overrides
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ */
 function dblayerBatchBPopulatedConnection(array $overrides = []): Connection
 {
     $connection = dblayerBatchBConnection($overrides);
@@ -36,17 +48,17 @@ it('enforces cancellation and deadlines on warm cache hits and composes nested c
 
     expect($query->get())->toHaveCount(2);
 
-    expect(fn() => $connection->withQueryCancellation(
+    expect(fn(): mixed => $connection->withQueryCancellation(
         static fn(): bool => true,
         static fn(): array => $query->get(),
     ))->toThrow(ConnectionException::class);
 
-    expect(fn() => $connection->withQueryDeadline(
+    expect(fn(): mixed => $connection->withQueryDeadline(
         0.0,
         static fn(): array => $query->get(),
     ))->toThrow(ConnectionException::class);
 
-    expect(fn() => $connection->withQueryCancellation(
+    expect(fn(): mixed => $connection->withQueryCancellation(
         static fn(): bool => true,
         fn(): mixed => $connection->withQueryCancellation(
             static fn(): bool => false,
@@ -65,13 +77,17 @@ it('does not reuse a cached prepared statement while its streaming cursor is act
     $stream = $connection->stream($sql);
     $stream->rewind();
 
-    expect($stream->current()['id'] ?? null)->toBe(1)
+    $row = $stream->current();
+    \PHPUnit\Framework\Assert::assertIsArray($row);
+    expect($row['id'] ?? null)->toBe(1)
         ->and($connection->select($sql))->toHaveCount(2);
 
     $stream->next();
 
+    $row = $stream->current();
+    \PHPUnit\Framework\Assert::assertIsArray($row);
     expect($stream->valid())->toBeTrue()
-        ->and($stream->current()['id'] ?? null)->toBe(2);
+        ->and($row['id'] ?? null)->toBe(2);
 });
 
 it('rejects lazy results escaping PoolManager using scope and releases the lease', function (): void {
@@ -115,7 +131,9 @@ it('discards a pooled wrapper released with a live stream and fences the stale i
     $stream = $connection->stream('select id, value from items order by id');
     $stream->rewind();
 
-    expect($stream->current()['id'] ?? null)->toBe(1);
+    $row = $stream->current();
+    \PHPUnit\Framework\Assert::assertIsArray($row);
+    expect($row['id'] ?? null)->toBe(1);
 
     $originalId = spl_object_id($connection);
     $lease->release();
@@ -140,16 +158,16 @@ it('restores native SQLite timeout state before pooled reuse', function (): void
     $connection->setQueryTimeoutMs(123);
 
     $before = $connection->getPdo()->query('pragma busy_timeout');
-    expect($before)->not->toBeFalse();
-    $beforeValue = $before === false ? -1 : (int) $before->fetchColumn();
+    \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $before);
+    $beforeValue = dblayerTestInt($before->fetchColumn());
 
     expect($beforeValue)->toBe(123)
         ->and($connection->resetRuntimeStateForReuse())->toBeTrue()
         ->and($connection->getQueryTimeoutMs())->toBeNull();
 
     $after = $connection->getPdo()->query('pragma busy_timeout');
-    expect($after)->not->toBeFalse()
-        ->and($after === false ? -1 : (int) $after->fetchColumn())->toBe(0);
+    \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $after);
+    expect(dblayerTestInt($after->fetchColumn()))->toBe(0);
 });
 
 it('escapes LIKE wildcard and escape characters exactly once', function (): void {
@@ -167,7 +185,7 @@ it('escapes LIKE wildcard and escape characters exactly once', function (): void
             [$escaped],
         );
 
-        expect((int) $count)->toBe(1);
+        expect(dblayerTestInt($count))->toBe(1);
     }
 
     expect(SecurityValidator::sanitizeLikePattern('a%b'))->toBe('a\\%b')
@@ -187,4 +205,105 @@ it('drops only DBLayer-owned private result caches during runtime reset', functi
 
     expect($connection->resetRuntimeStateForReuse())->toBeTrue()
         ->and($connection->queryCache())->toBe($shared);
+});
+
+it('rejects bypassing a manager checkout through the low-level pool and duplicate idle release', function (): void {
+    $pool = new Pool(['min_connections' => 0, 'max_connections' => 1]);
+    $pool->addConfig('main', ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']));
+    $manager = new PoolManager($pool);
+    $other = new PoolManager($pool);
+    $lease = $manager->checkout('main');
+    $connection = $lease->connection();
+
+    expect(fn() => $pool->releaseConnection('main', $connection))->toThrow(ConnectionException::class, 'another checkout API')
+        ->and(fn() => $other->release($connection))->toThrow(ConnectionException::class)
+        ->and(fn() => $other->checkout('main'))->toThrow(ConnectionException::class)
+        ->and($pool->getStats()['active_connections'])->toBe(1);
+    $lease->release();
+
+    expect(fn() => $pool->releaseConnection('main', $connection))->toThrow(ConnectionException::class, 'already idle');
+    $legacy = $manager->get('main');
+    expect($legacy)->toBe($connection)
+        ->and(fn() => $pool->releaseConnection('main', $legacy))->toThrow(ConnectionException::class, 'another checkout API');
+    $manager->release($legacy);
+
+    $direct = $pool->getConnection('main');
+    expect($direct)->toBe($connection);
+    $pool->releaseConnection('main', $direct);
+    expect($pool->getStats()['idle_connections'])->toBe(1);
+});
+
+it('invalidates a failed lease release and retains the primary scoped callback error', function (): void {
+    $pool = new Pool(['min_connections' => 0, 'max_connections' => 1]);
+    $pool->addConfig('main', ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']));
+    $manager = new PoolManager($pool);
+    $lease = $manager->checkout('main');
+    $pool->closeAll();
+
+    expect(fn() => $lease->release())->toThrow(ConnectionException::class, 'foreign connection')
+        ->and($lease->isReleased())->toBeTrue()
+        ->and(fn() => $lease->connection())->toThrow(ConnectionException::class);
+
+    expect(fn() => $manager->using('main', static function () use ($pool): never {
+        $pool->closeAll();
+
+        throw new LogicException('primary callback failure');
+    }))->toThrow(LogicException::class, 'primary callback failure');
+
+    $next = $manager->checkout('main');
+    expect($next->connection()->scalar('select 42'))->toBe(42);
+    $next->release();
+});
+
+it('reserves an idle connection during an interleaved health probe', function (): void {
+    $pool = new Pool(['min_connections' => 0, 'max_connections' => 1]);
+    $pool->addConfig('main', ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']));
+    $manager = new PoolManager($pool);
+    $lease = $manager->checkout('main');
+    $connection = $lease->connection();
+    $lease->release();
+
+    $pdo = new class('sqlite::memory:') extends PDO {
+        /** @throws LogicException */
+        #[\Override]
+        public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
+        {
+            if ($fetchMode !== null || $fetchModeArgs !== [] || Fiber::suspend('health-probe') !== 'resume-probe') {
+                throw new LogicException('Unexpected health probe arguments or resume value.');
+            }
+
+            return parent::query($query);
+        }
+    };
+    (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
+
+    $probe = new Fiber(static function () use ($pool): void {
+        $pool->healthCheck();
+    });
+    expect($probe->start())->toBe('health-probe')
+        ->and($probe->isSuspended())->toBeTrue()
+        ->and(fn() => $manager->checkout('main'))->toThrow(ConnectionException::class);
+    $probe->resume('resume-probe');
+    expect($probe->isTerminated())->toBeTrue()
+        ->and($pool->getStats()['idle_connections'])->toBe(1);
+
+    $next = $manager->checkout('main');
+    expect($next->connection())->toBe($connection);
+    $connection->disconnect();
+    $next->release();
+});
+
+it('keeps nontransactional reads free of transaction manager allocation', function (): void {
+    $connection = dblayerBatchBConnection(['statement_cache_enabled' => true]);
+    $manager = new ReflectionProperty($connection, 'transactionManager');
+
+    expect($connection->transactionLevel())->toBe(0)
+        ->and($connection->transactionStats())->toBe([])
+        ->and($connection->scalar('select 1'))->toBe(1)
+        ->and($connection->scalar('select 1'))->toBe(1)
+        ->and($manager->getValue($connection))->toBeNull();
+
+    expect($connection->transaction(static fn(Connection $active): Connection => $active))->toBe($connection)
+        ->and($connection->transactionLevel())->toBe(0)
+        ->and($connection->transactionStats()['committed'] ?? null)->toBe(1);
 });

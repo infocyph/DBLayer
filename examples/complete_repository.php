@@ -42,6 +42,7 @@ final class CommentRepository extends TableRepository
 
     protected static string $table = 'example_comments';
 
+    #[\Override]
     protected static function casts(): array
     {
         return [
@@ -124,6 +125,7 @@ final class PostRepository extends TableRepository
         'published_at',
     ];
 
+    #[\Override]
     protected static function casts(): array
     {
         return [
@@ -140,6 +142,10 @@ final class PostRepository extends TableRepository
         ];
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
+    #[\Override]
     protected static function configureRepository(QueryRepository $repository): QueryRepository
     {
         $repository
@@ -170,6 +176,7 @@ final class PostRepository extends TableRepository
     }
 
     /** @return array<string,callable(QueryBuilder):void> */
+    #[\Override]
     protected static function globalScopes(): array
     {
         return [
@@ -179,7 +186,11 @@ final class PostRepository extends TableRepository
         ];
     }
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -268,6 +279,9 @@ $post = PostRepository::create([
     'metadata' => ['audience' => 'maintainers'],
     'published_at' => '2026-08-24 09:30:00',
 ]);
+if (!is_numeric($post['post_id'])) {
+    throw new \UnexpectedValueException('Expected a numeric post identifier.');
+}
 $postId = (int) $post['post_id'];
 
 DB::table('example_comments', 'repository_example')->insert([

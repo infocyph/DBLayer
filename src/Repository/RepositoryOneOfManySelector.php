@@ -14,6 +14,9 @@ use InvalidArgumentException;
  */
 final readonly class RepositoryOneOfManySelector
 {
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __construct(private int $batchSize = 500)
     {
         if ($batchSize < 1) {
@@ -24,6 +27,7 @@ final readonly class RepositoryOneOfManySelector
     /**
      * @param list<mixed>|null $parentValues null means all visible parents
      * @return array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}>
+     * @throws \InvalidArgumentException
      */
     public function select(RelationDefinition $definition, ?array $parentValues = null): array
     {
@@ -39,17 +43,18 @@ final readonly class RepositoryOneOfManySelector
     private function applyCandidateScopes(RepositoryQuery $query, RelationDefinition $definition): void
     {
         if ($definition->scope !== null) {
-            /** @var callable(QueryBuilder):void $scope */
             $scope = $definition->scope;
             $query->apply($scope);
         }
         if ($definition->oneOfManyScope !== null) {
-            /** @var callable(QueryBuilder):void $scope */
             $scope = $definition->oneOfManyScope;
             $query->apply($scope);
         }
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function applyMorphConstraint(RepositoryQuery $query, RelationDefinition $definition): void
     {
         if (
@@ -81,6 +86,12 @@ final readonly class RepositoryOneOfManySelector
     /**
      * @param list<mixed>|null $parentValues
      * @return array{0:array<string,mixed>,1:list<mixed>}
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function loadThroughMap(RelationDefinition $definition, ?array $parentValues): array
     {
@@ -112,6 +123,12 @@ final readonly class RepositoryOneOfManySelector
      * @param array<string,'asc'|'desc'> $orders
      * @param list<mixed>|null $parentValues
      * @param array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}> $winners
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function scanDirectBatch(
         RelationDefinition $definition,
@@ -161,6 +178,12 @@ final readonly class RepositoryOneOfManySelector
      * @param list<mixed>|null $parentValues
      * @param array<string,mixed> $parentByThrough
      * @param array<string,mixed> $throughValues
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function scanThroughBatch(
         string $through,
@@ -203,6 +226,12 @@ final readonly class RepositoryOneOfManySelector
      * @param list<mixed> $values
      * @param array<string,mixed> $parentByThrough
      * @param array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}> $winners
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function scanThroughRelatedBatch(
         RelationDefinition $definition,
@@ -243,6 +272,12 @@ final readonly class RepositoryOneOfManySelector
     /**
      * @param list<mixed>|null $parentValues
      * @return array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function selectDirect(RelationDefinition $definition, ?array $parentValues): array
     {
@@ -279,6 +314,12 @@ final readonly class RepositoryOneOfManySelector
     /**
      * @param list<mixed>|null $parentValues
      * @return array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function selectThrough(RelationDefinition $definition, ?array $parentValues): array
     {
@@ -294,6 +335,12 @@ final readonly class RepositoryOneOfManySelector
      * @param array<string,mixed> $parentByThrough
      * @param list<mixed> $throughValues
      * @return array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function selectThroughRelated(
         RelationDefinition $definition,

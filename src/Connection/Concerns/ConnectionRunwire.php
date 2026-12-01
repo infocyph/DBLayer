@@ -17,7 +17,10 @@ use Infocyph\Runwire\RuntimeContext;
 
 trait ConnectionRunwire
 {
-    /** @var Fiber<mixed, mixed, mixed, mixed>|null */
+    /**
+     * @phpstan-var Fiber<mixed, mixed, mixed, mixed>|null
+     * @psalm-var Fiber|null
+     */
     private ?Fiber $runwireCarrier = null;
 
     /** @var null|callable():?RunwireExecutionContext */
@@ -42,6 +45,9 @@ trait ConnectionRunwire
      * Sleep during bounded retry/backoff using a borrowed Runwire scope when available.
      *
      * @internal
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function cooperativeSleep(float $seconds): void
     {
@@ -61,7 +67,7 @@ trait ConnectionRunwire
             return;
         }
 
-        usleep((int) min(PHP_INT_MAX, ceil($seconds * 1_000_000)));
+        usleep((int) min(PHP_INT_MAX, ceil($seconds * 1_000_000.0)));
         $this->assertQueryCheckpoint(microtime(true));
     }
 
@@ -71,6 +77,7 @@ trait ConnectionRunwire
      * @return array{runtime:RuntimeContext,request:?RequestContext,scope:?CoroutineScope}|null
      *
      * @internal
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function runwireBinding(): ?array
     {
@@ -105,6 +112,9 @@ trait ConnectionRunwire
      * @return TResult
      *
      * @internal
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function runWithRunwireBinding(?array $binding, callable $callback): mixed
     {
@@ -139,6 +149,9 @@ trait ConnectionRunwire
      * @template TResult
      * @param callable():TResult $callback
      * @return TResult
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function withRunwire(
         RuntimeContext $runtime,
@@ -197,6 +210,9 @@ trait ConnectionRunwire
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function assertRunwireCarrier(): void
     {
         if ($this->runwireRuntime !== null && $this->runwireCarrier !== Fiber::getCurrent()) {
@@ -204,6 +220,10 @@ trait ConnectionRunwire
         }
     }
 
+    /**
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     */
     private function executeRunwireBinding(
         RuntimeContext $runtime,
         ?RequestContext $request,
@@ -217,7 +237,10 @@ trait ConnectionRunwire
         return $callback();
     }
 
-    /** @return array{runtime:RuntimeContext,request:?RequestContext,scope:?CoroutineScope}|null */
+    /**
+     * @return array{runtime:RuntimeContext,request:?RequestContext,scope:?CoroutineScope}|null
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function runwireOperationBinding(): ?array
     {
         if ($this->runwireRuntime !== null) {

@@ -10,38 +10,6 @@ use Infocyph\DBLayer\Query\QueryBuilder;
 it('uses cachelayer file adapter through DB facade', function (string $driver): void {
     dblayerAddConnectionForDriver($driver);
 
-    $removeDirectory = null;
-    $removeDirectory = static function (string $directory) use (&$removeDirectory): void {
-        if (!is_dir($directory)) {
-            return;
-        }
-
-        $entries = scandir($directory);
-        if (!is_array($entries)) {
-            return;
-        }
-
-        foreach ($entries as $entry) {
-            if ($entry === '.' || $entry === '..') {
-                continue;
-            }
-
-            $path = $directory . DIRECTORY_SEPARATOR . $entry;
-            if (is_dir($path)) {
-                $removeDirectory($path);
-                continue;
-            }
-
-            if (is_file($path)) {
-                unlink($path);
-            }
-        }
-
-        if (is_dir($directory)) {
-            rmdir($directory);
-        }
-    };
-
     $cacheDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'dblayer-file-cache-' . bin2hex(random_bytes(6));
     $created = mkdir($cacheDir, 0700, true);
     if ($created !== true && !is_dir($cacheDir)) {
@@ -51,7 +19,7 @@ it('uses cachelayer file adapter through DB facade', function (string $driver): 
 
     $perms = fileperms($cacheDir);
     if ($perms === false || (($perms & 0x0002) === 0x0002)) {
-        $removeDirectory($cacheDir);
+        dblayerRemoveTestPath($cacheDir);
 
         throw new RuntimeException('Cache directory permissions cannot satisfy the file-cache security test.');
     }
@@ -63,7 +31,7 @@ it('uses cachelayer file adapter through DB facade', function (string $driver): 
     expect($stored)->toBeTrue();
     expect($cache->get('greeting'))->toBe('hello');
     expect($cache->has('greeting'))->toBeTrue();
-    expect($cache->exportMetrics())->toBeArray();
+    dblayerAssertRuntimeType($cache->exportMetrics(), 'array');
     expect(is_dir($cacheDir))->toBeTrue();
 
     $resolverCalls = 0;
@@ -86,7 +54,7 @@ it('uses cachelayer file adapter through DB facade', function (string $driver): 
 
     $cache->clear();
     DB::setCache(Cache::memory('dblayer-test'));
-    $removeDirectory($cacheDir);
+    dblayerRemoveTestPath($cacheDir);
 })->with('dblayer_drivers');
 
 it('reuses pooled connections via pool manager helpers', function (string $driver): void {
@@ -157,7 +125,7 @@ it('records query logs and profiles through logger and profiler services', funct
     $profiles = DB::profiler()->profiles();
     $logContents = is_file($logFile) ? (string) file_get_contents($logFile) : '';
     $profileSql = strtolower(implode("\n", array_map(
-        static fn(array $profile): string => (string) ($profile['sql'] ?? ''),
+        static fn(array $profile): string => $profile['sql'],
         $profiles,
     )));
 
@@ -239,9 +207,9 @@ it('tracks transaction statistics through transaction manager wiring', function 
 
     $stats = DB::transactionStats();
 
-    expect($stats)->toBeArray();
+    dblayerAssertRuntimeType($stats, 'array');
     expect($stats['total'] ?? 0)->toBeGreaterThanOrEqual(2);
     expect($stats['committed'] ?? 0)->toBeGreaterThanOrEqual(1);
     expect($stats['rolled_back'] ?? 0)->toBeGreaterThanOrEqual(1);
-    expect((int) DB::table($table)->count())->toBe(1);
+    expect(DB::table($table)->count())->toBe(1);
 })->with('dblayer_drivers');

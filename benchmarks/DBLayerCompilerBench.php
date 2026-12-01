@@ -10,6 +10,11 @@ use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\SchemaGrammar;
 use PhpBench\Attributes as Bench;
 
+/**
+ * PHPBench-discovered benchmark entry point.
+ *
+ * @api
+ */
 #[Bench\BeforeMethods(['setUpBeforeSubject'])]
 #[Bench\Iterations(8)]
 #[Bench\Revs(50)]
@@ -25,6 +30,10 @@ final class DBLayerCompilerBench
 
     private static ?Connection $connection = null;
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     */
     public function benchBuildSelectSql(): void
     {
         self::connection()
@@ -37,6 +46,10 @@ final class DBLayerCompilerBench
             ->toSql();
     }
 
+    /**
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function benchBulkInsertCompileHundredRows(): void
     {
         $connection = self::connection();
@@ -45,6 +58,10 @@ final class DBLayerCompilerBench
         );
     }
 
+    /**
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function benchBulkInsertCompileThousandRows(): void
     {
         $connection = self::connection();
@@ -53,6 +70,9 @@ final class DBLayerCompilerBench
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function benchSchemaCompileCreate(): void
     {
         $blueprint = new Blueprint('benchmark_records', true);

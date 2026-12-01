@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/ReleaseEvidencePaths.php';
+
 final class ReleaseHostComparator
 {
     public function __construct(
@@ -13,6 +15,11 @@ final class ReleaseHostComparator
         private readonly string $candidateRevision,
     ) {}
 
+    /**
+     * @throws RuntimeException
+     * @throws JsonException
+     * @throws InvalidArgumentException
+     */
     public function run(): void
     {
         $baseline = $this->readResult($this->baselineFile);
@@ -35,7 +42,7 @@ final class ReleaseHostComparator
                 continue;
             }
 
-            $comparison = $this->compareRuns((int) $concurrency, $baselineRuns, $candidateRuns);
+            $comparison = $this->compareRuns($concurrency, $baselineRuns, $candidateRuns);
             $comparisons[] = $comparison;
 
             foreach ($comparison['failures'] as $failure) {
@@ -51,7 +58,7 @@ final class ReleaseHostComparator
         ];
 
         $encoded = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        if (file_put_contents($this->outputFile, $encoded . PHP_EOL) === false) {
+        if (file_put_contents(ReleaseEvidencePaths::evidence($this->outputFile), $encoded . PHP_EOL) === false) {
             throw new RuntimeException("Unable to write comparison result: {$this->outputFile}");
         }
 
@@ -121,7 +128,7 @@ final class ReleaseHostComparator
             );
         }
 
-        $rssLimit = max($baselineRss * 1.20, $baselineRss + (8 * 1024 * 1024));
+        $rssLimit = max($baselineRss * 1.20, $baselineRss + 8_388_608.0);
         if ($candidateRss > $rssLimit) {
             $failures[] = sprintf(
                 'Concurrency %d median RSS %.0f exceeds %.0f byte budget.',
@@ -150,6 +157,7 @@ final class ReleaseHostComparator
     /**
      * @param array<array-key,mixed> $result
      * @return array<int,list<array<array-key,mixed>>>
+     * @throws RuntimeException
      */
     private function validateResult(array $result, string $revision): array
     {
@@ -181,7 +189,10 @@ final class ReleaseHostComparator
         return $this->validateTrials($result['runs'] ?? null);
     }
 
-    /** @return array<int,list<array<array-key,mixed>>> */
+    /**
+     * @return array<int,list<array<array-key,mixed>>>
+     * @throws RuntimeException
+     */
     private function validateTrials(mixed $runs): array
     {
         if (!is_array($runs) || !array_is_list($runs) || count($runs) !== 21) {
@@ -212,6 +223,7 @@ final class ReleaseHostComparator
     }
 
     /** @param array<array-key,mixed> $run
+     * @throws RuntimeException
      * @return array{0:int,1:int} */
     private function validateTrial(array $run): array
     {
@@ -232,7 +244,10 @@ final class ReleaseHostComparator
         return [$concurrency, $trial];
     }
 
-    /** @param array<array-key,mixed> $record */
+    /**
+     * @param array<array-key,mixed> $record
+     * @throws RuntimeException
+     */
     private function requireMetric(array $record, string $field, float $minimum): void
     {
         $value = $record[$field] ?? null;
@@ -323,10 +338,16 @@ final class ReleaseHostComparator
         return ($values[$middle - 1] + $values[$middle]) / 2.0;
     }
 
-    /** @return array<array-key,mixed> */
+    /**
+     * @return array<array-key,mixed>
+     * @throws RuntimeException
+     * @throws JsonException
+     * @throws InvalidArgumentException
+     */
     private function readResult(string $file): array
     {
-        $contents = file_get_contents($file);
+        // Read the existing canonical local file, not a caller-supplied URI.
+        $contents = file_get_contents(ReleaseEvidencePaths::existing($file));
         if (!is_string($contents) || $contents === '') {
             throw new RuntimeException("Unable to read workload result: {$file}");
         }
@@ -369,6 +390,7 @@ final class ReleaseHostComparator
 }
 
 /** @param array<array-key,mixed> $options
+ * @throws InvalidArgumentException
  * @return non-empty-string */
 function releaseCompareRequiredOption(array $options, string $key): string
 {
@@ -382,13 +404,37 @@ function releaseCompareRequiredOption(array $options, string $key): string
     return $value;
 }
 
+/**
+ * @param array<array-key,mixed> $options
+ * @throws InvalidArgumentException
+ */
+function releaseCompareNumericOption(array $options, string $key, int|float $default): int|float
+{
+    if (!array_key_exists($key, $options)) {
+        return $default;
+    }
+    $value = $options[$key];
+    if (!is_string($value) || !is_numeric($value)) {
+        throw new InvalidArgumentException("Invalid numeric --{$key} option.");
+    }
+    $numeric = (float) $value;
+    if (!is_finite($numeric)) {
+        throw new InvalidArgumentException("Non-finite --{$key} option.");
+    }
+
+    return is_int($default) ? (int) $numeric : $numeric;
+}
+
 $options = getopt('', ['baseline:', 'candidate:', 'output:', 'max-regression::', 'baseline-revision:', 'candidate-revision:']);
+if ($options === false) {
+    throw new InvalidArgumentException('Unable to parse command-line options.');
+}
 
 (new ReleaseHostComparator(
     releaseCompareRequiredOption($options, 'baseline'),
     releaseCompareRequiredOption($options, 'candidate'),
-    releaseCompareRequiredOption($options, 'output'),
-    max(0.0, (float) ($options['max-regression'] ?? 2.0)),
+    ReleaseEvidencePaths::evidence(releaseCompareRequiredOption($options, 'output')),
+    max(0.0, (float) releaseCompareNumericOption($options, 'max-regression', 2.0)),
     releaseCompareRequiredOption($options, 'baseline-revision'),
     releaseCompareRequiredOption($options, 'candidate-revision'),
 ))->run();

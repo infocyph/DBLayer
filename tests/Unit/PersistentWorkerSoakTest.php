@@ -13,7 +13,7 @@ use Infocyph\Runwire\RuntimeContext;
 it('keeps persistent worker reuse bounded across repeated request lifecycles', function (): void {
     $database = tempnam(sys_get_temp_dir(), 'dblayer-worker-soak-');
 
-    expect($database)->not->toBeFalse();
+    \PHPUnit\Framework\Assert::assertIsString($database);
 
     $pool = new Pool([
         'min_connections' => 2,
@@ -99,7 +99,7 @@ it('keeps persistent worker reuse bounded across repeated request lifecycles', f
     } finally {
         $pool->closeAll();
 
-        if (is_string($database) && is_file($database)) {
+        if (is_file($database)) {
             unlink($database);
         }
     }

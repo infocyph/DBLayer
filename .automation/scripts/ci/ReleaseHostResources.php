@@ -7,6 +7,10 @@ declare(strict_types=1);
  */
 final class ReleaseHostResources
 {
+    /**
+     * @throws \InvalidArgumentException
+     * @throws \RuntimeException
+     */
     public static function exitForkedWorker(int $exitCode): never
     {
         if ($exitCode < 0 || $exitCode > 255) {
@@ -19,7 +23,10 @@ final class ReleaseHostResources
         throw new RuntimeException('Unable to terminate forked release workload worker.');
     }
 
-    /** @return array{rss_bytes:int,sockets:int,pids:list<int>} */
+    /**
+     * @return array{rss_bytes:int,sockets:int,pids:list<int>}
+     * @throws \RuntimeException
+     */
     public static function snapshot(int $pid): array
     {
         $pids = [$pid];
@@ -52,7 +59,8 @@ final class ReleaseHostResources
         }
         $children = file_get_contents($file);
         $pids = [];
-        foreach (preg_split('/\s+/', trim((string) $children), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $child) {
+        $parts = preg_split('/\s+/', trim((string) $children), -1, PREG_SPLIT_NO_EMPTY);
+        foreach ($parts === false ? [] : $parts as $child) {
             $childPid = (int) $child;
             if ($childPid > 0) {
                 $pids[] = $childPid;
@@ -65,6 +73,7 @@ final class ReleaseHostResources
     /**
      * @param list<int> $pids
      * @return array{worker_process_failures:int,peak_rss_bytes:int,resource_samples:int}
+     * @throws \RuntimeException
      */
     public static function waitForWorkers(array $pids, ?Closure $onSample = null): array
     {
@@ -83,7 +92,7 @@ final class ReleaseHostResources
                     continue;
                 }
                 unset($pids[$index]);
-                if ($waited === -1 || !is_int($status) || !pcntl_wifexited($status) || pcntl_wexitstatus($status) !== 0) {
+                if (self::workerFailed($waited, $status)) {
                     $failures++;
                 }
             }
@@ -93,6 +102,14 @@ final class ReleaseHostResources
         return ['worker_process_failures' => $failures, 'peak_rss_bytes' => $peakRss, 'resource_samples' => $samples];
     }
 
+    private static function workerFailed(int $waited, mixed $status): bool
+    {
+        return $waited === -1 || !is_int($status) || !pcntl_wifexited($status) || pcntl_wexitstatus($status) !== 0;
+    }
+
+    /**
+     * @throws \RuntimeException
+     */
     private static function residentRss(int $pid, int $root): ?int
     {
         $status = self::status($pid);
@@ -107,7 +124,10 @@ final class ReleaseHostResources
         throw new RuntimeException('Missing live release-controller operating-system RSS.');
     }
 
-    /** @return array{user_seconds:float,system_seconds:float} */
+    /**
+     * @return array{user_seconds:float,system_seconds:float}
+     * @throws \RuntimeException
+     */
     public static function cpuTime(): array
     {
         $usage = getrusage();
@@ -121,11 +141,14 @@ final class ReleaseHostResources
         }
 
         return [
-            'user_seconds' => $values['ru_utime.tv_sec'] + $values['ru_utime.tv_usec'] / 1_000_000,
-            'system_seconds' => $values['ru_stime.tv_sec'] + $values['ru_stime.tv_usec'] / 1_000_000,
+            'user_seconds' => (float) $values['ru_utime.tv_sec'] + (float) $values['ru_utime.tv_usec'] / 1_000_000.0,
+            'system_seconds' => (float) $values['ru_stime.tv_sec'] + (float) $values['ru_stime.tv_usec'] / 1_000_000.0,
         ];
     }
 
+    /**
+     * @throws \RuntimeException
+     */
     public static function pid(): int
     {
         $pid = getmypid();
@@ -136,6 +159,9 @@ final class ReleaseHostResources
         return $pid;
     }
 
+    /**
+     * @throws \RuntimeException
+     */
     public static function peakRssBytes(): int
     {
         $status = self::status(self::pid());
@@ -157,6 +183,9 @@ final class ReleaseHostResources
         return is_string($status) ? $status : null;
     }
 
+    /**
+     * @throws \RuntimeException
+     */
     private static function statusMetric(string $status, string $metric): int
     {
         if (preg_match('/^' . $metric . ':\s+(\d+)\s+kB$/m', $status, $matches) !== 1) {
@@ -182,7 +211,8 @@ final class ReleaseHostResources
     {
         $directory = '/proc/' . $pid . '/fd';
         $count = 0;
-        foreach (glob($directory . '/*') ?: [] as $file) {
+        $files = glob($directory . '/*');
+        foreach ($files === false ? [] : $files as $file) {
             if (!is_link($file)) {
                 continue;
             }

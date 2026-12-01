@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Driver\Contracts\DriverInterface;
@@ -14,6 +15,7 @@ use Infocyph\DBLayer\Driver\Support\Capabilities;
 use Infocyph\DBLayer\Driver\Support\DriverRegistry;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Pdo\Mysql;
+use PHPUnit\Framework\Assert;
 
 it('applies defaults owned by each concrete driver', function (): void {
     $mysql = ConnectionConfig::fromArray([
@@ -57,7 +59,7 @@ it('rejects built-in options that do not apply to the selected driver', function
     array $config,
     string $message,
 ): void {
-    expect(static fn(): ConnectionConfig => ConnectionConfig::fromArray($config))
+    expect(static fn(): ConnectionConfig => ConnectionConfig::fromArray(dblayerStringKeyedConfig($config)))
         ->toThrow(ConnectionException::class, $message);
 })->with([
     'mysql schema' => [[
@@ -117,16 +119,22 @@ it('keeps the DBLayer 4.0 custom driver interface backward compatible', function
             $this->driver = new SQLiteDriver();
         }
 
+        #[\Override]
         public function applyReadOnlyTransaction(\PDO $pdo): void
         {
             $this->driver->applyReadOnlyTransaction($pdo);
         }
 
+        #[\Override]
         public function applyStatementTimeout(\PDO $pdo, int $timeoutMs): void
         {
             $this->driver->applyStatementTimeout($pdo, $timeoutMs);
         }
 
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\QueryException
+         */
+        #[\Override]
         public function compileExplain(
             string $sql,
             bool $analyze = false,
@@ -137,41 +145,59 @@ it('keeps the DBLayer 4.0 custom driver interface backward compatible', function
             return $this->driver->compileExplain($sql, $analyze, $buffers, $verbose, $serverVersion);
         }
 
+        /**
+         * @throws \LogicException
+         */
+        #[\Override]
         public function createCompiler(): QueryCompilerInterface
         {
             return $this->driver->createCompiler();
         }
 
+        #[\Override]
         public function createPdo(ConnectionConfig $config, bool $readOnly = false): \PDO
         {
             return $this->driver->createPdo($config, $readOnly);
         }
 
+        #[\Override]
         public function dateFormat(): string
         {
             return $this->driver->dateFormat();
         }
 
+        #[\Override]
         public function getCapabilities(): Capabilities
         {
             return $this->driver->getCapabilities();
         }
 
+        #[\Override]
         public function getName(): string
         {
             return 'legacy_4_0';
         }
 
+        /**
+         * @throws \LogicException
+         */
+        #[\Override]
         public function maxBindParameters(): int
         {
             return $this->driver->maxBindParameters();
         }
 
+        #[\Override]
         public function mergeDefaults(array $config): array
         {
             return $this->driver->mergeDefaults($config);
         }
 
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \LogicException
+         */
+        #[\Override]
         public function validateConfig(array $config): void
         {
             $this->driver->validateConfig($config);
@@ -185,7 +211,7 @@ it('keeps the DBLayer 4.0 custom driver interface backward compatible', function
         'database' => ':memory:',
     ], 'legacy_4_0');
 
-    DB::transaction(static function ($connection): void {
+    DB::transaction(static function (Connection $connection): void {
         $connection->statement('create table legacy_rows (id integer primary key)');
         $connection->statement('insert into legacy_rows (id) values (1)');
     }, connection: 'legacy_4_0');
@@ -246,6 +272,7 @@ it('builds SQL Server DSNs with explicit transport and routing policy', function
 it('enables native SQL Server numeric result types when the driver supports them', function (): void {
     $method = new ReflectionMethod(SQLServerDriver::class, 'defaultPdoOptions');
     $options = $method->invoke(new SQLServerDriver(), []);
+    Assert::assertIsArray($options);
 
     expect($options[PDO::ATTR_STRINGIFY_FETCHES] ?? null)->toBeFalse();
 
@@ -255,11 +282,11 @@ it('enables native SQL Server numeric result types when the driver supports them
 });
 
 it('enforces SQL Server TLS and application-intent configuration', function (array $override): void {
-    expect(static fn(): ConnectionConfig => ConnectionConfig::fromArray(array_replace_recursive([
+    expect(static fn(): ConnectionConfig => ConnectionConfig::fromArray(dblayerStringKeyedConfig(array_replace_recursive([
         'driver' => 'mssql',
         'database' => 'app',
         'username' => 'app',
-    ], $override)))->toThrow(ConnectionException::class);
+    ], $override))))->toThrow(ConnectionException::class);
 })->with([
     'unencrypted required transport' => [[
         'encrypt' => false,
@@ -307,6 +334,7 @@ it('maps MySQL collation and TLS settings to constructor-only PDO attributes', f
 
     $method = new ReflectionMethod(MySQLDriver::class, 'defaultPdoOptions');
     $options = $method->invoke(new MySQLDriver(), $config->toArray());
+    Assert::assertIsArray($options);
 
     expect($options[Mysql::ATTR_INIT_COMMAND] ?? null)
         ->toBe('SET NAMES utf8mb4 COLLATE utf8mb4_0900_ai_ci')
@@ -335,10 +363,10 @@ it('accepts only null or sufficiently long cursor signing keys', function (): vo
 });
 
 it('rejects invalid strategies replicas security limits and allowlist regexes', function (array $override): void {
-    expect(fn() => new ConnectionConfig(array_replace_recursive([
+    expect(fn() => new ConnectionConfig(dblayerStringKeyedConfig(array_replace_recursive([
         'driver' => 'sqlite',
         'database' => ':memory:',
-    ], $override)))->toThrow(ConnectionException::class);
+    ], $override))))->toThrow(ConnectionException::class);
 })->with([
     'unknown read strategy' => [['read_strategy' => 'fastest']],
     'non-positive replica weight' => [['read' => [['database' => ':memory:', 'weight' => 0]]]],
@@ -352,3 +380,69 @@ it('rejects invalid strategies replicas security limits and allowlist regexes', 
         ],
     ]],
 ]);
+
+it('allows an explicit PostgreSQL server-managed search path without changing transport policy', function (): void {
+    $config = [
+        'driver' => 'pgsql',
+        'host' => 'proxy.internal',
+        'database' => 'billing',
+        'username' => 'billing',
+        'sslmode' => 'verify-full',
+    ];
+    $method = new ReflectionMethod(PostgreSQLDriver::class, 'buildDsn');
+    $driver = new PostgreSQLDriver();
+    $default = ConnectionConfig::fromArray($config);
+    $proxy = ConnectionConfig::fromArray($config + ['schema_startup' => false]);
+
+    expect($method->invoke($driver, $default->toArray(), false))->toContain("options='-csearch_path=public'")
+        ->and($method->invoke($driver, $proxy->toArray(), false))->not->toContain('search_path')
+        ->and($method->invoke($driver, $proxy->toArray(), true))->toContain('sslmode=verify-full')
+        ->and($proxy->get('schema'))->toBe('public');
+
+    expect(static fn(): ConnectionConfig => ConnectionConfig::fromArray($config + ['schema_startup' => false, 'schema' => 'tenant_42']))
+        ->toThrow(ConnectionException::class, 'cannot be disabled with a custom schema')
+        ->and(static fn(): ConnectionConfig => ConnectionConfig::fromArray($config + ['schema_startup' => 'false']))
+        ->toThrow(ConnectionException::class)
+        ->and(static fn(): ConnectionConfig => ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:', 'schema_startup' => false]))
+        ->toThrow(ConnectionException::class);
+});
+
+it('preserves effective security configuration across reads and immutable replacements', function (): void {
+    $config = ConnectionConfig::fromArray([
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'security' => ['max_params' => 32, 'strict_identifiers' => false],
+    ]);
+    $snapshot = $config->securityConfig();
+    expect($snapshot)->toMatchArray(['enabled' => true, 'max_params' => 32, 'strict_identifiers' => false]);
+    $snapshot['max_params'] = 1;
+    expect($config->securityConfig()['max_params'] ?? null)->toBe(32);
+
+    $replacement = $config->with('security', ['max_params' => 64]);
+    expect($replacement->securityConfig())->toMatchArray(['enabled' => true, 'max_params' => 64, 'strict_identifiers' => true])
+        ->and($config->securityConfig()['max_params'] ?? null)->toBe(32);
+});
+
+it('reuses normalized replica descriptors and recomputes derived settings on immutable replacement', function (): void {
+    $config = ConnectionConfig::fromArray([
+        'driver' => 'pgsql',
+        'database' => 'app',
+        'username' => 'app',
+        'read' => ['host' => ['replica-a', 'replica-b'], 'weight' => 2],
+        'write' => ['host' => 'writer'],
+        'statement_cache_size' => '24',
+    ]);
+    $read = $config->getReadConfigs();
+    expect($read)->toBe([['host' => 'replica-a', 'weight' => 2], ['host' => 'replica-b', 'weight' => 2]])
+        ->and($config->getWriteConfigs())->toBe([['host' => 'writer']])
+        ->and($config->statementCacheSize())->toBe(24);
+    $read[0]['host'] = 'changed';
+    expect($config->getReadConfig())->toBe(['host' => 'replica-a', 'weight' => 2]);
+
+    $replacement = $config->with('read', [])->with('statement_cache_size', 0);
+    expect($replacement->hasReadConfig())->toBeFalse()
+        ->and($replacement->hasWriteConfig())->toBeTrue()
+        ->and($replacement->statementCacheSize())->toBe(0)
+        ->and($config->hasReadConfig())->toBeTrue()
+        ->and($config->statementCacheSize())->toBe(24);
+});

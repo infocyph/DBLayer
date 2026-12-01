@@ -8,6 +8,8 @@ use Throwable;
 
 /**
  * Data validation errors (e.g. config validation, input checks).
+ *
+ * @api
  */
 final class ValidationException extends DBException
 {
@@ -51,7 +53,7 @@ final class ValidationException extends DBException
                 return reset($error);
             }
 
-            return (string) $error;
+            return $error;
         }
 
         return null;

@@ -40,6 +40,8 @@ or DI-owned runtimes because it returns an explicit ownership token.
 returns and rejects a ``Traversable`` result that would escape after release.
 For streams, cursors, lazy iteration, or another deferred connection-bound
 result, use ``checkout()`` and retain the lease until iteration completes.
+A callback failure remains primary if lease cleanup also fails; the cleanup
+failure is recorded in the database event diagnostics.
 
 ConnectionLease
 ---------------
@@ -51,7 +53,10 @@ ConnectionLease
 
 A lease represents exactly one checkout generation. Access after release,
 double release, stale release, and release through a bare connection while an
-active tokenized checkout exists are rejected.
+active tokenized checkout exists are rejected. The low-level pool also rejects
+manager-owned releases and duplicate idle releases. A failed release consumes
+the lease: do not continue using its connection. Direct low-level checkouts
+remain available for strictly scoped callers, not generation-safe ownership.
 
 Worker Lifecycle
 ----------------
@@ -63,4 +68,7 @@ carry opened PDO handles across a fork.
 Before an eligible connection returns to idle reuse, the pool invokes
 ``Connection::resetRuntimeStateForReuse()``. If sanitation fails, an active
 iterator remains, the connection is unhealthy, or lifetime limits are exceeded,
-the wrapper is discarded instead of reused.
+the wrapper is discarded instead of reused. Configuration replacement is
+rejected while any wrapper is checked out or reserved for health inspection;
+a rejected replacement leaves the existing idle wrappers intact. Health checks
+probe idle connections only, reserving each during the probe.

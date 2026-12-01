@@ -13,6 +13,7 @@ use Throwable;
  * All domain-specific exceptions MUST extend this class.
  *
  * @phpstan-consistent-constructor
+ * @psalm-consistent-constructor
  */
 class DBException extends RuntimeException
 {

@@ -19,4 +19,4 @@ $users = DB::relations(batchSize: 500)->many(
     as: 'posts',
 );
 
-var_export($users);
+fwrite(STDOUT, var_export($users, true) . PHP_EOL);

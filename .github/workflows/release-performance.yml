@@ -49,10 +49,10 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha || 'main' }}
           path: baseline
 
-      - name: Set up PHP 8.4
+      - name: Set up PHP 8.6
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.4"
+          php-version: "8.6"
           extensions: "pdo_pgsql, pcntl, mbstring"
           coverage: none
           tools: composer:v2
@@ -86,7 +86,7 @@ jobs:
         working-directory: candidate
         run: |
           composer update --no-interaction --prefer-dist --no-progress --prefer-stable
-          composer show --no-dev --format=json > ../release-evidence/candidate-packages.json
+          composer show --format=json > ../release-evidence/candidate-full-packages.json
 
       - name: Analyze release evidence tooling
         working-directory: candidate
@@ -94,6 +94,22 @@ jobs:
           php vendor/bin/phpstan analyse
           --configuration=vendor/infocyph/phpforge/resources/phpstan.neon.dist
           .automation/scripts/ci --no-progress
+
+      - name: Measure full candidate autoload footprint
+        run: |
+          php -r 'require $argv[1]; echo json_encode(["heap_bytes" => memory_get_usage(true), "peak_rss_kib" => getrusage()["ru_maxrss"], "included_files" => count(get_included_files())], JSON_THROW_ON_ERROR), PHP_EOL;' candidate/vendor/autoload.php | tee release-evidence/candidate-autoload-full.json
+
+      - name: Install candidate production dependencies for matched workload
+        working-directory: candidate
+        run: |
+          composer install --no-dev --no-plugins --no-scripts --no-interaction --prefer-dist --no-progress
+          composer show --no-dev --format=json > ../release-evidence/candidate-packages.json
+
+      - name: Record matched production autoload footprint
+        run: |
+          for target in baseline candidate; do
+            php -r 'require $argv[1]; echo json_encode(["heap_bytes" => memory_get_usage(true), "peak_rss_kib" => getrusage()["ru_maxrss"], "included_files" => count(get_included_files())], JSON_THROW_ON_ERROR), PHP_EOL;' "$target/vendor/autoload.php" | tee "release-evidence/${target}-autoload-production.json"
+          done
 
       - name: Measure alternating matched host workload
         run: |
@@ -111,7 +127,7 @@ jobs:
                 revision="$candidate_sha"
               fi
 
-              php candidate/.automation/scripts/ci/release-host-workload.php \
+              php -d "auto_prepend_file=$target/vendor/autoload.php" candidate/.automation/scripts/ci/release-host-workload.php \
                 --project="$target" \
                 --output="release-evidence/pairs/conditioning-${target}-c${concurrency}.json" \
                 --duration=3 \
@@ -137,7 +153,7 @@ jobs:
                   revision="$candidate_sha"
                 fi
 
-                php candidate/.automation/scripts/ci/release-host-workload.php \
+                php -d "auto_prepend_file=$target/vendor/autoload.php" candidate/.automation/scripts/ci/release-host-workload.php \
                   --project="$target" \
                   --output="release-evidence/pairs/${target}-c${concurrency}-p${pair}.json" \
                   --duration=8 \
@@ -178,6 +194,20 @@ jobs:
             runs: [.[].runs[]]
           }' release-evidence/pairs/candidate-c*-p*.json > release-evidence/candidate-host.json
 
+      - name: Report memory attribution evidence
+        run: |
+          jq -n --slurpfile baseline release-evidence/baseline-host.json --slurpfile candidate release-evidence/candidate-host.json '
+            def med: sort | .[(length / 2 | floor)];
+            def by_concurrency:
+              .runs | group_by(.concurrency) | map({
+                concurrency: .[0].concurrency,
+                median_tree_rss_bytes: (map(.peak_rss_bytes) | med),
+                median_worker_peak_rss_sum_bytes: (map(.worker_peak_rss_bytes_sum) | med),
+                median_worker_peak_php_heap_sum_bytes: (map(.peak_php_heap_bytes) | med)
+              });
+            {baseline: ($baseline[0] | by_concurrency), candidate: ($candidate[0] | by_concurrency)}
+          ' | tee release-evidence/host-memory-comparison.json
+
       - name: Enforce matched performance budgets
         run: >-
           php candidate/.automation/scripts/ci/compare-release-host-workload.php
@@ -188,9 +218,13 @@ jobs:
           --baseline-revision="$(git -C baseline rev-parse HEAD)"
           --candidate-revision="$(git -C candidate rev-parse HEAD)"
 
+      - name: Restore candidate host-runtime and development dependencies
+        working-directory: candidate
+        run: composer install --no-interaction --prefer-dist --no-progress
+
       - name: Run sustained Runwire worker soak
         run: |
-          php candidate/.automation/scripts/ci/release-runwire-soak.php \
+          php -d auto_prepend_file=candidate/vendor/autoload.php candidate/.automation/scripts/ci/release-runwire-soak.php \
             --project=candidate \
             --output=release-evidence/runwire-soak.json \
             --requests=3000 \

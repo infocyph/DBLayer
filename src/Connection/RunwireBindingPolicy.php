@@ -11,6 +11,9 @@ use Infocyph\Runwire\RuntimeContext;
 
 final class RunwireBindingPolicy
 {
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function assertAllowed(
         RuntimeContext $runtime,
         ?RequestContext $request,
@@ -52,6 +55,9 @@ final class RunwireBindingPolicy
         };
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private static function assertNestedOwner(
         ?object $current,
         ?object $next,
@@ -64,6 +70,9 @@ final class RunwireBindingPolicy
         throw ConnectionException::invalidConfiguration($message);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private static function assertProcess(RuntimeContext $runtime): void
     {
         $pid = getmypid();
@@ -76,6 +85,9 @@ final class RunwireBindingPolicy
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private static function assertRequest(RuntimeContext $runtime, ?RequestContext $request): void
     {
         if ($request !== null && $request->runtime() !== $runtime) {

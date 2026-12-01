@@ -13,6 +13,7 @@ trait QueryBuilderCompilation
 {
     /**
      * Alias the current FROM source after identifier validation.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function as(string $alias): self
     {
@@ -31,6 +32,8 @@ trait QueryBuilderCompilation
      *
      * @param list<string> $partitionBy
      * @param list<string> $orderBy
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function selectWindow(
         string|Expression $functionExpression,
@@ -46,7 +49,7 @@ trait QueryBuilderCompilation
             $this->validateRawFragment($functionSql);
         } else {
             $functionSql = strtolower(trim($functionExpression));
-            if (!in_array($functionSql, ['row_number()', 'rank()', 'dense_rank()', 'percent_rank()', 'cume_dist()'], true)) {
+            if (!in_array($functionSql, WindowExpression::PARAMETERLESS_FUNCTIONS, true)) {
                 throw QueryException::invalidParameter(
                     'functionExpression',
                     'Use a supported parameterless window function or an explicit Expression.',
@@ -86,23 +89,24 @@ trait QueryBuilderCompilation
 
     /**
      * Convert the complete builder state into the compiler payload.
+     * @throws \LogicException
      */
     public function toPayload(): QueryPayload
     {
-        $wherePayloads = [];
-        foreach ($this->wheres as $where) {
-            if (($where['query'] ?? null) instanceof self) {
-                $where['query'] = $where['query']->toPayload();
+        $wherePayloads = $this->wheres;
+        foreach ($wherePayloads as $index => $where) {
+            $query = $where['query'] ?? null;
+            if ($query instanceof self) {
+                $wherePayloads[$index]['query'] = $query->toPayload();
             }
-            $wherePayloads[] = $where;
         }
 
-        $joinPayloads = [];
-        foreach ($this->joins as $join) {
+        $joinPayloads = $this->joins;
+        foreach ($joinPayloads as $index => $join) {
             if (is_array($join) && ($join['query'] ?? null) instanceof self) {
                 $join['query'] = $join['query']->toPayload();
+                $joinPayloads[$index] = $join;
             }
-            $joinPayloads[] = $join;
         }
 
         $ctePayloads = [];
@@ -127,7 +131,7 @@ trait QueryBuilderCompilation
             type: $this->mapTypeToEnum($this->type),
             table: $this->from,
             columns: $this->columns,
-            wheres: $wherePayloads,
+            wheres: [],
             joins: $joinPayloads,
             groups: $this->groups,
             havings: $this->havings,
@@ -143,6 +147,8 @@ trait QueryBuilderCompilation
             ctes: $ctePayloads,
             tableAlias: $this->fromAlias,
             sourceQuery: $this->fromSubquery?->toPayload(),
+            preparedWheres: $wherePayloads,
+            rawWheres: $this->rawWheres,
         );
     }
 }

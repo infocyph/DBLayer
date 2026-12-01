@@ -61,6 +61,9 @@ final class SQLServerDriver extends AbstractPdoDriver
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     #[\Override]
     public function compileExplain(
         string $sql,
@@ -68,7 +71,7 @@ final class SQLServerDriver extends AbstractPdoDriver
         bool $buffers = false,
         bool $verbose = false,
         ?string $serverVersion = null,
-    ): string {
+    ): never {
         $mode = $analyze ? 'actual' : 'estimated';
         $unsupportedOptions = array_filter([
             $buffers ? 'buffers' : null,
@@ -91,6 +94,8 @@ final class SQLServerDriver extends AbstractPdoDriver
     /**
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function executeExplain(PDO $pdo, string $sql, array $bindings, bool $analyze = false, bool $buffers = false, bool $verbose = false): array
     {
@@ -131,7 +136,11 @@ final class SQLServerDriver extends AbstractPdoDriver
         return 2_100;
     }
 
-    /** @param array<string,mixed> $config */
+    /**
+     * @param array<string,mixed> $config
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     #[\Override]
     public function validateConfig(array $config): void
     {
@@ -141,7 +150,7 @@ final class SQLServerDriver extends AbstractPdoDriver
         $this->rejectUnsupportedSettings(
             $config,
             $driver,
-            ['charset', 'collation', 'unix_socket', 'ssl_ca', 'ssl_cert', 'ssl_key', 'ssl_verify_server_cert', 'sslmode', 'schema', 'read_session_read_only'],
+            ['charset', 'collation', 'unix_socket', 'ssl_ca', 'ssl_cert', 'ssl_key', 'ssl_verify_server_cert', 'sslmode', 'schema', 'schema_startup', 'read_session_read_only'],
         );
         $this->requireOptionalBooleanSetting($config, 'encrypt', $driver);
         $this->requireOptionalBooleanSetting($config, 'trust_server_certificate', $driver);

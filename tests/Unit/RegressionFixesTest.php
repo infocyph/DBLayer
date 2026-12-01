@@ -13,9 +13,12 @@ use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Exceptions\SecurityException;
+use Infocyph\DBLayer\Query\Expression;
+use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Security\QueryValidator;
 use Infocyph\DBLayer\Security\Security;
 use Infocyph\DBLayer\Security\SecurityMode;
+use PHPUnit\Framework\Assert;
 use Psr\Log\AbstractLogger;
 
 beforeEach(function (): void {
@@ -23,11 +26,9 @@ beforeEach(function (): void {
 });
 
 it('creates exception instances without signature fatals', function (): void {
-    expect(ConnectionException::invalidConfiguration('x'))
-        ->toBeInstanceOf(ConnectionException::class);
+    dblayerAssertRuntimeType(ConnectionException::invalidConfiguration('x'), ConnectionException::class);
 
-    expect(SecurityException::invalidConfiguration('x'))
-        ->toBeInstanceOf(SecurityException::class);
+    dblayerAssertRuntimeType(SecurityException::invalidConfiguration('x'), SecurityException::class);
 });
 
 it('applies distinct correctly', function (string $driver): void {
@@ -74,7 +75,11 @@ it('executes union queries correctly', function (string $driver): void {
         ->get();
 
     expect($rows)->toHaveCount(2);
-    $ids = array_map('intval', array_column($rows, 'id'));
+    $ids = array_map(static function (mixed $id): int {
+        Assert::assertIsNumeric($id);
+
+        return (int) $id;
+    }, array_column($rows, 'id'));
     sort($ids);
     expect($ids)->toBe([1, 2]);
 })->with('dblayer_drivers');
@@ -543,6 +548,32 @@ it('supports optional prepared statement caching with bounded lru size', functio
     expect($cacheAfter['read'])->toHaveCount(1);
 });
 
+it('evicts the least recently used prepared statement rather than the oldest inserted one', function (): void {
+    DB::addConnection([
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'statement_cache_enabled' => true,
+        'statement_cache_size' => 2,
+    ], 'regression_statement_cache_order');
+
+    $connection = DB::connection('regression_statement_cache_order');
+    $cacheProperty = (new \ReflectionClass($connection))->getProperty('statementCache');
+    $connection->select('select 1 as one');
+    $connection->select('select 2 as two');
+    /** @var array{read:array<string,\PDOStatement>,write:array<string,\PDOStatement>} $before */
+    $before = $cacheProperty->getValue($connection);
+    $connection->select('select 1 as one');
+    $connection->select('select 3 as three');
+    /** @var array{read:array<string,\PDOStatement>,write:array<string,\PDOStatement>} $after */
+    $after = $cacheProperty->getValue($connection);
+
+    $first = array_key_first($before['read']);
+    Assert::assertIsString($first);
+    expect($after['read'])->toHaveCount(2)
+        ->and(array_key_first($after['read']))->toBe($first)
+        ->and($after['read'][$first] ?? null)->toBe($before['read'][$first]);
+});
+
 it('uses stable statement-cache keys when query comments change dynamically', function (): void {
     DB::addConnection([
         'driver' => 'sqlite',
@@ -579,8 +610,12 @@ it('uses stable statement-cache keys when query comments change dynamically', fu
 
     expect($cache['read'])->toHaveCount(1);
     expect($queryLog)->toHaveCount(2);
-    expect((string) ($queryLog[0]['query'] ?? ''))->toStartWith('/* ');
-    expect((string) ($queryLog[1]['query'] ?? ''))->toStartWith('/* ');
+    $query = $queryLog[0]['query'] ?? null;
+    Assert::assertIsString($query);
+    expect($query)->toStartWith('/* ');
+    $query = $queryLog[1]['query'] ?? null;
+    Assert::assertIsString($query);
+    expect($query)->toStartWith('/* ');
 
     DB::disableQueryLog();
 });
@@ -603,7 +638,7 @@ it('applies prepared statement cache lifecycle rules safely', function (): void 
     $cacheAfterFirst = $cacheProperty->getValue($connection);
     $firstStatement = reset($cacheAfterFirst['read']);
     expect($cacheAfterFirst['read'])->toHaveCount(1);
-    expect($firstStatement)->toBeInstanceOf(\PDOStatement::class);
+    Assert::assertInstanceOf(\PDOStatement::class, $firstStatement);
 
     $connection->select('select 1 as one');
 
@@ -611,6 +646,7 @@ it('applies prepared statement cache lifecycle rules safely', function (): void 
     $cacheAfterSecond = $cacheProperty->getValue($connection);
     $secondStatement = reset($cacheAfterSecond['read']);
     expect($cacheAfterSecond['read'])->toHaveCount(1);
+    Assert::assertInstanceOf(\PDOStatement::class, $secondStatement);
     expect(spl_object_id($secondStatement))->toBe(spl_object_id($firstStatement));
 
     $connection->transaction(static function (Connection $conn): void {
@@ -625,7 +661,7 @@ it('applies prepared statement cache lifecycle rules safely', function (): void 
     $connection->statement(sprintf('create table %s (payload blob)', $table));
 
     $stream = fopen('php://temp', 'rb+');
-    expect($stream)->not->toBeFalse();
+    Assert::assertIsResource($stream);
     fwrite($stream, 'payload');
     rewind($stream);
     $connection->statement(sprintf('insert into %s (payload) values (?)', $table), [$stream]);
@@ -750,12 +786,12 @@ it('adds sanitized query comments when configured', function (string $driver): v
         $conn->select('select 1 as ok');
     });
 
-    $sql = (string) ($logged[0]['sql'] ?? '');
+    $sql = $logged[0]['sql'] ?? '';
     expect($sql)->toStartWith('/* ');
     expect($sql)->toContain('app=api-service');
 
     preg_match('#/\*\s*(.*?)\s*\*/#', $sql, $matches);
-    $commentPayload = (string) ($matches[1] ?? '');
+    $commentPayload = $matches[1] ?? '';
 
     expect(strlen($commentPayload))->toBeLessThanOrEqual(32);
     expect($commentPayload)->not->toContain('*');
@@ -781,11 +817,11 @@ it('sanitizes and bounds query comment context against delimiter and control cha
         $conn->select('select 1');
     });
 
-    $sql = (string) ($logged[0]['sql'] ?? '');
+    $sql = $logged[0]['sql'] ?? '';
     expect($sql)->toStartWith('/* ');
 
     preg_match('#/\*\s*(.*?)\s*\*/#', $sql, $matches);
-    $commentPayload = (string) ($matches[1] ?? '');
+    $commentPayload = $matches[1] ?? '';
 
     expect(strlen($commentPayload))->toBeLessThanOrEqual(48);
     expect($commentPayload)->not->toContain('*/');
@@ -860,7 +896,11 @@ it('enforces read-only sqlite read replica sessions', function (): void {
     $connection->statement(sprintf('create table %s (id integer primary key autoincrement)', $table));
     $connection->statement(sprintf('insert into %s (id) values (1)', $table));
 
-    $count = (int) ($readPdo->query(sprintf('select count(*) from %s', $table))->fetchColumn() ?: 0);
+    $statement = $readPdo->query(sprintf('select count(*) from %s', $table));
+    Assert::assertInstanceOf(\PDOStatement::class, $statement);
+    $value = $statement->fetchColumn();
+    Assert::assertIsNumeric($value);
+    $count = (int) $value;
     expect($count)->toBe(1);
 
     expect(static fn(): int|false => $readPdo->exec(sprintf('insert into %s (id) values (2)', $table)))
@@ -894,7 +934,11 @@ it('applies write override configuration for write pdo connection', function ():
     $connection->statement('insert into write_override_items (id) values (1)');
 
     $pdo = new \PDO('sqlite:' . $databaseFile);
-    $count = (int) $pdo->query('select count(*) from write_override_items')->fetchColumn();
+    $statement = $pdo->query('select count(*) from write_override_items');
+    Assert::assertInstanceOf(\PDOStatement::class, $statement);
+    $value = $statement->fetchColumn();
+    Assert::assertIsNumeric($value);
+    $count = (int) $value;
 
     expect($count)->toBe(1);
 
@@ -915,6 +959,7 @@ it('supports scalar and selectResultSets query helpers', function (string $drive
     DB::statement(sprintf('insert into %s (value) values (1), (2), (3)', $table), [], $connection);
 
     $sum = DB::scalar(sprintf('select sum(value) as total from %s', $table), [], $connection);
+    Assert::assertIsNumeric($sum);
     expect((int) $sum)->toBe(6);
 
     $resultSets = DB::selectResultSets('select 1 as one', [], $connection);
@@ -932,12 +977,18 @@ it('streams rows through facade helpers', function (string $driver): void {
 
     $values = [];
     foreach (DB::stream(sprintf('select value from %s order by value asc', $table), [], $connection) as $row) {
-        $values[] = (int) ($row['value'] ?? 0);
+        Assert::assertIsArray($row);
+        $value = $row['value'] ?? null;
+        Assert::assertIsNumeric($value);
+        $values[] = (int) $value;
     }
 
     $yielded = [];
     foreach (DB::yieldRows(sprintf('select value from %s order by value asc', $table), [], $connection) as $row) {
-        $yielded[] = (int) ($row['value'] ?? 0);
+        Assert::assertIsArray($row);
+        $value = $row['value'] ?? null;
+        Assert::assertIsNumeric($value);
+        $yielded[] = (int) $value;
     }
 
     expect($values)->toBe([1, 2, 3]);
@@ -963,7 +1014,10 @@ it('closes stream cursors on early break and loop exceptions', function (): void
 
     try {
         foreach (DB::yieldRows(sprintf('select value from %s order by value asc', $table), [], $connectionName) as $row) {
-            if ((int) ($row['value'] ?? 0) === 2) {
+            Assert::assertIsArray($row);
+            $value = $row['value'] ?? null;
+            Assert::assertIsNumeric($value);
+            if ((int) $value === 2) {
                 throw new RuntimeException('stop');
             }
         }
@@ -971,8 +1025,9 @@ it('closes stream cursors on early break and loop exceptions', function (): void
         expect($e->getMessage())->toBe('stop');
     }
 
-    $count = (int) DB::scalar(sprintf('select count(*) from %s', $table), [], $connectionName);
-    expect($count)->toBe(4);
+    $count = DB::scalar(sprintf('select count(*) from %s', $table), [], $connectionName);
+    Assert::assertIsNumeric($count);
+    expect((int) $count)->toBe(4);
 });
 
 it('streams larger result sets end-to-end without buffering errors', function (): void {
@@ -989,7 +1044,10 @@ it('streams larger result sets end-to-end without buffering errors', function ()
     $count = 0;
     foreach (DB::stream(sprintf('select value from %s order by value asc', $table), [], $connectionName) as $row) {
         $count++;
-        expect((int) ($row['value'] ?? 0))->toBeGreaterThan(0);
+        Assert::assertIsArray($row);
+        $value = $row['value'] ?? null;
+        Assert::assertIsNumeric($value);
+        expect((int) $value)->toBeGreaterThan(0);
     }
 
     expect($count)->toBe(512);
@@ -1109,7 +1167,9 @@ it('does not execute queries while in pretend mode', function (string $driver): 
     });
 
     expect($logged)->toHaveCount(2);
-    expect((int) DB::scalar(sprintf('select count(*) from %s', $table), [], $connectionName))->toBe(0);
+    $count = DB::scalar(sprintf('select count(*) from %s', $table), [], $connectionName);
+    Assert::assertIsNumeric($count);
+    expect((int) $count)->toBe(0);
 })->with('dblayer_drivers');
 
 it('keeps pretend mode side-effect free including lifecycle observers', function (): void {
@@ -1143,7 +1203,9 @@ it('keeps pretend mode side-effect free including lifecycle observers', function
 
     expect($logged)->toHaveCount(1);
     expect($sequence)->toBe([]);
-    expect((int) DB::scalar('select count(*) from pretend_lifecycle_items', [], 'regression_pretend_lifecycle'))->toBe(0);
+    $count = DB::scalar('select count(*) from pretend_lifecycle_items', [], 'regression_pretend_lifecycle');
+    Assert::assertIsNumeric($count);
+    expect((int) $count)->toBe(0);
 
     Events::forget('db.query.executing', $onExecuting);
     Events::forget('db.query.executed', $onExecuted);
@@ -1192,17 +1254,22 @@ it('logs query failures with sanitized context and without raw binding leakage',
         'database' => ':memory:',
     ], 'regression_failure_logging_sanitized');
 
-    $records = new \ArrayObject();
-    $psrLogger = new class ($records) extends AbstractLogger {
-        public function __construct(private \ArrayObject $records) {}
+    $psrLogger = new class extends AbstractLogger {
+        /** @var list<array{level:string,message:string,context:array<array-key,mixed>}> */
+        public array $records = [];
 
+        /** @throws \InvalidArgumentException */
+        #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
-            $this->records->append([
-                'level' => (string) $level,
+            if (!is_string($level)) {
+                throw new \InvalidArgumentException('Expected a string log level.');
+            }
+            $this->records[] = [
+                'level' => $level,
                 'message' => (string) $message,
                 'context' => $context,
-            ]);
+            ];
         }
     };
 
@@ -1214,12 +1281,13 @@ it('logs query failures with sanitized context and without raw binding leakage',
         'regression_failure_logging_sanitized',
     ))->toThrow(ConnectionException::class);
 
-    $lastRecord = $records[(int) ($records->count() - 1)] ?? null;
-    $serializedContext = json_encode(is_array($lastRecord) ? ($lastRecord['context'] ?? []) : []) ?: '';
+    $lastRecord = $psrLogger->records[count($psrLogger->records) - 1] ?? null;
+    Assert::assertIsArray($lastRecord);
+    $serializedContext = json_encode($lastRecord['context']);
+    Assert::assertIsString($serializedContext);
 
-    expect(is_array($lastRecord))->toBeTrue();
-    expect(($lastRecord['level'] ?? null) === 'error' || ($lastRecord['level'] ?? null) === 'ERROR')->toBeTrue();
-    expect((string) ($lastRecord['message'] ?? ''))->toContain('fingerprint');
+    expect($lastRecord['level'] === 'error' || $lastRecord['level'] === 'ERROR')->toBeTrue();
+    expect($lastRecord['message'])->toContain('fingerprint');
     expect($serializedContext)->not->toContain('super-secret-token');
 
     DB::disableLogger();
@@ -1241,8 +1309,7 @@ it('stores failed-query telemetry with redacted sql and binding context by defau
     ))->toThrow(ConnectionException::class);
 
     $snapshot = DB::telemetry();
-    /** @var list<array<string,mixed>> $queries */
-    $queries = is_array($snapshot['queries'] ?? null) ? $snapshot['queries'] : [];
+    $queries = $snapshot['queries'];
     $failed = end($queries);
 
     expect(is_array($failed))->toBeTrue();
@@ -1269,17 +1336,22 @@ it('forwards logger entries to configured PSR-3 backend', function (string $driv
     );
     DB::table($table, $connectionName)->insert(['name' => 'seed']);
 
-    $records = new \ArrayObject();
-    $psrLogger = new class ($records) extends AbstractLogger {
-        public function __construct(private \ArrayObject $records) {}
+    $psrLogger = new class extends AbstractLogger {
+        /** @var list<array{level:string,message:string,context:array<array-key,mixed>}> */
+        public array $records = [];
 
+        /** @throws \InvalidArgumentException */
+        #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
-            $this->records->append([
-                'level' => (string) $level,
+            if (!is_string($level)) {
+                throw new \InvalidArgumentException('Expected a string log level.');
+            }
+            $this->records[] = [
+                'level' => $level,
                 'message' => (string) $message,
                 'context' => $context,
-            ]);
+            ];
         }
     };
 
@@ -1289,12 +1361,13 @@ it('forwards logger entries to configured PSR-3 backend', function (string $driv
         ->limit(1)
         ->get();
 
-    $lastRecord = $records[(int) ($records->count() - 1)] ?? null;
-    $serializedContext = json_encode(is_array($lastRecord) ? ($lastRecord['context'] ?? []) : []) ?: '';
+    $lastRecord = $psrLogger->records[count($psrLogger->records) - 1] ?? null;
+    Assert::assertIsArray($lastRecord);
+    $serializedContext = json_encode($lastRecord['context']);
+    Assert::assertIsString($serializedContext);
 
-    expect($records->count())->toBeGreaterThan(0);
-    expect(is_array($lastRecord))->toBeTrue();
-    expect($lastRecord['level'] ?? null)->toBe('info');
+    expect(count($psrLogger->records))->toBeGreaterThan(0);
+    expect($lastRecord['level'])->toBe('info');
     expect($serializedContext)->toContain('[redacted:string:12]');
     expect($serializedContext)->not->toContain('secret-token');
 
@@ -1315,17 +1388,22 @@ it('supports configuring psr logger backend via facade helper', function (string
     );
     DB::table($table, $connectionName)->insert(['name' => 'seed']);
 
-    $records = new \ArrayObject();
-    $psrLogger = new class ($records) extends AbstractLogger {
-        public function __construct(private \ArrayObject $records) {}
+    $psrLogger = new class extends AbstractLogger {
+        /** @var list<array{level:string,message:string,context:array<array-key,mixed>}> */
+        public array $records = [];
 
+        /** @throws \InvalidArgumentException */
+        #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
-            $this->records->append([
-                'level' => (string) $level,
+            if (!is_string($level)) {
+                throw new \InvalidArgumentException('Expected a string log level.');
+            }
+            $this->records[] = [
+                'level' => $level,
                 'message' => (string) $message,
                 'context' => $context,
-            ]);
+            ];
         }
     };
 
@@ -1339,7 +1417,7 @@ it('supports configuring psr logger backend via facade helper', function (string
     DB::setPsrLogger($psrLogger);
     DB::table($table, $connectionName)->limit(1)->get();
 
-    expect($records->count())->toBeGreaterThan(0);
+    expect(count($psrLogger->records))->toBeGreaterThan(0);
 
     DB::setPsrLogger(null);
     DB::disableLogger();
@@ -1443,7 +1521,7 @@ it('caps telemetry and profiler buffers to configured limits', function (string 
     DB::table($table, $connectionName)->select('name')->limit(1)->get();
 
     $snapshot = DB::telemetry();
-    expect((int) ($snapshot['summary']['query_count'] ?? 0))->toBe(2);
+    expect($snapshot['summary']['query_count'])->toBe(2);
     expect(DB::profiler()->profiles())->toHaveCount(2);
 
     DB::disableTelemetry();
@@ -1470,7 +1548,7 @@ it('supports resource bindings via bindParam for LOB values', function (string $
     );
 
     $stream = fopen('php://temp', 'rb+');
-    expect($stream)->not->toBeFalse();
+    Assert::assertIsResource($stream);
     fwrite($stream, 'blob-payload');
     rewind($stream);
 
@@ -1481,6 +1559,7 @@ it('supports resource bindings via bindParam for LOB values', function (string $
     );
 
     $row = DB::selectOne(sprintf('select payload from %s', $table), [], $connectionName);
+    Assert::assertIsArray($row);
     $payload = $row['payload'] ?? null;
 
     if (is_resource($payload)) {
@@ -1532,17 +1611,22 @@ it('does not duplicate facade query tracking when lifecycle events are enabled',
         'database' => ':memory:',
     ], 'regression_no_duplicate_facade_tracking');
 
-    $records = new \ArrayObject();
-    $psrLogger = new class ($records) extends AbstractLogger {
-        public function __construct(private \ArrayObject $records) {}
+    $psrLogger = new class extends AbstractLogger {
+        /** @var list<array{level:string,message:string,context:array<array-key,mixed>}> */
+        public array $records = [];
 
+        /** @throws \InvalidArgumentException */
+        #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
-            $this->records->append([
-                'level' => (string) $level,
+            if (!is_string($level)) {
+                throw new \InvalidArgumentException('Expected a string log level.');
+            }
+            $this->records[] = [
+                'level' => $level,
                 'message' => (string) $message,
                 'context' => $context,
-            ]);
+            ];
         }
     };
 
@@ -1559,8 +1643,8 @@ it('does not duplicate facade query tracking when lifecycle events are enabled',
 
     expect(DB::getQueryLog())->toHaveCount(1);
     expect(DB::profiler()->profiles())->toHaveCount(1);
-    expect($records->count())->toBe(1);
-    expect((int) (DB::telemetry()['summary']['query_count'] ?? 0))->toBe(1);
+    expect(count($psrLogger->records))->toBe(1);
+    expect(DB::telemetry()['summary']['query_count'])->toBe(1);
     expect($listenerCalls)->toBe(1);
 
     DB::disableTelemetry();
@@ -1614,7 +1698,8 @@ it('emits one final success event after retry recovery and no duplicate success 
     $table = dblayerTable('retry_events_items');
 
     $executed = 0;
-    $failed = [];
+    /** @var \ArrayObject<int,QueryFailed> $failed */
+    $failed = new \ArrayObject();
     $executing = 0;
 
     Events::listen('db.query.executing', static function () use (&$executing): void {
@@ -1649,7 +1734,7 @@ it('emits one final success event after retry recovery and no duplicate success 
     expect($failed)->toHaveCount(0);
 
     $executed = 0;
-    $failed = [];
+    $failed->exchangeArray([]);
     $executing = 0;
 
     expect(static function () use ($connection): void {
@@ -1664,7 +1749,9 @@ it('emits one final success event after retry recovery and no duplicate success 
     expect($executing)->toBe(1);
     expect($executed)->toBe(0);
     expect($failed)->toHaveCount(1);
-    expect($failed[0]->attempts)->toBe(5);
+    $event = $failed[0] ?? null;
+    Assert::assertInstanceOf(QueryFailed::class, $event);
+    expect($event->attempts)->toBe(5);
 });
 
 it('suppresses query lifecycle events inside withoutQueryEvents wrapper', function (): void {
@@ -1746,6 +1833,11 @@ it('blocks raw SQL fragments when deny policy is enabled', function (string $dri
     expect(static function () use ($connectionName): void {
         DB::table('users', $connectionName)->whereRaw('id = 1');
     })->toThrow(QueryException::class);
+
+    expect(fn(): QueryBuilder => DB::table('users', $connectionName)->select(new Expression('count(*)')))
+        ->toThrow(QueryException::class)
+        ->and(fn(): QueryBuilder => DB::table('users', $connectionName)->addSelect(new Expression('count(*)')))
+        ->toThrow(QueryException::class);
 })->with('dblayer_drivers');
 
 it('supports allowlist raw SQL policy for explicit fragments only', function (string $driver): void {
@@ -1763,11 +1855,18 @@ it('supports allowlist raw SQL policy for explicit fragments only', function (st
     expect(static function () use ($connectionName): void {
         DB::table('users', $connectionName)->whereRaw('id = ?', [1]);
         DB::table('users', $connectionName)->selectRaw('count(*) as c');
+        DB::table('users', $connectionName)->select(new Expression('count(*) as c'));
+        DB::table('users', $connectionName)->addSelect(new Expression('count(*) as c'));
     })->not->toThrow(QueryException::class);
 
     expect(static function () use ($connectionName): void {
         DB::table('users', $connectionName)->whereRaw('name = ?', ['alice']);
     })->toThrow(QueryException::class);
+
+    expect(fn(): QueryBuilder => DB::table('users', $connectionName)->select(new Expression('sum(id)')))
+        ->toThrow(QueryException::class)
+        ->and(fn(): QueryBuilder => DB::table('users', $connectionName)->addSelect(new Expression('sum(id)')))
+        ->toThrow(QueryException::class);
 })->with('dblayer_drivers');
 
 it('rejects raw SQL allowlist bypass payloads that mutate a safe fragment', function (string $driver): void {
@@ -1831,6 +1930,28 @@ it('blocks queries exceeding configured parameter-count limits', function (): vo
     })->toThrow(SecurityException::class);
 });
 
+it('treats a PHP function name as a column in ordinary where clauses', function (): void {
+    DB::addConnection(['driver' => 'sqlite', 'database' => ':memory:'], 'regression_callable_column');
+    $connection = DB::connection('regression_callable_column');
+    $connection->statement('create table callable_columns (id integer primary key, strlen text)');
+    $connection->table('callable_columns')->insert(['id' => 1, 'strlen' => 'value']);
+
+    expect($connection->table('callable_columns')->where('strlen', '=', 'value')->count())->toBe(1)
+        ->and($connection->table('callable_columns')->where(static function (QueryBuilder $query): void {
+            $query->where('id', '=', 1);
+        })->count())->toBe(1);
+});
+
+it('rejects data-only callback descriptors in security configuration', function (): void {
+    foreach (['strlen', [\DateTimeImmutable::class, 'createFromFormat']] as $limiter) {
+        expect(static fn (): ConnectionConfig => ConnectionConfig::fromArray([
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'security' => ['rate_limit_callback' => $limiter],
+        ]))->toThrow(ConnectionException::class);
+    }
+});
+
 it('supports external distributed rate limit callback configuration', function (string $driver): void {
     $connectionName = 'regression_distributed_rate_limit_' . $driver;
 
@@ -1840,6 +1961,7 @@ it('supports external distributed rate limit callback configuration', function (
             'queries_per_minute' => 0,
             'rate_limit_key' => 'distributed:' . $driver,
             'rate_limit_callback' => static function (string $identifier, array $limits): bool {
+                /** @var int $attempts */
                 static $attempts = 0;
                 $attempts++;
 
@@ -1999,4 +2121,86 @@ it('enables hardened defaults through facade helper', function (): void {
 
     expect(DB::connection('hardened_mysql')->getConfig()->securityConfig()['require_tls'] ?? null)
         ->toBeTrue();
+});
+
+it('records successful and failed profiler-only queries without a facade query log', function (): void {
+    $name = 'regression_profiler_only';
+    dblayerAddConnectionForDriver('sqlite', $name);
+    DB::disableQueryLog();
+    DB::enableProfiler();
+
+    try {
+        expect(DB::scalar('select 1', [], $name))->toBe(1);
+        expect(fn() => DB::select('select * from missing_profiler_only_table', [], $name))->toThrow(ConnectionException::class);
+        expect(DB::profiler()->profiles())->toHaveCount(2)
+            ->and(DB::getQueryLog())->toBe([]);
+    } finally {
+        DB::disableProfiler();
+    }
+});
+
+it('preserves scalar fetch-mode semantics and releases the statement after the first row', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver);
+    $connection = DB::connection();
+    $table = dblayerTable('scalar_first_row');
+    $connection->statement(sprintf('create table %s (value integer)', $table));
+    $connection->statement(sprintf('insert into %s (value) values (1), (2), (3)', $table));
+    $sql = sprintf('select value from %s where value >= ? order by value', $table);
+
+    foreach ([PDO::FETCH_ASSOC, PDO::FETCH_NUM, PDO::FETCH_BOTH] as $mode) {
+        $connection->setFetchMode($mode);
+        expect($connection->scalar($sql, [1]))->toBe(1)
+            ->and($connection->scalar($sql, [2]))->toBe(2)
+            ->and($connection->scalar($sql, [4]))->toBeNull()
+            ->and($connection->scalar($sql, [1]))->toBe(1);
+    }
+
+    $connection->setFetchMode(PDO::FETCH_ASSOC);
+    expect($connection->scalar('select null as nullable_value'))->toBeNull()
+        ->and($connection->scalar('select 0 as zero_value'))->toBe(0);
+    $connection->setFetchMode(PDO::FETCH_OBJ);
+    expect($connection->scalar($sql, [1]))->toBeNull();
+    $connection->setFetchMode(PDO::FETCH_ASSOC);
+})->with('dblayer_drivers');
+
+it('selects the scalar fetch strategy after execution observers have run', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $listener = static function (QueryExecuted $event) use ($connection): void {
+        if ($event->connection === $connection) {
+            $connection->setFetchMode(PDO::FETCH_KEY_PAIR);
+        }
+    };
+    Events::listen('db.query.executed', $listener);
+
+    try {
+        // KEY_PAIR is a fetchAll-only mode: the old scalar contract returns null
+        // when the keyed result contains no row at offset zero.
+        expect($connection->scalar('select 1 as lookup_id, 2 as lookup_value'))->toBeNull()
+            ->and($connection->getFetchMode())->toBe(PDO::FETCH_KEY_PAIR);
+    } finally {
+        Events::forget('db.query.executed', $listener);
+        $connection->setFetchMode(PDO::FETCH_ASSOC);
+    }
+    expect($connection->scalar('select 1'))->toBe(1);
+});
+
+it('retains a list result for native upsert returning with keyed PDO fetch modes', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $table = dblayerTable('returning_keyed');
+    $connection->statement(sprintf('create table %s (id integer primary key, value integer)', $table));
+    $connection->setFetchMode(PDO::FETCH_GROUP | PDO::FETCH_ASSOC);
+
+    try {
+        $rows = $connection->table($table)->upsertReturning(
+            [['id' => 7, 'value' => 12]],
+            ['id'],
+            ['value'],
+            ['id', 'value'],
+        );
+        expect($rows)->toBe([[['value' => 12]]]);
+    } finally {
+        $connection->setFetchMode(PDO::FETCH_ASSOC);
+    }
 });

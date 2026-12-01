@@ -80,6 +80,7 @@ final class Logger
 
     /**
      * Log an error message.
+     * @throws \Psr\Log\InvalidArgumentException
      */
     public function error(string $message, ?Throwable $exception = null): void
     {
@@ -134,6 +135,7 @@ final class Logger
      * @param string $sql The SQL statement
      * @param array<int|string, mixed> $bindings Bound parameters
      * @param float $time Execution time in milliseconds
+     * @throws \Psr\Log\InvalidArgumentException
      */
     public function query(string $sql, array $bindings = [], float $time = 0.0): void
     {
@@ -314,6 +316,7 @@ final class Logger
      * Write a structured log entry to the log file.
      *
      * @param array<string, mixed> $context
+     * @throws \Psr\Log\InvalidArgumentException
      */
     private function write(array $context): void
     {
@@ -340,7 +343,8 @@ final class Logger
         $payload = $context;
         $payload['message'] = $message;
 
-        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '{}';
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $json = $json === false ? '{}' : $json;
         $entry = sprintf("[%s] %s: %s\n", $timestamp, $level, $json);
         $isNewFile = !is_file($this->logFile);
 
@@ -355,6 +359,7 @@ final class Logger
 
     /**
      * @param array<string,mixed> $context
+     * @throws \Psr\Log\InvalidArgumentException
      */
     private function writeToPsrLogger(string $level, string $message, array $context): void
     {

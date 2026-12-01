@@ -30,7 +30,7 @@ it('runs core query and transaction flow on available drivers', function (string
         'qty' => 1,
     ]))->toBeTrue();
 
-    expect((int) DB::table($table)->count())->toBe(1);
+    expect(DB::table($table)->count())->toBe(1);
 
     DB::transaction(static function (Connection $connection) use ($table): void {
         $connection->table($table)
@@ -38,7 +38,7 @@ it('runs core query and transaction flow on available drivers', function (string
             ->update(['qty' => 2]);
     });
 
-    expect((int) DB::table($table)->where('id', '=', 1)->value('qty'))->toBe(2);
+    expect(dblayerTestInt(DB::table($table)->where('id', '=', 1)->value('qty')))->toBe(2);
 
     try {
         DB::transaction(static function (Connection $connection) use ($table): void {
@@ -54,7 +54,7 @@ it('runs core query and transaction flow on available drivers', function (string
         // expected rollback path
     }
 
-    expect((int) DB::table($table)->count())->toBe(1);
+    expect(DB::table($table)->count())->toBe(1);
 
     DB::statement("drop table if exists {$table}");
     DB::purge();
@@ -82,7 +82,7 @@ it('applies effective vendor-specific connection configuration', function (strin
         expect($connection->scalar("select current_setting('client_encoding')"))->toBe('UTF8')
             ->and($connection->scalar("select current_setting('search_path')"))->toBe('public');
     } elseif ($driver === 'mssql') {
-        expect((int) $connection->scalar('select 1'))->toBe(1)
+        expect(dblayerTestInt($connection->scalar('select 1')))->toBe(1)
             ->and($connection->getConfig()->toArray())->toMatchArray([
                 'encrypt' => (bool) ($config['encrypt'] ?? true),
                 'trust_server_certificate' => (bool) ($config['trust_server_certificate'] ?? false),
@@ -174,10 +174,59 @@ it('restores PostgreSQL statement_timeout before connection reuse', function ():
 
     $connection->setQueryTimeoutMs(123);
 
-    expect((string) $connection->scalar("select current_setting('statement_timeout')"))->toBe('123ms')
+    expect($connection->scalar("select current_setting('statement_timeout')"))->toBe('123ms')
         ->and($connection->resetRuntimeStateForReuse())->toBeTrue()
         ->and($connection->getQueryTimeoutMs())->toBeNull()
-        ->and((string) $connection->scalar("select current_setting('statement_timeout')"))->toBe('0');
+        ->and($connection->scalar("select current_setting('statement_timeout')"))->toBe('0');
 
     $connection->disconnect();
+});
+
+it('preserves qualified PostgreSQL scope and native transactions with server-managed startup schema', function (): void {
+    $base = dblayerRequireDriver('pgsql');
+    $port = dblayerEnvFirst(['DBLAYER_TEST_PROXY_PORT']);
+    $config = array_replace($base, ['schema_startup' => false]);
+    if ($port !== null) {
+        $config['port'] = (int) $port;
+    }
+
+    $direct = new Connection(ConnectionConfig::fromArray($base), 'direct-reference');
+    $proxy = new Connection(ConnectionConfig::fromArray($config), 'server-managed');
+    $suffix = bin2hex(random_bytes(4));
+    $schema = 'proxy_scope_' . $suffix;
+    $table = $schema . '.ledger';
+    $effects = 0;
+    try {
+        $direct->statement("create schema {$schema}");
+        $direct->statement("create table {$table} (id integer primary key, score integer not null)");
+        expect($proxy->getPdo()->getAttribute(PDO::ATTR_EMULATE_PREPARES))->toBeFalse();
+        $backend = dblayerTestInt($proxy->scalar('select pg_backend_pid()'));
+
+        for ($id = 1; $id <= 10; ++$id) {
+            $proxy->transaction(static function (Connection $active) use ($table, $id, $backend, &$effects): void {
+                $owner = dblayerTestInt($active->scalar('select pg_backend_pid()'));
+                $active->table($table)->insert(['id' => $id, 'score' => $id]);
+                $active->beginTransaction();
+                $active->table($table)->where('id', '=', $id)->update(['score' => -1]);
+                $active->rollbackTransaction();
+
+                expect(dblayerTestInt($active->table($table)->where('id', '=', $id)->value('score')))->toBe($id)
+                    ->and(dblayerTestInt($active->scalar('select pg_backend_pid()')))->toBe($owner);
+                if (getenv('DBLAYER_TEST_PROXY_MODE') === 'session') {
+                    expect($owner)->toBe($backend);
+                }
+                $active->afterCommit(static function () use (&$effects): void {
+                    ++$effects;
+                });
+            });
+            expect(dblayerTestInt($proxy->table($table)->where('id', '=', $id)->value('score')))->toBe($id);
+        }
+        expect($effects)->toBe(10)
+            ->and($proxy->transactionLevel())->toBe(0)
+            ->and($direct->table($table)->orderBy('id')->pluck('score'))->toBe(range(1, 10));
+    } finally {
+        $proxy->disconnect();
+        $direct->statement("drop schema if exists {$schema} cascade");
+        $direct->disconnect();
+    }
 });

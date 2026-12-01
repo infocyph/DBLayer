@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\DB;
+use PHPUnit\Framework\Assert;
 
 beforeEach(function (): void {
     DB::purge();
@@ -11,6 +12,90 @@ beforeEach(function (): void {
 afterEach(function (): void {
     DB::purge();
 });
+
+/**
+ * Read generated release evidence without treating failed reads or scalar JSON as a valid result.
+ *
+ * @return array<array-key,mixed>
+ */
+function dblayerReadReleaseEvidence(string $path): array
+{
+    $json = file_get_contents($path);
+    Assert::assertIsString($json);
+    $result = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+    Assert::assertIsArray($result);
+
+    return $result;
+}
+
+/**
+ * @return array<string,string>
+ * @throws \RuntimeException
+ */
+function dblayerReleasePostgresEnvironment(): array
+{
+    $config = dblayerRequireDriver('pgsql');
+    Assert::assertIsString($config['host']);
+    Assert::assertIsInt($config['port']);
+    Assert::assertIsString($config['database']);
+    Assert::assertIsString($config['username']);
+    Assert::assertIsString($config['password']);
+
+    return [
+        'DBLAYER_PERF_HOST' => $config['host'],
+        'DBLAYER_PERF_PORT' => (string) $config['port'],
+        'DBLAYER_PERF_DATABASE' => $config['database'],
+        'DBLAYER_PERF_USER' => $config['username'],
+        'DBLAYER_PERF_PASSWORD' => $config['password'],
+    ];
+}
+
+/**
+ * Validate configuration keys without normalizing or dropping invalid values.
+ *
+ * @param array<array-key,mixed> $config
+ * @return array<string,mixed>
+ */
+function dblayerStringKeyedConfig(array $config): array
+{
+    $result = [];
+    foreach ($config as $key => $value) {
+        Assert::assertIsString($key);
+        $result[$key] = $value;
+    }
+
+    return $result;
+}
+
+/** Require a real numeric database result before normalizing driver-specific types. */
+function dblayerTestInt(mixed $value): int
+{
+    Assert::assertIsNumeric($value);
+
+    return (int) $value;
+}
+
+/**
+ * Assert actual runtime types at public API boundaries, including magic dispatch.
+ * Keep the runtime contract check independent of the caller's static inference.
+ * @param class-string|'array'|'string' $type
+ */
+function dblayerAssertRuntimeType(mixed $value, string $type): void
+{
+    match ($type) {
+        'array' => Assert::assertIsArray($value),
+        'string' => Assert::assertIsString($value),
+        default => Assert::assertInstanceOf($type, $value),
+    };
+}
+
+/** Require the native process wait status without coercing invalid values. */
+function dblayerRequireWaitStatus(mixed $status): int
+{
+    Assert::assertIsInt($status);
+
+    return $status;
+}
 
 /** Remove only a test-owned path; never traverse directory symlinks. */
 function dblayerRemoveTestPath(string $path): void
@@ -23,7 +108,8 @@ function dblayerRemoveTestPath(string $path): void
     if (!is_dir($path)) {
         return;
     }
-    foreach (new FilesystemIterator($path, FilesystemIterator::SKIP_DOTS) as $entry) {
+    foreach (new FilesystemIterator($path, FilesystemIterator::SKIP_DOTS | FilesystemIterator::CURRENT_AS_FILEINFO) as $entry) {
+        Assert::assertInstanceOf(SplFileInfo::class, $entry);
         dblayerRemoveTestPath($entry->getPathname());
     }
     rmdir($path);
@@ -32,6 +118,7 @@ function dblayerRemoveTestPath(string $path): void
 /** @return array<string,array<string,mixed>> */
 function dblayerTestConnections(): array
 {
+    /** @var array<string,array<string,mixed>>|null $connections */
     static $connections = null;
     if (is_array($connections)) {
         return $connections;
@@ -55,10 +142,16 @@ function dblayerTestConnections(): array
 {
     return array_keys(dblayerTestConnections());
 }
-/** @param array<string,mixed> $overrides @return array<string,mixed> */
+/**
+ * @param array<string,mixed> $overrides
+ * @return array<string,mixed>
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \RuntimeException
+ * @throws \InvalidArgumentException
+ */
 function dblayerAddConnectionForDriver(string $driver, string $name = 'default', array $overrides = []): array
 {
-    $config = array_replace_recursive(dblayerRequireDriver($driver), $overrides);
+    $config = dblayerStringKeyedConfig(array_replace_recursive(dblayerRequireDriver($driver), $overrides));
     DB::addConnection($config, $name);
     if ($name === 'default') {
         DB::setDefaultConnection($name);
@@ -90,6 +183,9 @@ function dblayerTransientDeadlockMessage(string $driver): string
         'mysql' => 'deadlock found when trying to get lock', 'mariadb' => 'deadlock', 'pgsql' => 'deadlock detected', 'mssql' => 'transaction was deadlocked on lock resources and has been chosen as the deadlock victim', default => 'database is locked',
     };
 }
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ */
 function dblayerConnectionDriver(?string $connection = null): string
 {
     return DB::connection($connection)->getDriverName();
@@ -98,6 +194,11 @@ function dblayerTable(string $prefix): string
 {
     return strtolower($prefix . '_' . bin2hex(random_bytes(4)));
 }
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ */
 function dblayerDropTable(string $table, ?string $connection = null): void
 {
     DB::statement(sprintf('drop table if exists %s', $table), [], $connection);
@@ -106,7 +207,10 @@ function dblayerDropTable(string $table, ?string $connection = null): void
 {
     return dblayerTestConnections()[$driver] ?? null;
 }
-/** @return array<string,mixed> */
+/**
+ * @return array<string,mixed>
+ * @throws \RuntimeException
+ */
 function dblayerRequireDriver(string $driver): array
 {
     $config = dblayerConnectionConfig($driver);
@@ -183,20 +287,25 @@ function dblayerMsSqlConfigFromEnv(): ?array
 /** @return array<string,string> */
 function dblayerDsnOptions(?string $dsn): array
 {
-    if ($dsn === null || !str_contains($dsn, ':')) {
+    if ($dsn === null) {
         return [];
     }
 
-    [, $settings] = explode(':', $dsn, 2);
+    $separator = strpos($dsn, ':');
+    if ($separator === false) {
+        return [];
+    }
+
+    $settings = substr($dsn, $separator + 1);
     $options = [];
     foreach (explode(';', $settings) as $setting) {
-        if (!str_contains($setting, '=')) {
+        $separator = strpos($setting, '=');
+        if ($separator === false) {
             continue;
         }
 
-        [$key, $value] = explode('=', $setting, 2);
-        $key = strtolower(trim($key));
-        $value = trim($value);
+        $key = strtolower(trim(substr($setting, 0, $separator)));
+        $value = trim(substr($setting, $separator + 1));
         if ($key !== '' && $value !== '') {
             $options[$key] = $value;
         }
@@ -213,17 +322,17 @@ function dblayerMsSqlServer(?string $server): array
     }
 
     $server = preg_replace('/\Atcp:/i', '', $server) ?? $server;
-    if (!str_contains($server, ',')) {
+    $separator = strpos($server, ',');
+    if ($separator === false) {
         return [$server, null];
     }
 
-    [$host, $port] = explode(',', $server, 2);
-
-    return [trim($host), trim($port)];
+    return [trim(substr($server, 0, $separator)), trim(substr($server, $separator + 1))];
 }
 
 /**
  * @return array<string,array{primary:array<string,mixed>,replica:array<string,mixed>}>
+ * @throws \RuntimeException
  */
 function dblayerReplicationConnections(): array
 {
@@ -256,35 +365,8 @@ function dblayerReplicationConnections(): array
             ));
         }
 
-        $primary = dblayerDsnOptions($primaryDsn);
-        $replica = dblayerDsnOptions($replicaDsn);
-
-        if ($driver === 'mssql') {
-            [$primaryHost, $primaryPort] = dblayerMsSqlServer($primary['server'] ?? null);
-            [$replicaHost, $replicaPort] = dblayerMsSqlServer($replica['server'] ?? null);
-            $primaryConfig = array_replace($base, [
-                'host' => $primaryHost,
-                'port' => (int) ($primaryPort ?? 0),
-                'database' => $primary['database'] ?? null,
-            ]);
-            $replicaConfig = array_replace($base, [
-                'host' => $replicaHost,
-                'port' => (int) ($replicaPort ?? 0),
-                'database' => $replica['database'] ?? null,
-                'application_intent' => 'ReadOnly',
-            ]);
-        } else {
-            $primaryConfig = array_replace($base, [
-                'host' => $primary['host'] ?? null,
-                'port' => (int) ($primary['port'] ?? 0),
-                'database' => $primary['dbname'] ?? null,
-            ]);
-            $replicaConfig = array_replace($base, [
-                'host' => $replica['host'] ?? null,
-                'port' => (int) ($replica['port'] ?? 0),
-                'database' => $replica['dbname'] ?? null,
-            ]);
-        }
+        $primaryConfig = dblayerReplicationEndpoint($base, $driver, $primaryDsn, false);
+        $replicaConfig = dblayerReplicationEndpoint($base, $driver, $replicaDsn, true);
 
         if (!dblayerCanConnect($primaryConfig) || !dblayerCanConnect($replicaConfig)) {
             throw new RuntimeException(sprintf(
@@ -302,10 +384,41 @@ function dblayerReplicationConnections(): array
     return $connections;
 }
 
+/**
+ * @param array<string,mixed> $base
+ * @return array<string,mixed>
+ */
+function dblayerReplicationEndpoint(array $base, string $driver, string $dsn, bool $replica): array
+{
+    $options = dblayerDsnOptions($dsn);
+    if ($driver === 'mssql') {
+        [$host, $port] = dblayerMsSqlServer($options['server'] ?? null);
+        $config = array_replace($base, [
+            'host' => $host,
+            'port' => (int) ($port ?? 0),
+            'database' => $options['database'] ?? null,
+        ]);
+        if ($replica) {
+            $config['application_intent'] = 'ReadOnly';
+        }
+
+        return $config;
+    }
+
+    return array_replace($base, [
+        'host' => $options['host'] ?? null,
+        'port' => (int) ($options['port'] ?? 0),
+        'database' => $options['dbname'] ?? null,
+    ]);
+}
+
 /** @param array<string,mixed> $config */
 function dblayerCanConnect(array $config): bool
 {
-    $driver = (string) ($config['driver'] ?? '');
+    $driver = $config['driver'] ?? '';
+    if (!is_string($driver)) {
+        return false;
+    }
     if ($driver === 'sqlite') {
         return true;
     }
@@ -316,31 +429,50 @@ function dblayerCanConnect(array $config): bool
         return false;
     }
 
+    $host = $config['host'] ?? null;
+    $database = $config['database'] ?? null;
+    $username = $config['username'] ?? '';
+    $password = $config['password'] ?? '';
+    $port = $config['port'] ?? match ($driver) {
+        'pgsql' => 5432,
+        'mssql' => 1433,
+        default => 3306,
+    };
+    if (!is_string($host) || !is_string($database) || !is_string($username) || !is_string($password) || !is_int($port)) {
+        return false;
+    }
+
     try {
-        if (in_array($driver, ['mysql', 'mariadb'], true)) {
-            $pdo = new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $config['host'], $config['port'] ?? 3306, $config['database']), (string) ($config['username'] ?? ''), (string) ($config['password'] ?? ''), [PDO::ATTR_TIMEOUT => 1, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-            $pdo->query('select 1');
-
-            return true;
-        }
-        if ($driver === 'pgsql') {
-            $pdo = new PDO(sprintf('pgsql:host=%s;port=%d;dbname=%s;connect_timeout=1', $config['host'], $config['port'] ?? 5432, $config['database']), (string) ($config['username'] ?? ''), (string) ($config['password'] ?? ''), [PDO::ATTR_TIMEOUT => 1, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-            $pdo->query('select 1');
-
-            return true;
-        }
-        if ($driver === 'mssql') {
-            if (!in_array('sqlsrv', PDO::getAvailableDrivers(), true)) {
-                return false;
-            }
-            $dsn = sprintf('sqlsrv:Server=%s,%d;Database=%s;Encrypt=%s;TrustServerCertificate=%s;LoginTimeout=1', $config['host'], $config['port'] ?? 1433, $config['database'], !empty($config['encrypt']) ? 'yes' : 'no', !empty($config['trust_server_certificate']) ? 'yes' : 'no');
-            $pdo = new PDO($dsn, (string) ($config['username'] ?? ''), (string) ($config['password'] ?? ''), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-            $pdo->query('select 1');
-
-            return true;
-        }
+        return dblayerProbePdo($driver, $host, $port, $database, $username, $password, $config);
     } catch (Throwable) {
         return false;
+    }
+}
+
+/** @param array<string,mixed> $config */
+function dblayerProbePdo(string $driver, string $host, int $port, string $database, string $username, string $password, array $config): bool
+{
+    if (in_array($driver, ['mysql', 'mariadb'], true)) {
+        $pdo = new PDO(sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $host, $port, $database), $username, $password, [PDO::ATTR_TIMEOUT => 1, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo->query('select 1');
+
+        return true;
+    }
+    if ($driver === 'pgsql') {
+        $pdo = new PDO(sprintf('pgsql:host=%s;port=%d;dbname=%s;connect_timeout=1', $host, $port, $database), $username, $password, [PDO::ATTR_TIMEOUT => 1, PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo->query('select 1');
+
+        return true;
+    }
+    if ($driver === 'mssql') {
+        if (!in_array('sqlsrv', PDO::getAvailableDrivers(), true)) {
+            return false;
+        }
+        $dsn = sprintf('sqlsrv:Server=%s,%d;Database=%s;Encrypt=%s;TrustServerCertificate=%s;LoginTimeout=1', $host, $port, $database, !empty($config['encrypt']) ? 'yes' : 'no', !empty($config['trust_server_certificate']) ? 'yes' : 'no');
+        $pdo = new PDO($dsn, $username, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo->query('select 1');
+
+        return true;
     }
 
     return false;
@@ -350,8 +482,8 @@ function dblayerEnvFirst(array $keys): ?string
 {
     foreach ($keys as $key) {
         $value = getenv($key);
-        if ($value !== false && trim((string) $value) !== '') {
-            return trim((string) $value);
+        if ($value !== false && trim($value) !== '') {
+            return trim($value);
         }
     }
 

@@ -102,6 +102,9 @@ final class ColumnDefinition
         return $this;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function storedAs(string|Expression $expression): self
     {
         return $this->generated($expression, 'stored');
@@ -139,11 +142,17 @@ final class ColumnDefinition
         return $this;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function virtualAs(string|Expression $expression): self
     {
         return $this->generated($expression, 'virtual');
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function generated(string|Expression $expression, string $storage): self
     {
         $expression = is_string($expression) ? Expression::make($expression) : $expression;

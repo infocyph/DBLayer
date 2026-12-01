@@ -24,18 +24,27 @@ abstract class AbstractMySqlSchemaDialect extends SchemaDialect
         return ['sql' => 'SELECT 1 FROM information_schema.columns WHERE table_schema = ? AND table_name = ? AND column_name = ? LIMIT 1', 'bindings' => [$namespace ?? $database, $table, $column], 'key' => null, 'value' => null];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function compileDropForeign(string $table, string $name): string
     {
         return sprintf('ALTER TABLE %s DROP FOREIGN KEY %s', $this->wrap($table), $this->wrap($name));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function compileDropIndex(string $table, string $name): string
     {
         return sprintf('DROP INDEX %s ON %s', $this->wrap($name), $this->wrap($table));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function compileDropPrimary(string $table, ?string $name): string
     {
@@ -44,6 +53,9 @@ abstract class AbstractMySqlSchemaDialect extends SchemaDialect
         return sprintf('ALTER TABLE %s DROP PRIMARY KEY', $this->wrap($table));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function compileRenameIndex(string $table, string $from, string $to): string
     {
@@ -80,10 +92,13 @@ abstract class AbstractMySqlSchemaDialect extends SchemaDialect
         return ['sql' => 'SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_type = ?', 'bindings' => [$database, 'BASE TABLE'], 'key' => 'table_name'];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function wrap(string $identifier): string
     {
-        \Infocyph\DBLayer\Schema\Blueprint::assertIdentifier($identifier);
+        $identifier = \Infocyph\DBLayer\Schema\Blueprint::validatedIdentifier($identifier);
 
         return implode('.', array_map(static fn(string $part): string => '`' . $part . '`', explode('.', $identifier)));
     }

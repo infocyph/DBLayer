@@ -48,6 +48,9 @@ trait ConnectionStreaming
      *
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function stream(string $sql, array $bindings = [], ?int $fetchMode = null): Generator
     {
@@ -82,6 +85,8 @@ trait ConnectionStreaming
      *
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function unbufferedStream(
         string $sql,
@@ -125,6 +130,9 @@ trait ConnectionStreaming
         };
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function assertStreamGeneration(int $reuseGeneration): void
     {
         if ($reuseGeneration !== $this->runtimeReuseGeneration) {
@@ -177,10 +185,18 @@ trait ConnectionStreaming
     /**
      * @param array<int|string,mixed> $bindings
      * @return array{0:PDO|null,1:bool}
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function declarePostgresStreamCursor(string $cursor, string $sql, array $bindings): array
     {
         $finalSql = $this->prepareSqlForExecution($sql, $bindings);
+        if ($this->pretending) {
+            $this->recordPretendExecution($sql, $bindings);
+
+            return [null, false];
+        }
         $declareSql = "DECLARE {$cursor} NO SCROLL CURSOR FOR {$finalSql}";
 
         return $this->executeWithRetry(
@@ -209,7 +225,6 @@ trait ConnectionStreaming
 
                 return [$pdo, $ownsTransaction];
             },
-            static fn(): array => [null, false],
         );
     }
 
@@ -219,6 +234,9 @@ trait ConnectionStreaming
      *   request:?\Infocyph\Runwire\RequestContext,
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     private function fetchStreamRow(
         PDOStatement $statement,
@@ -260,6 +278,11 @@ trait ConnectionStreaming
      * }|null $runwireBinding
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function mysqlUnbufferedStream(
         string $sql,
@@ -304,6 +327,11 @@ trait ConnectionStreaming
      *   request:?\Infocyph\Runwire\RequestContext,
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function openStreamStatement(string $sql, array $bindings, ?array $runwireBinding): PDOStatement
     {
@@ -325,6 +353,9 @@ trait ConnectionStreaming
      * }|null $runwireBinding
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     private function postgresUnbufferedStream(
         string $sql,
@@ -429,6 +460,9 @@ trait ConnectionStreaming
     /**
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function streamFastGenerator(
         string $sql,
@@ -485,6 +519,11 @@ trait ConnectionStreaming
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function streamGenerator(
         string $sql,

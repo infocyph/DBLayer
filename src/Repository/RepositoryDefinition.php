@@ -37,6 +37,7 @@ final readonly class RepositoryDefinition
      * @param array<array-key,mixed> $casts
      * @param array<array-key,mixed> $globalScopes
      * @param array<array-key,mixed> $relations
+     * @throws InvalidArgumentException
      */
     public function __construct(
         public string $repositoryClass,
@@ -80,6 +81,7 @@ final readonly class RepositoryDefinition
         $this->relations = $this->normalizeRelations($relations);
     }
 
+    /** @throws InvalidArgumentException */
     private function assertIdentifier(string $value, string $label): void
     {
         if (trim($value) !== '') {
@@ -93,6 +95,7 @@ final readonly class RepositoryDefinition
         ));
     }
 
+    /** @throws InvalidArgumentException */
     private function assertRelationColumns(string $name, RelationDefinition $relation): void
     {
         $this->assertIdentifier($relation->parentKey, sprintf('relation [%s] parent key', $name));
@@ -115,6 +118,9 @@ final readonly class RepositoryDefinition
         }
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function compileCast(string $cast): string|AttributeCast
     {
         $normalized = strtolower(trim($cast));
@@ -133,6 +139,7 @@ final readonly class RepositoryDefinition
     /**
      * @param array<array-key,mixed> $casts
      * @return array<string,string|callable(mixed):mixed|AttributeCast>
+     * @throws InvalidArgumentException
      */
     private function normalizeCasts(array $casts): array
     {
@@ -171,6 +178,7 @@ final readonly class RepositoryDefinition
     /**
      * @param array<array-key,mixed> $columns
      * @return list<string>
+     * @throws InvalidArgumentException
      */
     private function normalizeColumns(array $columns, string $label): array
     {
@@ -209,6 +217,7 @@ final readonly class RepositoryDefinition
     /**
      * @param array<array-key,mixed> $relations
      * @return array<string,RelationDefinition>
+     * @throws InvalidArgumentException
      */
     private function normalizeRelations(array $relations): array
     {
@@ -233,6 +242,7 @@ final readonly class RepositoryDefinition
     /**
      * @param array<array-key,mixed> $scopes
      * @return array<string,callable(QueryBuilder):void>
+     * @throws InvalidArgumentException
      */
     private function normalizeScopes(array $scopes): array
     {
@@ -261,6 +271,7 @@ final readonly class RepositoryDefinition
         return $normalized;
     }
 
+    /** @throws InvalidArgumentException */
     private function validateMorphTo(string $name, RelationDefinition $relation): void
     {
         if ($relation->related !== null || $relation->morphMap === []) {
@@ -283,6 +294,7 @@ final readonly class RepositoryDefinition
         }
     }
 
+    /** @throws InvalidArgumentException */
     private function validateOneOfMany(string $name, RelationDefinition $relation): void
     {
         if ($relation->oneOfManyAggregate === null) {
@@ -314,6 +326,7 @@ final readonly class RepositoryDefinition
         }
     }
 
+    /** @throws InvalidArgumentException */
     private function validatePivot(RelationDefinition $relation): void
     {
         if ($relation->pivotTable === null) {
@@ -325,6 +338,7 @@ final readonly class RepositoryDefinition
         $this->assertIdentifier((string) $relation->pivotRelatedKey, 'pivot related key');
     }
 
+    /** @throws InvalidArgumentException */
     private function validateRelation(string $name, RelationDefinition $relation): void
     {
         $this->assertRelationColumns($name, $relation);
@@ -352,6 +366,7 @@ final readonly class RepositoryDefinition
         }
     }
 
+    /** @throws InvalidArgumentException */
     private function validateThrough(string $name, RelationDefinition $relation): void
     {
         if ($relation->through === null) {

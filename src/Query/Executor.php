@@ -56,11 +56,21 @@ final class Executor
         $this->queryLogStart = 0;
     }
 
+    /**
+     * @throws \LogicException
+     */
     public function compileSelect(QueryBuilder $query): CompiledQuery
     {
         return $this->connection->getCompiler()->compile($query->toPayload());
     }
 
+    /**
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function delete(QueryBuilder $query): int
     {
         $compiled = $this->connection->getCompiler()->compile($query->toDeletePayload());
@@ -134,7 +144,7 @@ final class Executor
         return [
             'total_queries' => $this->queryLogCount,
             'total_time' => \round($totalTime, 4),
-            'avg_time' => \round($totalTime / $count, 4),
+            'avg_time' => \round($totalTime / (float) $count, 4),
             'min_time' => \round(\min($times), 4),
             'max_time' => \round(\max($times), 4),
             'failed_queries' => \count($failed),
@@ -150,7 +160,14 @@ final class Executor
         return \array_slice($queries, 0, $limit);
     }
 
-    /** @param array<int,array<string,mixed>>|array<string,mixed> $values */
+    /**
+     * @param array<int,array<string,mixed>>|array<string,mixed> $values
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function insert(QueryBuilder $query, array $values): bool
     {
         $rows = $this->normalizeInsertValues($values);
@@ -187,6 +204,12 @@ final class Executor
      * Unsupported drivers fail explicitly; no plain INSERT fallback is used.
      *
      * @param array<int,array<string,mixed>>|array<string,mixed> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function insertIgnore(QueryBuilder $query, array $values): bool
     {
@@ -223,7 +246,15 @@ final class Executor
         return $this->runCompiledObserved($compiled)->rowCount > 0;
     }
 
-    /** @param array<int,array<string,mixed>>|array<string,mixed> $values */
+    /**
+     * @param array<int,array<string,mixed>>|array<string,mixed> $values
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function insertReturningResult(QueryBuilder $query, array $values, ?string $column = null): DriverResult
     {
         $rows = $this->normalizeInsertValues($values);
@@ -259,6 +290,7 @@ final class Executor
     /**
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function raw(string $sql, array $bindings = []): array
     {
@@ -276,7 +308,7 @@ final class Executor
             $this->logQuery($sql, $bindings, $elapsed);
 
             if ($this->dispatchEvents) {
-                $this->dispatchEvent('db.query.executed', new QueryExecuted($sql, $bindings, $elapsed * 1000, $this->connection));
+                $this->dispatchEvent('db.query.executed', new QueryExecuted($sql, $bindings, $elapsed * 1_000.0, $this->connection));
             }
 
             return $this->normalizeRows($results);
@@ -285,23 +317,37 @@ final class Executor
             $this->logQuery($sql, $bindings, $elapsed, $e->getMessage());
 
             if ($this->dispatchEvents) {
-                $this->dispatchEvent('db.query.failed', new QueryFailed($sql, $bindings, $elapsed * 1000, $this->connection, $e, 1));
+                $this->dispatchEvent('db.query.failed', new QueryFailed($sql, $bindings, $elapsed * 1_000.0, $this->connection, $e, 1));
             }
 
             throw QueryException::executionFailed($sql, $e->getMessage());
         }
     }
 
-    /** @return list<array<string,mixed>> */
+    /**
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function select(QueryBuilder $query): array
     {
         return $this->selectCompiled($this->compileSelect($query));
     }
 
-    /** @return list<array<string,mixed>> */
+    /**
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     public function selectCompiled(CompiledQuery $compiled): array
     {
-        return $this->normalizeRows($this->runCompiledObserved($compiled)->rows ?? []);
+        return $this->runCompiledObserved($compiled)->rows ?? [];
     }
 
     public function setMaxQueryLogEntries(?int $max): void
@@ -310,7 +356,10 @@ final class Executor
         $this->reconfigureQueryLogStorage();
     }
 
-    /** @param array<int|string,mixed> $bindings */
+    /**
+     * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function statement(string $sql, array $bindings = []): bool
     {
         $bindings = $this->normalizeBindings($bindings);
@@ -320,6 +369,13 @@ final class Executor
         });
     }
 
+    /**
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function truncate(QueryBuilder $query): bool
     {
         $compiled = $this->connection->getCompiler()->compile($query->toTruncatePayload());
@@ -328,7 +384,14 @@ final class Executor
         return true;
     }
 
-    /** @param array<string,mixed> $values */
+    /**
+     * @param array<string,mixed> $values
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function update(QueryBuilder $query, array $values): int
     {
         if ($values === []) {
@@ -344,6 +407,12 @@ final class Executor
      * @param array<int,array<string,mixed>>|array<string,mixed> $values
      * @param list<string> $uniqueBy
      * @param list<string>|null $update
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function upsert(QueryBuilder $query, array $values, array $uniqueBy, ?array $update = null): bool
     {
@@ -389,6 +458,12 @@ final class Executor
      * @param list<string>|null $update
      * @param list<string> $returning
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function upsertReturning(QueryBuilder $query, array $values, array $uniqueBy, ?array $update = null, array $returning = ['*']): array
     {

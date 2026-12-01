@@ -32,12 +32,14 @@ final class RepositoryMatrixPost extends TableRepository
 
     protected static string $updatedAt = 'updated_on';
 
+    #[\Override]
     protected static function casts(): array
     {
         return ['active' => 'bool'];
     }
 
     /** @return array<string,callable(QueryBuilder):void> */
+    #[\Override]
     protected static function globalScopes(): array
     {
         return [
@@ -47,7 +49,11 @@ final class RepositoryMatrixPost extends TableRepository
         ];
     }
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -80,6 +86,12 @@ final readonly class RepositoryMatrixPostData
     ) {}
 }
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ */
 function setupRepositoryEvolutionMatrix(string $driver): void
 {
     DB::setSecurityDefaults([], false);
@@ -137,7 +149,7 @@ it('keeps repository query semantics and relation features portable across drive
         'updated_on' => '2026-01-01 00:00:00',
     ]);
     $post = RepositoryMatrixPost::create(['title' => 'Published']);
-    $postKey = (int) $post['post_key'];
+    $postKey = dblayerTestInt($post['post_key']);
 
     RepositoryMatrixComment::bulkInsert([
         ['post_id' => $postKey, 'score' => 3],
@@ -151,27 +163,34 @@ it('keeps repository query semantics and relation features portable across drive
     $cursorRows = iterator_to_array(RepositoryMatrixPost::query()->cursor(), false);
     $streamRows = iterator_to_array(RepositoryMatrixPost::query()->stream(), false);
 
-    expect(RepositoryMatrixPost::query())->toBeInstanceOf(RepositoryQuery::class)
-        ->and(RepositoryMatrixPost::builder())->toBeInstanceOf(QueryBuilder::class)
-        ->and(RepositoryMatrixPost::definition()->connection)->toBe('repository_evolution_matrix')
+    \PHPUnit\Framework\Assert::assertIsArray($direct[0]);
+    \PHPUnit\Framework\Assert::assertIsArray($cursorRows[0]);
+    \PHPUnit\Framework\Assert::assertIsArray($streamRows[0]);
+    dblayerAssertRuntimeType(RepositoryMatrixPost::query(), RepositoryQuery::class);
+    dblayerAssertRuntimeType(RepositoryMatrixPost::builder(), QueryBuilder::class);
+    dblayerAssertRuntimeType($many, Collection::class);
+    expect(RepositoryMatrixPost::definition()->connection)->toBe('repository_evolution_matrix')
         ->and($direct)->toBe($fluent)
         ->and($direct)->toHaveCount(1)
         ->and($direct[0]['active'])->toBeTrue()
         ->and($found['post_key'] ?? null)->toBe($postKey)
-        ->and($many)->toBeInstanceOf(Collection::class)
         ->and($many->count())->toBe(1)
         ->and($cursorRows[0]['active'] ?? null)->toBeTrue()
         ->and($streamRows[0]['active'] ?? null)->toBeTrue()
         ->and(RepositoryMatrixPost::query()->pluck('title'))->toBe(['Published'])
         ->and(RepositoryMatrixPost::query()->map(
-            static fn(array $row): string => $row['title'],
+            static function (array $row): string {
+                \PHPUnit\Framework\Assert::assertIsString($row['title']);
+
+                return $row['title'];
+            },
         )->toArray())->toBe(['Published']);
 
     $dto = RepositoryMatrixPost::query()->firstInto(RepositoryMatrixPostData::class);
     $dtos = RepositoryMatrixPost::query()->mapInto(RepositoryMatrixPostData::class);
 
-    expect($dto)->toBeInstanceOf(RepositoryMatrixPostData::class)
-        ->and($dto?->post_key)->toBe($postKey)
+    \PHPUnit\Framework\Assert::assertInstanceOf(RepositoryMatrixPostData::class, $dto);
+    expect($dto->post_key)->toBe($postKey)
         ->and($dtos->count())->toBe(1);
 
     $aggregate = RepositoryMatrixPost::query()
@@ -184,13 +203,15 @@ it('keeps repository query semantics and relation features portable across drive
         ->withMax('comments', 'score')
         ->first();
 
+    \PHPUnit\Framework\Assert::assertIsArray($aggregate);
+    \PHPUnit\Framework\Assert::assertIsNumeric($aggregate['comments_avg_score'] ?? null);
     expect($aggregate['comments'] ?? null)->toHaveCount(2)
         ->and($aggregate['comments_count'] ?? null)->toBe(2)
         ->and($aggregate['comments_exists'] ?? null)->toBeTrue()
-        ->and((int) ($aggregate['comments_sum_score'] ?? 0))->toBe(10)
-        ->and((float) ($aggregate['comments_avg_score'] ?? 0))->toBe(5.0)
-        ->and((int) ($aggregate['comments_min_score'] ?? 0))->toBe(3)
-        ->and((int) ($aggregate['comments_max_score'] ?? 0))->toBe(7)
+        ->and(dblayerTestInt($aggregate['comments_sum_score'] ?? null))->toBe(10)
+        ->and((float) $aggregate['comments_avg_score'])->toBe(5.0)
+        ->and(dblayerTestInt($aggregate['comments_min_score'] ?? null))->toBe(3)
+        ->and(dblayerTestInt($aggregate['comments_max_score'] ?? null))->toBe(7)
         ->and(RepositoryMatrixPost::query()->whereHas('comments')->count())->toBe(1)
         ->and(RepositoryMatrixPost::query()->whereRelation('comments', 'score', '>', 5)->count())->toBe(1)
         ->and(RepositoryMatrixPost::query()->paginate()->perPage())->toBe(1)

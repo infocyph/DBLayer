@@ -5,19 +5,32 @@ declare(strict_types=1);
 use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
+use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Query\ConnectionRepository;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
+/**
+ * @param array<string,mixed> $overrides
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function dblayerBatchAConnection(array $overrides = []): Connection
 {
-    return new Connection(ConnectionConfig::fromArray(array_replace_recursive([
+    return new Connection(ConnectionConfig::fromArray(dblayerStringKeyedConfig(array_replace_recursive([
         'driver' => 'sqlite',
         'database' => ':memory:',
-    ], $overrides)), 'batch-a');
+    ], $overrides))), 'batch-a');
 }
 
+/**
+ * @param array<string,mixed> $overrides
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ */
 function dblayerBatchAPopulatedConnection(array $overrides = []): Connection
 {
     $connection = dblayerBatchAConnection($overrides);
@@ -33,9 +46,9 @@ it('rejects SQL syntax smuggled through structured aggregate identifiers', funct
         'security' => ['raw_sql_policy' => 'deny'],
     ]);
 
-    expect(fn() => $connection->table('items')->aggregate('MAX(42) FROM items --'))
+    expect(fn(): mixed => $connection->table('items')->aggregate('MAX(42) FROM items --'))
         ->toThrow(QueryException::class, 'Aggregate function must be a plain SQL function identifier')
-        ->and(fn() => $connection->table('items')->aggregate('MAX', 'value'))->not->toThrow(QueryException::class)
+        ->and(fn(): mixed => $connection->table('items')->aggregate('MAX', 'value'))->not->toThrow(QueryException::class)
         ->and($connection->table('items')->count('id'))->toBe(1);
 });
 
@@ -44,6 +57,7 @@ it('rejects tenant conflicts and hook-driven tenant reassignment', function (): 
     $connection->statement('create table items (id integer primary key, tenant_id integer, value text)');
 
     $repository = new class($connection) extends ConnectionRepository {
+        #[\Override]
         protected function table(): string
         {
             return 'items';
@@ -65,6 +79,7 @@ it('rejects tenant conflicts and hook-driven tenant reassignment', function (): 
         ->toThrow(InvalidArgumentException::class, 'Tenant-scoped write cannot assign');
 
     $cleanRepository = new class($connection) extends ConnectionRepository {
+        #[\Override]
         protected function table(): string
         {
             return 'items';
@@ -93,6 +108,7 @@ it('rejects tenant-scoped upsert contracts that can target another tenant', func
     );
 
     $repository = new class($connection) extends ConnectionRepository {
+        #[\Override]
         protected function table(): string
         {
             return 'tenant_items';
@@ -134,6 +150,7 @@ it('rejects tenant-scoped upsert contracts that can target another tenant', func
         'password' => 'unused',
     ]), 'mysql-policy');
     $mysqlRepository = new class($mysql) extends ConnectionRepository {
+        #[\Override]
         protected function table(): string
         {
             return 'tenant_items';
@@ -245,7 +262,7 @@ it('invalidates shared table data across explicit cache visibility scopes', func
         $reader->disconnect();
         $writer->disconnect();
 
-        if (is_string($database) && is_file($database)) {
+        if (is_file($database)) {
             unlink($database);
         }
     }
@@ -308,7 +325,7 @@ it('rejects cache-aware DBLayer writes inside externally owned native transactio
     try {
         expect(fn() => $connection->table('items')->where('id', '=', 1)->update(['value' => 'blocked']))
             ->toThrow(QueryException::class, 'externally owned native PDO transaction')
-            ->and($connection->table('items')->where('id', '=', 1)->first()['value'])->toBe('original');
+            ->and($connection->table('items')->where('id', '=', 1)->first()['value'] ?? null)->toBe('original');
     } finally {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -350,4 +367,63 @@ it('does not report a cooperative timeout after a completed mutation', function 
     expect($affected)->toBe(1)
         ->and($connection->hasStickyWrite())->toBeTrue()
         ->and($query->get()[0]['value'])->toBe('committed');
+});
+
+it('executes typed facade batch operations in order and rejects unsupported operation names', function (): void {
+    DB::addConnection(['driver' => 'sqlite', 'database' => ':memory:'], 'batch_contract');
+    try {
+        $results = DB::batch([
+            ['operation' => 'statement', 'sql' => 'create table batch_contract_items (id integer primary key, value text)'],
+            ['operation' => 'insert', 'sql' => 'insert into batch_contract_items (id, value) values (?, ?)', 'bindings' => [1, 'initial']],
+            ['operation' => 'update', 'sql' => 'update batch_contract_items set value = ? where id = ?', 'bindings' => ['changed', 1]],
+            ['operation' => 'scalar', 'sql' => 'select value from batch_contract_items where id = ?', 'bindings' => [1]],
+            ['operation' => 'delete', 'sql' => 'delete from batch_contract_items where id = ?', 'bindings' => [1]],
+            ['operation' => 'scalar', 'sql' => 'select count(*) from batch_contract_items'],
+        ], 'batch_contract');
+
+        expect($results)->toBe([true, true, 1, 'changed', 1, 0]);
+        expect(fn(): array => DB::batch([['operation' => 'unknown', 'sql' => 'select 1']], 'batch_contract'))
+            ->toThrow(InvalidArgumentException::class);
+    } finally {
+        DB::disconnect('batch_contract');
+    }
+});
+
+it('preserves statement execution and failure logging on the exposed executor', function (): void {
+    $connection = dblayerBatchAPopulatedConnection();
+    $executor = $connection->getExecutorInstance();
+    $executor->enableQueryLog();
+
+    expect($executor->statement('update items set value = ? where id = ?', ['observed', 1]))->toBeTrue()
+        ->and($connection->scalar('select value from items where id = ?', [1]))->toBe('observed');
+    expect(fn(): bool => $executor->statement('update missing_batch_table set value = ?', ['failure']))
+        ->toThrow(QueryException::class);
+    expect($executor->getFailedQueries())->toHaveCount(1);
+});
+
+/**
+ * A signature-compatible named callback must still not be dispatched from a string.
+ * @throws RuntimeException
+ */
+function dblayerUnexpectedNestedCallback(\Infocyph\DBLayer\Query\QueryBuilder $query): void
+{
+    throw new RuntimeException('Named callback must never run: ' . $query::class);
+}
+
+it('treats strings as raw SQL rather than callback names in subqueries and CTEs', function (): void {
+    $connection = dblayerBatchAPopulatedConnection(['security' => ['raw_sql_policy' => 'deny']]);
+    expect(fn() => $connection->query()->fromSub('strlen', 'derived'))
+        ->toThrow(QueryException::class)
+        ->and(fn() => $connection->table('items')->joinSub('strlen', 'derived', 'items.id', '=', 'derived.id'))
+        ->toThrow(QueryException::class)
+        ->and(fn() => $connection->query()->with('derived', 'strlen'))
+        ->toThrow(QueryException::class)
+        ->and(fn() => $connection->query()->withRecursive('derived', 'strlen'))
+        ->toThrow(QueryException::class)
+        ->and(fn() => $connection->table('items')->whereNested('dblayerUnexpectedNestedCallback'))
+        ->toThrow(QueryException::class, 'Nested WHERE requires a Closure or invokable object.');
+
+    expect($connection->table('items')->whereNested(static function (\Infocyph\DBLayer\Query\QueryBuilder $query): void {
+        $query->where('id', 1);
+    })->count())->toBe(1);
 });

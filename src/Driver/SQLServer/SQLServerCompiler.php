@@ -19,6 +19,9 @@ final class SQLServerCompiler extends AbstractSqlCompiler
         return $recursive ? 'WITH' : parent::compileCtePrefix(false);
     }
 
+    /**
+     * @throws \LogicException
+     */
     #[\Override]
     protected function compileFrom(QueryPayload $payload): string
     {
@@ -41,6 +44,9 @@ final class SQLServerCompiler extends AbstractSqlCompiler
         return $from . ' WITH (' . $hints . ')';
     }
 
+    /**
+     * @throws \LogicException
+     */
     #[\Override]
     protected function compileLimitOffset(QueryPayload $payload): string
     {
@@ -70,7 +76,10 @@ final class SQLServerCompiler extends AbstractSqlCompiler
         };
     }
 
-    /** @param list<string> $returning */
+    /**
+     * @param list<string> $returning
+     * @throws \LogicException
+     */
     #[\Override]
     protected function compileReturning(string $sql, array $returning): string
     {
@@ -119,6 +128,7 @@ final class SQLServerCompiler extends AbstractSqlCompiler
     /**
      * @param list<string> $uniqueBy
      * @param list<string> $update
+     * @throws \LogicException
      */
     #[\Override]
     protected function compileUpsert(string $insertSql, array $uniqueBy, array $update): string

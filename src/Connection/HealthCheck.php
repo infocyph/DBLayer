@@ -82,6 +82,7 @@ final class HealthCheck
      * Create a new health check instance.
      *
      * @param array<string,mixed> $config
+     * @throws \InvalidArgumentException
      */
     public function __construct(/**
      * Connection to monitor.
@@ -130,7 +131,7 @@ final class HealthCheck
             // Check latency threshold.
             if ($latency > $this->config['max_latency_ms']) {
                 $this->metrics['is_healthy'] = false;
-                $this->metrics['last_error'] = 'High latency: ' . round($latency, 2) . 'ms';
+                $this->metrics['last_error'] = sprintf('High latency: %sms', round($latency, 2));
 
                 return false;
             }
@@ -151,7 +152,7 @@ final class HealthCheck
 
                 if ($errorRate > $this->config['max_error_rate']) {
                     $this->metrics['is_healthy'] = false;
-                    $this->metrics['last_error'] = 'High error rate: ' . round($errorRate * 100, 2) . '%';
+                    $this->metrics['last_error'] = sprintf('High error rate: %s%%', round((float) $errorRate * 100.0, 2));
 
                     return false;
                 }
@@ -229,7 +230,7 @@ final class HealthCheck
             }
         }
 
-        $avg = array_sum($durations) / count($durations);
+        $avg = array_sum($durations) / (float) count($durations);
 
         return [
             'avg_duration' => round($avg, 4),
@@ -273,7 +274,7 @@ final class HealthCheck
             return 'unhealthy';
         }
 
-        if ($this->metrics['latency_ms'] > ($this->config['max_latency_ms'] * 0.7)) {
+        if ($this->metrics['latency_ms'] > ((float) $this->config['max_latency_ms'] * 0.7)) {
             return 'degraded';
         }
 
@@ -310,7 +311,7 @@ final class HealthCheck
             $this->samples,
             $this->sampleStart,
             $this->sampleCount,
-            (int) $this->config['sample_size'],
+            $this->config['sample_size'],
             $sample,
         );
     }
@@ -344,7 +345,7 @@ final class HealthCheck
             return [];
         }
 
-        $max = (int) $this->config['sample_size'];
+        $max = $this->config['sample_size'];
         if ($max <= 0) {
             return [];
         }

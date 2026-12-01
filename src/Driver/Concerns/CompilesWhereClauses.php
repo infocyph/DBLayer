@@ -9,25 +9,31 @@ use LogicException;
 
 trait CompilesWhereClauses
 {
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     protected function compileWhereBasic(array $where): string
     {
-        $column = $this->arrayString($where, 'column');
+        $column = $this->stringValue($where['column'] ?? null);
         if ($column === '') {
             return '';
         }
 
         return sprintf(
             '%s %s ?',
-            $this->wrapColumnIdentifier($column),
-            $this->arrayString($where, 'operator', '='),
+            $this->wrapPredicateIdentifier($column),
+            $this->compileComparisonOperator($this->stringValue($where['operator'] ?? '=', '=')),
         );
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     protected function compileWhereBetween(array $where): string
     {
-        $column = $this->arrayString($where, 'column');
+        $column = $this->stringValue($where['column'] ?? null);
         $values = $where['values'] ?? null;
         if ($column === '' || !is_array($values) || count($values) < 2) {
             return '';
@@ -35,32 +41,38 @@ trait CompilesWhereClauses
 
         return sprintf(
             '%s %sBETWEEN ? AND ?',
-            $this->wrapColumnIdentifier($column),
+            $this->wrapPredicateIdentifier($column),
             ($where['not'] ?? false) === true ? 'NOT ' : '',
         );
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     protected function compileWhereColumn(array $where): string
     {
-        $first = $this->arrayString($where, 'first');
-        $second = $this->arrayString($where, 'second');
+        $first = $this->stringValue($where['first'] ?? null);
+        $second = $this->stringValue($where['second'] ?? null);
         if ($first === '' || $second === '') {
             return '';
         }
 
         return sprintf(
             '%s %s %s',
-            $this->wrapColumnIdentifier($first),
-            $this->arrayString($where, 'operator', '='),
-            $this->wrapColumnIdentifier($second),
+            $this->wrapPredicateIdentifier($first),
+            $this->compileComparisonOperator($this->stringValue($where['operator'] ?? '=', '=')),
+            $this->wrapPredicateIdentifier($second),
         );
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     protected function compileWhereIn(array $where): string
     {
-        $column = $this->arrayString($where, 'column');
+        $column = $this->stringValue($where['column'] ?? null);
         $values = $where['values'] ?? null;
         if ($column === '' || !is_array($values)) {
             return '';
@@ -73,52 +85,71 @@ trait CompilesWhereClauses
 
         return sprintf(
             '%s %sIN (%s)',
-            $this->wrapColumnIdentifier($column),
+            $this->wrapPredicateIdentifier($column),
             $not ? 'NOT ' : '',
             implode(', ', array_fill(0, count($values), '?')),
         );
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     protected function compileWhereNull(array $where): string
     {
-        $column = $this->arrayString($where, 'column');
+        $column = $this->stringValue($where['column'] ?? null);
         if ($column === '') {
             return '';
         }
 
         return sprintf(
             '%s IS %sNULL',
-            $this->wrapColumnIdentifier($column),
+            $this->wrapPredicateIdentifier($column),
             ($where['not'] ?? false) === true ? 'NOT ' : '',
         );
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws LogicException
+     */
     protected function compileWhereRaw(array $where): string
     {
-        return $this->arrayString($where, 'sql');
+        $sql = $where['sql'] ?? null;
+        if (!is_string($sql) || trim($sql) === '') {
+            throw new LogicException('Raw WHERE requires a non-empty SQL string.');
+        }
+
+        return $sql;
     }
 
+    /**
+     * @throws \LogicException
+     */
     protected function compileWheres(QueryPayload $payload): string
     {
         $segments = [];
 
-        foreach ($payload->wheres as $where) {
-            $type = $this->arrayString($where, 'type', 'basic');
-            $segment = $this->compileWhereComponent($type, $where);
+        foreach ($payload->wheres as $index => $where) {
+            $type = $this->stringValue($where['type'] ?? 'basic', 'basic');
+            $segment = $type === 'raw'
+                ? $this->compileWhereRaw($payload->rawWhereAt($index))
+                : $this->compileWhereComponent($type, $where);
             if ($segment === '') {
                 throw new LogicException("WHERE component [{$type}] compiled to an empty expression.");
             }
 
-            $boolean = strtolower($this->arrayString($where, 'boolean', 'and')) === 'or' ? 'OR ' : 'AND ';
+            $boolean = strtolower($this->stringValue($where['boolean'] ?? 'and', 'and')) === 'or' ? 'OR ' : 'AND ';
             $segments[] = $segments === [] ? $segment : $boolean . $segment;
         }
 
         return implode(' ', $segments);
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     private function compileWhereComponent(string $type, array $where): string
     {
         return match ($type) {
@@ -127,14 +158,16 @@ trait CompilesWhereClauses
             'in' => $this->compileWhereIn($where),
             'between' => $this->compileWhereBetween($where),
             'null' => $this->compileWhereNull($where),
-            'raw' => $this->compileWhereRaw($where),
             'exists' => $this->compileWhereExists($where),
             'nested' => $this->compileWhereNested($where),
             default => throw new LogicException("Unsupported WHERE type: {$type}"),
         };
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     private function compileWhereExists(array $where): string
     {
         $query = $where['query'] ?? null;
@@ -146,7 +179,10 @@ trait CompilesWhereClauses
             . 'EXISTS (' . $this->compileChildPayload($query) . ')';
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     private function compileWhereNested(array $where): string
     {
         $query = $where['query'] ?? null;

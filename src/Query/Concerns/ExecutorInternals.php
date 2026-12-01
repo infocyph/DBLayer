@@ -65,7 +65,7 @@ trait ExecutorInternals
                 new \Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted(
                     $sql,
                     $bindings,
-                    $elapsed * 1000,
+                    $elapsed * 1_000.0,
                     $this->connection,
                 ),
             );
@@ -78,7 +78,7 @@ trait ExecutorInternals
             new \Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted(
                 $sql,
                 $bindings,
-                $elapsed * 1000,
+                $elapsed * 1_000.0,
                 $this->connection,
                 $rowCount,
             ),
@@ -106,7 +106,7 @@ trait ExecutorInternals
             new \Infocyph\DBLayer\Events\DatabaseEvents\QueryFailed(
                 $sql,
                 $bindings,
-                $elapsed * 1000,
+                $elapsed * 1_000.0,
                 $this->connection,
                 $error,
                 $attempts,
@@ -115,51 +115,17 @@ trait ExecutorInternals
     }
 
     /**
-     * Execute an affecting query (DELETE/UPDATE) with consistent instrumentation.
-     *
-     * @param list<mixed> $bindings
-     * @param callable():int $operation
-     */
-    private function executeAffecting(string $sql, array $bindings, callable $operation): int
-    {
-        return $this->executeObserved(
-            $sql,
-            $bindings,
-            $operation,
-            static fn(int $affected): int => $affected,
-        );
-    }
-
-    /**
-     * Execute an INSERT-like statement with consistent logging/event behavior.
-     *
-     * @param list<mixed> $bindings
-     */
-    private function executeInsertLike(string $sql, array $bindings, int $eventRowCount): bool
-    {
-        return $this->executeObserved(
-            $sql,
-            $bindings,
-            fn(): bool => $this->connection->insert($sql, $bindings),
-            static fn(bool $result): int => $result ? $eventRowCount : 0,
-        );
-    }
-
-    /**
      * Execute a tracked operation and emit consistent query telemetry/events.
      *
-     * @template TResult
      * @param list<mixed> $bindings
-     * @param callable():TResult $operation
-     * @param callable(TResult):(int|null) $resolveRowCount
-     * @return TResult
+     * @param callable():void $operation
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function executeObserved(
         string $sql,
         array $bindings,
         callable $operation,
-        callable $resolveRowCount,
-    ): mixed {
+    ): void {
         $this->validateBindingCount($sql, $bindings);
         $startTime = \microtime(true);
 
@@ -171,15 +137,11 @@ trait ExecutorInternals
         }
 
         try {
-            $result = $this->connection->withoutQueryEvents(
-                static fn(): mixed => $operation(),
-            );
+            $this->connection->withoutQueryEvents($operation);
             $elapsed = \microtime(true) - $startTime;
 
             $this->logQuery($sql, $bindings, $elapsed);
-            $this->emitExecutedEvent($sql, $bindings, $elapsed, $resolveRowCount($result));
-
-            return $result;
+            $this->emitExecutedEvent($sql, $bindings, $elapsed, null);
         } catch (\Throwable $e) {
             $elapsed = \microtime(true) - $startTime;
 
@@ -195,23 +157,11 @@ trait ExecutorInternals
      *
      * @param list<mixed> $bindings
      * @param callable():void $operation
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function executeStatementLike(string $sql, array $bindings, callable $operation): bool
     {
-        $this->executeObserved(
-            $sql,
-            $bindings,
-            static function () use ($operation): bool {
-                $operation();
-
-                return true;
-            },
-            static function (bool $ok): ?int {
-                unset($ok);
-
-                return null;
-            },
-        );
+        $this->executeObserved($sql, $bindings, $operation);
 
         return true;
     }
@@ -223,6 +173,13 @@ trait ExecutorInternals
      * @param list<string> $uniqueBy
      * @param list<string> $returning
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function fetchRowsByUniqueKeys(
         string $table,
@@ -277,7 +234,7 @@ trait ExecutorInternals
         $entry = [
             'sql' => $sql,
             'bindings' => $bindings,
-            'time' => \round($time * 1000, 2), // ms
+            'time' => \round($time * 1_000.0, 2), // ms
             'timestamp' => \microtime(true),
         ];
 
@@ -293,6 +250,7 @@ trait ExecutorInternals
      *
      * @param array<string,mixed> $row
      * @return positive-int
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function maxRowsPerBatch(array $row, int $additionalBindings = 0): int
     {
@@ -336,7 +294,10 @@ trait ExecutorInternals
         return $values;
     }
 
-    /** @return list<array<string,mixed>> */
+    /**
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function normalizeReturnedRows(mixed $result): array
     {
         if (!is_array($result) || !array_is_list($result)) {
@@ -452,6 +413,13 @@ trait ExecutorInternals
         return $updateAssoc;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     private function runCompiledObserved(CompiledQuery $compiled): DriverResult
     {
         try {
@@ -469,6 +437,11 @@ trait ExecutorInternals
      * @param array<string,mixed> $updateAssoc
      * @param list<string> $returning
      * @return list<array<string,mixed>>|null
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     private function runNativeUpsertReturning(
         QueryBuilder $query,
@@ -492,7 +465,7 @@ trait ExecutorInternals
             ),
         );
 
-        return $this->normalizeRows($this->runCompiledObserved($compiled)->rows ?? []);
+        return $this->runCompiledObserved($compiled)->rows ?? [];
     }
 
     /**
@@ -542,6 +515,7 @@ trait ExecutorInternals
      * Only checks "?" placeholders (named parameters are left to PDO).
      *
      * @param list<mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function validateBindingCount(string $sql, array $bindings): void
     {

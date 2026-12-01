@@ -2,11 +2,20 @@
 
 declare(strict_types=1);
 
+namespace Infocyph\DBLayer\Tests\Unit;
+
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Connection\Pool;
 use Infocyph\DBLayer\Connection\PoolManager;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
+use PDO;
+use PDOException;
+use ReflectionProperty;
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function dblayerLeasePoolManager(int $maxConnections = 2): PoolManager
 {
     $pool = new Pool([
@@ -75,9 +84,36 @@ it('rejects stale lease tokens without returning an active connection to idle st
 it('uses lease ownership for callback-scoped pooled work', function (): void {
     $manager = dblayerLeasePoolManager(1);
 
-    $result = $manager->using('default', static fn($connection): int => (int) $connection->scalar('select 42'));
+    $result = $manager->using('default', static fn($connection): int => dblayerTestInt($connection->scalar('select 42')));
 
     expect($result)->toBe(42)
         ->and($manager->getPool()->getStats()['active_connections'])->toBe(0)
         ->and($manager->getPool()->getStats()['idle_connections'])->toBe(1);
+});
+
+it('discards a lease whose native transaction state cannot be inspected', function (): void {
+    $manager = dblayerLeasePoolManager(1);
+    $lease = $manager->checkout();
+    $connection = $lease->connection();
+    $pdo = new class extends PDO {
+        public function __construct() {}
+
+        /** @throws PDOException */
+        #[\Override]
+        public function inTransaction(): bool
+        {
+            throw new PDOException('native transaction state unavailable');
+        }
+    };
+    (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
+
+    $lease->release();
+
+    expect($connection->isConnected())->toBeFalse()
+        ->and($manager->getPool()->getStats()['active_connections'])->toBe(0)
+        ->and($manager->getPool()->getStats()['idle_connections'])->toBe(0);
+
+    $replacement = $manager->checkout();
+    expect($replacement->connection())->not->toBe($connection);
+    $replacement->release();
 });

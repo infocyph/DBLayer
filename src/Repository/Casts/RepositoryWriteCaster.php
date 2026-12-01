@@ -21,6 +21,7 @@ final class RepositoryWriteCaster
      * @param array<string,mixed> $attributes
      * @param array<string,string|callable(mixed):mixed|AttributeCast> $casts
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
      */
     public static function cast(array $attributes, array $casts, Connection $connection): array
     {
@@ -101,6 +102,7 @@ final class RepositoryWriteCaster
     /**
      * @param string|callable(mixed):mixed|AttributeCast $cast
      * @param array<string,mixed> $context
+     * @throws \InvalidArgumentException
      */
     private static function value(
         mixed $value,

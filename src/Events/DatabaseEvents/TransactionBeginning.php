@@ -25,6 +25,7 @@ final readonly class TransactionBeginning
 
     /**
      * @return array{connection:string,time:float}
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function toArray(): array
     {

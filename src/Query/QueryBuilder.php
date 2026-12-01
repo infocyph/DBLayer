@@ -31,6 +31,8 @@ use Infocyph\DBLayer\Query\Core\WindowExpression;
  * - Aggregate functions
  * - Conditional clauses (when / unless)
  * - Pagination helpers (forPage / chunk / cursor / paginate / simplePaginate / cursorPaginate)
+ *
+ * @api
  */
 class QueryBuilder
 {
@@ -39,42 +41,6 @@ class QueryBuilder
     use QueryBuilderInternals;
     use QueryBuilderKeysetPagination;
     use QueryBuilderResults;
-
-    /**
-     * Allowed operators for where/having/join clauses.
-     *
-     * @var list<string>
-     */
-    private const array ALLOWED_OPERATORS = [
-        '=',
-        '!=',
-        '<>',
-        '<',
-        '>',
-        '<=',
-        '>=',
-        '<=>',
-        'like',
-        'not like',
-        'ilike',
-        'not ilike',
-        'regexp',
-        'not regexp',
-        'rlike',
-        'not rlike',
-        '~',
-        '~*',
-        '!~',
-        '!~*',
-        'similar to',
-        'not similar to',
-        'is',
-        'is not',
-        'between',
-        'not between',
-        'in',
-        'not in',
-    ];
 
     /**
      * Aggregate function definition or null.
@@ -193,6 +159,9 @@ class QueryBuilder
      */
     private array $orders = [];
 
+    /** @var array<int,array{type:'raw',sql:string,boolean:string}> */
+    private array $rawWheres = [];
+
     /**
      * Query type (e.g. "select").
      */
@@ -228,10 +197,13 @@ class QueryBuilder
 
     /**
      * Add a select column (no duplicates).
+     * @throws QueryException
      */
     public function addSelect(string|Expression $column): self
     {
-        if (is_string($column)) {
+        if ($column instanceof Expression) {
+            $this->validateRawFragment($column->getValue());
+        } else {
             $this->validateColumnIdentifier($column, true);
         }
 
@@ -244,6 +216,7 @@ class QueryBuilder
 
     /**
      * Add a selected column with a separately validated output alias.
+     * @throws QueryException
      */
     public function addSelectAs(string $column, string $alias): self
     {
@@ -262,6 +235,11 @@ class QueryBuilder
 
     /**
      * Get the average of a column.
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function avg(string $column): mixed
     {
@@ -274,6 +252,13 @@ class QueryBuilder
      * The callback receives (list<row>, pageNumber) and may return false to stop.
      *
      * @param callable(list<array<string,mixed>>,int):bool $callback
+     * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function chunk(int $count, callable $callback): bool
     {
@@ -297,6 +282,12 @@ class QueryBuilder
      *
      * @param mixed $fromId Initial cursor value for the chunk column.
      * @param callable(list<array<string,mixed>>,int):bool $callback
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function chunkById(
         int $count,
@@ -324,6 +315,11 @@ class QueryBuilder
 
     /**
      * Get the count of results (ignores LIMIT/OFFSET for correctness in pagination).
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function count(string $column = '*'): int
     {
@@ -332,6 +328,7 @@ class QueryBuilder
 
     /**
      * Add a CROSS JOIN clause.
+     * @throws QueryException
      */
     public function crossJoin(string $table): self
     {
@@ -347,6 +344,7 @@ class QueryBuilder
 
     /**
      * Add a structured CROSS JOIN alias.
+     * @throws QueryException
      */
     public function crossJoinAs(string $table, string $alias): self
     {
@@ -364,6 +362,12 @@ class QueryBuilder
 
     /**
      * Delete records.
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function delete(): int
     {
@@ -388,6 +392,11 @@ class QueryBuilder
 
     /**
      * Determine if any rows exist.
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function exists(): bool
     {
@@ -401,6 +410,11 @@ class QueryBuilder
      * rejected when unsupported instead of being silently ignored.
      *
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function explain(
         bool $analyze = false,
@@ -420,6 +434,13 @@ class QueryBuilder
      * Find a row by primary key (default: "id").
      *
      * @return array<string,mixed>|null
+     * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function find(mixed $id, string $column = 'id'): ?array
     {
@@ -432,6 +453,13 @@ class QueryBuilder
      * Execute the query and get the first result.
      *
      * @return array<string,mixed>|null
+     * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function first(): ?array
     {
@@ -443,6 +471,13 @@ class QueryBuilder
      *
      * @param callable(self):void|non-empty-string $column
      * @return array<string,mixed>|null
+     * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function firstWhere(
         string|callable $column,
@@ -456,6 +491,7 @@ class QueryBuilder
      * Apply pagination offsets based on page and per-page values.
      *
      * This mutates the current builder (like skip/take) and returns it.
+     * @throws QueryException
      */
     public function forPage(int $page, int $perPage = 15): self
     {
@@ -473,6 +509,7 @@ class QueryBuilder
 
     /**
      * Set the table.
+     * @throws QueryException
      */
     public function from(string $table): self
     {
@@ -481,6 +518,7 @@ class QueryBuilder
         $this->from = $table;
         $this->fromAlias = null;
         $this->fromSubquery = null;
+        unset($this->bindingBuckets['from']);
 
         return $this;
     }
@@ -490,12 +528,13 @@ class QueryBuilder
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function fromSub(QueryBuilder|callable|string $query, string $as, array $bindings = []): self
     {
         $this->validateColumnIdentifier($as, false);
 
-        if (\is_callable($query)) {
+        if (!is_string($query) && !$query instanceof self) {
             $builder = $this->newQuery();
             $query($builder);
             $query = $builder;
@@ -506,6 +545,7 @@ class QueryBuilder
             $this->from = null;
             $this->fromSubquery = $query;
             $this->fromAlias = $as;
+            unset($this->bindingBuckets['from']);
             $this->appendBindingBucket('from', $query->getBindings());
 
             return $this;
@@ -515,6 +555,7 @@ class QueryBuilder
         $this->from = '(' . $query . ') as ' . $as;
         $this->fromSubquery = null;
         $this->fromAlias = null;
+        unset($this->bindingBuckets['from']);
         $this->appendBindingBucket('from', $bindings);
 
         return $this;
@@ -604,6 +645,7 @@ class QueryBuilder
 
     /**
      * Add a GROUP BY clause.
+     * @throws QueryException
      */
     public function groupBy(string ...$groups): self
     {
@@ -611,13 +653,16 @@ class QueryBuilder
             $this->validateColumnIdentifier($group, false);
         }
 
-        array_push($this->groups, ...$groups);
+        foreach ($groups as $group) {
+            $this->groups[] = $group;
+        }
 
         return $this;
     }
 
     /**
      * Add a HAVING clause.
+     * @throws QueryException
      */
     public function having(
         string $column,
@@ -656,6 +701,12 @@ class QueryBuilder
      * Insert a new record (single or multiple rows).
      *
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function insert(array $values): bool
     {
@@ -676,6 +727,12 @@ class QueryBuilder
      * driver does not expose RETURNING.
      *
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function insertGetId(array $values, ?string $sequence = null): string
     {
@@ -702,6 +759,12 @@ class QueryBuilder
      * Throws when the active driver does not declare native support.
      *
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function insertIgnore(array $values): bool
     {
@@ -722,6 +785,12 @@ class QueryBuilder
      *
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
      * @return array<string,mixed>|null
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function insertReturning(array $values, ?string $column = null): ?array
     {
@@ -744,6 +813,7 @@ class QueryBuilder
 
     /**
      * Add a simple JOIN clause.
+     * @throws QueryException
      */
     public function join(
         string $table,
@@ -771,6 +841,7 @@ class QueryBuilder
 
     /**
      * Add a simple JOIN with a separately validated table alias.
+     * @throws QueryException
      */
     public function joinAs(
         string $table,
@@ -805,6 +876,7 @@ class QueryBuilder
      * The callback receives a JoinClause instance.
      *
      * @param callable(JoinClause):void $callback
+     * @throws QueryException
      */
     public function joinComplex(string $table, callable $callback, string $type = 'inner'): self
     {
@@ -825,6 +897,7 @@ class QueryBuilder
      * Add a complex JOIN with a separately validated table alias.
      *
      * @param callable(JoinClause):void $callback
+     * @throws QueryException
      */
     public function joinComplexAs(
         string $table,
@@ -850,6 +923,7 @@ class QueryBuilder
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings Bindings for a raw string subquery.
+     * @throws QueryException
      */
     public function joinSub(
         QueryBuilder|callable|string $query,
@@ -866,7 +940,7 @@ class QueryBuilder
         $operator = $this->assertValidOperator($operator);
         $type = $this->normalizeJoinType($type, false);
 
-        if (is_callable($query)) {
+        if (!is_string($query) && !$query instanceof self) {
             $builder = $this->newQuery();
             $query($builder);
             $query = $builder;
@@ -908,6 +982,7 @@ class QueryBuilder
 
     /**
      * Convenience: order by "created_at" DESC.
+     * @throws QueryException
      */
     public function latest(string $column = 'created_at'): self
     {
@@ -918,6 +993,12 @@ class QueryBuilder
      * Lazy keyset iteration alias.
      *
      * @return Generator<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function lazy(
         int $chunkSize = 1000,
@@ -930,12 +1011,16 @@ class QueryBuilder
 
     /**
      * Add a LEFT JOIN clause.
+     * @throws QueryException
      */
     public function leftJoin(string $table, string $first, string $operator, string $second): self
     {
         return $this->join($table, $first, $operator, $second, 'left');
     }
 
+    /**
+     * @throws QueryException
+     */
     public function leftJoinAs(string $table, string $alias, string $first, string $operator, string $second): self
     {
         return $this->joinAs($table, $alias, $first, $operator, $second, 'left');
@@ -946,6 +1031,7 @@ class QueryBuilder
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function leftJoinSub(
         QueryBuilder|callable|string $query,
@@ -960,6 +1046,7 @@ class QueryBuilder
 
     /**
      * Set the LIMIT.
+     * @throws QueryException
      */
     public function limit(int $limit): self
     {
@@ -984,6 +1071,11 @@ class QueryBuilder
 
     /**
      * Get the max value.
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function max(string $column): mixed
     {
@@ -992,6 +1084,11 @@ class QueryBuilder
 
     /**
      * Get the min value.
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function min(string $column): mixed
     {
@@ -1008,6 +1105,7 @@ class QueryBuilder
 
     /**
      * Set the OFFSET.
+     * @throws QueryException
      */
     public function offset(int $offset): self
     {
@@ -1022,6 +1120,7 @@ class QueryBuilder
 
     /**
      * Convenience: order by "created_at" ASC.
+     * @throws QueryException
      */
     public function oldest(string $column = 'created_at'): self
     {
@@ -1030,6 +1129,7 @@ class QueryBuilder
 
     /**
      * Add an ORDER BY clause.
+     * @throws QueryException
      */
     public function orderBy(string $column, string $direction = 'asc'): self
     {
@@ -1048,6 +1148,7 @@ class QueryBuilder
 
     /**
      * Add ORDER BY DESC.
+     * @throws QueryException
      */
     public function orderByDesc(string $column): self
     {
@@ -1058,6 +1159,7 @@ class QueryBuilder
      * Add an OR WHERE clause.
      *
      * @param callable(QueryBuilder):void|non-empty-string $column
+     * @throws QueryException
      */
     public function orWhere(string|callable $column, mixed $operator = null, mixed $value = null): self
     {
@@ -1077,6 +1179,12 @@ class QueryBuilder
      * Paginate the results with a known total.
      *
      * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function paginate(int $perPage = 15, ?int $page = null): LengthAwarePaginator
     {
@@ -1102,47 +1210,17 @@ class QueryBuilder
     }
 
     /**
-     * Pluck a single column's values from the result set.
-     *
-     * @return array<int|string,mixed>
-     */
-    public function pluck(string $column, ?string $key = null): array
-    {
-        $results = $this->get();
-        $values = [];
-
-        foreach ($results as $row) {
-            $value = $row[$column] ?? null;
-
-            if ($key === null) {
-                $values[] = $value;
-
-                continue;
-            }
-
-            if (!\array_key_exists($key, $row)) {
-                continue;
-            }
-
-            $resolvedKey = $row[$key];
-            if (!is_int($resolvedKey) && !is_string($resolvedKey)) {
-                continue;
-            }
-
-            $values[$resolvedKey] = $value;
-        }
-
-        return $values;
-    }
-
-    /**
      * Add a RIGHT JOIN clause.
+     * @throws QueryException
      */
     public function rightJoin(string $table, string $first, string $operator, string $second): self
     {
         return $this->join($table, $first, $operator, $second, 'right');
     }
 
+    /**
+     * @throws QueryException
+     */
     public function rightJoinAs(string $table, string $alias, string $first, string $operator, string $second): self
     {
         return $this->joinAs($table, $alias, $first, $operator, $second, 'right');
@@ -1153,6 +1231,7 @@ class QueryBuilder
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function rightJoinSub(
         QueryBuilder|callable|string $query,
@@ -1169,6 +1248,7 @@ class QueryBuilder
      * Add a raw select expression.
      *
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function selectRaw(string $expression, array $bindings = []): self
     {
@@ -1197,6 +1277,7 @@ class QueryBuilder
 
     /**
      * Set OFFSET (alias for offset).
+     * @throws QueryException
      */
     public function skip(int $offset): self
     {
@@ -1207,6 +1288,10 @@ class QueryBuilder
      * Stream rows lazily for this SELECT query.
      *
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function stream(?int $fetchMode = null): Generator
     {
@@ -1221,6 +1306,11 @@ class QueryBuilder
 
     /**
      * Get the sum of a column.
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function sum(string $column): mixed
     {
@@ -1229,6 +1319,7 @@ class QueryBuilder
 
     /**
      * Set the table (alias for from).
+     * @throws QueryException
      */
     public function table(string $table): self
     {
@@ -1237,6 +1328,7 @@ class QueryBuilder
 
     /**
      * Set LIMIT (alias for limit, typically used for pagination).
+     * @throws QueryException
      */
     public function take(int $limit): self
     {
@@ -1245,6 +1337,7 @@ class QueryBuilder
 
     /**
      * Build a compiler payload for DELETE.
+     * @throws \LogicException
      */
     public function toDeletePayload(): QueryPayload
     {
@@ -1260,6 +1353,7 @@ class QueryBuilder
      * @param list<string> $uniqueBy
      * @param list<string> $upsertUpdate
      * @param list<string> $returning
+     * @throws \LogicException
      */
     public function toInsertPayload(
         array $values,
@@ -1280,6 +1374,7 @@ class QueryBuilder
 
     /**
      * Explicit helper to get the SQL for the current SELECT query.
+     * @throws \LogicException
      */
     public function toSelectSql(): string
     {
@@ -1294,6 +1389,7 @@ class QueryBuilder
      * This is primarily intended for debugging/logging SELECTs.
      * Non-SELECT operations (insert/update/delete) are executed via the Executor
      * and may require additional context (e.g. values) that is not tracked here.
+     * @throws \LogicException
      */
     public function toSql(): string
     {
@@ -1302,6 +1398,7 @@ class QueryBuilder
 
     /**
      * Build a compiler payload for TRUNCATE.
+     * @throws \LogicException
      */
     public function toTruncatePayload(): QueryPayload
     {
@@ -1314,6 +1411,7 @@ class QueryBuilder
      * Build a compiler payload for UPDATE.
      *
      * @param array<string,mixed> $values
+     * @throws \LogicException
      */
     public function toUpdatePayload(array $values): QueryPayload
     {
@@ -1325,6 +1423,12 @@ class QueryBuilder
 
     /**
      * Truncate the table.
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function truncate(): bool
     {
@@ -1344,6 +1448,9 @@ class QueryBuilder
      * connection occupied until this generator is consumed or closed.
      *
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function unbufferedStream(?int $fetchMode = null, int $fetchSize = 1000): Generator
     {
@@ -1413,6 +1520,12 @@ class QueryBuilder
      * Update records.
      *
      * @param array<string,mixed> $values
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function update(array $values): int
     {
@@ -1435,6 +1548,12 @@ class QueryBuilder
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
      * @param list<string> $uniqueBy
      * @param list<string>|null $update
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function upsert(array $values, array $uniqueBy, ?array $update = null): bool
     {
@@ -1455,6 +1574,13 @@ class QueryBuilder
      * @param list<string>|null $update
      * @param list<string> $returning
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function upsertReturning(
         array $values,
@@ -1470,6 +1596,13 @@ class QueryBuilder
 
     /**
      * Get a single column value from the first result.
+     * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function value(string $column): mixed
     {
@@ -1504,6 +1637,7 @@ class QueryBuilder
      * Add a WHERE clause.
      *
      * @param callable(QueryBuilder):void|non-empty-string $column
+     * @throws QueryException
      */
     public function where(
         string|callable $column,
@@ -1513,8 +1647,8 @@ class QueryBuilder
     ): self {
         $boolean = $this->normalizeBoolean($boolean);
 
-        // Handle closure for nested where.
-        if (\is_callable($column)) {
+        // Strings are identifiers, even when they name existing PHP functions.
+        if (!is_string($column)) {
             return $this->whereNested($column, $boolean);
         }
 
@@ -1532,44 +1666,51 @@ class QueryBuilder
 
         $operator = $this->assertValidOperator($operator);
 
-        return $this->appendWhere(
-            [
-                'type' => 'basic',
-                'column' => $column,
-                'operator' => $operator,
-                'value' => $value,
-                'boolean' => $boolean,
-            ],
-            [$value],
-        );
+        $where = [
+            'type' => 'basic',
+            'column' => $column,
+            'operator' => $operator,
+            'value' => null,
+            'boolean' => $boolean,
+        ];
+        $where['value'] = $value;
+        $this->wheres[] = $where;
+        $this->bindings[] = $value;
+
+        return $this;
     }
 
     /**
      * Add a WHERE BETWEEN clause.
      *
      * @param array{0:mixed,1:mixed} $values
+     * @throws QueryException
      */
     public function whereBetween(string $column, array $values, string $boolean = 'and', bool $not = false): self
     {
         $boolean = $this->normalizeBoolean($boolean);
         $this->validateColumnIdentifier($column, false);
 
-        return $this->appendWhere(
-            [
-                'type' => 'between',
-                'column' => $column,
-                'values' => $values,
-                'boolean' => $boolean,
-                'not' => $not,
-            ],
-            $values,
-        );
+        $where = [
+            'type' => 'between',
+            'column' => $column,
+            'values' => [],
+            'boolean' => $boolean,
+            'not' => $not,
+        ];
+        $where['values'] = $values;
+        $this->wheres[] = $where;
+        $this->bindings[] = $values[0];
+        $this->bindings[] = $values[1];
+
+        return $this;
     }
 
     /**
      * Add a WHERE EXISTS clause.
      *
      * @param callable(QueryBuilder):void $callback
+     * @throws QueryException
      */
     public function whereExists(callable $callback, string $boolean = 'and', bool $not = false): self
     {
@@ -1578,46 +1719,59 @@ class QueryBuilder
         $callback($query);
         $this->containsRawFragments = $this->containsRawFragments || $query->containsRawFragments;
 
-        return $this->appendWhere(
-            [
-                'type' => 'exists',
-                'query' => $query,
-                'boolean' => $boolean,
-                'not' => $not,
-            ],
-            $query->getBindings(),
-        );
+        $this->wheres[] = [
+            'type' => 'exists',
+            'query' => $query,
+            'boolean' => $boolean,
+            'not' => $not,
+        ];
+        $childBindings = $query->getBindings();
+        if ($childBindings !== []) {
+            $this->bindings = \array_merge($this->bindings, $childBindings);
+        }
+
+        return $this;
     }
 
     /**
      * Add a WHERE IN clause.
      *
      * @param list<mixed> $values
+     * @throws QueryException
      */
     public function whereIn(string $column, array $values, string $boolean = 'and', bool $not = false): self
     {
         $boolean = $this->normalizeBoolean($boolean);
         $this->validateColumnIdentifier($column, false);
 
-        return $this->appendWhere(
-            [
-                'type' => 'in',
-                'column' => $column,
-                'values' => $values,
-                'boolean' => $boolean,
-                'not' => $not,
-            ],
-            $values,
-        );
+        $where = [
+            'type' => 'in',
+            'column' => $column,
+            'values' => [],
+            'boolean' => $boolean,
+            'not' => $not,
+        ];
+        $where['values'] = $values;
+        $this->wheres[] = $where;
+        if ($values !== []) {
+            $this->bindings = \array_merge($this->bindings, $values);
+        }
+
+        return $this;
     }
 
     /**
      * Add a nested WHERE clause.
      *
      * @param callable(QueryBuilder):void $callback
+     * @throws QueryException
      */
     public function whereNested(callable $callback, string $boolean = 'and'): self
     {
+        if (!is_object($callback)) {
+            throw QueryException::invalidParameter('callback', 'Nested WHERE requires a Closure or invokable object.');
+        }
+
         $boolean = $this->normalizeBoolean($boolean);
         $query = $this->newQuery();
         $callback($query);
@@ -1640,6 +1794,7 @@ class QueryBuilder
      * Add a WHERE BETWEEN NOT clause.
      *
      * @param array{0:mixed,1:mixed} $values
+     * @throws QueryException
      */
     public function whereNotBetween(string $column, array $values, string $boolean = 'and'): self
     {
@@ -1650,6 +1805,7 @@ class QueryBuilder
      * Add a WHERE NOT IN clause.
      *
      * @param list<mixed> $values
+     * @throws QueryException
      */
     public function whereNotIn(string $column, array $values, string $boolean = 'and'): self
     {
@@ -1658,6 +1814,7 @@ class QueryBuilder
 
     /**
      * Add a WHERE NOT NULL clause.
+     * @throws QueryException
      */
     public function whereNotNull(string $column, string $boolean = 'and'): self
     {
@@ -1666,6 +1823,7 @@ class QueryBuilder
 
     /**
      * Add a WHERE NULL clause.
+     * @throws QueryException
      */
     public function whereNull(string $column, string $boolean = 'and', bool $not = false): self
     {
@@ -1686,17 +1844,20 @@ class QueryBuilder
      * Add a raw WHERE clause.
      *
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function whereRaw(string $sql, array $bindings = [], string $boolean = 'and'): self
     {
         $boolean = $this->normalizeBoolean($boolean);
         $this->validateRawFragment($sql, $bindings);
 
-        $this->wheres[] = [
+        $raw = [
             'type' => 'raw',
             'sql' => $sql,
             'boolean' => $boolean,
         ];
+        $this->rawWheres[count($this->wheres)] = $raw;
+        $this->wheres[] = $raw;
 
         $this->bindings = \array_merge($this->bindings, $bindings);
 
@@ -1708,6 +1869,7 @@ class QueryBuilder
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function with(string $name, QueryBuilder|callable|string $query, array $bindings = []): self
     {
@@ -1719,6 +1881,7 @@ class QueryBuilder
      *
      * @param QueryBuilder|callable(QueryBuilder):void|string $query
      * @param list<mixed> $bindings
+     * @throws QueryException
      */
     public function withRecursive(string $name, QueryBuilder|callable|string $query, array $bindings = []): self
     {
@@ -1729,6 +1892,10 @@ class QueryBuilder
      * Generator alias for stream().
      *
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function yieldRows(?int $fetchMode = null): Generator
     {
@@ -1737,6 +1904,7 @@ class QueryBuilder
 
     /**
      * @param list<mixed> $bindings
+     * @psalm-param 'from'|'having'|'join'|'select'|'union' $bucket
      */
     private function appendBindingBucket(string $bucket, array $bindings): void
     {
@@ -1748,23 +1916,6 @@ class QueryBuilder
             $this->bindingBuckets[$bucket] ?? [],
             $bindings,
         );
-    }
-
-    /**
-     * @param array<string,mixed> $where
-     * @param list<mixed> $bindings
-     */
-    private function appendWhere(array $where, array $bindings = []): self
-    {
-        $this->wheres[] = $where;
-
-        if ($bindings === []) {
-            return $this;
-        }
-
-        $this->bindings = \array_merge($this->bindings, $bindings);
-
-        return $this;
     }
 
     /**
@@ -1808,6 +1959,13 @@ class QueryBuilder
 
     /**
      * @return Generator<array{0:list<array<string,mixed>>,1:int}>
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function offsetChunks(int $chunkSize): Generator
     {

@@ -94,7 +94,12 @@ final class TableQueryRepository extends Repository
         return $affected;
     }
 
-    /** Delete all rows matching a repository-aware scope. */
+    /**
+     * Delete all rows matching a repository-aware scope.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     public function deleteWhere(?callable $scope = null): int
     {
         $context = ['soft' => $this->softDeletes];
@@ -141,7 +146,15 @@ final class TableQueryRepository extends Repository
         return $this->completeMutation($affected, 'afterForceDelete', 'force_delete', $context);
     }
 
-    /** Permanently delete rows matching a repository-aware scope. */
+    /**
+     * Permanently delete rows matching a repository-aware scope.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function forceDeleteWhere(?callable $scope = null): int
     {
         $context = ['force' => true, 'bulk' => true];
@@ -165,7 +178,15 @@ final class TableQueryRepository extends Repository
         return $this->completeMutation($affected, 'afterRestore', 'restore', $context);
     }
 
-    /** Restore all matching soft-deleted rows. */
+    /**
+     * Restore all matching soft-deleted rows.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function restoreWhere(?callable $scope = null): int
     {
         if (!$this->softDeletes) {
@@ -249,6 +270,15 @@ final class TableQueryRepository extends Repository
      * @param array<string,mixed> $attributes
      * @param array<string,mixed> $values
      * @return array<string,mixed>
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
      */
     #[\Override]
     public function updateOrCreate(array $attributes, array $values = []): array
@@ -289,6 +319,12 @@ final class TableQueryRepository extends Repository
      * Update all rows matching a repository-aware scope.
      *
      * @param array<string,mixed> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function updateWhere(array $values, ?callable $scope = null): int
     {
@@ -412,6 +448,7 @@ final class TableQueryRepository extends Repository
     /**
      * @param array<string,mixed> $attributes
      * @param list<string> $allowed
+     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
      */
     private function assertAllowedAttributes(array $attributes, array $allowed, bool $creating): void
     {
@@ -430,6 +467,10 @@ final class TableQueryRepository extends Repository
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function builderWithoutSoftDeleteConstraint(): QueryBuilder
     {
         $withTrashed = $this->withTrashed;
@@ -456,6 +497,7 @@ final class TableQueryRepository extends Repository
     /**
      * @param array<array-key,mixed> $row
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
      */
     private function normalizeWriteRow(array $row): array
     {
@@ -475,6 +517,7 @@ final class TableQueryRepository extends Repository
     /**
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
      */
     private function prepareCreateAttributes(array $attributes): array
     {
@@ -496,6 +539,7 @@ final class TableQueryRepository extends Repository
     /**
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
      */
     private function prepareUpdateAttributes(array $attributes): array
     {
@@ -513,6 +557,7 @@ final class TableQueryRepository extends Repository
      * @param list<string> $columns
      * @param list<string> $uniqueBy
      * @return list<string>|null
+     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
      */
     private function prepareUpsertUpdateColumns(
         ?array $requested,

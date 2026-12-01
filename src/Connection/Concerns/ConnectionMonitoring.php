@@ -25,6 +25,11 @@ trait ConnectionMonitoring
      *
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \InvalidArgumentException
+     * @throws \Throwable
      */
     public function explain(
         string $sql,
@@ -64,7 +69,7 @@ trait ConnectionMonitoring
         if ($analyze && $this->driver->getName() === 'mysql' && !$this->pretending) {
             $resolvedVersion = $this->getPdo()->getAttribute(PDO::ATTR_SERVER_VERSION);
 
-            if (is_string($resolvedVersion) || is_int($resolvedVersion) || is_float($resolvedVersion)) {
+            if (is_string($resolvedVersion) || is_int($resolvedVersion)) {
                 $serverVersion = (string) $resolvedVersion;
             }
         }
@@ -84,6 +89,9 @@ trait ConnectionMonitoring
         ));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function monitor(): DatabaseMonitor
     {
         return new DatabaseMonitor($this);

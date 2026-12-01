@@ -21,6 +21,7 @@ final class CursorCodec
     /**
      * @param list<array{column:string,direction:string}> $expectedOrders
      * @return array{direction:string,values:list<bool|float|int|string>}
+     * @throws QueryException
      */
     public static function decode(
         string $cursor,
@@ -60,6 +61,7 @@ final class CursorCodec
     /**
      * @param list<array{column:string,direction:string}> $orders
      * @param list<bool|float|int|string> $values
+     * @throws QueryException
      */
     public static function encode(
         array $orders,
@@ -95,17 +97,19 @@ final class CursorCodec
             throw QueryException::invalidParameter('cursor', 'Cursor values cannot be encoded safely.');
         }
 
-        $payload = self::base64UrlEncode($json);
-
-        if ($signingKey === null) {
-            return $payload;
+        $token = self::base64UrlEncode($json);
+        if ($signingKey !== null) {
+            $token .= '.' . self::base64UrlEncode(hash_hmac('sha256', $token, $signingKey, true));
         }
 
-        return $payload . '.' . self::base64UrlEncode(
-            hash_hmac('sha256', $payload, $signingKey, true),
-        );
+        if (strlen($token) > self::MAX_CURSOR_BYTES) {
+            throw QueryException::invalidParameter('cursor', 'Cursor exceeds the maximum size.');
+        }
+
+        return $token;
     }
 
+    /** @throws QueryException */
     private static function assertDirection(string $direction): void
     {
         if (!in_array($direction, ['next', 'previous'], true)) {
@@ -116,6 +120,7 @@ final class CursorCodec
     /**
      * @param array<mixed,mixed> $decoded
      * @param list<array{column:string,direction:string}> $expectedOrders
+     * @throws QueryException
      */
     private static function assertEncodedOrders(array $decoded, array $expectedOrders): void
     {
@@ -132,7 +137,10 @@ final class CursorCodec
         }
     }
 
-    /** @param list<bool|float|int|string> $values */
+    /**
+     * @param list<bool|float|int|string> $values
+     * @throws QueryException
+     */
     private static function assertFiniteValues(array $values): void
     {
         foreach ($values as $value) {
@@ -144,6 +152,7 @@ final class CursorCodec
 
     /**
      * @param list<array{column:string,direction:string}> $orders
+     * @throws QueryException
      */
     private static function assertOrders(array $orders): void
     {
@@ -164,6 +173,7 @@ final class CursorCodec
         }
     }
 
+    /** @throws QueryException */
     private static function base64UrlDecode(string $value): string
     {
         if ($value === '' || preg_match('/^[A-Za-z0-9_-]+$/D', $value) !== 1) {
@@ -190,6 +200,7 @@ final class CursorCodec
 
     /**
      * @param array<mixed,mixed> $decoded
+     * @throws QueryException
      */
     private static function decodeDirection(array $decoded): string
     {
@@ -205,6 +216,7 @@ final class CursorCodec
 
     /**
      * @return array<mixed,mixed>
+     * @throws QueryException
      */
     private static function decodePayload(string $payload): array
     {
@@ -229,6 +241,7 @@ final class CursorCodec
     /**
      * @param array<mixed,mixed> $decoded
      * @return list<bool|float|int|string>
+     * @throws QueryException
      */
     private static function decodeValues(array $decoded, int $expectedCount): array
     {
@@ -258,6 +271,7 @@ final class CursorCodec
 
     /**
      * @return array{0:string,1:string|null}
+     * @throws QueryException
      */
     private static function splitToken(string $cursor): array
     {
@@ -270,6 +284,7 @@ final class CursorCodec
         return [$parts[0], $parts[1] ?? null];
     }
 
+    /** @throws QueryException */
     private static function verifySignature(
         string $payload,
         ?string $signature,

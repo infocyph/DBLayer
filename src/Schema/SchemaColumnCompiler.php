@@ -21,6 +21,9 @@ final readonly class SchemaColumnCompiler
         $this->dialect = is_string($dialect) ? SchemaDialectRegistry::resolve($dialect) : $dialect;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileType(ColumnDefinition $column): string
     {
         if ($column->autoIncrement && $this->dialect->isPostgreSql()) {
@@ -58,6 +61,9 @@ final readonly class SchemaColumnCompiler
         return $literals[(int) $value];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function choiceConstraint(ColumnDefinition $column): string
     {
         if ($column->type !== 'enum' || $this->dialect->isMySqlFamily()) {
@@ -67,6 +73,9 @@ final readonly class SchemaColumnCompiler
         return sprintf(' CHECK (%s IN (%s))', $this->wrap($column->name), $this->quoteChoices($column));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function choiceType(ColumnDefinition $column, bool $set): string
     {
         if ($column->allowedValues === []) {
@@ -84,6 +93,9 @@ final readonly class SchemaColumnCompiler
         };
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function currentOnUpdate(ColumnDefinition $column): string
     {
         if (!$column->useCurrentOnUpdate) {
@@ -103,6 +115,9 @@ final readonly class SchemaColumnCompiler
         return $default === null ? '' : ' DEFAULT ' . $default;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function generated(ColumnDefinition $column): string
     {
         if ($column->generatedExpression === null || $column->generatedStorage === null) {
@@ -134,6 +149,9 @@ final readonly class SchemaColumnCompiler
         return $types[$column->type] ?? ['tinyInteger' => 'SMALLINT'][$column->type] ?? 'INTEGER';
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function isSqliteAutoIncrement(ColumnDefinition $column): bool
     {
         if (!$column->autoIncrement || !$this->dialect->isSqlite()) {
@@ -211,6 +229,9 @@ final readonly class SchemaColumnCompiler
         };
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function spatialType(ColumnDefinition $column, bool $geography): string
     {
         if ($this->dialect->isSqlite() || ($geography && $this->dialect->isMySqlFamily())) {
@@ -291,6 +312,9 @@ final readonly class SchemaColumnCompiler
         };
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function validateAutoIncrement(ColumnDefinition $column): void
     {
         if ($column->autoIncrement && !in_array($column->type, ['tinyInteger', 'smallInteger', 'mediumInteger', 'integer', 'bigInteger'], true)) {
@@ -298,6 +322,9 @@ final readonly class SchemaColumnCompiler
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function validateTemporalModifiers(ColumnDefinition $column): void
     {
         if (($column->useCurrent || $column->useCurrentOnUpdate) && !in_array($column->type, ['dateTime', 'dateTimeTz', 'timestamp', 'timestampTz'], true)) {
@@ -305,6 +332,9 @@ final readonly class SchemaColumnCompiler
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function vectorType(ColumnDefinition $column): string
     {
         if (!$this->dialect->isPostgreSql()) {
@@ -314,6 +344,9 @@ final readonly class SchemaColumnCompiler
         return sprintf('VECTOR(%d)', $column->dimensions ?? throw SchemaException::invalid('Vector dimensions are required.'));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function wrap(string $identifier): string
     {
         return $this->dialect->wrap($identifier);

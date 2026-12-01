@@ -13,6 +13,11 @@ use Infocyph\DBLayer\Connection\Pool;
 use Infocyph\DBLayer\Connection\PoolManager;
 use PhpBench\Attributes as Bench;
 
+/**
+ * PHPBench-discovered benchmark entry point.
+ *
+ * @api
+ */
 #[Bench\BeforeMethods(['setUpBeforeSubject'])]
 #[Bench\Iterations(8)]
 #[Bench\Revs(100)]
@@ -33,11 +38,23 @@ final class RuntimeLifecycleBench
 
     private static ?PoolManager $poolManager = null;
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function benchConstructConnection(): void
     {
         new Connection(self::config(), 'construct');
     }
 
+    /**
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function benchInstanceQueryCacheHit(): void
     {
         self::cachedConnection()
@@ -48,6 +65,15 @@ final class RuntimeLifecycleBench
             ->get();
     }
 
+    /**
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function benchInstanceQueryCacheMiss(): void
     {
         self::cachedConnection()
@@ -58,6 +84,14 @@ final class RuntimeLifecycleBench
             ->get();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     public function benchOpenUseDisconnect(): void
     {
         $connection = new Connection(self::config(), 'open-use-disconnect');
@@ -65,12 +99,24 @@ final class RuntimeLifecycleBench
         $connection->disconnect();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     public function benchPoolCheckoutRelease(): void
     {
         $lease = self::poolManager()->checkout();
         $lease->release();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     public function benchPoolCheckoutSelectRelease(): void
     {
         $lease = self::poolManager()->checkout();
@@ -78,6 +124,14 @@ final class RuntimeLifecycleBench
         $lease->release();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     public function benchPoolPreparedStatementReuse(): void
     {
         $lease = self::poolManager()->checkout();
@@ -85,6 +139,11 @@ final class RuntimeLifecycleBench
         $lease->release();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \Throwable
+     */
     public function benchPoolUsingSelect(): void
     {
         self::poolManager()->using(
@@ -93,16 +152,41 @@ final class RuntimeLifecycleBench
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     public function benchWarmDedicatedSelect(): void
     {
         self::dedicatedConnection()->scalar('select 1');
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     public function benchWarmPreparedStatementReuse(): void
     {
         self::dedicatedConnection()->scalar('select ? as value', [42]);
     }
 
+    /**
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function setUpBeforeSubject(): void
     {
         if (self::$initialized) {

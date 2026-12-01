@@ -16,6 +16,7 @@ final class QueryFailureBridge
      * @param array<string,Connection> $connections
      * @param list<callable(array<string,mixed>):void> $listeners
      * @param callable(array<string,mixed>):void $appendQueryLog
+     * @throws \Psr\Log\InvalidArgumentException
      */
     public static function handle(
         QueryFailed $event,
@@ -49,9 +50,9 @@ final class QueryFailureBridge
             );
         }
 
-        $payload = self::payload($event, $connections);
-
-        QueryBridgeSupport::dispatchPayload($listeners, $loggingQueries, $appendQueryLog, $payload);
+        if ($loggingQueries || $listeners !== []) {
+            QueryBridgeSupport::dispatchPayload($listeners, $loggingQueries, $appendQueryLog, self::payload($event, $connections));
+        }
     }
 
     /**

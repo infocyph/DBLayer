@@ -28,22 +28,31 @@ final class SQLiteSchemaDialect extends SchemaDialect
         return ['sql' => $sql, 'bindings' => [], 'key' => 'name', 'value' => $column];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
-    public function compileDropForeign(string $table, string $name): string
+    public function compileDropForeign(string $table, string $name): never
     {
         unset($table, $name);
         $this->unsupported('drop foreign key');
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
-    public function compileDropPrimary(string $table, ?string $name): string
+    public function compileDropPrimary(string $table, ?string $name): never
     {
         unset($table, $name);
         $this->unsupported('drop primary key');
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
-    public function compileRenameIndex(string $table, string $from, string $to): string
+    public function compileRenameIndex(string $table, string $from, string $to): never
     {
         unset($table, $from, $to);
         $this->unsupported('rename index');

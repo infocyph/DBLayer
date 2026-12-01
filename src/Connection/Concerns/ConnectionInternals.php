@@ -45,6 +45,9 @@ trait ConnectionInternals
      * Fail fast at a cache/stream/runtime checkpoint.
      *
      * @internal Used by DBLayer-owned higher-level execution paths.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function assertQueryCheckpoint(float $startedAt): void
     {
@@ -68,17 +71,33 @@ trait ConnectionInternals
      */
     public function disconnect(): void
     {
-        if ($this->pdo?->inTransaction() === true) {
-            try {
-                $this->pdo->rollBack();
-            } catch (Throwable) {
-                // The handle is discarded below; transaction outcome is uncertain.
-            }
-        }
-
+        // Retain both handles until their owning properties and cached statements
+        // have been detached. PDO_SQLSRV can throw during native destruction.
+        $handles = [$this->pdo, $this->readPdo];
+        $statements = $this->statementCache;
         $this->pdo = null;
         $this->readPdo = null;
         $this->clearStatementCache();
+        foreach (['write', 'read'] as $bucket) {
+            while (($statement = array_pop($statements[$bucket])) !== null) {
+                try {
+                    try {
+                        $statement->closeCursor();
+                    } finally {
+                        unset($statement);
+                    }
+                } catch (Throwable) {
+                    // Neither cursor close nor statement destruction may prevent handle disposal.
+                }
+            }
+        }
+        foreach ([0, 1] as $index) {
+            try {
+                $this->releaseNativeHandle($handles[$index]);
+            } catch (Throwable) {
+                // Failed rollback or native close must not mask the transaction failure.
+            }
+        }
         $this->replicaSelector->reset();
         $this->recordsModified = false;
         $this->transactionManager = null;
@@ -92,6 +111,8 @@ trait ConnectionInternals
 
     /**
      * Get read PDO connection (for read/write splitting).
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function getReadPdo(): PDO
     {
@@ -134,6 +155,8 @@ trait ConnectionInternals
      * Direct Connection users remain independent from the process-static DB
      * facade. A private memory cache is created only when cacheFor() is used
      * without an explicitly supplied shared CacheLayer backend.
+     * @throws \LogicException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      */
     public function queryCache(): CacheInterface
     {
@@ -210,17 +233,7 @@ trait ConnectionInternals
         $parts = [];
 
         foreach ($context as $key => $value) {
-            $normalized = $this->normalizeCommentValue($value);
-
-            if ($normalized === '') {
-                continue;
-            }
-
-            $parts[] = $key . '=' . $normalized;
-        }
-
-        if ($parts === []) {
-            return $sql;
+            $parts[] = $key . '=' . $value;
         }
 
         $payload = implode(' ', $parts);
@@ -232,11 +245,26 @@ trait ConnectionInternals
             $payload = substr($payload, 0, $payloadBudget);
         }
 
-        return '/* ' . $marker . $payload . ' */ ' . $sql;
+        // Validate and emit only fixed-alphabet bytes after truncation, never
+        // caller-owned SQL text. Invalid metadata leaves the original SQL intact.
+        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:@/= -';
+        $comment = '';
+        $length = strlen($payload);
+        for ($index = 0; $index < $length; $index++) {
+            $position = strpos($alphabet, $payload[$index]);
+            if ($position === false) {
+                return $sql;
+            }
+            $comment .= $alphabet[$position];
+        }
+
+        return '/* ' . $marker . $comment . ' */ ' . $sql;
     }
 
     /**
      * Apply best-effort read-only transaction mode for current transaction.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function applyReadOnlyTransactionMode(): void
     {
@@ -257,6 +285,7 @@ trait ConnectionInternals
 
     /**
      * Fail fast when cooperative cancellation requests query abort.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function assertNotCancelled(): void
     {
@@ -265,6 +294,7 @@ trait ConnectionInternals
 
     /**
      * Fail when active timeout/deadline budgets are exceeded.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function assertWithinQueryBudget(float $startedAt): void
     {
@@ -290,14 +320,12 @@ trait ConnectionInternals
     {
         if ($isWrite) {
             $this->statementCache['write'] = [];
-            $this->statementCacheLru['write'] = [];
             $this->statementCachePdoIds['write'] = null;
 
             return;
         }
 
         $this->statementCache['read'] = [];
-        $this->statementCacheLru['read'] = [];
         $this->statementCachePdoIds['read'] = null;
     }
 
@@ -312,6 +340,8 @@ trait ConnectionInternals
 
     /**
      * Establish write database connection via the driver.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function connect(): void
     {
@@ -337,6 +367,7 @@ trait ConnectionInternals
 
     /**
      * Establish read replica connection via the driver.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function connectRead(): void
     {
@@ -390,6 +421,8 @@ trait ConnectionInternals
      * Build one read-replica PDO from an override config fragment.
      *
      * @param array<string,mixed> $readConfig
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function createReadReplicaPdo(array $readConfig): PDO
     {
@@ -472,6 +505,7 @@ trait ConnectionInternals
 
     /**
      * @param array{queries_per_second:int,queries_per_minute:int} $limits
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     private function enforceCustomRateLimiter(
         mixed $customLimiter,
@@ -480,7 +514,7 @@ trait ConnectionInternals
         int $perSecond,
         int $perMinute,
     ): bool {
-        if (!is_callable($customLimiter)) {
+        if (!is_object($customLimiter) || !is_callable($customLimiter)) {
             return false;
         }
 
@@ -500,6 +534,8 @@ trait ConnectionInternals
      * Apply configured query-rate limits when limits are enabled for this connection.
      *
      * @param array<string,mixed> $securityConfig
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function enforceRateLimitIfConfigured(array $securityConfig): void
     {
@@ -535,11 +571,10 @@ trait ConnectionInternals
     {
         $bucket = $isWrite ? 'write' : 'read';
 
-        while (\count($this->statementCacheLru[$bucket]) > $maxSize) {
-            $oldest = array_shift($this->statementCacheLru[$bucket]);
-
-            if (!is_string($oldest)) {
-                continue;
+        while (\count($this->statementCache[$bucket]) > $maxSize) {
+            $oldest = array_key_first($this->statementCache[$bucket]);
+            if ($oldest === null) {
+                break;
             }
 
             unset($this->statementCache[$bucket][$oldest]);
@@ -550,6 +585,7 @@ trait ConnectionInternals
      * Bind values and execute an already-prepared statement.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Throwable
      */
     private function executePreparedStatement(PDOStatement $statement, array $bindings): PDOStatement
     {
@@ -628,6 +664,10 @@ trait ConnectionInternals
 
     /**
      * Decide which connection to reconnect based on the PDO instance.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function handleReconnectForPdo(PDO $pdo): void
     {
@@ -643,7 +683,7 @@ trait ConnectionInternals
      */
     private function hasResourceBindings(array $bindings): bool
     {
-        return array_any($bindings, fn($value) => is_resource($value));
+        return array_any($bindings, static fn($value) => is_resource($value));
     }
 
     /**
@@ -716,7 +756,7 @@ trait ConnectionInternals
     /**
      * Normalize query comment context values to safe key/value pairs.
      *
-     * @param array<string,mixed> $context
+     * @param array<array-key,mixed> $context
      * @return array<string,string>
      */
     private function normalizeCommentContext(array $context): array
@@ -768,6 +808,8 @@ trait ConnectionInternals
      * Validate policy controls and apply the configured query comment.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function prepareSqlForExecution(
         string $sql,
@@ -801,12 +843,10 @@ trait ConnectionInternals
         bool $isWrite,
         ?string $cacheFingerprintSql = null,
     ): PDOStatement {
-        $maxSize = $this->config->statementCacheSize();
-
         if (
             !$this->config->shouldUseStatementCache()
-            || $maxSize <= 0
-            || $this->getTransactionManager()->level($this) > 0
+            || ($maxSize = $this->config->statementCacheSize()) <= 0
+            || $this->managedTransactionLevel() > 0
             || $this->hasResourceBindings($bindings)
         ) {
             return $pdo->prepare($sql);
@@ -814,7 +854,7 @@ trait ConnectionInternals
 
         $this->syncStatementCachePdoBucket($isWrite, $pdo);
         $stableSql = $cacheFingerprintSql ?? $this->stripLeadingCommentPrefix($sql);
-        $fingerprint = sha1((string) $stableSql);
+        $fingerprint = hash('sha256', $stableSql);
         $bucket = $isWrite ? 'write' : 'read';
         $cached = $this->statementCache[$bucket][$fingerprint] ?? null;
 
@@ -827,14 +867,14 @@ trait ConnectionInternals
             }
 
             $cached->closeCursor();
-            $this->touchStatementCacheEntry($isWrite, $fingerprint);
+            unset($this->statementCache[$bucket][$fingerprint]);
+            $this->statementCache[$bucket][$fingerprint] = $cached;
 
             return $cached;
         }
 
         $statement = $pdo->prepare($sql);
         $this->statementCache[$bucket][$fingerprint] = $statement;
-        $this->touchStatementCacheEntry($isWrite, $fingerprint);
         $this->evictStatementCacheIfNeeded($isWrite, $maxSize);
 
         return $statement;
@@ -863,6 +903,17 @@ trait ConnectionInternals
     }
 
     /**
+     * Record an inert execution without allocating a native operation callback.
+     * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
+    private function recordPretendExecution(string $sql, array $bindings): void
+    {
+        $this->assertNotCancelled();
+        $this->recordPretend($sql, $bindings);
+    }
+
+    /**
      * Record query statistics based on read/write classification.
      */
     private function recordQuery(bool $isWrite): void
@@ -885,15 +936,21 @@ trait ConnectionInternals
     }
 
     /**
-     * Register one connection lifecycle hook.
+     * Roll back an active detached handle and always release native ownership.
+     * PDO_SQLSRV may also throw during destruction after transport failure.
+     *
+     * @param-out null $handle
+     * @throws PDOException
      */
-    private function registerLifecycleHook(string $name, callable $hook): void
+    private function releaseNativeHandle(?PDO &$handle): void
     {
-        if (!isset($this->lifecycleHooks[$name])) {
-            return;
+        try {
+            if ($handle?->inTransaction() === true) {
+                $handle->rollBack();
+            }
+        } finally {
+            $handle = null;
         }
-
-        $this->lifecycleHooks[$name][] = $hook;
     }
 
     /**
@@ -907,7 +964,7 @@ trait ConnectionInternals
             return $deadlineAt;
         }
 
-        $relativeDeadline = $startedAt + ($this->queryTimeoutMs / 1_000.0);
+        $relativeDeadline = $startedAt + ((float) $this->queryTimeoutMs / 1_000.0);
 
         if ($deadlineAt === null) {
             return $relativeDeadline;
@@ -920,6 +977,7 @@ trait ConnectionInternals
      * Resolve logical rate-limit identifier for this connection.
      *
      * @param array<string,mixed> $securityConfig
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function resolveRateLimitIdentifier(array $securityConfig): string
     {
@@ -931,7 +989,8 @@ trait ConnectionInternals
         $rawHost = $this->config->get('host');
         $host = is_string($rawHost) && $rawHost !== '' ? $rawHost : 'local';
         $database = $this->config->getDatabase();
-        $pid = (string) (\getmypid() ?: '0');
+        $pid = \getmypid();
+        $pid = $pid === false ? '0' : (string) $pid;
 
         return strtolower(
             implode(':', [
@@ -968,6 +1027,8 @@ trait ConnectionInternals
 
     /**
      * Resolve effective write connection config with optional write overrides.
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function resolveWriteConnectionConfig(): ConnectionConfig
     {
@@ -989,6 +1050,10 @@ trait ConnectionInternals
      * @param array<int|string,mixed> $bindings
      * @param callable(PDO):TResult $operation
      * @return array{0:TResult,1:int|null}
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function runRetryableOperation(
         string $sql,
@@ -1010,8 +1075,10 @@ trait ConnectionInternals
             $attempt++;
             $attemptsUsed = $attempt;
 
-            $this->assertNotCancelled();
-            $this->assertWithinQueryBudget($start);
+            if ($this->queryBudgetActive) {
+                $this->assertNotCancelled();
+                $this->assertWithinQueryBudget($start);
+            }
 
             try {
                 $result = $operation($pdo);
@@ -1037,6 +1104,7 @@ trait ConnectionInternals
      * Execute a prepared statement on a given PDO instance.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Throwable
      */
     private function runStatement(
         PDO $pdo,
@@ -1116,7 +1184,7 @@ trait ConnectionInternals
      */
     private function shouldUseWritePdoForRead(): bool
     {
-        if ($this->getTransactionManager()->level($this) > 0) {
+        if ($this->managedTransactionLevel() > 0) {
             return true;
         }
 
@@ -1171,24 +1239,5 @@ trait ConnectionInternals
 
         $this->clearStatementCacheBucket($isWrite);
         $this->statementCachePdoIds[$bucket] = $id;
-    }
-
-    /**
-     * Update LRU order for one cached statement entry.
-     */
-    private function touchStatementCacheEntry(bool $isWrite, string $fingerprint): void
-    {
-        $bucket = $isWrite ? 'write' : 'read';
-        $current = $this->statementCacheLru[$bucket];
-        $filtered = [];
-
-        foreach ($current as $entry) {
-            if ($entry !== $fingerprint) {
-                $filtered[] = $entry;
-            }
-        }
-
-        $filtered[] = $fingerprint;
-        $this->statementCacheLru[$bucket] = $filtered;
     }
 }

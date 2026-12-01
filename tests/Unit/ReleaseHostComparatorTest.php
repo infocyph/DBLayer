@@ -2,8 +2,12 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\Assert;
 use Symfony\Component\Process\Process;
 
+/**
+ * @return array{schema_version:int,workload:string,revision:string,duration_seconds:int,warmup_seconds:int,trials:int,concurrencies:list<int>,environment:array<string,string>,runs:list<array<string,int>>}
+ */
 function dblayerValidReleaseEvidence(): array
 {
     $runs = [];
@@ -29,6 +33,16 @@ function dblayerValidReleaseEvidence(): array
     ];
 }
 
+/**
+ * @param array<string,mixed> $baseline
+ * @param array<string,mixed> $candidate
+ * @return array{?int,?array<array-key,mixed>,string}
+ * @throws \Symfony\Component\Process\Exception\LogicException
+ * @throws \Symfony\Component\Process\Exception\ProcessStartFailedException
+ * @throws \Symfony\Component\Process\Exception\RuntimeException
+ * @throws \Symfony\Component\Process\Exception\ProcessTimedOutException
+ * @throws \Symfony\Component\Process\Exception\ProcessSignaledException
+ */
 function dblayerCompareReleaseEvidence(array $baseline, array $candidate, ?string $rawCandidate = null): array
 {
     $directory = sys_get_temp_dir() . '/dblayer-evidence-' . bin2hex(random_bytes(6));
@@ -44,11 +58,12 @@ function dblayerCompareReleaseEvidence(array $baseline, array $candidate, ?strin
         ]);
         $process->run();
         $result = is_file($directory . '/comparison.json')
-            ? json_decode(file_get_contents($directory . '/comparison.json'), true, 512, JSON_THROW_ON_ERROR) : null;
+            ? dblayerReadReleaseEvidence($directory . '/comparison.json') : null;
 
         return [$process->getExitCode(), $result, $process->getErrorOutput()];
     } finally {
-        foreach (glob($directory . '/*') ?: [] as $file) {
+        $files = glob($directory . '/*');
+        foreach ($files === false ? [] : $files as $file) {
             unlink($file);
         }
         rmdir($directory);
@@ -65,6 +80,8 @@ it('pairs complete valid trials by identity rather than file order', function ()
     unset($run);
     $candidate['runs'] = array_reverse($candidate['runs']);
     [$exit, $result] = dblayerCompareReleaseEvidence($baseline, $candidate);
+    Assert::assertIsArray($result);
+    Assert::assertIsArray($result['comparisons']);
     expect($exit)->toBe(0)->and($result['passed'])->toBeTrue()
         ->and(array_column($result['comparisons'], 'throughput_regression_percent'))->toBe([0, 0, 0]);
 });
@@ -117,6 +134,7 @@ it('retains throughput and native memory regression budgets', function (string $
     }
     unset($run);
     [$exit, $result] = dblayerCompareReleaseEvidence($baseline, $candidate);
+    Assert::assertIsArray($result);
     expect($exit)->not->toBe(0)->and($result['passed'])->toBeFalse();
 })->with([['successful_rps', 8], ['peak_rss_bytes', 100 * 1024 * 1024], ['p95_ms', 10]]);
 
@@ -128,3 +146,64 @@ it('rejects malformed JSON and nonfinite numeric evidence', function (bool $over
     [$exit] = dblayerCompareReleaseEvidence($evidence, $evidence, $raw);
     expect($exit)->not->toBe(0);
 })->with([false, true]);
+
+it('rejects remote and unrelated release evidence paths before reading them', function (): void {
+    $directory = sys_get_temp_dir() . '/dblayer-evidence-' . bin2hex(random_bytes(6));
+    mkdir($directory, 0700);
+    try {
+        $process = new Process([
+            PHP_BINARY, dirname(__DIR__, 2) . '/.automation/scripts/ci/compare-release-host-workload.php',
+            '--baseline=https://127.0.0.1/evidence.json',
+            '--candidate=' . $directory . '/candidate.json',
+            '--output=' . $directory . '/comparison.json',
+            '--baseline-revision=' . str_repeat('a', 40), '--candidate-revision=' . str_repeat('a', 40),
+        ]);
+        $process->run();
+        expect($process->isSuccessful())->toBeFalse()
+            ->and($process->getErrorOutput())->toContain('Evidence must be a local JSON file')
+            ->and(is_file($directory . '/comparison.json'))->toBeFalse();
+    } finally {
+        rmdir($directory);
+    }
+});
+
+it('rejects redirected JSON evidence files', function (): void {
+    $directory = sys_get_temp_dir() . '/dblayer-evidence-' . bin2hex(random_bytes(6));
+    mkdir($directory, 0700);
+    try {
+        file_put_contents($directory . '/original.json', '{}');
+        symlink($directory . '/original.json', $directory . '/baseline.json');
+        $process = new Process([
+            PHP_BINARY, dirname(__DIR__, 2) . '/.automation/scripts/ci/compare-release-host-workload.php',
+            '--baseline=' . $directory . '/baseline.json',
+            '--candidate=' . $directory . '/original.json',
+            '--output=' . $directory . '/comparison.json',
+            '--baseline-revision=' . str_repeat('a', 40), '--candidate-revision=' . str_repeat('a', 40),
+        ]);
+        $process->run();
+        expect($process->isSuccessful())->toBeFalse()
+            ->and($process->getErrorOutput())->toContain('Evidence path is outside')
+            ->and(is_file($directory . '/comparison.json'))->toBeFalse();
+    } finally {
+        unlink($directory . '/baseline.json');
+        unlink($directory . '/original.json');
+        rmdir($directory);
+    }
+});
+
+it('rejects evidence filenames outside the permitted grammar', function (): void {
+    $directory = sys_get_temp_dir() . '/dblayer-evidence-' . bin2hex(random_bytes(6));
+    mkdir($directory, 0700);
+    try {
+        foreach (['.hidden.json', 'wrong.txt', 'unexpected.dot.json', 'nested..json', "trailing.json\n"] as $name) {
+            expect(fn() => \ReleaseEvidencePaths::evidence($directory . '/' . $name))
+                ->toThrow(InvalidArgumentException::class);
+        }
+        $canonical = realpath($directory);
+        Assert::assertIsString($canonical);
+        expect(\ReleaseEvidencePaths::evidence($directory . '/valid.json'))
+            ->toBe($canonical . '/valid.json');
+    } finally {
+        rmdir($directory);
+    }
+});

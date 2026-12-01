@@ -51,6 +51,7 @@ final class RepositoryCastingRecord extends TableRepository
 
     protected static string $table = 'repository_casting_records';
 
+    #[\Override]
     protected static function casts(): array
     {
         return [
@@ -98,6 +99,7 @@ it('persists backed enum values and hydrates enum cases', function (): void {
     ]);
 
     $raw = DB::table('repository_casting_records')->first();
+    \PHPUnit\Framework\Assert::assertIsArray($raw);
 
     expect($raw['status'])->toBe('published')
         ->and($record['status'])->toBe(RepositoryCastingStatus::Published);
@@ -111,6 +113,7 @@ it('uses custom bidirectional casts for repository reads and writes', function (
     ]);
 
     $raw = DB::table('repository_casting_records')->first();
+    \PHPUnit\Framework\Assert::assertIsArray($raw);
 
     expect($raw['token'])->toBe('db:secret')
         ->and($record['token'])->toBe('secret');
@@ -125,8 +128,8 @@ it('hydrates immutable datetime values while keeping repository writes driver-fo
         'published_at' => $date,
     ]);
 
-    expect($record['published_at'])->toBeInstanceOf(DateTimeImmutable::class)
-        ->and($record['published_at']->format('Y-m-d H:i:s'))->toBe('2026-08-24 12:30:00');
+    \PHPUnit\Framework\Assert::assertInstanceOf(DateTimeImmutable::class, $record['published_at']);
+    expect($record['published_at']->format('Y-m-d H:i:s'))->toBe('2026-08-24 12:30:00');
 });
 
 it('compiles fixed-scale decimal casts once in repository metadata', function (): void {
@@ -137,6 +140,7 @@ it('compiles fixed-scale decimal casts once in repository metadata', function ()
     ]);
 
     $raw = DB::table('repository_casting_records')->first();
+    \PHPUnit\Framework\Assert::assertIsArray($raw);
 
     expect($raw['amount'])->toBe('12345678901234567890.13')
         ->and($record['amount'])->toBe('12345678901234567890.13');
@@ -152,9 +156,10 @@ it('casts json payloads to objects and persists object values as json', function
     ]);
 
     $raw = DB::table('repository_casting_records')->first();
+    \PHPUnit\Framework\Assert::assertIsArray($raw);
 
+    \PHPUnit\Framework\Assert::assertInstanceOf(stdClass::class, $record['payload']);
     expect($raw['payload'])->toBe('{"name":"DBLayer","version":6}')
-        ->and($record['payload'])->toBeInstanceOf(stdClass::class)
         ->and($record['payload']->name)->toBe('DBLayer');
 });
 
@@ -166,9 +171,10 @@ it('supports immutable date aliases with date-only persistence', function (): vo
     ]);
 
     $raw = DB::table('repository_casting_records')->first();
+    \PHPUnit\Framework\Assert::assertIsArray($raw);
 
+    \PHPUnit\Framework\Assert::assertInstanceOf(DateTimeImmutable::class, $record['scheduled_date']);
     expect($raw['scheduled_date'])->toBe('2026-08-24')
-        ->and($record['scheduled_date'])->toBeInstanceOf(DateTimeImmutable::class)
         ->and($record['scheduled_date']->format('Y-m-d H:i:s'))->toBe('2026-08-24 00:00:00');
 });
 
@@ -191,7 +197,9 @@ it('applies repository write casts to set-based fluent updates', function (): vo
         ]);
 
     $raw = DB::table('repository_casting_records')->where('id', '=', $record['id'])->first();
+    \PHPUnit\Framework\Assert::assertIsArray($raw);
     $updated = RepositoryCastingRecord::find($record['id']);
+    \PHPUnit\Framework\Assert::assertIsArray($updated);
 
     expect($affected)->toBe(1)
         ->and($raw['status'])->toBe('published')
@@ -201,7 +209,7 @@ it('applies repository write casts to set-based fluent updates', function (): vo
         ->and($raw['scheduled_date'])->toBe('2026-08-25')
         ->and($updated['status'])->toBe(RepositoryCastingStatus::Published)
         ->and($updated['token'])->toBe('rotated')
-        ->and($updated['amount'])->toBe('12.35')
-        ->and($updated['payload'])->toBeInstanceOf(stdClass::class)
-        ->and($updated['payload']->stage)->toBe('after');
+        ->and($updated['amount'])->toBe('12.35');
+    \PHPUnit\Framework\Assert::assertInstanceOf(stdClass::class, $updated['payload']);
+    expect($updated['payload']->stage)->toBe('after');
 });

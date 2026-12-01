@@ -9,6 +9,12 @@ use Infocyph\DBLayer\Query\QueryBuilder;
 
 /**
  * @return array{connection:string,table:string}
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ * @throws \LogicException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ * @throws \Infocyph\Runwire\Exception\CancelledException
  */
 function setupKeysetFixture(string $driver, bool $signed = false): array
 {
@@ -47,6 +53,10 @@ function setupKeysetFixture(string $driver, bool $signed = false): array
     return ['connection' => $connection, 'table' => $table];
 }
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ */
 function keysetQuery(string $table, string $connection, int $tenant = 10): QueryBuilder
 {
     return DB::table($table, $connection)
@@ -55,12 +65,16 @@ function keysetQuery(string $table, string $connection, int $tenant = 10): Query
 }
 
 /**
- * @param list<array<string,mixed>> $rows
+ * @param list<mixed> $rows
  * @return list<int>
  */
 function keysetIds(array $rows): array
 {
-    return array_map('intval', array_column($rows, 'id'));
+    return array_map(static function (mixed $row): int {
+        \PHPUnit\Framework\Assert::assertIsArray($row);
+
+        return dblayerTestInt($row['id'] ?? null);
+    }, $rows);
 }
 
 it('paginates tied values forward and backward with a composite cursor', function (string $driver): void {
@@ -113,10 +127,10 @@ it('signs cursors when configured and rejects tampering', function (string $driv
         ->cursorPaginate(2, null, 'id', 'asc')
         ->nextCursor();
 
+    \PHPUnit\Framework\Assert::assertIsString($cursor);
     expect($cursor)->not->toBeNull()->and($cursor)->toContain('.');
-
-    $last = substr((string) $cursor, -1);
-    $tampered = substr((string) $cursor, 0, -1) . ($last === 'A' ? 'B' : 'A');
+    $last = substr($cursor, -1);
+    $tampered = substr($cursor, 0, -1) . ($last === 'A' ? 'B' : 'A');
 
     expect(
         static fn() => keysetQuery($table, $connection)
@@ -224,3 +238,17 @@ it('rejects non-finite cursor positions', function (float $position): void {
     'negative infinity' => -INF,
     'not a number' => NAN,
 ]);
+
+it('checks the size of the complete cursor including its signature', function (): void {
+    $orders = [['column' => 'sort_key', 'direction' => 'asc']];
+    $fingerprint = str_repeat('f', 32);
+    $signingKey = str_repeat('k', 32);
+    $position = str_repeat('a', 6_044);
+
+    $unsigned = CursorCodec::encode($orders, [$position], 'next', $fingerprint);
+    expect(CursorCodec::decode($unsigned, $orders, $fingerprint)['values'])->toBe([$position]);
+    expect(fn() => CursorCodec::encode($orders, [$position], 'next', $fingerprint, $signingKey))
+        ->toThrow(QueryException::class, 'exceeds the maximum size');
+    expect(fn() => CursorCodec::encode($orders, [str_repeat('a', 6_200)], 'next', $fingerprint))
+        ->toThrow(QueryException::class, 'exceeds the maximum size');
+});

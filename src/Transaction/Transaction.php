@@ -12,6 +12,7 @@ use Infocyph\DBLayer\Events\DatabaseEvents\TransactionRolledBack;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\TransactionException;
 use PDO;
+use PDOException;
 use Throwable;
 
 final class Transaction
@@ -53,6 +54,12 @@ final class Transaction
         $this->afterCommitCallbacks[$this->level][] = $callback;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function begin(): void
     {
         if ($this->level === 0) {
@@ -69,6 +76,11 @@ final class Transaction
         $this->stats['current_level'] = $this->level;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
+     */
     public function commit(): void
     {
         if ($this->level === 0) {
@@ -84,9 +96,7 @@ final class Transaction
 
             return;
         }
-        if (!$this->connection->commitNativeTransaction()) {
-            throw TransactionException::commitFailed($this->nativeErrorMessage($this->connection->getPdo(), 'The PDO driver returned false.'));
-        }
+        $this->commitTopLevel();
         $durationMs = $this->transactionDurationMs();
         $this->stats['committed']++;
         $this->level = 0;
@@ -97,36 +107,31 @@ final class Transaction
         $this->runAfterCommitCallbacks($callbacks);
     }
 
+    /**
+     * @throws \Throwable
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     */
     public function execute(callable $callback, int $attempts = 1): mixed
     {
         $attempts = max(1, min($attempts, self::MAX_ATTEMPTS));
         $attempt = 0;
-        beginning: $attempt++;
+        beginning:
+        $attempt++;
 
         $begun = false;
+        $committing = false;
 
         try {
             $this->begin();
             $begun = true;
             $result = $callback($this->connection);
+            $committing = true;
             $this->commit();
 
             return $result;
         } catch (Throwable $e) {
-            if (!$this->inTransaction() && $begun) {
-                throw $e;
-            }
-
-            try {
-                if ($begun) {
-                    $this->rollBack();
-                }
-            } catch (Throwable $rollbackFailure) {
-                $this->connection->disconnect();
-
-                throw TransactionException::rollbackAlsoFailed($e, $rollbackFailure);
-            }
-            if ($attempt < $attempts && $this->causedByRetryableTransactionError($e)) {
+            $this->recoverFailedAttempt($begun, $committing, $e);
+            if (!$committing && $attempt < $attempts && $this->causedByRetryableTransactionError($e)) {
                 $this->stats['deadlocks']++;
                 $this->backoff($attempt);
                 goto beginning;
@@ -177,6 +182,13 @@ final class Transaction
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     * @throws \InvalidArgumentException
+     */
     public function rollBack(): void
     {
         if ($this->level === 0) {
@@ -204,6 +216,11 @@ final class Transaction
         Events::dispatch('db.transaction.rolled_back', [new TransactionRolledBack($this->connection, $durationMs)]);
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     private function backoff(int $attempt): void
     {
         $this->connection->cooperativeSleep(
@@ -211,6 +228,11 @@ final class Transaction
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     private function beginTopLevel(): void
     {
         if (!$this->connection->beginNativeTransaction()) {
@@ -218,11 +240,54 @@ final class Transaction
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function causedByRetryableTransactionError(Throwable $e): bool
     {
         return DriverProfile::causedByRetryableTransactionError($this->connection->getDriverName(), $e);
     }
 
+    /**
+     * Preserve deterministic native failures but discard an explicitly ambiguous
+     * top-level COMMIT for both manual and callback transaction owners.
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws PDOException
+     */
+    private function commitTopLevel(): void
+    {
+        try {
+            if ($this->connection->commitNativeTransaction()) {
+                return;
+            }
+            $info = $this->connection->getPdo()->errorInfo();
+        } catch (PDOException $failure) {
+            if ($this->isAmbiguousCommitState($failure->errorInfo ?? [], (string) $failure->getCode())) {
+                $this->discardAmbiguousCommit();
+
+                throw TransactionException::failed($failure);
+            }
+
+            throw $failure;
+        }
+
+        $message = $info[2] ?? null;
+        $failure = TransactionException::commitFailed(is_string($message) && $message !== '' ? $message : 'The PDO driver returned false.');
+        if ($this->isAmbiguousCommitState($info, '')) {
+            $this->discardAmbiguousCommit();
+        }
+
+        throw $failure;
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     private function createSavepoint(int $level): void
     {
         if (!$this->connection->getCapabilities()->supportsSavepoints) {
@@ -239,6 +304,15 @@ final class Transaction
                 unset($this->afterCommitCallbacks[$level]);
             }
         }
+    }
+
+    private function discardAmbiguousCommit(): void
+    {
+        $this->afterCommitCallbacks = [];
+        $this->level = 0;
+        $this->stats['current_level'] = 0;
+        $this->finishTopLevel();
+        $this->connection->disconnect();
     }
 
     /** @return list<callable():void> */
@@ -258,8 +332,28 @@ final class Transaction
     {
         if ($this->startedAt !== null) {
             $this->stats['elapsed_time'] += microtime(true) - $this->startedAt;
-        } $this->startedAt = null;
+        }
+        $this->startedAt = null;
         $this->stats['in_transaction'] = false;
+    }
+
+    /**
+     * SQLSTATE connection exceptions and unknown completion, plus native
+     * connection-loss codes already recognized by the library.
+     *
+     * @param array<array-key,mixed> $info
+     */
+    private function isAmbiguousCommitState(array $info, string $code): bool
+    {
+        $state = $info[0] ?? null;
+        if (!is_string($state)) {
+            $state = $code;
+        }
+        if (str_starts_with($state, '08') || in_array($state, ['40003', '57P01', '57P02', '57P03'], true)) {
+            return true;
+        }
+
+        return in_array($code, ['2006', '2013'], true) || in_array($info[1] ?? null, [2006, 2013, '2006', '2013'], true);
     }
 
     private function nativeErrorMessage(PDO $pdo, string $fallback): string
@@ -278,6 +372,40 @@ final class Transaction
         }
     }
 
+    /**
+     * Recover failed attempts without replaying or masking an uncertain COMMIT.
+     * @throws \Throwable
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     */
+    private function recoverFailedAttempt(bool $begun, bool $committing, Throwable $e): void
+    {
+        if (!$this->inTransaction() && $begun) {
+            throw $e;
+        }
+
+        $uncertainCommit = $committing && $this->level === 1;
+
+        try {
+            if ($begun) {
+                $this->rollBack();
+            }
+        } catch (Throwable $rollbackFailure) {
+            $this->connection->disconnect();
+
+            throw TransactionException::rollbackAlsoFailed($e, $rollbackFailure);
+        }
+        if ($uncertainCommit) {
+            // A failed COMMIT response is not proof that the write was rejected.
+            $this->connection->disconnect();
+        }
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     private function releaseSavepoint(int $level): void
     {
         if (!$this->connection->getCapabilities()->supportsSavepoints) {
@@ -289,6 +417,12 @@ final class Transaction
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     private function rollbackToSavepoint(int $level): void
     {
         if (!$this->connection->getCapabilities()->supportsSavepoints) {
@@ -297,7 +431,10 @@ final class Transaction
         $this->connection->statement(DriverProfile::rollbackToSavepointSql($this->connection->getDriverName(), 'trans_' . $level));
     }
 
-    /** @param list<callable():void> $callbacks */
+    /**
+     * @param list<callable():void> $callbacks
+     * @throws \Throwable
+     */
     private function runAfterCommitCallbacks(array $callbacks): void
     {
         $firstFailure = null;

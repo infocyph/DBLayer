@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\QueryException;
+use Infocyph\DBLayer\Query\JoinClause;
+use Infocyph\DBLayer\Query\QueryBuilder;
 
 it('compiles structured source and join aliases without raw identifier strings', function (string $driver): void {
     $connection = 'structured_aliases_' . $driver;
@@ -62,7 +64,7 @@ it('supports CTEs and subquery sources', function (string $driver): void {
         ->selectRaw('sum(amount) as total_amount')
         ->get();
 
-    expect((int) ($rows[0]['total_amount'] ?? 0))->toBe(40);
+    expect(dblayerTestInt($rows[0]['total_amount'] ?? null))->toBe(40);
 
     $fromSubRows = DB::table($table, 'advanced_query_features')
         ->fromSub(static function ($query) use ($table): void {
@@ -71,7 +73,7 @@ it('supports CTEs and subquery sources', function (string $driver): void {
         ->selectRaw('count(*) as c')
         ->get();
 
-    expect((int) ($fromSubRows[0]['c'] ?? 0))->toBe(2);
+    expect(dblayerTestInt($fromSubRows[0]['c'] ?? null))->toBe(2);
 })->with('dblayer_drivers');
 
 it('supports window-function select helper', function (string $driver): void {
@@ -102,9 +104,9 @@ it('supports window-function select helper', function (string $driver): void {
         ->get();
 
     expect($rows)->toHaveCount(3);
-    expect((int) ($rows[0]['row_num'] ?? 0))->toBe(1);
-    expect((int) ($rows[1]['row_num'] ?? 0))->toBe(2);
-    expect((int) ($rows[2]['row_num'] ?? 0))->toBe(1);
+    expect(dblayerTestInt($rows[0]['row_num'] ?? null))->toBe(1);
+    expect(dblayerTestInt($rows[1]['row_num'] ?? null))->toBe(2);
+    expect(dblayerTestInt($rows[2]['row_num'] ?? null))->toBe(1);
 })->with('dblayer_drivers');
 
 it('supports upsertReturning fallback semantics', function (string $driver): void {
@@ -214,11 +216,11 @@ it('joins aggregate subqueries without changing outer join semantics', function 
 
     expect($rows)->toHaveCount(2)
         ->and($rows[0]['name'])->toBe('Active With Orders')
-        ->and((int) $rows[0]['total_orders'])->toBe(2)
-        ->and((int) $rows[0]['total_spent'])->toBe(100)
+        ->and(dblayerTestInt($rows[0]['total_orders']))->toBe(2)
+        ->and(dblayerTestInt($rows[0]['total_spent']))->toBe(100)
         ->and($rows[1]['name'])->toBe('Active Without Orders')
-        ->and((int) $rows[1]['total_orders'])->toBe(0)
-        ->and((int) $rows[1]['total_spent'])->toBe(0);
+        ->and(dblayerTestInt($rows[1]['total_orders']))->toBe(0)
+        ->and(dblayerTestInt($rows[1]['total_spent']))->toBe(0);
 })->with('dblayer_drivers');
 
 it('returns a native execution plan for builder and facade queries', function (string $driver): void {
@@ -298,6 +300,7 @@ it('aggregates enabled telemetry by parameterized query shape', function (string
         }
     }
 
+    \PHPUnit\Framework\Assert::assertIsArray($twoCallShape);
     expect($report['query_count'])->toBe(3)
         ->and($report['shape_count'])->toBe(2)
         ->and($twoCallShape)->not->toBeNull()
@@ -311,5 +314,143 @@ it('aggregates enabled telemetry by parameterized query shape', function (string
     DB::enableTelemetry();
     DB::table($table, $connection)->where('id', '=', 1)->get();
 
-    expect(DB::telemetry()['summary']['query_count'] ?? 0)->toBe(1);
+    expect(DB::telemetry()['summary']['query_count'])->toBe(1);
+})->with('dblayer_drivers');
+
+it('resolves qualified derived projections without guessing computed aliases', function (string $driver): void {
+    $name = 'qualified_projection';
+    dblayerAddConnectionForDriver($driver, $name);
+    $connection = DB::connection($name);
+    $table = dblayerTable('qualified_rows');
+    $connection->statement("create table {$table} (id integer primary key, tenant_id integer not null, amount integer not null)");
+    $connection->table($table)->insert([
+        ['id' => 1, 'tenant_id' => 1, 'amount' => 6],
+        ['id' => 2, 'tenant_id' => 2, 'amount' => 8],
+        ['id' => 3, 'tenant_id' => 1, 'amount' => 4],
+        ['id' => 4, 'tenant_id' => 1, 'amount' => 8],
+    ]);
+    $source = $connection->table($table)->select('id', 'amount')->where('tenant_id', '=', 1);
+    $query = $connection->query()->fromSub($source, 'selected')->where('selected.amount', '>=', 6)->orderBy('selected.id');
+    $native = $connection->select("select id, amount from {$table} where tenant_id = ? and amount >= ? order by id", [1, 6]);
+
+    expect($query->getBindings())->toBe([1, 6])
+        ->and($query->get())->toBe($native)
+        ->and(array_map(dblayerTestInt(...), $query->pluck('selected.id')))->toBe([1, 4])
+        ->and(array_map(dblayerTestInt(...), $query->pluck('selected.amount', 'selected.id')))->toBe([1 => 6, 4 => 8])
+        ->and($query->pluck('foreign.id'))->toBe([null, null])
+        ->and($source->count())->toBe(3);
+
+    $aliased = $query->cloneBuilder()->addSelectAs('selected.amount', 'id');
+    expect($aliased->pluck('selected.id'))->toBe([null, null])
+        ->and(array_map(dblayerTestInt(...), $aliased->pluck('id')))->toBe([6, 8]);
+})->with('dblayer_drivers');
+
+it('supports tenant-bound structured recursive CTEs without relaxing raw SQL validation', function (string $driver, bool $prefixed): void {
+    $name = 'recursive_cte';
+    $prefix = $prefixed ? 'cte_' : '';
+    dblayerAddConnectionForDriver($driver, $name, ['prefix' => $prefix]);
+    $connection = DB::connection($name);
+    $table = dblayerTable('recursive_tree');
+    $physicalTable = $prefix . $table;
+    $connection->statement("create table {$physicalTable} (id integer primary key, tenant_id integer not null, parent_id integer null)");
+    $connection->table($table)->insert([
+        ['id' => 1, 'tenant_id' => 1, 'parent_id' => null],
+        ['id' => 2, 'tenant_id' => 1, 'parent_id' => 1],
+        ['id' => 3, 'tenant_id' => 1, 'parent_id' => 2],
+        ['id' => 4, 'tenant_id' => 2, 'parent_id' => 1],
+    ]);
+
+    $traverse = static function (int $tenant, int $root, int $depth) use ($connection, $table): array {
+        $anchor = $connection->table($table)->select('id', 'tenant_id')->selectRaw('0 AS depth')
+            ->where('id', '=', $root)->where('tenant_id', '=', $tenant);
+        $recursive = $connection->table($table)->as('t')->select('t.id', 't.tenant_id')
+            ->selectRaw('p.depth + 1 AS depth')
+            ->joinComplexAs('descendants', 'p', static function (JoinClause $join): void {
+                $join->on('t.parent_id', '=', 'p.id')->on('t.tenant_id', '=', 'p.tenant_id');
+            })
+            ->where('p.depth', '<', $depth);
+        $query = $connection->query()->withRecursive('descendants', $anchor->unionAll($recursive))
+            ->from('descendants')->select('id', 'depth')->orderBy('id');
+
+        expect($query->getBindings())->toBe([$root, $tenant, $depth]);
+
+        return array_map(static fn(array $row): array => [dblayerTestInt($row['id']), dblayerTestInt($row['depth'])], $query->get());
+    };
+
+    expect($traverse(1, 1, 4))->toBe([[1, 0], [2, 1], [3, 2]])
+        ->and($traverse(1, 1, 1))->toBe([[1, 0], [2, 1]])
+        ->and($traverse(2, 1, 4))->toBe([])
+        ->and($traverse(2, 4, 4))->toBe([[4, 0]]);
+
+    expect(fn() => $connection->query()->withRecursive('unsafe', 'SELECT id FROM ' . $physicalTable . ' WHERE id = ? AND tenant_id = ? UNION ALL SELECT id FROM ' . $physicalTable, [1, 1]))
+        ->toThrow(QueryException::class);
+
+    if ($prefixed) {
+        expect($connection->table('descendants')->select('descendants.id')->toSelectSql())
+            ->toContain('cte_descendants');
+    }
+})->with('dblayer_drivers')->with([false, true]);
+
+it('keeps bound predicate values and public component snapshots separate from executable SQL', function (string $driver): void {
+    $connection = 'predicate_boundary_' . $driver;
+    dblayerAddConnectionForDriver($driver, $connection);
+    $schemaDriver = dblayerConnectionDriver($connection);
+    $table = dblayerTable('predicate_boundary');
+    DB::statement(sprintf('create table %s (%s, tenant_id integer not null, label %s, score integer not null)', $table, dblayerAutoIncrementPrimaryKey($schemaDriver), dblayerStringType($schemaDriver)), [], $connection);
+    $value = "x' OR 1=1 --";
+    DB::table($table, $connection)->insert([
+        ['tenant_id' => 1, 'label' => $value, 'score' => 5],
+        ['tenant_id' => 2, 'label' => $value, 'score' => 5],
+        ['tenant_id' => 1, 'label' => 'different', 'score' => 5],
+    ]);
+
+    $query = DB::table($table, $connection)
+        ->where('label', '=', $value)
+        ->whereIn('tenant_id', [1, 2])
+        ->whereBetween('score', [1, 10])
+        ->whereNested(static function (QueryBuilder $nested): void {
+            $nested->where('tenant_id', '=', 1)->whereRaw('score > ?', [0]);
+        });
+    $components = $query->getComponents();
+    $payload = $query->toPayload();
+    $bindings = [$value, 1, 2, 1, 10, 1, 0];
+
+    expect($components['wheres'][0])->toBe(['type' => 'basic', 'column' => 'label', 'operator' => '=', 'value' => $value, 'boolean' => 'and'])
+        ->and($payload->wheres[0])->toBe($components['wheres'][0])
+        ->and($payload->wheres[1]['values'])->toBe([1, 2])
+        ->and($payload->wheres[2]['values'])->toBe([1, 10])
+        ->and($payload->bindings)->toBe($bindings)
+        ->and($query->getBindings())->toBe($bindings)
+        ->and($payload->containsRawFragments)->toBeTrue()
+        ->and($query->toSql())->not->toContain($value)
+        ->and($query->pluck('label'))->toBe([$value]);
+})->with('dblayer_drivers');
+
+it('replaces projection and source bindings without changing the original cloned query', function (string $driver): void {
+    $connection = 'replacement_bindings_' . $driver;
+    dblayerAddConnectionForDriver($driver, $connection);
+    $schemaDriver = dblayerConnectionDriver($connection);
+    $table = dblayerTable('replacement_bindings');
+    DB::statement(sprintf('create table %s (%s, score integer not null)', $table, dblayerAutoIncrementPrimaryKey($schemaDriver)), [], $connection);
+    DB::table($table, $connection)->insert([['score' => 10], ['score' => 20]]);
+
+    $source = DB::table($table, $connection)->select('score')->where('score', '>=', 10);
+    $original = DB::table($table, $connection)->fromSub($source, 'derived')
+        ->selectRaw('score + ? AS score', [100])
+        ->where('score', '=', 20);
+    $replacement = $original->cloneBuilder()->select('score')->from($table);
+
+    expect($original->getBindings())->toBe([100, 10, 20])
+        ->and($replacement->getBindings())->toBe([20])
+        ->and($replacement->get())->toHaveCount(1);
+
+    $newSource = DB::table($table, $connection)->select('score')->where('score', '>=', 20);
+    $replacement->fromSub($source, 'derived')->fromSub($newSource, 'derived');
+    expect($replacement->getBindings())->toBe([20, 20])
+        ->and($replacement->get())->toHaveCount(1);
+
+    $replacement->fromSub('select score from ' . $table . ' where score >= ?', 'derived', [15]);
+    expect($replacement->getBindings())->toBe([15, 20])
+        ->and($replacement->get())->toHaveCount(1)
+        ->and($original->getBindings())->toBe([100, 10, 20]);
 })->with('dblayer_drivers');

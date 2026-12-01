@@ -123,13 +123,46 @@ Dynamic Filtering Pattern
        ->forPage($page, 20)
        ->get();
 
+Result projections
+------------------
+
+``pluck(column, key)`` accepts exact result labels. For a single, unambiguous
+source with a wildcard or simple identifier projection, a qualified column
+matching the source name or alias also resolves to its PDO output label.
+For joins, unions or computed/aliased projections, select explicit output aliases
+with ``addSelectAs()`` and use those labels. Qualified names do not authorize or
+change the underlying SQL or its filters.
+
 Advanced SQL
 ------------
 
 - CTE: ``with()``, ``withRecursive()``
+
+For recursive queries, compose the anchor and recursive members using builders
+and ``unionAll()``; bind tenant/root/depth values through predicates. Use
+``joinComplexAs()`` for tenant-correlated recursive joins and ``selectRaw()``
+only for trusted constant expressions such as ``0 AS depth`` and
+``p.depth + 1 AS depth``. Raw expressions remain subject to the configured raw
+SQL policy. A complete raw UNION string may be rejected by the injection
+heuristic even when its values are bound; do not disable security to bypass it.
+
+.. code-block:: php
+
+   $anchor = $db->table('tree')->select('id', 'tenant_id')
+       ->selectRaw('0 AS depth')->where('id', $root)->where('tenant_id', $tenant);
+   $step = $db->table('tree')->as('t')->select('t.id', 't.tenant_id')
+       ->selectRaw('p.depth + 1 AS depth')
+       ->joinComplexAs('descendants', 'p', static function ($join): void {
+           $join->on('t.parent_id', '=', 'p.id')->on('t.tenant_id', '=', 'p.tenant_id');
+       })->where('p.depth', '<', $maxDepth);
+   $rows = $db->query()->withRecursive('descendants', $anchor->unionAll($step))
+       ->from('descendants')->select('id', 'depth')->orderBy('id')->get();
+
+Other advanced query helpers:
+
 - Subquery source: ``fromSub()``
 - Derived-table joins: ``joinSub()``, ``leftJoinSub()``, ``rightJoinSub()``
-- Window helper: ``selectWindow()``
+- Window helper: ``selectWindow()`` (structured parameterless functions or explicit ``Expression`` for other developer-owned SQL)
 - Upsert returning: ``upsertReturning()``
 - Native execution plans: ``explain()``
 - Structured source aliases: ``as()``

@@ -13,6 +13,9 @@ final readonly class SchemaManager
 {
     private SchemaGrammar $grammar;
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function __construct(private Connection $connection)
     {
         $this->grammar = new SchemaGrammar($connection->getDriverName(), $connection->getTablePrefix());
@@ -23,18 +26,38 @@ final readonly class SchemaManager
         return $this->connection;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function create(string $table, callable $definition): void
     {
         $this->execute($this->build($table, true, $definition));
         $this->invalidateTables([$table]);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function drop(string $table): void
     {
         $this->connection->statement($this->grammar->compileDrop($table));
         $this->invalidateTables([$table]);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
+     */
     public function dropAllTables(bool $authorized = false): void
     {
         if (!$authorized) {
@@ -65,12 +88,28 @@ final readonly class SchemaManager
         $this->invalidateTables($tables);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function dropIfExists(string $table): void
     {
         $this->connection->statement($this->grammar->compileDrop($table, true));
         $this->invalidateTables([$table]);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     public function hasColumn(string $table, string $column): bool
     {
         Blueprint::assertIdentifier($table);
@@ -85,6 +124,14 @@ final readonly class SchemaManager
         return $this->containsSchemaValue($rows, $query['key'], $query['value']);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     public function hasTable(string $table): bool
     {
         Blueprint::assertIdentifier($table);
@@ -98,6 +145,14 @@ final readonly class SchemaManager
         return $this->containsSchemaValue($rows, $query['key'], $query['value']);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function rename(string $from, string $to): void
     {
         $this->connection->statement($this->grammar->compileRename($from, $to));
@@ -109,13 +164,29 @@ final readonly class SchemaManager
         return $this->grammar->supportsTransactionalDdl();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function table(string $table, callable $definition): void
     {
         $this->execute($this->build($table, false, $definition));
         $this->invalidateTables([$table]);
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     public function tables(): array
     {
         $query = $this->grammar->tablesQuery($this->connection->getDatabaseName());
@@ -132,13 +203,19 @@ final readonly class SchemaManager
         return $tables;
     }
 
-    /** @return non-empty-list<string> */
+    /**
+     * @return non-empty-list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function toSql(string $table, bool $creating, callable $definition): array
     {
         return $this->build($table, $creating, $definition);
     }
 
-    /** @return non-empty-list<string> */
+    /**
+     * @return non-empty-list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function build(string $table, bool $creating, callable $definition): array
     {
         $blueprint = new Blueprint($table, $creating);
@@ -155,7 +232,12 @@ final readonly class SchemaManager
         return array_any($rows, fn($row) => ($row[$key] ?? null) === $value);
     }
 
-    /** @param non-empty-list<string> $statements */
+    /**
+     * @param non-empty-list<string> $statements
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     private function execute(array $statements): void
     {
         foreach ($statements as $statement) {
@@ -163,7 +245,12 @@ final readonly class SchemaManager
         }
     }
 
-    /** @param list<string> $tables */
+    /**
+     * @param list<string> $tables
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     */
     private function invalidateTables(array $tables): void
     {
         $tags = array_map(
@@ -186,6 +273,11 @@ final readonly class SchemaManager
     /**
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function readSchemaRows(string $sql, array $bindings): array
     {
@@ -195,6 +287,11 @@ final readonly class SchemaManager
         return $rows;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     private function restoreForeignKeyChecks(): void
     {
         foreach ($this->grammar->afterDropAllStatements() as $statement) {

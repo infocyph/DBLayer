@@ -15,6 +15,9 @@ final readonly class RepositoryRelationAggregator
 {
     private const array FUNCTIONS = ['avg', 'count', 'max', 'min', 'sum'];
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __construct(
         private Connection $parentConnection,
         private int $batchSize = 500,
@@ -28,6 +31,13 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function aggregate(
         array $parents,
@@ -106,6 +116,13 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function aggregateDirect(
         array $parents,
@@ -159,6 +176,13 @@ final readonly class RepositoryRelationAggregator
      * @param array<string,mixed> $result
      * @param list<mixed> $values
      * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function aggregateMorphGroup(
         array &$result,
@@ -191,6 +215,13 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function aggregateMorphTo(
         array $parents,
@@ -213,6 +244,13 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function aggregateOneOfMany(
         array $parents,
@@ -252,6 +290,13 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function aggregatePivot(
         array $parents,
@@ -274,7 +319,6 @@ final readonly class RepositoryRelationAggregator
     private function applyConstraints(RepositoryQuery $query, RelationDefinition $definition, ?callable $constraint): void
     {
         if ($definition->scope !== null) {
-            /** @var callable(QueryBuilder):void $scope */
             $scope = $definition->scope;
             $query->apply($scope);
         }
@@ -283,6 +327,10 @@ final readonly class RepositoryRelationAggregator
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     private function applyPivotMorphConstraint(QueryBuilder $query, RelationDefinition $definition): void
     {
         if ($definition->type !== RelationDefinition::MORPH_TO_MANY) {
@@ -298,6 +346,9 @@ final readonly class RepositoryRelationAggregator
         );
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function assertColumn(string $column): void
     {
         if (preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/D', trim($column)) !== 1) {
@@ -313,12 +364,13 @@ final readonly class RepositoryRelationAggregator
 
         $count = Numeric::toInt($state['count'] ?? null);
 
-        return $count > 0 ? Numeric::toFloat($state['sum'] ?? null) / $count : null;
+        return $count > 0 ? Numeric::toFloat($state['sum'] ?? null) / (float) $count : null;
     }
 
     /**
      * @param list<array<string,mixed>> $parents
      * @return array<string,array<string,mixed>>
+     * @throws \InvalidArgumentException
      */
     private function morphGroups(array $parents, RelationDefinition $definition): array
     {
@@ -347,6 +399,13 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $pivotRows
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function pivotRelatedValues(
         array $pivotRows,
@@ -382,6 +441,13 @@ final readonly class RepositoryRelationAggregator
     /**
      * @param list<array<string,mixed>> $parents
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function pivotRows(array $parents, RelationDefinition $definition): array
     {

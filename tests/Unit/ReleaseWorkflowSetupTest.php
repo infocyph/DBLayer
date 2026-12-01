@@ -8,6 +8,13 @@ use Symfony\Component\Yaml\Yaml;
 /**
  * @param array<string,mixed> $manifest
  * @return array<string,mixed>
+ * @throws \Symfony\Component\Yaml\Exception\ParseException
+ * @throws \RuntimeException
+ * @throws \Symfony\Component\Process\Exception\LogicException
+ * @throws \Symfony\Component\Process\Exception\ProcessFailedException
+ * @throws \Symfony\Component\Process\Exception\RuntimeException
+ * @throws \Symfony\Component\Process\Exception\ProcessTimedOutException
+ * @throws \Symfony\Component\Process\Exception\ProcessSignaledException
  */
 function dblayerRunWorkflowManifestSetup(string $workflowName, string $job, string $stepName, array $manifest): array
 {
@@ -61,15 +68,14 @@ it('injects the ReqShield candidate while respecting released dependency constra
     $prepared = dblayerRunWorkflowManifestSetup('downstream-smoke.yml', 'reqshield', 'Inject DBLayer candidate', $manifest);
     /** @var array{require:array<string,string>,'require-dev':array<string,string>,conflict:array<string,string>,repositories:list<array{type:string,url:string,options?:array{versions:array<string,string>}}>,'minimum-stability':string} $prepared */
     $repository = $prepared['repositories'][0];
-    $version = $repository['options']['versions']['infocyph/dblayer'];
+    $version = $repository['options']['versions']['infocyph/dblayer'] ?? null;
+    \PHPUnit\Framework\Assert::assertIsString($version);
 
     expect($prepared['require-dev']['infocyph/dblayer'])->toBe('^6.0')
         ->and($prepared['require'])->not->toHaveKey('infocyph/dblayer')
         ->and($prepared['conflict'])->toBe($manifest['conflict'])
         ->and($prepared['minimum-stability'])->toBe('stable')
         ->and($repository['type'])->toBe('path')->and($repository['url'])->toBe('../dblayer')
-        ->and(preg_match('/^\d+\.\d+\.\d+$/D', $version))->toBe(1)
-        ->and(version_compare($version, '6.0.0', '>='))->toBeTrue()
-        ->and(version_compare($version, '7.0.0', '<'))->toBeTrue()
+        ->and($version)->toBe('6.2.0')
         ->and(end($prepared['repositories']))->toBe($manifest['repositories'][0]);
 });

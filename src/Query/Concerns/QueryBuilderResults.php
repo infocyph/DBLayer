@@ -14,6 +14,11 @@ trait QueryBuilderResults
 {
     /**
      * Execute an aggregate on a cloned builder without mutating this query.
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function aggregate(string $function, string $column = '*'): mixed
     {
@@ -28,7 +33,13 @@ trait QueryBuilderResults
     /**
      * Materialize this result as ArrayKit's Collection.
      *
-     * @return Collection<int, array<string,mixed>>
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function collect(): Collection
     {
@@ -39,6 +50,10 @@ trait QueryBuilderResults
      * Iterate over rows lazily using the underlying PDO cursor.
      *
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function cursor(?int $fetchMode = null): Generator
     {
@@ -49,6 +64,13 @@ trait QueryBuilderResults
      * Execute the query and get all results.
      *
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function get(): array
     {
@@ -58,9 +80,7 @@ trait QueryBuilderResults
             return $this->executor->selectCompiled($compiled);
         }
 
-        $sql = $compiled->sql;
-        $bindings = $compiled->bindings;
-        $bindingFingerprint = $this->cacheBindingFingerprint($bindings);
+        $bindingFingerprint = $this->cacheBindingFingerprint($compiled->bindings);
 
         if ($bindingFingerprint === null) {
             return $this->executor->selectCompiled($compiled);
@@ -72,24 +92,25 @@ trait QueryBuilderResults
             $this->connection->assertQueryCheckpoint($cacheStartedAt);
         }
 
-        $result = $this->connection->queryCache()->remember(
-            $this->resultCacheKey($sql, $bindingFingerprint),
-            fn(): array => $this->executor->selectCompiled($compiled),
-            $this->cacheTtl,
-            $this->resultCacheTags(),
-        );
+        $rows = $this->rememberQueryRows($compiled, $bindingFingerprint);
 
         if ($cacheStartedAt !== null) {
             $this->connection->assertQueryCheckpoint($cacheStartedAt);
         }
 
-        return $this->normalizeCachedRows($result);
+        return $rows;
     }
 
     /**
      * Iterate in bounded keyset batches, releasing the statement between batches.
      *
      * @return Generator<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function lazyById(
         int $chunkSize = 1000,
@@ -109,7 +130,10 @@ trait QueryBuilderResults
     /**
      * Adapt bounded keyset iteration to ArrayKit's lazy transformation API.
      *
-     * @return LazyCollection<int, array<string,mixed>>
+     * @return LazyCollection<non-negative-int, array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function lazyCollection(
         int $chunkSize = 1000,
@@ -147,7 +171,53 @@ trait QueryBuilderResults
     }
 
     /**
+     * Pluck a single column's values from the result set.
+     *
+     * @return array<int|string,mixed>
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
+    public function pluck(string $column, ?string $key = null): array
+    {
+        $results = $this->get();
+        $values = [];
+        $columnLabel = $this->qualifiedResultLabel($column);
+        $keyLabel = $key === null ? null : $this->qualifiedResultLabel($key);
+
+        foreach ($results as $row) {
+            $value = \array_key_exists($column, $row) ? $row[$column] : ($row[$columnLabel] ?? null);
+
+            if ($key === null) {
+                $values[] = $value;
+
+                continue;
+            }
+
+            $resolvedKey = \array_key_exists($key, $row) ? $row[$key] : ($row[$keyLabel ?? $key] ?? null);
+            if (!is_int($resolvedKey) && !is_string($resolvedKey)) {
+                continue;
+            }
+
+            $values[$resolvedKey] = $value;
+        }
+
+        return $values;
+    }
+
+    /**
      * Paginate without a COUNT query.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function simplePaginate(int $perPage = 15, ?int $page = null): SimplePaginator
     {
@@ -165,7 +235,10 @@ trait QueryBuilderResults
         return new SimplePaginator($items, $perPage, $page, $hasMore);
     }
 
-    /** @phpstan-assert list<array<string,mixed>> $result */
+    /**
+     * @phpstan-assert list<array<string,mixed>> $result
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function assertCachedRows(mixed $result): void
     {
         if (!is_array($result) || !array_is_list($result)) {
@@ -177,7 +250,7 @@ trait QueryBuilderResults
                 throw QueryException::invalidParameter('cache', 'Cached query rows must be arrays.');
             }
 
-            foreach ($row as $key => $value) {
+            foreach (array_keys($row) as $key) {
                 if (!is_string($key)) {
                     throw QueryException::invalidParameter('cache', 'Cached query row keys must be strings.');
                 }
@@ -192,6 +265,12 @@ trait QueryBuilderResults
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
      * @return Generator<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function lazyByIdGenerator(
         int $chunkSize,
@@ -222,11 +301,35 @@ trait QueryBuilderResults
         }
     }
 
-    /** @return list<array<string,mixed>> */
-    private function normalizeCachedRows(mixed $result): array
+    /**
+     * Resolve PDO's unqualified output label only for an unambiguous single source.
+     * Joined or computed projections must use explicit output aliases.
+     */
+    private function qualifiedResultLabel(string $column): string
     {
-        $this->assertCachedRows($result);
+        $source = $this->fromAlias ?? $this->from;
+        $separator = strrpos($column, '.');
+        if (
+            $source === null
+            || $separator === false
+            || $this->joins !== []
+            || $this->unions !== []
+            || substr($column, 0, $separator) !== $source
+        ) {
+            return $column;
+        }
 
-        return $result;
+        $label = substr($column, $separator + 1);
+        if ($this->columns === ['*'] || $this->columns === [$source . '.*']) {
+            return $label;
+        }
+
+        foreach ($this->columns as $selected) {
+            if (!is_string($selected) || preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/D', $selected) !== 1) {
+                return $column;
+            }
+        }
+
+        return in_array($column, $this->columns, true) || in_array($label, $this->columns, true) ? $label : $column;
     }
 }

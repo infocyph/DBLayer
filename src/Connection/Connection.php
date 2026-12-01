@@ -15,6 +15,7 @@ use Infocyph\DBLayer\Driver\Contracts\DriverInterface;
 use Infocyph\DBLayer\Driver\Contracts\QueryCompilerInterface;
 use Infocyph\DBLayer\Driver\Support\Capabilities;
 use Infocyph\DBLayer\Driver\Support\DriverRegistry;
+use Infocyph\DBLayer\Driver\Support\TablePrefixMapper;
 use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
 use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuting;
 use Infocyph\DBLayer\Events\DatabaseEvents\QueryFailed;
@@ -170,7 +171,7 @@ final class Connection
     /**
      * Optional retry policy callback for connection errors.
      *
-     * @var null|callable(\Throwable,int,string,array<int|string,mixed>):bool
+     * @var null|callable(\Throwable,int,string,array<int|string,mixed>):mixed
      */
     private $queryRetryPolicy;
 
@@ -197,21 +198,11 @@ final class Connection
     private bool $securityChecks;
 
     /**
-     * Prepared statement cache buckets keyed by "write"/"read" and SQL fingerprint.
+     * Prepared statement cache buckets in least-to-most-recently-used order.
      *
      * @var array{write:array<string,PDOStatement>,read:array<string,PDOStatement>}
      */
     private array $statementCache = [
-        'write' => [],
-        'read' => [],
-    ];
-
-    /**
-     * LRU order for prepared statement cache buckets.
-     *
-     * @var array{write:list<string>,read:list<string>}
-     */
-    private array $statementCacheLru = [
         'write' => [],
         'read' => [],
     ];
@@ -250,6 +241,7 @@ final class Connection
 
     /**
      * Create a new connection instance.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function __construct(
         /**
@@ -261,8 +253,7 @@ final class Connection
          */
         private readonly string $name = 'default',
     ) {
-        $prefix = $this->config->get('prefix');
-        $this->tablePrefix = is_string($prefix) ? $prefix : '';
+        $this->tablePrefix = TablePrefixMapper::validatedPrefix($this->config->get('prefix', ''));
         $this->securityChecks = $this->config->isSecurityEnabled();
         $this->queryCommentContext = $this->config->getQueryCommentContext();
 
@@ -276,6 +267,7 @@ final class Connection
      * Register a callback that runs after the surrounding top-level commit.
      *
      * @param callable():void $callback
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function afterCommit(callable $callback): void
     {
@@ -292,10 +284,11 @@ final class Connection
      * Register hook executed right after connecting write/read PDO.
      *
      * Hook signature: fn(Connection $connection, bool $isWrite): void
+     * @param callable(self,bool):void $hook
      */
     public function afterConnect(callable $hook): self
     {
-        $this->registerLifecycleHook('afterConnect', $hook);
+        $this->lifecycleHooks['afterConnect'][] = $hook;
 
         return $this;
     }
@@ -304,10 +297,11 @@ final class Connection
      * Register hook executed after a successful reconnect.
      *
      * Hook signature: fn(Connection $connection, bool $isWrite, int $attempt): void
+     * @param callable(self,bool,int):void $hook
      */
     public function afterReconnect(callable $hook): self
     {
-        $this->registerLifecycleHook('afterReconnect', $hook);
+        $this->lifecycleHooks['afterReconnect'][] = $hook;
 
         return $this;
     }
@@ -324,10 +318,11 @@ final class Connection
      * Register hook executed right before connecting write/read PDO.
      *
      * Hook signature: fn(Connection $connection, bool $isWrite): void
+     * @param callable(self,bool):void $hook
      */
     public function beforeConnect(callable $hook): self
     {
-        $this->registerLifecycleHook('beforeConnect', $hook);
+        $this->lifecycleHooks['beforeConnect'][] = $hook;
 
         return $this;
     }
@@ -336,16 +331,23 @@ final class Connection
      * Register hook executed before each reconnect attempt.
      *
      * Hook signature: fn(Connection $connection, bool $isWrite, int $attempt): void
+     * @param callable(self,bool,int):void $hook
      */
     public function beforeReconnect(callable $hook): self
     {
-        $this->registerLifecycleHook('beforeReconnect', $hook);
+        $this->lifecycleHooks['beforeReconnect'][] = $hook;
 
         return $this;
     }
 
     /**
      * Begin a managed transaction (supports nesting/savepoints).
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function begin(): void
     {
@@ -363,6 +365,8 @@ final class Connection
      * Begin the native PDO transaction used by the managed transaction engine.
      *
      * @internal
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function beginNativeTransaction(): bool
     {
@@ -371,6 +375,12 @@ final class Connection
 
     /**
      * Begin a managed transaction using the familiar PDO-style name.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function beginTransaction(): bool
     {
@@ -399,6 +409,9 @@ final class Connection
 
     /**
      * Commit the current managed transaction.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function commit(): bool
     {
@@ -411,6 +424,8 @@ final class Connection
      * Commit the native PDO transaction used by the managed transaction engine.
      *
      * @internal
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function commitNativeTransaction(): bool
     {
@@ -419,6 +434,9 @@ final class Connection
 
     /**
      * Commit transaction using the transaction manager.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function commitTransaction(): void
     {
@@ -436,6 +454,10 @@ final class Connection
      * Run a delete statement.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function delete(string $sql, array $bindings = []): int
     {
@@ -446,6 +468,7 @@ final class Connection
 
     /**
      * Disable SQL security checks for this connection instance.
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     public function disableSecurityChecks(): void
     {
@@ -477,6 +500,9 @@ final class Connection
      * Execute a statement with automatic reconnection on connection loss.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function execute(string $sql, array $bindings = []): PDOStatement
     {
@@ -527,6 +553,7 @@ final class Connection
 
     /**
      * Get driver name.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function getDriverName(): string
     {
@@ -569,6 +596,8 @@ final class Connection
 
     /**
      * Get the write PDO connection.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function getPdo(): PDO
     {
@@ -666,6 +695,10 @@ final class Connection
      * Run an insert statement.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function insert(string $sql, array $bindings = []): bool
     {
@@ -687,10 +720,13 @@ final class Connection
      * an externally owned native transaction makes deferred commit ownership unknowable.
      *
      * @param list<string> $tags
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function invalidateQueryCacheTagsAfterCommit(array $tags): void
     {
-        if ($tags === [] || !$this->hasQueryCache()) {
+        if ($this->pretending || $tags === [] || !$this->hasQueryCache()) {
             return;
         }
 
@@ -739,8 +775,16 @@ final class Connection
         }
     }
 
+    /** @internal Query execution is recording statements without running them. */
+    public function isPretending(): bool
+    {
+        return $this->pretending;
+    }
+
     /**
      * Get the last inserted ID.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function lastInsertId(?string $name = null): string
     {
@@ -776,10 +820,11 @@ final class Connection
      * Register hook executed when connect/reconnect attempt fails.
      *
      * Hook signature: fn(Connection $connection, bool $isWrite, int $attempt, Throwable $error): void
+     * @param callable(self,bool,int,Throwable):void $hook
      */
     public function onConnectionFailure(callable $hook): self
     {
-        $this->registerLifecycleHook('onConnectionFailure', $hook);
+        $this->lifecycleHooks['onConnectionFailure'][] = $hook;
 
         return $this;
     }
@@ -837,6 +882,11 @@ final class Connection
      * Execute a callback inside a read-only transaction when supported.
      *
      * @param callable(self):mixed $callback
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function readOnlyTransaction(callable $callback, int $attempts = 1): mixed
     {
@@ -857,6 +907,10 @@ final class Connection
 
     /**
      * Reconnect to database with exponential backoff (write or read).
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function reconnect(bool $isWrite): void
     {
@@ -886,7 +940,7 @@ final class Connection
                     throw ConnectionException::maxReconnectAttemptsReached(self::MAX_RECONNECT_ATTEMPTS);
                 }
 
-                $this->cooperativeSleep(0.1 * $attempt);
+                $this->cooperativeSleep(0.1 * (float) $attempt);
             }
         }
     }
@@ -898,12 +952,17 @@ final class Connection
     {
         $this->runtimeReuseGeneration++;
 
-        if (
-            $this->managedTransactionLevel() > 0
-            || ($this->pdo?->inTransaction() ?? false)
-            || $this->activeStreamIterators > 0
-            || $this->activeStatementCursors !== []
-        ) {
+        try {
+            $unsafe = $this->managedTransactionLevel() > 0
+                || ($this->pdo?->inTransaction() ?? false)
+                || $this->activeStreamIterators > 0
+                || $this->activeStatementCursors !== [];
+        } catch (PDOException) {
+            // Unknown native state must never return to the idle pool.
+            $unsafe = true;
+        }
+
+        if ($unsafe) {
             $this->closeActiveStatementCursors();
 
             return false;
@@ -942,6 +1001,8 @@ final class Connection
      * Roll back the native PDO transaction used by the managed transaction engine.
      *
      * @internal
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function rollBackNativeTransaction(): bool
     {
@@ -963,6 +1024,11 @@ final class Connection
      * does not rely on SQL string reclassification. This still preserves the
      * centralized execution path for security checks, retry policy, lifecycle
      * events, telemetry/performance tracking, and pretend mode behavior.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function runCompiled(CompiledQuery $query): DriverResult
     {
@@ -996,7 +1062,7 @@ final class Connection
 
             if ($statement->columnCount() > 0) {
                 /** @var list<array<string,mixed>> $returned */
-                $returned = $this->fetchAllRows($statement, $this->fetchMode);
+                $returned = array_values($this->fetchAllRows($statement, $this->fetchMode));
                 $rows = $returned;
             }
 
@@ -1030,7 +1096,10 @@ final class Connection
         return new DriverResult(null, 0);
     }
 
-    /** @return positive-int */
+    /**
+     * @return positive-int
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function safeBatchSize(int $parametersPerRow = 1, int $fixedBindings = 0, ?int $requested = null): int
     {
         if ($parametersPerRow < 1 || $fixedBindings < 0) {
@@ -1048,26 +1117,16 @@ final class Connection
     }
 
     /**
-     * Run a query and return the first column from the first row.
-     *
-     * @param array<int|string,mixed> $bindings
-     */
-    public function scalar(string $sql, array $bindings = []): mixed
-    {
-        $row = $this->select($sql, $bindings)[0] ?? null;
-
-        if (!is_array($row) || $row === []) {
-            return null;
-        }
-
-        return $row[array_key_first($row)];
-    }
-
-    /**
      * Run a select statement.
      *
      * @param array<int|string,mixed> $bindings
      * @return array<int,array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function select(string $sql, array $bindings = []): array
     {
@@ -1090,6 +1149,11 @@ final class Connection
      *
      * @param array<int|string,mixed> $bindings
      * @return list<list<array<string,mixed>>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function selectResultSets(string $sql, array $bindings = []): array
     {
@@ -1125,6 +1189,8 @@ final class Connection
 
     /**
      * Set database name (returns self for chaining).
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function setDatabaseName(string $database): self
     {
@@ -1188,12 +1254,14 @@ final class Connection
 
     /**
      * Set the table prefix used by the active compiler.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function setTablePrefix(string $prefix): self
     {
+        $prefix = TablePrefixMapper::validatedPrefix($prefix);
+        $this->compiler->setTablePrefix($prefix);
         $this->tablePrefix = $prefix;
         $this->resetCacheIdentityFingerprints();
-        $this->compiler->setTablePrefix($prefix);
 
         return $this;
     }
@@ -1202,6 +1270,9 @@ final class Connection
      * Execute a general statement (INSERT, UPDATE, DELETE, DDL).
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function statement(string $sql, array $bindings = []): bool
     {
@@ -1250,6 +1321,7 @@ final class Connection
 
     /**
      * Get a query builder for the given table.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function table(string $table): QueryBuilder
     {
@@ -1260,6 +1332,11 @@ final class Connection
      * Execute a callback within a transaction using the Transaction wrapper.
      *
      * @param callable(self):mixed $callback
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function transaction(callable $callback, int $attempts = 1): mixed
     {
@@ -1268,11 +1345,7 @@ final class Connection
             return $this->runWithRunwireBinding($binding, fn(): mixed => $this->transaction($callback, $attempts));
         }
 
-        return $this->getTransactionManager()->execute(
-            $this,
-            static fn(self $connection): mixed => $callback($connection),
-            $attempts,
-        );
+        return $this->getTransactionManager()->execute($this, $callback, $attempts);
     }
 
     /**
@@ -1280,7 +1353,7 @@ final class Connection
      */
     public function transactionLevel(): int
     {
-        return $this->getTransactionManager()->level($this);
+        return $this->managedTransactionLevel();
     }
 
     /**
@@ -1299,11 +1372,14 @@ final class Connection
      */
     public function transactionStats(): array
     {
-        return $this->getTransactionManager()->getStats($this);
+        return $this->transactionManager?->getStats($this) ?? [];
     }
 
     /**
      * Execute an unprepared statement.
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
      */
     public function unprepared(string $sql): bool
     {
@@ -1322,6 +1398,11 @@ final class Connection
         $finalSql = $this->applyQueryComment($sql);
 
         $isWrite = $this->isWriteQuery($sql);
+        if ($this->pretending) {
+            $this->recordPretendExecution($finalSql, []);
+
+            return true;
+        }
 
         return $this->executeWithRetry(
             $finalSql,
@@ -1332,7 +1413,6 @@ final class Connection
 
                 return true;
             },
-            static fn(): bool => true,
         );
     }
 
@@ -1340,6 +1420,10 @@ final class Connection
      * Run an update statement.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function update(string $sql, array $bindings = []): int
     {
@@ -1442,6 +1526,9 @@ final class Connection
      *
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function yieldRows(string $sql, array $bindings = [], ?int $fetchMode = null): Generator
     {
@@ -1461,6 +1548,9 @@ final class Connection
         return self::$pretendPdo;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function assertExpectedQueryType(string $sql, QueryType $expected): void
     {
         $actual = SqlStatementInspector::leadingStatementKeyword($sql);
@@ -1532,6 +1622,9 @@ final class Connection
      * Execute a query with explicit type, bypassing SQL write/read classification.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function executeKnownType(
         string $sql,
@@ -1546,6 +1639,9 @@ final class Connection
      * Execute statement using known read/write intent.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function executeTypedStatement(
         string $sql,
@@ -1559,39 +1655,36 @@ final class Connection
         }
 
         $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
+        if ($this->pretending) {
+            $this->recordPretendExecution($finalSql, $bindings);
+
+            return $this->createPretendStatement($isWrite);
+        }
 
         return $this->executeWithRetry(
             $finalSql,
             $bindings,
             $isWrite,
             fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite, $sql),
-            fn(): PDOStatement => $this->createPretendStatement($isWrite),
         );
     }
 
     /**
-     * Run a statement lifecycle with retry/pretend/security-budget handling.
+     * Run a real statement lifecycle with retry/security-budget handling.
      *
      * @template TResult
      * @param array<int|string,mixed> $bindings
      * @param callable(PDO):TResult $operation
-     * @param callable():TResult $pretendResult
      * @return TResult
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
      */
     private function executeWithRetry(
         string $sql,
         array $bindings,
         bool $isWrite,
         callable $operation,
-        callable $pretendResult,
     ): mixed {
-        if ($this->pretending) {
-            $this->assertNotCancelled();
-            $this->recordPretend($sql, $bindings);
-
-            return $pretendResult();
-        }
-
         if (
             $isWrite
             && $this->hasQueryCache()
@@ -1647,6 +1740,9 @@ final class Connection
     /**
      * @param array<int|string,mixed> $bindings
      * @return array<int,array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function fetchAllFromKnownTypeStatement(
         string $sql,
@@ -1664,6 +1760,7 @@ final class Connection
 
     /**
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function markExecutionSuccess(float $start, bool $isWrite, string $sql, array $bindings): void
     {
@@ -1672,7 +1769,7 @@ final class Connection
         // A synchronous PDO mutation that returned successfully has already
         // completed. Reporting a cooperative elapsed-time timeout here would
         // invite callers to retry a mutation that may have committed.
-        if (!$isWrite) {
+        if (!$isWrite && $this->queryBudgetActive) {
             $this->assertWithinQueryBudget($start);
         }
 
@@ -1681,6 +1778,10 @@ final class Connection
 
     /**
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function recoverFromExecutionFailure(
         PDOException $exception,

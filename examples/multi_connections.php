@@ -4,7 +4,6 @@
 
 declare(strict_types=1);
 
-use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
 
 require __DIR__ . '/bootstrap.php';
@@ -20,10 +19,8 @@ $writeDump = static function (mixed $value): void {
 };
 
 // Explicit connection instances if you prefer
-/** @var Connection $mysql */
 $mysql = DB::connection('mysql_main');
 
-/** @var Connection $pgsql */
 $pgsql = DB::connection('pgsql_reporting');
 
 // Read from MySQL
@@ -37,8 +34,8 @@ if ($user === null) {
     return;
 }
 
-// Read from PostgreSQL using the connection name directly
-$userEvents = DB::table('user_events', 'pgsql_reporting')
+// Read from PostgreSQL using its explicit connection instance
+$userEvents = $pgsql->table('user_events')
   ->where('user_id', '=', $user['id'])
   ->orderBy('occurred_at', 'desc')
   ->limit(50)

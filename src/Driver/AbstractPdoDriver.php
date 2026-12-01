@@ -73,7 +73,7 @@ abstract class AbstractPdoDriver implements DriverInterface
     ];
 
     /**
-     * @var class-string<QueryCompilerInterface>
+     * @var class-string<QueryCompilerInterface>|null
      */
     protected const ?string COMPILER_CLASS = null;
 
@@ -128,6 +128,9 @@ abstract class AbstractPdoDriver implements DriverInterface
         return $pdo->beginTransaction();
     }
 
+    /**
+     * @throws \LogicException
+     */
     #[\Override]
     final public function createCompiler(): QueryCompilerInterface
     {
@@ -191,6 +194,7 @@ abstract class AbstractPdoDriver implements DriverInterface
 
     /**
      * Canonical engine name, e.g. "mysql", "pgsql", "sqlite".
+     * @throws \LogicException
      */
     #[\Override]
     final public function getName(): string
@@ -204,6 +208,9 @@ abstract class AbstractPdoDriver implements DriverInterface
         return $name;
     }
 
+    /**
+     * @throws \LogicException
+     */
     #[\Override]
     public function maxBindParameters(): int
     {
@@ -238,6 +245,8 @@ abstract class AbstractPdoDriver implements DriverInterface
      * By default, rely on ConnectionConfig to enforce core invariants.
      *
      * @param array<string,mixed> $config
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     #[\Override]
     public function validateConfig(array $config): void
@@ -377,6 +386,7 @@ abstract class AbstractPdoDriver implements DriverInterface
     /**
      * @param array<string,mixed> $config
      * @param list<string> $keys
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function rejectUnsupportedSettings(array $config, string $driver, array $keys): void
     {
@@ -396,6 +406,7 @@ abstract class AbstractPdoDriver implements DriverInterface
     /**
      * @param array<string,mixed> $config
      * @param list<string> $keys
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireAnyNonEmptyStringSetting(array $config, array $keys, string $driver): void
     {
@@ -428,6 +439,7 @@ abstract class AbstractPdoDriver implements DriverInterface
 
     /**
      * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireNonEmptyStringSetting(array $config, string $key, string $driver): void
     {
@@ -440,6 +452,7 @@ abstract class AbstractPdoDriver implements DriverInterface
 
     /**
      * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireOptionalBooleanSetting(array $config, string $key, string $driver): void
     {
@@ -453,6 +466,7 @@ abstract class AbstractPdoDriver implements DriverInterface
 
     /**
      * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireOptionalNumericPort(array $config, string $driver): void
     {
@@ -463,6 +477,7 @@ abstract class AbstractPdoDriver implements DriverInterface
 
     /**
      * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireOptionalStringSetting(array $config, string $key, string $driver): void
     {
@@ -473,6 +488,7 @@ abstract class AbstractPdoDriver implements DriverInterface
 
     /**
      * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireOptionalTokenSetting(
         array $config,
@@ -485,7 +501,7 @@ abstract class AbstractPdoDriver implements DriverInterface
             return;
         }
 
-        if (!is_string($value) || preg_match($pattern, $value) !== 1) {
+        if (!is_string($value) || $pattern === '' || preg_match($pattern, $value) !== 1) {
             $this->throwInvalidConfiguration(
                 $driver,
                 sprintf("Config key '%s' contains an invalid value for driver '%s'.", $key, $driver),
@@ -506,6 +522,9 @@ abstract class AbstractPdoDriver implements DriverInterface
         return $default;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     protected function throwInvalidConfiguration(string $driver, ?string $message = null): never
     {
         throw ConnectionException::invalidConfiguration($message ?? $driver);
@@ -527,6 +546,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @param list<string> $required
      * @param list<string> $requiredAny
      * @param list<string> $optionalStrings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function validateNetworkConfig(
         array $config,
@@ -554,6 +574,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @param array<string,mixed> $config
      * @param callable(array<string,mixed>):bool $hasTlsConfiguration
      * @param null|callable(array<string,mixed>):bool $isTlsRequired
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function validateTlsPolicy(
         array $config,

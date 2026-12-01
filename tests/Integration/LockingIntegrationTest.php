@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
+use PHPUnit\Framework\Assert;
 
 it('compiles lock clauses according to each SQL dialect', function (string $driver): void {
     $connectionName = 'lock_compile_' . $driver;
@@ -56,13 +58,15 @@ it('executes lockForUpdate flows inside transactions on available drivers', func
         'value' => 10,
     ]);
 
-    DB::transaction(static function ($connection) use ($table): void {
+    DB::transaction(static function (Connection $connection) use ($table): void {
         $row = $connection->table($table)
             ->where('id', '=', 1)
             ->lockForUpdate()
             ->first();
 
-        expect((int) ($row['value'] ?? 0))->toBe(10);
+        Assert::assertIsArray($row);
+        Assert::assertIsNumeric($row['value']);
+        expect((int) $row['value'])->toBe(10);
     }, 1, $connectionName);
 })->with('dblayer_drivers');
 
@@ -152,7 +156,9 @@ it('surfaces write-lock contention across concurrent connections', function (str
         } elseif ($schemaDriver === 'mssql') {
             DB::unprepared('set lock_timeout 250', 'writer_two');
 
-            expect((int) DB::scalar('select @@lock_timeout', [], 'writer_two'))->toBe(250);
+            $timeout = DB::scalar('select @@lock_timeout', [], 'writer_two');
+            Assert::assertIsNumeric($timeout);
+            expect((int) $timeout)->toBe(250);
         } else {
             DB::statement("set lock_timeout = '250ms'", [], 'writer_two');
         }

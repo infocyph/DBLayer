@@ -17,6 +17,10 @@ final readonly class ReleaseRepositoryWorkload
 
     private RelationLoader $relations;
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public function __construct(Connection $connection)
     {
         $this->relations = new RelationLoader($connection);
@@ -37,7 +41,14 @@ final readonly class ReleaseRepositoryWorkload
         });
     }
 
-    /** @param list<array<string,mixed>> $parents */
+    /**
+     * @param list<array<string,mixed>> $parents
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \RuntimeException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     public function execute(array $parents, int $worker, int $sequence): void
     {
         $loaded = $this->relations->one($parents, 'id', 'release_perf_items', 'id', 'related', ['tenant_id']);

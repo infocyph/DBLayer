@@ -17,7 +17,11 @@ $writeLine = static function (string $message): void {
 $payload = [];
 DotNotation::set($payload, 'profile.name', 'Alice');
 
-$writeLine('Name: ' . (string) DotNotation::get($payload, 'profile.name', 'unknown'));
+$name = DotNotation::get($payload, 'profile.name', 'unknown');
+if (!is_string($name)) {
+    throw new UnexpectedValueException('Expected a string profile name.');
+}
+$writeLine('Name: ' . $name);
 
 // Event listener registration/removal
 $listener = static function (): void {

@@ -23,6 +23,7 @@ final readonly class TransactionRolledBack
 
     /**
      * @return array{connection:string,duration:float}
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function toArray(): array
     {

@@ -65,6 +65,9 @@ final class PostgreSQLDriver extends AbstractPdoDriver
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     #[\Override]
     public function compileExplain(
         string $sql,
@@ -107,6 +110,8 @@ final class PostgreSQLDriver extends AbstractPdoDriver
 
     /**
      * @param array<string,mixed> $config
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     #[\Override]
     public function validateConfig(array $config): void
@@ -126,6 +131,14 @@ final class PostgreSQLDriver extends AbstractPdoDriver
             $driver,
             '/^[A-Za-z_][A-Za-z0-9_$]*$/D',
         );
+
+        $this->requireOptionalBooleanSetting($config, 'schema_startup', $driver);
+        if (($config['schema_startup'] ?? true) === false && ($config['schema'] ?? 'public') !== 'public') {
+            $this->throwInvalidConfiguration(
+                $driver,
+                "Config key 'schema_startup' cannot be disabled with a custom schema; use a server-managed search path and qualified identifiers.",
+            );
+        }
 
         $sslMode = $config['sslmode'] ?? null;
         if (
@@ -190,7 +203,7 @@ final class PostgreSQLDriver extends AbstractPdoDriver
         }
 
         $schema = $config['schema'] ?? null;
-        if (is_string($schema) && $schema !== '') {
+        if (($config['schema_startup'] ?? true) !== false && is_string($schema) && $schema !== '') {
             $dsn[] = "options='-csearch_path=" . $schema . "'";
         }
 

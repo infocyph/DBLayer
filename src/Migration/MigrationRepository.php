@@ -14,6 +14,9 @@ use Infocyph\DBLayer\Schema\SchemaManager;
  */
 final readonly class MigrationRepository
 {
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function __construct(
         private Connection $connection,
         private string $table = 'migrations',
@@ -23,6 +26,14 @@ final readonly class MigrationRepository
 
     /**
      * @return list<array{migration:string,batch:int,applied_at:string}>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function all(): array
     {
@@ -47,7 +58,17 @@ final readonly class MigrationRepository
         );
     }
 
-    /** @return array<string,int> migration => batch */
+    /**
+     * @return array<string,int> migration => batch
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function applied(): array
     {
         $applied = [];
@@ -59,11 +80,27 @@ final readonly class MigrationRepository
         return $applied;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function delete(string $migration): void
     {
         $this->connection->table($this->table)->where('migration', $migration)->delete();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function ensureExists(): void
     {
         if ($this->exists()) {
@@ -78,11 +115,27 @@ final readonly class MigrationRepository
         });
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     public function exists(): bool
     {
         return new SchemaManager($this->connection)->hasTable($this->table);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function log(string $migration, int $batch): void
     {
         $this->connection->table($this->table)->insert([
@@ -92,6 +145,13 @@ final readonly class MigrationRepository
         ]);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     public function nextBatch(): int
     {
         $maximum = $this->connection->table($this->table)->max('batch');
@@ -104,6 +164,9 @@ final readonly class MigrationRepository
         return $this->table;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     */
     private function intValue(mixed $value, string $column): int
     {
         if (is_int($value)) {
@@ -118,6 +181,9 @@ final readonly class MigrationRepository
         throw new MigrationException(sprintf('Migration ledger column "%s" must contain an integer.', $column));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     */
     private function stringValue(mixed $value, string $column): string
     {
         if (!is_string($value)) {

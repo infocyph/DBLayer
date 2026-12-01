@@ -10,13 +10,16 @@ use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Repository\Relation;
 use Infocyph\DBLayer\Repository\RelationDefinition;
 use Infocyph\DBLayer\Repository\TableRepository;
+use PHPUnit\Framework\Assert;
 
+/** @property bool $active */
 final class RepositoryEvolutionUser extends TableRepository
 {
     protected static string $primaryKey = 'user_key';
 
     protected static string $table = 'repository_evolution_users';
 
+    #[\Override]
     protected static function casts(): array
     {
         return [
@@ -24,6 +27,10 @@ final class RepositoryEvolutionUser extends TableRepository
         ];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
+    #[\Override]
     protected static function configureQuery(QueryBuilder $query): QueryBuilder
     {
         return $query->where('active', '=', 1);
@@ -47,6 +54,7 @@ final class RepositoryEvolutionDefinitionProbe extends TableRepository
 
     protected static string $table = 'repository_evolution_users';
 
+    #[\Override]
     protected static function casts(): array
     {
         self::$castCalls++;
@@ -64,6 +72,7 @@ final class RepositoryEvolutionScopedUser extends TableRepository
     protected static string $table = 'repository_evolution_users';
 
     /** @return array<string,callable(QueryBuilder):void> */
+    #[\Override]
     protected static function globalScopes(): array
     {
         return [
@@ -74,6 +83,11 @@ final class RepositoryEvolutionScopedUser extends TableRepository
     }
 }
 
+/**
+ * @property string $status
+ * @property string $created_on
+ * @property string $updated_on
+ */
 final class RepositoryEvolutionPost extends TableRepository
 {
     protected static array $creatable = [
@@ -105,7 +119,11 @@ final class RepositoryEvolutionParent extends TableRepository
 {
     protected static string $table = 'repository_evolution_parents';
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -120,6 +138,20 @@ final class RepositoryEvolutionParent extends TableRepository
 final class RepositoryEvolutionChild extends TableRepository
 {
     protected static string $table = 'repository_evolution_children';
+}
+
+/** @property \stdClass $payload */
+final class RepositoryEvolutionJsonRow extends TableRepository
+{
+    protected static string $table = 'bound_json_rows';
+
+    protected static array $updatable = ['payload'];
+
+    #[\Override]
+    protected static function casts(): array
+    {
+        return ['payload' => 'object'];
+    }
 }
 
 beforeEach(function (): void {
@@ -218,6 +250,8 @@ it('applies query defaults consistently to repository and fluent static reads', 
     $direct = RepositoryEvolutionUser::get()->toArray();
     $fluent = RepositoryEvolutionUser::where('user_key', '>', 0)->get()->toArray();
 
+    Assert::assertIsArray($direct[0]);
+    Assert::assertIsArray($fluent[0]);
     expect(array_column($direct, 'name'))->toBe(['Active One', 'Active Two'])
         ->and(array_column($fluent, 'name'))->toBe(['Active One', 'Active Two'])
         ->and($direct[0]['active'])->toBeTrue()
@@ -227,8 +261,8 @@ it('applies query defaults consistently to repository and fluent static reads', 
 it('uses declarative primary-key metadata for repository identity helpers', function (): void {
     $row = RepositoryEvolutionUser::find(3);
 
-    expect($row)->not->toBeNull()
-        ->and($row['user_key'])->toBe(3)
+    Assert::assertIsArray($row);
+    expect($row['user_key'])->toBe(3)
         ->and($row['name'])->toBe('Active Two');
 });
 
@@ -301,6 +335,7 @@ it('updates the configured timestamp column on repository updates', function ():
 
     RepositoryEvolutionPost::updateById(1, ['title' => 'After']);
     $post = RepositoryEvolutionPost::find(1);
+    \PHPUnit\Framework\Assert::assertIsArray($post);
 
     expect($post['title'])->toBe('After')
         ->and($post['updated_on'])->not->toBe('2000-01-01 00:00:00');
@@ -337,6 +372,10 @@ it('eager loads declared has-many relations in bounded batches', function (): vo
         ->get()
         ->toArray();
 
+    Assert::assertIsArray($parents[0]);
+    Assert::assertIsArray($parents[1]);
+    Assert::assertIsArray($parents[0]['children']);
+    Assert::assertIsArray($parents[1]['children']);
     expect(array_column($parents[0]['children'], 'name'))->toBe(['A', 'B'])
         ->and(array_column($parents[1]['children'], 'name'))->toBe(['C']);
 });
@@ -350,9 +389,13 @@ it('supports constrained eager relation loading', function (): void {
 
     $parent = RepositoryEvolutionParent::query()
         ->with([
-            'children' => static fn(QueryBuilder $query) => $query->where('active', '=', 1),
+            'children' => static function (QueryBuilder $query): void {
+                $query->where('active', '=', 1);
+            },
         ])
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
+    Assert::assertIsArray($parent['children']);
 
     expect(array_column($parent['children'], 'name'))->toBe(['A']);
 });
@@ -366,6 +409,8 @@ it('keeps relation projections correct when base columns are narrowed', function
     $parent = RepositoryEvolutionParent::query()
         ->with('children')
         ->first(['name']);
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
+    Assert::assertIsArray($parent['children']);
 
     expect($parent['name'])->toBe('One')
         ->and(array_column($parent['children'], 'name'))->toBe(['A']);
@@ -383,7 +428,8 @@ it('keeps static reads free of bound instance state and respects scopes during b
 it('persists instance changes through defaults custom timestamps and static write hooks', function (): void {
     $post = new RepositoryEvolutionPost(['title' => 'Created by instance']);
     expect($post->save())->toBeTrue()->and($post->status)->toBe('draft')
-        ->and($post->created_on)->toBeString()->and($post->getDirty())->toBe([]);
+        ->and($post->getDirty())->toBe([]);
+    dblayerAssertRuntimeType($post->created_on, 'string');
     DB::table('repository_evolution_posts')->where('post_key', '=', $post->getKey())
         ->update(['updated_on' => '2000-01-01 00:00:00']);
     $post->refresh();
@@ -395,22 +441,17 @@ it('persists instance changes through defaults custom timestamps and static writ
 it('tracks mutable cast values without including unchanged read-only columns in writes', function (): void {
     DB::statement('create table bound_json_rows (id integer primary key, payload text, label text)');
     DB::table('bound_json_rows')->insert(['id' => 1, 'payload' => '{"count":1}', 'label' => 'Read only']);
-    $repository = new class extends TableRepository
-    {
-        protected static string $table = 'bound_json_rows';
-
-        protected static array $updatable = ['payload'];
-
-        protected static function casts(): array
-        {
-            return ['payload' => 'object'];
-        }
-    };
-    $bound = $repository::fromBoundValue(1);
-    $bound->payload->count = 2;
+    $bound = RepositoryEvolutionJsonRow::fromBoundValue(1);
+    $payload = $bound->__get('payload');
+    Assert::assertInstanceOf(\stdClass::class, $payload);
+    $payload->count = 2;
     expect(array_keys($bound->getDirty()))->toBe(['payload'])
-        ->and($bound->save())->toBeTrue()->and($bound->getDirty())->toBe([])
-        ->and($bound->payload->count)->toBe(2);
-    expect(json_decode(DB::table('bound_json_rows')->value('payload'), true, flags: JSON_THROW_ON_ERROR))
+        ->and($bound->save())->toBeTrue()->and($bound->getDirty())->toBe([]);
+    $saved = $bound->__get('payload');
+    Assert::assertInstanceOf(\stdClass::class, $saved);
+    expect($saved->count)->toBe(2);
+    $json = DB::table('bound_json_rows')->value('payload');
+    Assert::assertIsString($json);
+    expect(json_decode($json, true, flags: JSON_THROW_ON_ERROR))
         ->toBe(['count' => 2]);
 });

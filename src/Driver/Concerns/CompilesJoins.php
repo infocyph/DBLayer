@@ -11,6 +11,7 @@ use Stringable;
 
 trait CompilesJoins
 {
+    /** @throws \LogicException */
     protected function compileJoins(QueryPayload $payload): string
     {
         $joins = [];
@@ -21,6 +22,7 @@ trait CompilesJoins
         return implode(' ', $joins);
     }
 
+    /** @throws \LogicException */
     private function compileJoinClause(JoinClause $join): string
     {
         $sql = strtoupper($join->getType()) . ' JOIN ' . $this->wrapTableIdentifier($join->getTable());
@@ -41,7 +43,10 @@ trait CompilesJoins
         return $sql . ' ON ' . implode(' ', $segments);
     }
 
-    /** @param array<string,mixed> $condition */
+    /**
+     * @param array<string,mixed> $condition
+     * @throws \LogicException
+     */
     private function compileJoinCondition(array $condition): string
     {
         $type = $this->arrayString($condition, 'type');
@@ -49,29 +54,32 @@ trait CompilesJoins
         return match ($type) {
             'basic' => sprintf(
                 '%s %s %s',
-                $this->wrapColumnIdentifier($this->arrayString($condition, 'first')),
-                $this->arrayString($condition, 'operator', '='),
-                $this->wrapColumnIdentifier($this->arrayString($condition, 'second')),
+                $this->wrapPredicateIdentifier($this->arrayString($condition, 'first')),
+                $this->compileComparisonOperator($this->stringValue($condition['operator'] ?? '=', '=')),
+                $this->wrapPredicateIdentifier($this->arrayString($condition, 'second')),
             ),
             'where' => sprintf(
                 '%s %s ?',
-                $this->wrapColumnIdentifier($this->arrayString($condition, 'column')),
-                $this->arrayString($condition, 'operator', '='),
+                $this->wrapPredicateIdentifier($this->arrayString($condition, 'column')),
+                $this->compileComparisonOperator($this->stringValue($condition['operator'] ?? '=', '=')),
             ),
             'whereIn' => ($condition['values'] ?? []) === []
                 ? '0 = 1'
                 : sprintf(
                     '%s IN (%s)',
-                    $this->wrapColumnIdentifier($this->arrayString($condition, 'column')),
+                    $this->wrapPredicateIdentifier($this->arrayString($condition, 'column')),
                     implode(', ', array_fill(0, count((array) $condition['values']), '?')),
                 ),
-            'whereNull' => $this->wrapColumnIdentifier($this->arrayString($condition, 'column')) . ' IS NULL',
-            'whereNotNull' => $this->wrapColumnIdentifier($this->arrayString($condition, 'column')) . ' IS NOT NULL',
+            'whereNull' => $this->wrapPredicateIdentifier($this->arrayString($condition, 'column')) . ' IS NULL',
+            'whereNotNull' => $this->wrapPredicateIdentifier($this->arrayString($condition, 'column')) . ' IS NOT NULL',
             default => throw new LogicException("Unsupported JOIN condition type: {$type}"),
         };
     }
 
-    /** @param array<string,mixed>|object $join */
+    /**
+     * @param array<string,mixed>|object $join
+     * @throws \LogicException
+     */
     private function compileJoinRepresentation(array|object $join): string
     {
         return match (true) {
@@ -82,7 +90,10 @@ trait CompilesJoins
         };
     }
 
-    /** @param array<string,mixed> $join */
+    /**
+     * @param array<string,mixed> $join
+     * @throws \LogicException
+     */
     private function compileStructuredJoin(array $join): string
     {
         $table = $this->arrayString($join, 'table');
@@ -106,7 +117,10 @@ trait CompilesJoins
         return sprintf('%s JOIN %s%s', $type, $tableSql, $this->compileStructuredJoinCondition($join));
     }
 
-    /** @param array<string,mixed> $join */
+    /**
+     * @param array<string,mixed> $join
+     * @throws \LogicException
+     */
     private function compileStructuredJoinCondition(array $join): string
     {
         if (!isset($join['first'], $join['operator'], $join['second'])) {
@@ -115,9 +129,9 @@ trait CompilesJoins
 
         return sprintf(
             ' ON %s %s %s',
-            $this->wrapColumnIdentifier($this->stringValue($join['first'])),
-            $this->stringValue($join['operator']),
-            $this->wrapColumnIdentifier($this->stringValue($join['second'])),
+            $this->wrapPredicateIdentifier($this->stringValue($join['first'])),
+            $this->compileComparisonOperator($this->stringValue($join['operator'])),
+            $this->wrapPredicateIdentifier($this->stringValue($join['second'])),
         );
     }
 }

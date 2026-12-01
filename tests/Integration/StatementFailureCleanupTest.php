@@ -5,7 +5,15 @@ declare(strict_types=1);
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 
-/** @return array{string, Connection, Connection} */
+/**
+ * @return array{string, Connection, Connection}
+ * @throws \RuntimeException
+ * @throws \InvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ */
 function dblayerStatementCleanupConnections(bool $cache): array
 {
     $path = tempnam(sys_get_temp_dir(), 'dblayer-statement-cleanup-');
@@ -59,7 +67,7 @@ it('resets failed statements before a query retry and reports fresh affected row
         expect($failures)->toHaveCount(2)
             ->and($first)->toBe(1)
             ->and($mutate())->toBe(0)
-            ->and((int) $connection->scalar('SELECT COUNT(*) FROM cleanup_probe WHERE value = 1'))->toBe(0);
+            ->and(dblayerTestInt($connection->scalar('SELECT COUNT(*) FROM cleanup_probe WHERE value = 1')))->toBe(0);
     } finally {
         $connection->disconnect();
         $blocker->disconnect();
@@ -95,9 +103,9 @@ it('resets failed statements before transaction rollback and retry commit', func
         $stats = $connection->transactionStats();
         expect($attempts)->toBe(2)
             ->and($result)->toBe(1)
-            ->and($stats['committed'])->toBe(1)
-            ->and($stats['rolled_back'])->toBe(1)
-            ->and((int) $connection->scalar('SELECT value FROM cleanup_probe WHERE id = 1'))->toBe(2);
+            ->and($stats['committed'] ?? null)->toBe(1)
+            ->and($stats['rolled_back'] ?? null)->toBe(1)
+            ->and(dblayerTestInt($connection->scalar('SELECT value FROM cleanup_probe WHERE id = 1')))->toBe(2);
     } finally {
         $connection->disconnect();
         $blocker->disconnect();

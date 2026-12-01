@@ -6,6 +6,10 @@ namespace Infocyph\DBLayer\Monitoring\Drivers;
 
 final class SQLiteMonitor extends AbstractDatabaseMonitor
 {
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function indexMetrics(): array
     {
@@ -28,6 +32,11 @@ final class SQLiteMonitor extends AbstractDatabaseMonitor
         return [];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
+
     #[\Override]
     public function maintenance(): array
     {
@@ -40,7 +49,7 @@ final class SQLiteMonitor extends AbstractDatabaseMonitor
             'page_size' => $pageSize,
             'free_pages' => $freePages,
             'reclaimable_bytes' => $freePages * $pageSize,
-            'reclaimable_percent' => $pageCount > 0 ? round(($freePages / $pageCount) * 100, 4) : 0.0,
+            'reclaimable_percent' => $pageCount > 0 ? round(((float) $freePages / (float) $pageCount) * 100.0, 4) : 0.0,
         ]];
     }
 
@@ -56,6 +65,10 @@ final class SQLiteMonitor extends AbstractDatabaseMonitor
         return [];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function status(): array
     {
@@ -74,6 +87,10 @@ final class SQLiteMonitor extends AbstractDatabaseMonitor
         ];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function tableMetrics(): array
     {

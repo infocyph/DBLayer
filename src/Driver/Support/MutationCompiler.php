@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Driver\Support;
 
+use Infocyph\DBLayer\Query\Core\QueryPayload;
 use LogicException;
 
 /**
@@ -15,6 +16,7 @@ final class MutationCompiler
      * @param list<array<string,mixed>> $rows
      * @param callable(string):string $wrapIdentifier
      * @return array{0:string,1:list<mixed>}
+     * @throws \LogicException
      */
     public static function compileInsert(
         string $table,
@@ -37,7 +39,7 @@ final class MutationCompiler
                 throw new LogicException('INSERT payload contains an empty column name.');
             }
 
-            $wrappedColumns[] = $wrapIdentifier($column);
+            $wrappedColumns[] = $wrapIdentifier(QueryPayload::validatedIdentifier($column));
         }
 
         $placeholdersPerRow = '(' . implode(', ', array_fill(0, count($columns), '?')) . ')';
@@ -60,7 +62,7 @@ final class MutationCompiler
 
         $sql = sprintf(
             'INSERT INTO %s (%s) VALUES %s',
-            $wrapIdentifier($table),
+            $wrapIdentifier(QueryPayload::validatedIdentifier($table)),
             implode(', ', $wrappedColumns),
             implode(', ', $valueGroups),
         );
@@ -73,6 +75,7 @@ final class MutationCompiler
      * @param list<mixed> $whereBindings
      * @param callable(string):string $wrapIdentifier
      * @return array{0:string,1:list<mixed>}
+     * @throws \LogicException
      */
     public static function compileUpdate(
         string $table,
@@ -92,13 +95,13 @@ final class MutationCompiler
                 throw new LogicException('UPDATE payload contains an empty column name.');
             }
 
-            $assignments[] = $wrapIdentifier($column) . ' = ?';
+            $assignments[] = $wrapIdentifier(QueryPayload::validatedIdentifier($column)) . ' = ?';
             $bindings[] = $value;
         }
 
         $sql = sprintf(
             'UPDATE %s SET %s',
-            $wrapIdentifier($table),
+            $wrapIdentifier(QueryPayload::validatedIdentifier($table)),
             implode(', ', $assignments),
         );
 

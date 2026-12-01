@@ -14,7 +14,11 @@ final class RepositoryWinnerParent extends TableRepository
 {
     protected static string $table = 'repository_winner_parents';
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -35,7 +39,11 @@ final class RepositoryWinnerCountry extends TableRepository
 {
     protected static string $table = 'repository_winner_countries';
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
+    #[\Override]
     protected static function relations(): array
     {
         return [
@@ -169,6 +177,7 @@ it('does not promote an older direct row for constrained eager loading', functio
             },
         ])
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
 
     expect($parent['latest_child'])->toBeNull();
 });
@@ -190,6 +199,7 @@ it('filters the selected direct winner for constrained aggregates', function ():
             },
         )
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($parent);
 
     expect($parent['latest_child_count'])->toBe(0)
         ->and($parent['active_latest_amount'])->toBeNull();
@@ -203,6 +213,7 @@ it('does not promote an older through row for constrained eager loading', functi
             },
         ])
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($country);
 
     expect($country['latest_post'])->toBeNull();
 });
@@ -224,6 +235,7 @@ it('filters the selected through winner for constrained aggregates', function ()
             },
         )
         ->first();
+    \PHPUnit\Framework\Assert::assertIsArray($country);
 
     expect($country['latest_post_count'])->toBe(0)
         ->and($country['active_latest_amount'])->toBeNull();

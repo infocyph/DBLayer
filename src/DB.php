@@ -47,6 +47,9 @@ use Throwable;
  * - Ability to opt-in to a fresh Connection instance on demand (no caching).
  * - Bridge query events into a simple query-log & listener system.
  * - Expose per-connection health reports.
+ *
+ * @api
+ * @method static \Infocyph\DBLayer\Monitoring\DatabaseMonitor monitor()
  */
 class DB
 {
@@ -133,7 +136,7 @@ class DB
      *  - connection (string|null)
      *  - rows (int|null)
      *
-     * @var list<array<string,mixed>>
+     * @var array<int,array<string,mixed>>
      */
     protected static array $queryLog = [];
 
@@ -179,6 +182,7 @@ class DB
      * Dynamically pass methods to the default connection.
      *
      * @param array<int,mixed> $parameters
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function __callStatic(string $method, array $parameters): mixed
     {
@@ -189,6 +193,8 @@ class DB
      * Add a database connection configuration (and instantiate shared Connection).
      *
      * @param array<string,mixed>|ConnectionConfig $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function addConnection(array|ConnectionConfig $config, string $name = 'default'): Connection
     {
@@ -214,6 +220,7 @@ class DB
      * Register a callback that runs after the selected connection commits.
      *
      * @param callable():void $callback
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function afterCommit(callable $callback, ?string $connection = null): void
     {
@@ -224,6 +231,11 @@ class DB
      * Begin a transaction.
      *
      * @throws ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public static function beginTransaction(?string $connection = null): void
     {
@@ -240,6 +252,7 @@ class DB
 
     /**
      * Get driver capabilities for the given connection.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function capabilities(?string $connection = null): Capabilities
     {
@@ -250,6 +263,8 @@ class DB
      * Commit the active transaction.
      *
      * @throws ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public static function commit(?string $connection = null): void
     {
@@ -397,6 +412,11 @@ class DB
      *
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \InvalidArgumentException
+     * @throws \Throwable
      */
     public static function explain(
         string $query,
@@ -429,7 +449,11 @@ class DB
      * Export and clear telemetry buffers.
      *
      * @param null|callable(array<string,mixed>):void $exporter
-     * @return array<string,mixed>
+     * @return array{
+     *     queries:list<array<string,mixed>>,
+     *     transactions:list<array<string,mixed>>,
+     *     summary:array{query_count:int,transaction_event_count:int,total_query_time_ms:float}
+     * }
      */
     public static function flushTelemetry(?callable $exporter = null): array
     {
@@ -503,6 +527,7 @@ class DB
      * Get the PDO instance.
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function getPdo(?string $connection = null): PDO
     {
@@ -533,6 +558,8 @@ class DB
      * Apply production-safe security defaults quickly.
      *
      * @param array<string,mixed> $securityOverrides
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function hardenProduction(array $securityOverrides = [], bool $refreshExisting = true): void
     {
@@ -577,6 +604,9 @@ class DB
      * @param array<int,mixed> $bindings
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public static function insert(string $query, array $bindings = [], ?string $connection = null): bool
     {
@@ -593,6 +623,7 @@ class DB
      * Schedule cache-tag invalidation after the surrounding transaction commits.
      *
      * @param list<string> $tags
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function invalidateCacheTagsAfterCommit(
         array $tags,
@@ -615,6 +646,7 @@ class DB
      * Get last insert ID.
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function lastInsertId(?string $name = null, ?string $connection = null): string
     {
@@ -682,6 +714,8 @@ class DB
      * shared connection is typically sufficient.
      *
      * @param array<string,int> $poolConfig
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function pool(array $poolConfig = []): Pool
     {
@@ -739,7 +773,7 @@ class DB
      * Aggregate buffered telemetry by normalized, parameterized query shape.
      *
      * @param list<int|float> $percentiles
-     * @return array<string,mixed>
+     * @return array{shape_count:int,query_count:int,threshold_ms:float|null,shapes:list<array<string,mixed>>}
      */
     public static function queryShapeReport(
         array $percentiles = [50, 90, 95, 99],
@@ -753,6 +787,7 @@ class DB
      * Quote a value for use in a query.
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function quote(
         string $value,
@@ -814,6 +849,9 @@ class DB
 
     /**
      * Create an explicit, bounded relation loader for the selected connection.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public static function relations(
         ?string $connection = null,
@@ -921,6 +959,7 @@ class DB
 
     /**
      * Create an opt-in schema manager for the selected connection.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function schema(?string $connection = null): \Infocyph\DBLayer\Schema\SchemaManager
     {
@@ -933,6 +972,7 @@ class DB
      * @param array<int,mixed> $bindings
      * @return list<array<string,mixed>>
      *
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws ConnectionException
      */
     public static function select(string $query, array $bindings = [], ?string $connection = null): array
@@ -953,6 +993,7 @@ class DB
      * @param array<int,mixed> $bindings
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     public static function selectOne(string $query, array $bindings = [], ?string $connection = null): mixed
     {
@@ -995,6 +1036,7 @@ class DB
      * Set the database name.
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function setDatabaseName(string $database, ?string $connection = null): Connection
     {
@@ -1045,6 +1087,8 @@ class DB
      * Values set here are enforced over per-connection security settings.
      *
      * @param array<string,mixed> $security
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function setSecurityDefaults(array $security, bool $refreshExisting = true): void
     {
@@ -1089,6 +1133,8 @@ class DB
      * @param array<int,mixed> $bindings
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public static function statement(string $query, array $bindings = [], ?string $connection = null): bool
     {
@@ -1137,6 +1183,8 @@ class DB
      * @return Generator<mixed>
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public static function stream(
         string $query,
@@ -1147,16 +1195,25 @@ class DB
         yield from static::connection($connection)->stream($query, $bindings, $fetchMode);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function supportsJson(?string $connection = null): bool
     {
         return static::connection($connection)->supportsJson();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function supportsReturning(?string $connection = null): bool
     {
         return static::connection($connection)->supportsReturning();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function supportsWindowFunctions(?string $connection = null): bool
     {
         return static::connection($connection)->supportsWindowFunctions();
@@ -1166,6 +1223,7 @@ class DB
      * Get a query builder for a table.
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public static function table(string $table, ?string $connection = null): QueryBuilder
     {
@@ -1175,7 +1233,11 @@ class DB
     /**
      * Get telemetry snapshot without clearing buffers.
      *
-     * @return array<string,mixed>
+     * @return array{
+     *     queries:list<array<string,mixed>>,
+     *     transactions:list<array<string,mixed>>,
+     *     summary:array{query_count:int,transaction_event_count:int,total_query_time_ms:float}
+     * }
      */
     public static function telemetry(): array
     {
@@ -1244,6 +1306,7 @@ class DB
      * @return Generator<mixed>
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public static function unbufferedStream(
         string $query,
@@ -1299,6 +1362,7 @@ class DB
      * Get server version.
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function version(?string $connection = null): string
     {
@@ -1337,6 +1401,8 @@ class DB
      * Execute a callback with a pooled connection and always release it.
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \Throwable
      */
     public static function withPooledConnection(
         callable $callback,
@@ -1356,6 +1422,7 @@ class DB
 
     /**
      * Execute callback with temporary query cancellation checker.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function withQueryCancellation(
         callable $checker,
@@ -1367,6 +1434,7 @@ class DB
 
     /**
      * Execute callback with temporary query deadline relative to now.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function withQueryDeadline(
         float $seconds,
@@ -1380,6 +1448,7 @@ class DB
      * Execute callback with temporary retry policy for connection errors.
      *
      * Policy signature: fn(Throwable $error, int $attempt, string $sql, array $bindings): bool
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function withQueryRetryPolicy(
         callable $policy,
@@ -1391,6 +1460,7 @@ class DB
 
     /**
      * Execute callback with temporary query timeout budget.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function withQueryTimeout(
         ?int $milliseconds,
@@ -1407,6 +1477,8 @@ class DB
      * @return Generator<mixed>
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public static function yieldRows(
         string $query,
@@ -1421,6 +1493,8 @@ class DB
      * Normalize a connection configuration into a ConnectionConfig instance.
      *
      * @param array<string,mixed>|ConnectionConfig $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     protected static function normalizeConfig(array|ConnectionConfig $config): ConnectionConfig
     {
@@ -1467,6 +1541,8 @@ class DB
 
     /**
      * Rebuild stored configs/connections so new security defaults take effect.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private static function applySecurityDefaultsToRegisteredConnections(bool $refreshExisting): void
     {
@@ -1515,6 +1591,7 @@ class DB
      * @param callable(Connection):TResult $operation
      * @param null|callable(TResult):int $rowsAffectedResolver
      * @return TResult
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private static function executeTimedRaw(
         string $query,
@@ -1540,6 +1617,7 @@ class DB
 
     /**
      * Handle post-execution query event.
+     * @throws \Psr\Log\InvalidArgumentException
      */
     private static function handleQueryExecuted(QueryExecuted $event): void
     {
@@ -1579,6 +1657,10 @@ class DB
         );
     }
 
+    /**
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     */
     private static function initializeCache(): CacheInterface
     {
         $cache = Cache::memory('dblayer');
@@ -1592,16 +1674,8 @@ class DB
      */
     private static function invokeQueryTimeMonitor(callable $callback, QueryExecuted $event): void
     {
-        if (\is_array($callback)) {
-            $reflection = new \ReflectionMethod($callback[0], $callback[1]);
-            $params = $reflection->getNumberOfParameters();
-        } elseif (\is_object($callback) && !$callback instanceof \Closure) {
-            $reflection = new \ReflectionMethod($callback, '__invoke');
-            $params = $reflection->getNumberOfParameters();
-        } else {
-            $reflection = new \ReflectionFunction(\Closure::fromCallable($callback));
-            $params = $reflection->getNumberOfParameters();
-        }
+        $callback = \Closure::fromCallable($callback);
+        $params = new \ReflectionFunction($callback)->getNumberOfParameters();
 
         if ($params <= 0) {
             $callback();

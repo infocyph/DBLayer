@@ -22,7 +22,7 @@ multi-driver execution, and operational controls without requiring a full ORM.
 - **Replica Strategies** - `random`, `round_robin`, `least_latency`, `weighted`
 - **Multi-Driver** - MySQL, MariaDB, PostgreSQL, Microsoft SQL Server, SQLite
 - **Security** - Multi-layer SQL injection protection
-- **Transactions** - Nested transactions with savepoints
+- **Transactions** - Nested transactions with savepoints, commit-aware callbacks, and no automatic replay after COMMIT starts
 - **Caching** - Opt-in CacheLayer 4 query results with scoped identities, tags, and commit-safe invalidation
 - **Profiling** - Performance monitoring
 - **System Monitoring** - On-demand engine-native status, sessions, long queries, locks, table/index metrics, replication, and maintenance signals
@@ -60,6 +60,8 @@ generator to the normal query path.
 ```bash
 composer require infocyph/dblayer
 ```
+
+For the 6.2 upgrade from DBLayer 6.1.4, see the [6.2 migration guide](docs/upgrade-production-remediation.rst), especially the stricter SQL/callback validation, transaction recovery, pool ownership and optional Runwire compatibility notes.
 
 ## Quick Start
 
@@ -104,7 +106,7 @@ with the wrong driver throws instead of being silently ignored.
 | --- | --- |
 | All drivers | `database`, `prefix`, `options`, `timeout`, `persistent`, `write`, `read`, replica selection/timing, statement caching, query comments, `sticky`, and SQL `security` |
 | MySQL/MariaDB | `host`, `port`, `username`, `password`, `charset`, `collation`, `unix_socket`, `ssl_ca`, `ssl_cert`, `ssl_key`, `ssl_verify_server_cert` |
-| PostgreSQL | `host`, `port`, `username`, `password`, `charset`, `schema`, `sslmode` |
+| PostgreSQL | `host`, `port`, `username`, `password`, `charset`, `schema`, `schema_startup`, `sslmode` |
 | Microsoft SQL Server | `host`, `port`, `username`, `password`, `encrypt`, `trust_server_certificate`, `application_intent` |
 | SQLite | `database`; network, credential, schema, charset, collation, and TLS settings are rejected |
 
@@ -116,7 +118,9 @@ set `security.require_tls=true` when encryption is mandatory.
 PostgreSQL `charset`, `schema`, `timeout`, and `sslmode` are written into the
 libpq DSN as `client_encoding`, startup `search_path`, `connect_timeout`, and
 `sslmode`. Supported SSL modes are `disable`, `allow`, `prefer`, `require`,
-`verify-ca`, and `verify-full`.
+`verify-ca`, and `verify-full`. For PgBouncer deployments that reject startup
+schema options, set `schema_startup=false` with the default `public` schema and a
+trusted server-managed search path; qualify tenant table names explicitly.
 
 SQL Server uses Microsoft's PDO_SQLSRV driver. `encrypt`,
 `trust_server_certificate`, and `application_intent` are translated into its
@@ -195,7 +199,14 @@ The provider returns the current native `RunwireExecutionContext` or `null` for
 normal execution. Resolve the context on demand; do not capture one request in
 an application-owned connection. Explicit `withRunwire()` bindings take precedence.
 Pool sanitation removes the provider, so the owner must configure each new lease.
+Release a manager-owned connection through its owning lease/manager, not the
+low-level pool. Do not retain bare connection references beyond their checkout.
 Raw PDO operations remain the caller's responsibility.
+
+A lost COMMIT acknowledgement requires application reconciliation using a
+durable idempotency key; do not blindly replay the write. Recognized native
+connection-loss or unknown-completion errors invalidate managed handles and
+discard unconfirmed after-commit callbacks.
 
 See the DBLayer 6.0 upgrade guide for changed tenancy, cache, transaction, lazy
 lease, and persistent-worker contracts.
@@ -359,7 +370,7 @@ $stats = DB::stats('main');                        // Infrastructure stays expli
 $reportRows = User::query('reporting')->get();     // Per-call connection override
 ```
 
-With InterMix 11.2's `enableAutoBind()`, a supplied identifier can resolve to a
+With InterMix 11.3's `enableAutoBind()`, a supplied identifier can resolve to a
 `User` parameter through the inherited `fromBoundValue()` method. Direct binding
 also works without InterMix:
 
@@ -455,11 +466,11 @@ Hardening controls:
 ## Requirements
 
 - PHP 8.4+
-- ext-pdo
-- `infocyph/arraykit ^5.3.2`, `infocyph/cachelayer ^4.0.2`,
+- ext-filter, ext-pdo
+- `infocyph/arraykit ^5.4`, `infocyph/cachelayer ^4.2`,
   and `psr/log ^3.0.2`
-- `infocyph/runwire ^3.0` is optional for host-runtime integration; DBLayer's integration is tested against 3.0
-- `infocyph/intermix ^11.2.1` is optional for automatic repository parameter binding
+- `infocyph/runwire ^4.0.1` is optional for host-runtime integration
+- `infocyph/intermix ^11.3` is optional for automatic repository parameter binding
 - ext-pdo_mysql (for MySQL and MariaDB)
 - ext-pdo_pgsql (for PostgreSQL)
 - ext-pdo_sqlsrv (for Microsoft SQL Server)

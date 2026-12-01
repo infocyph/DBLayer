@@ -10,6 +10,14 @@ use Infocyph\DBLayer\Migration\SeedRunner;
 use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
+/**
+ * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+ * @throws \LogicException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ */
 function seedEdgeConnection(): Connection
 {
     DB::purge();
@@ -26,6 +34,15 @@ function seedEdgeConnection(): Connection
 it('executes Seeder objects and generator manifests in order', function (): void {
     $connection = seedEdgeConnection();
     $objectSeeder = new class implements Seeder {
+        /**
+         * @throws \LogicException
+         * @throws \Infocyph\DBLayer\Exceptions\QueryException
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+         * @throws \Infocyph\Runwire\Exception\CancelledException
+         * @throws \Throwable
+         */
+        #[\Override]
         public function run(Connection $connection, SeedContext $context): void
         {
             if ($context->connection() !== $connection) {
@@ -78,6 +95,15 @@ it('rejects invalid seed definitions without executing later entries', function 
 it('executes nested seeders synchronously in one seed context', function (): void {
     $connection = seedEdgeConnection();
     $parent = new class implements Seeder {
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\QueryException
+         * @throws \LogicException
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+         * @throws \Infocyph\Runwire\Exception\CancelledException
+         * @throws \Throwable
+         */
+        #[\Override]
         public function run(Connection $connection, SeedContext $context): void
         {
             $connection->table('seed_items')->insert(['name' => 'parent-before']);
@@ -105,6 +131,15 @@ it('executes nested seeders synchronously in one seed context', function (): voi
 it('rolls back parent and child seed writes together', function (): void {
     $connection = seedEdgeConnection();
     $parent = new class implements Seeder {
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\QueryException
+         * @throws \LogicException
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+         * @throws \Infocyph\Runwire\Exception\CancelledException
+         * @throws \Throwable
+         */
+        #[\Override]
         public function run(Connection $connection, SeedContext $context): void
         {
             $connection->table('seed_items')->insert(['name' => 'parent']);

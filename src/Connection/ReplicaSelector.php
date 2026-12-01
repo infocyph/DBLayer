@@ -56,6 +56,7 @@ final class ReplicaSelector
      * @param list<array<string,mixed>> $replicas
      * @param Closure(array<string,mixed>):PDO $factory
      * @return array{0:int,1:PDO}
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function resolve(array $replicas, Closure $factory): array
     {
@@ -229,6 +230,7 @@ final class ReplicaSelector
      * @param list<array<string,mixed>> $replicas
      * @param Closure(array<string,mixed>):PDO $factory
      * @return array{0:int,1:PDO}
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function resolveLeastLatency(array $replicas, Closure $factory): array
     {
@@ -295,7 +297,7 @@ final class ReplicaSelector
     }
 
     /**
-     * @param list<int> $indexes
+     * @param non-empty-list<int> $indexes
      * @param list<array<string,mixed>> $replicas
      */
     private function weightedIndex(array $indexes, array $replicas): int

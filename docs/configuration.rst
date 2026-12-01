@@ -52,7 +52,7 @@ MySQL/MariaDB     ``host``, ``port``, ``username``, ``password``, ``charset``,
                   ``collation``, ``unix_socket``, ``ssl_ca``, ``ssl_cert``,
                   ``ssl_key``, ``ssl_verify_server_cert``
 PostgreSQL        ``host``, ``port``, ``username``, ``password``, ``charset``,
-                  ``schema``, ``sslmode``
+                  ``schema``, ``schema_startup``, ``sslmode``
 SQL Server        ``host``, ``port``, ``username``, ``password``, ``encrypt``,
                   ``trust_server_certificate``, ``application_intent``
 SQLite            ``database``; network, credential, charset, collation,
@@ -72,6 +72,15 @@ An omitted, null, or empty PostgreSQL ``schema`` receives the driver's ``public`
 default. It therefore still emits startup ``search_path``; an empty string does
 not disable that parameter. A pooler must accept and preserve the intended
 startup setting according to its supported parameter handling.
+
+For a pooler that rejects startup ``search_path``, explicitly set the PostgreSQL
+boolean option ``schema_startup`` to ``false``. This omits only the startup
+schema parameter, leaving TLS settings unchanged. It is valid only with the
+normal ``public`` schema configuration. The deployment must configure and
+verify a trusted server-side role/database search path; use qualified table
+identifiers for tenant-specific schemas. DBLayer does not issue a session
+``SET search_path`` or silently ignore a custom schema. The default remains
+``true`` for direct connections.
 
 SQL Server maps ``encrypt``, ``trust_server_certificate``, and
 ``application_intent`` to the PDO_SQLSRV connection string. Read handles request
@@ -114,6 +123,8 @@ schema-qualified table names are not rewritten. Raw SQL and raw expressions
 remain caller-owned and are never parsed to inject a prefix.
 
 Use the same named connection for schema, migrations, relations, and queries.
+Prefixes must be empty or contain only ASCII letters, digits and underscores.
+Invalid configured or runtime prefixes are rejected before SQL compilation.
 Do not manually add the configured prefix to normal logical table names.
 
 Read/Write Config Shape

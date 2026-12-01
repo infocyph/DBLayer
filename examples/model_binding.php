@@ -12,7 +12,11 @@ use Infocyph\InterMix\DI\ContainerBuilder;
 
 require __DIR__ . '/../vendor/autoload.php';
 
-/** One table definition supports static queries and inherited model binding. */
+/**
+ * One table definition supports static queries and inherited model binding.
+ *
+ * @property string $name
+ */
 final class User extends TableRepository
 {
     protected static ?string $connection = 'model_binding_example';
@@ -25,11 +29,13 @@ final class User extends TableRepository
 
     protected static array $updatable = ['name', 'active'];
 
+    #[\Override]
     protected static function casts(): array
     {
         return ['active' => 'boolean'];
     }
 
+    #[\Override]
     protected static function configureRepository(Repository $repository): Repository
     {
         return $repository->forTenant(10)->enableSoftDeletes();

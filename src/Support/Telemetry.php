@@ -130,7 +130,11 @@ final class Telemetry
      * Export telemetry payload and clear local buffers.
      *
      * @param null|callable(array<string,mixed>):void $exporter
-     * @return array<string,mixed>
+     * @return array{
+     *     queries:list<array<string,mixed>>,
+     *     transactions:list<array<string,mixed>>,
+     *     summary:array{query_count:int,transaction_event_count:int,total_query_time_ms:float}
+     * }
      */
     public static function flush(?callable $exporter = null): array
     {
@@ -354,7 +358,7 @@ final class Telemetry
             'summary' => [
                 'min_ms' => round($durations[0], 4),
                 'max_ms' => round($durations[$count - 1], 4),
-                'avg_ms' => round($sum / $count, 4),
+                'avg_ms' => round($sum / (float) $count, 4),
             ],
             'slow_count' => $slowCount,
             'threshold_ms' => $minimumMs,
@@ -364,7 +368,11 @@ final class Telemetry
     /**
      * Return current telemetry snapshot without clearing buffers.
      *
-     * @return array<string,mixed>
+     * @return array{
+     *     queries:list<array<string,mixed>>,
+     *     transactions:list<array<string,mixed>>,
+     *     summary:array{query_count:int,transaction_event_count:int,total_query_time_ms:float}
+     * }
      */
     public static function snapshot(): array
     {
@@ -407,8 +415,8 @@ final class Telemetry
             $rowsAffected = Numeric::arrayInt($query, 'rows_affected');
 
             $spans[] = [
-                'traceId' => self::hexHash('trace-' . $spanId . '-' . $end, 32),
-                'spanId' => self::hexHash('span-' . $spanId . '-' . $start, 16),
+                'traceId' => self::hexHash(sprintf('trace-%s-%s', $spanId, $end), 32),
+                'spanId' => self::hexHash(sprintf('span-%s-%s', $spanId, $start), 16),
                 'name' => 'db.query',
                 'kind' => 3, // CLIENT
                 'startTimeUnixNano' => (string) self::toUnixNano($start),
@@ -506,7 +514,7 @@ final class Telemetry
             }
 
             $group['total_time_ms'] = round($group['total_time_ms'], 4);
-            $group['mean_time_ms'] = round($group['total_time_ms'] / $group['calls'], 4);
+            $group['mean_time_ms'] = round($group['total_time_ms'] / (float) $group['calls'], 4);
             $group['min_time_ms'] = round($group['min_time_ms'], 4);
             $group['max_time_ms'] = round($group['max_time_ms'], 4);
             $group['percentiles'] = $shapePercentiles;
@@ -704,6 +712,6 @@ final class Telemetry
      */
     private static function toUnixNano(float $seconds): int
     {
-        return (int) round($seconds * 1_000_000_000);
+        return (int) round($seconds * 1_000_000_000.0);
     }
 }

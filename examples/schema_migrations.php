@@ -18,17 +18,36 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 DB::addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
 
 $migration = new class implements Migration {
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
+    #[\Override]
     public function down(SchemaManager $schema, MigrationContext $context): void
     {
         $context->checkpoint();
         $schema->dropIfExists('accounts');
     }
 
+    #[\Override]
     public function id(): string
     {
         return '20260729000000_create_accounts';
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
+    #[\Override]
     public function up(SchemaManager $schema, MigrationContext $context): void
     {
         $context->checkpoint();
@@ -48,6 +67,15 @@ $runner->run();
 var_export($runner->status());
 
 $seeder = new class implements Seeder {
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
+    #[\Override]
     public function run(Connection $connection, SeedContext $context): void
     {
         $connection->table('accounts')->insert([

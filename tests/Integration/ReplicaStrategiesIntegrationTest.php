@@ -45,18 +45,18 @@ it('fails over to a healthy replica when weighted target is unhealthy', function
     $rows = $connection->select('select 1 as ok');
 
     expect($rows)->toHaveCount(1);
-    expect((int) ($rows[0]['ok'] ?? 0))->toBe(1);
+    expect(dblayerTestInt($rows[0]['ok'] ?? null))->toBe(1);
 
     $info = $connection->getReadReplicaInfo();
-    expect($info['strategy'] ?? null)->toBe('weighted');
+    expect($info['strategy'])->toBe('weighted');
     expect($info['selected_index'] ?? null)->toBe(0);
 })->with('dblayer_drivers');
 
 it('routes reads to PHPForge physical replicas after primary writes replicate', function (): void {
     $replicationConnections = dblayerReplicationConnections();
 
-    expect($replicationConnections)->toBeArray()
-        ->and(array_keys($replicationConnections))
+    dblayerAssertRuntimeType($replicationConnections, 'array');
+    expect(array_keys($replicationConnections))
         ->each->toBeIn(['mysql', 'mariadb', 'pgsql', 'mssql']);
 
     foreach ($replicationConnections as $driver => $topology) {
@@ -79,8 +79,7 @@ it('routes reads to PHPForge physical replicas after primary writes replicate', 
             DB::table($table, $primaryName)->insert(['id' => 1, 'marker' => $marker]);
 
             DB::addConnection($topology['replica'], $replicaName);
-            $replicatedMarker = null;
-            $deadline = microtime(true) + 15;
+            $deadline = microtime(true) + 15.0;
             do {
                 try {
                     $replicatedMarker = DB::connection($replicaName)->scalar(

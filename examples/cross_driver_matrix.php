@@ -68,8 +68,11 @@ foreach ($configs as $driver => $config) {
         // Expected rollback path for demo.
     }
 
-    $count = (int) DB::table($table)->count();
-    $qty = (int) DB::table($table)->where('id', '=', 1)->value('qty');
+    $count = DB::table($table)->count();
+    $qty = DB::table($table)->where('id', '=', 1)->value('qty');
+    if (!is_numeric($qty)) {
+        throw new UnexpectedValueException('Expected a numeric quantity.');
+    }
 
     $writeLine(sprintf('[%s] count=%d qty=%d', $driver, $count, $qty));
 }
@@ -136,7 +139,7 @@ function envFirst(array $keys): ?string
             continue;
         }
 
-        $trimmed = trim((string) $value);
+        $trimmed = trim($value);
 
         if ($trimmed !== '') {
             return $trimmed;

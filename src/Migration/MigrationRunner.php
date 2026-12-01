@@ -31,6 +31,10 @@ final class MigrationRunner
 
     /**
      * @param iterable<Migration> $migrations
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
     public function __construct(
         private readonly Connection $connection,
@@ -65,6 +69,8 @@ final class MigrationRunner
      *
      * @param callable(string):bool|bool $authorized
      * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
      */
     public function fresh(callable|bool $authorized = false): array
     {
@@ -83,6 +89,14 @@ final class MigrationRunner
      * Compile pending migration SQL without executing it.
      *
      * @return array<string,list<array{sql:string,bindings:array<int|string,mixed>}>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function pretend(): array
     {
@@ -107,6 +121,8 @@ final class MigrationRunner
      *
      * @param callable(string):bool|bool $authorized
      * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
      */
     public function refresh(callable|bool $authorized = false): array
     {
@@ -125,6 +141,8 @@ final class MigrationRunner
      *
      * @param callable(string):bool|bool $authorized
      * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
      */
     public function reset(callable|bool $authorized = false): array
     {
@@ -137,6 +155,8 @@ final class MigrationRunner
      * Roll back the most recent migration batches.
      *
      * @return list<string> rolled-back identifiers
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
      */
     public function rollback(int $batches = 1): array
     {
@@ -156,6 +176,10 @@ final class MigrationRunner
      * Roll back one exact migration batch.
      *
      * @return list<string>
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
+     * @throws \Throwable
      */
     public function rollbackBatch(int $batch): array
     {
@@ -177,6 +201,8 @@ final class MigrationRunner
      * Apply every pending migration.
      *
      * @return list<string> applied migration identifiers
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
      */
     public function run(bool $step = false): array
     {
@@ -191,6 +217,14 @@ final class MigrationRunner
      * Report all registered and applied migrations.
      *
      * @return list<array{id:string,applied:bool,batch:int|null}>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function status(): array
     {
@@ -213,6 +247,9 @@ final class MigrationRunner
         return is_scalar($value) ? (string) $value : '';
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     */
     private function apply(Migration $migration, int $batch, ?LockHandle $handle): void
     {
         $operation = function () use ($migration, $batch, $handle): void {
@@ -232,7 +269,18 @@ final class MigrationRunner
         }
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     private function applyPending(?LockHandle $handle, bool $step = false): array
     {
         $applied = $this->repository->applied();
@@ -256,7 +304,10 @@ final class MigrationRunner
         return $ran;
     }
 
-    /** @param callable(string):bool|bool $authorized */
+    /**
+     * @param callable(string):bool|bool $authorized
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     */
     private function authorize(string $operation, callable|bool $authorized): void
     {
         $allowed = is_bool($authorized) ? $authorized : $authorized($operation);
@@ -266,6 +317,9 @@ final class MigrationRunner
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     */
     private function checkpoint(?LockHandle $handle): void
     {
         if ($handle !== null && !$this->locks?->refresh($handle, $this->leaseSeconds)) {
@@ -286,6 +340,7 @@ final class MigrationRunner
     /**
      * @param iterable<Migration> $migrations
      * @return array<string,Migration>
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      */
     private function normalize(iterable $migrations): array
     {
@@ -309,6 +364,9 @@ final class MigrationRunner
         return $normalized;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     */
     private function revert(Migration $migration, ?LockHandle $handle): void
     {
         $operation = function () use ($migration, $handle): void {
@@ -331,6 +389,7 @@ final class MigrationRunner
     /**
      * @param list<array{migration:string,batch:int,applied_at:string}> $rows
      * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      */
     private function revertRows(array $rows, ?LockHandle $handle): array
     {
@@ -379,6 +438,8 @@ final class MigrationRunner
      * @template TResult
      * @param Closure(?LockHandle):TResult $operation
      * @return TResult
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
+     * @throws \Throwable
      */
     private function withOwnership(Closure $operation): mixed
     {

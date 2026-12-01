@@ -11,6 +11,8 @@ use Infocyph\ArrayKit\Collection\Collection;
  *
  * Processes and transforms query results.
  * Separated from QueryBuilder for single responsibility.
+ *
+ * @api
  */
 class ResultProcessor
 {
@@ -30,7 +32,6 @@ class ResultProcessor
      * Process raw results into collection.
      *
      * @param list<array<string,mixed>> $results
-     * @return Collection<int|string,mixed>
      */
     public function process(array $results): Collection
     {

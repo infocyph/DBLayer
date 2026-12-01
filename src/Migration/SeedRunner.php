@@ -16,6 +16,11 @@ final readonly class SeedRunner
      *
      * @param iterable<mixed> $seeders
      * @return int number of executed seeders
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function run(iterable $seeders, bool $transactional = true): int
     {
@@ -67,15 +72,17 @@ final readonly class SeedRunner
     /**
      * @param iterable<mixed> $seeders
      * @return list<Seeder|callable>
+     * @throws \InvalidArgumentException
      */
     private function resolve(iterable $seeders): array
     {
-        $resolved = is_array($seeders) ? array_values($seeders) : iterator_to_array($seeders, false);
+        $resolved = [];
 
-        foreach ($resolved as $seeder) {
+        foreach ($seeders as $seeder) {
             if (!$seeder instanceof Seeder && !is_callable($seeder)) {
                 throw new InvalidArgumentException('Seed definitions must implement Seeder or be callable.');
             }
+            $resolved[] = $seeder;
         }
 
         return $resolved;

@@ -21,18 +21,27 @@ final class SQLServerSchemaDialect extends SchemaDialect
         return ['sql' => "SELECT TOP (1) 1 FROM information_schema.columns WHERE table_catalog = ? AND table_schema = COALESCE(?, 'dbo') AND table_name = ? AND column_name = ?", 'bindings' => [$database, $namespace, $table, $column], 'key' => null, 'value' => null];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function compileAddColumn(string $table, string $definition): string
     {
         return sprintf('ALTER TABLE %s ADD %s', $this->wrap($table), $definition);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function compileDropIndex(string $table, string $name): string
     {
         return sprintf('DROP INDEX %s ON %s', $this->wrap($name), $this->wrap($table));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function compileDropPrimary(string $table, ?string $name): string
     {
@@ -53,6 +62,9 @@ final class SQLServerSchemaDialect extends SchemaDialect
         return sprintf("EXEC sp_rename N'%s', N'%s', N'INDEX'", str_replace("'", "''", $table . '.' . $from), str_replace("'", "''", $to));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function compileRenameTable(string $from, string $to): string
     {
@@ -116,11 +128,14 @@ final class SQLServerSchemaDialect extends SchemaDialect
         return ['sql' => "SELECT table_schema + '.' + table_name AS qualified_name FROM information_schema.tables WHERE table_catalog = ? AND table_type = 'BASE TABLE' AND table_schema NOT IN ('sys', 'INFORMATION_SCHEMA')", 'bindings' => [$database], 'key' => 'qualified_name'];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function wrap(string $identifier): string
     {
-        Blueprint::assertIdentifier($identifier);
+        $identifier = Blueprint::validatedIdentifier($identifier);
 
-        return implode('.', array_map(static fn(string $part): string => '[' . str_replace(']', ']]', $part) . ']', explode('.', $identifier)));
+        return implode('.', array_map(static fn(string $part): string => '[' . $part . ']', explode('.', $identifier)));
     }
 }

@@ -45,7 +45,7 @@ try {
 
     $info = $connection->getReadReplicaInfo();
     $writeLine('Second replica index: ' . ($info['selected_index'] ?? -1));
-    $writeLine('Strategy: ' . ($info['strategy'] ?? 'unknown'));
+    $writeLine('Strategy: ' . $info['strategy']);
 } finally {
     DB::purge();
     foreach ([$database, $database . '-wal', $database . '-shm'] as $file) {

@@ -30,6 +30,9 @@ final class MySQLDriver extends AbstractMySqlFamilyDriver
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     #[\Override]
     public function compileExplain(
         string $sql,

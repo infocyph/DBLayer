@@ -21,8 +21,27 @@ use LogicException;
  * persist explicit changes through the same repository policies.
  *
  * @phpstan-consistent-constructor
+ * @psalm-consistent-constructor
+ * @method static \Infocyph\ArrayKit\Collection\Collection<int,array<string,mixed>> all(list<\Infocyph\DBLayer\Query\Expression|string> $columns = ['*'])
+ * @method static bool bulkInsert(list<array<string,mixed>> $rows)
+ * @method static int count()
+ * @method static array<string,mixed> create(array<string,mixed> $attributes)
  * @method static int|bool delete()
+ * @method static array<string,mixed>|null find(mixed $id, list<\Infocyph\DBLayer\Query\Expression|string> $columns = ['*'])
+ * @method static int forceDeleteById(mixed $id)
+ * @method static \Infocyph\ArrayKit\Collection\Collection<int,array<string,mixed>> get(list<\Infocyph\DBLayer\Query\Expression|string> $columns = ['*'])
+ * @method static RepositoryQuery onlyTrashed()
+ * @method static \Infocyph\DBLayer\Pagination\LengthAwarePaginator paginate(?int $perPage = null, ?int $page = null)
  * @method static int|bool update(array<string,mixed> $values)
+ * @method static int updateById(mixed $id, array<string,mixed> $values)
+ * @method static bool updateByIdWithVersion(mixed $id, array<string,mixed> $values, int|float|string $expectedVersion, ?string $versionColumn = null)
+ * @method static bool upsert(array<string,mixed>|list<array<string,mixed>> $values, list<string> $uniqueBy, list<string>|null $update = null)
+ * @method static RepositoryQuery where(string|callable $column, mixed $operator = null, mixed $value = null, string $boolean = 'and')
+ * @method static RepositoryQuery withoutGlobalScope(string $name)
+ * @method static RepositoryQuery withoutTrashed()
+ * @method static RepositoryQuery withTrashed()
+ * @psalm-method bool delete()
+ * @psalm-method bool update(array<string,mixed> $values)
  */
 abstract class TableRepository implements JsonSerializable
 {
@@ -65,7 +84,10 @@ abstract class TableRepository implements JsonSerializable
     /** @var array<string,string> */
     private array $originalValues = [];
 
-    /** @param array<string,mixed> $attributes */
+    /**
+     * @param array<string,mixed> $attributes
+     * @throws \InvalidArgumentException
+     */
     public function __construct(array $attributes = [])
     {
         $this->fill($attributes);
@@ -81,7 +103,13 @@ abstract class TableRepository implements JsonSerializable
         };
     }
 
-    /** @param array<int,mixed> $arguments */
+    /**
+     * @param array<int,mixed> $arguments
+     * @throws \BadMethodCallException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public static function __callStatic(string $method, array $arguments): mixed
     {
         $query = static::query();
@@ -106,21 +134,35 @@ abstract class TableRepository implements JsonSerializable
         return isset($this->attributes[$name]);
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __set(string $name, mixed $value): void
     {
         $this->attributes[RepositorySupport::column($name)] = $value;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public static function builder(?string $connection = null): QueryBuilder
     {
         return static::repository($connection)->builder();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function connection(?string $connection = null): Connection
     {
         return DB::connection(static::resolveConnectionName($connection));
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public static function definition(): RepositoryDefinition
     {
         $class = static::class;
@@ -160,7 +202,17 @@ abstract class TableRepository implements JsonSerializable
         unset(self::$definitionCache[static::class]);
     }
 
-    /** Convert a supplied identifier using the configured connection and scopes. */
+    /**
+     * Convert a supplied identifier using the configured connection and scopes.
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\RecordNotFoundException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public static function fromBoundValue(mixed $value): static
     {
         if ($value instanceof static) {
@@ -184,6 +236,11 @@ abstract class TableRepository implements JsonSerializable
         return new RepositoryPruner(static::class, $connection);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public static function query(?string $connection = null): RepositoryQuery
     {
         $definition = static::definition();
@@ -197,11 +254,20 @@ abstract class TableRepository implements JsonSerializable
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public static function rawQuery(?string $connection = null): QueryBuilder
     {
         return static::builder($connection);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     public static function repository(?string $connection = null): QueryRepository
     {
         $definition = static::definition();
@@ -218,7 +284,10 @@ abstract class TableRepository implements JsonSerializable
         return static::configureRepository($repository);
     }
 
-    /** @param array<int,mixed> $bindings */
+    /**
+     * @param array<int,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function sqlScalar(string $query, array $bindings = [], ?string $connection = null): mixed
     {
         return DB::scalar($query, $bindings, static::resolveConnectionName($connection));
@@ -227,29 +296,46 @@ abstract class TableRepository implements JsonSerializable
     /**
      * @param array<int,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function sqlSelect(string $query, array $bindings = [], ?string $connection = null): array
     {
         return DB::select($query, $bindings, static::resolveConnectionName($connection));
     }
 
-    /** @param array<int,mixed> $bindings */
+    /**
+     * @param array<int,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public static function sqlStatement(string $query, array $bindings = [], ?string $connection = null): bool
     {
         return DB::statement($query, $bindings, static::resolveConnectionName($connection));
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public static function table(): string
     {
         return static::definition()->table;
     }
 
+    /**
+     * @throws \Throwable
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function transaction(callable $callback, int $attempts = 1, ?string $connection = null): mixed
     {
         return DB::transaction($callback, $attempts, static::resolveConnectionName($connection));
     }
 
-    /** @param array<string,mixed> $attributes */
+    /**
+     * @param array<string,mixed> $attributes
+     * @throws \InvalidArgumentException
+     */
     public function fill(array $attributes): static
     {
         foreach ($attributes as $name => $value) {
@@ -273,17 +359,30 @@ abstract class TableRepository implements JsonSerializable
         );
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function getKey(): mixed
     {
         return $this->attributes[static::primaryKeyName()] ?? null;
     }
 
     /** @return array<string,mixed> */
+    #[\Override]
     public function jsonSerialize(): array
     {
         return $this->toArray();
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function refresh(): static
     {
         $row = static::query()->find($this->originalKey())
@@ -295,7 +394,16 @@ abstract class TableRepository implements JsonSerializable
         return $this;
     }
 
-    /** Persist only explicit changes, using the existing write policies and hooks. */
+    /**
+     * Persist only explicit changes, using the existing write policies and hooks.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     public function save(): bool
     {
         $repository = static::repository();
@@ -356,6 +464,9 @@ abstract class TableRepository implements JsonSerializable
         return [];
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     protected static function primaryKeyName(): string
     {
         $primaryKey = trim(static::$primaryKey);
@@ -381,6 +492,9 @@ abstract class TableRepository implements JsonSerializable
         return $connection ?? static::connectionName();
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     protected static function tableName(): string
     {
         $table = trim(static::$table);
@@ -402,6 +516,15 @@ abstract class TableRepository implements JsonSerializable
         return $column === '' ? $fallback : $column;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
     private function deleteRecord(): bool
     {
         if (!$this->exists) {
@@ -417,6 +540,9 @@ abstract class TableRepository implements JsonSerializable
         return true;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function originalKey(): mixed
     {
         return $this->original[static::primaryKeyName()]
@@ -434,7 +560,16 @@ abstract class TableRepository implements JsonSerializable
         }
     }
 
-    /** @param array<int|string,mixed> $arguments */
+    /**
+     * @param array<int|string,mixed> $arguments
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     private function updateRecord(array $arguments): bool
     {
         if (count($arguments) !== 1) {

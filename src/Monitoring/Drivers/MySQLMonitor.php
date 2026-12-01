@@ -6,6 +6,10 @@ namespace Infocyph\DBLayer\Monitoring\Drivers;
 
 final class MySQLMonitor extends AbstractMySqlMonitor
 {
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function locks(): array
     {
@@ -14,6 +18,10 @@ final class MySQLMonitor extends AbstractMySqlMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function longRunningQueries(int $seconds): array
     {
@@ -23,12 +31,20 @@ final class MySQLMonitor extends AbstractMySqlMonitor
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function replication(): array
     {
         return $this->query('SHOW REPLICA STATUS');
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     public function sessions(): array
     {

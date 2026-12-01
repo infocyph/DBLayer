@@ -55,6 +55,9 @@ Profiler
    $stats = DB::profiler()->getStats();
 
 Profiler captures query duration and memory deltas for local diagnosis.
+Profiling and PSR logging do not require enabling the facade query log.
+When neither the query log nor a facade listener is enabled, the bridge skips
+building their payload; profiler and logger behavior is unchanged.
 
 Facade Listener
 ---------------

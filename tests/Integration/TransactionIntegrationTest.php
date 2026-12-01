@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\TransactionException;
+use PHPUnit\Framework\Assert;
 
 it('commits successful transactions and rolls back failed ones', function (string $driver): void {
     dblayerAddConnectionForDriver($driver);
@@ -23,21 +25,21 @@ it('commits successful transactions and rolls back failed ones', function (strin
         ),
     );
 
-    DB::transaction(static function ($connection) use ($table): void {
+    DB::transaction(static function (Connection $connection) use ($table): void {
         $connection->table($table)->insert(['ref' => 'committed']);
     });
 
-    expect((int) DB::table($table)->count())->toBe(1);
+    expect(DB::table($table)->count())->toBe(1);
 
     expect(static function () use ($table): mixed {
-        return DB::transaction(static function ($connection) use ($table): void {
+        return DB::transaction(static function (Connection $connection) use ($table): void {
             $connection->table($table)->insert(['ref' => 'rolled-back']);
 
             throw new \RuntimeException('force rollback');
         });
     })->toThrow(TransactionException::class);
 
-    expect((int) DB::table($table)->count())->toBe(1);
+    expect(DB::table($table)->count())->toBe(1);
     expect(DB::table($table)->value('ref'))->toBe('committed');
 })->with('dblayer_drivers');
 
@@ -74,7 +76,12 @@ it('supports read-only transaction callbacks', function (string $driver): void {
     dblayerAddConnectionForDriver($driver);
 
     $value = DB::readOnlyTransaction(
-        static fn($connection): int => (int) $connection->scalar('select 1'),
+        static function (Connection $connection): int {
+            $value = $connection->scalar('select 1');
+            Assert::assertIsNumeric($value);
+
+            return (int) $value;
+        },
     );
 
     expect($value)->toBe(1);
@@ -100,7 +107,7 @@ it('retries transaction callbacks after deadlock-like failures', function (strin
     $attempts = 0;
 
     $result = DB::transaction(
-        static function ($connection) use (&$attempts, $schemaDriver, $table): string {
+        static function (Connection $connection) use (&$attempts, $schemaDriver, $table): string {
             $attempts++;
 
             if ($attempts === 1) {
@@ -134,10 +141,10 @@ it('runs after-commit callbacks after a successful top-level transaction', funct
         ),
     );
 
-    DB::transaction(static function ($connection) use (&$observed, $table): void {
+    DB::transaction(static function (Connection $connection) use (&$observed, $table): void {
         $connection->table($table)->insert(['ref' => 'committed']);
         DB::afterCommit(static function () use (&$observed, $table): void {
-            $observed[] = (int) DB::table($table)->count();
+            $observed[] = DB::table($table)->count();
         });
 
         expect($observed)->toBe([]);
@@ -245,7 +252,7 @@ it('keeps committed data when an after-commit callback fails', function (string 
     );
 
     expect(static function () use ($table): mixed {
-        return DB::transaction(static function ($connection) use ($table): void {
+        return DB::transaction(static function (Connection $connection) use ($table): void {
             $connection->table($table)->insert(['ref' => 'committed']);
             DB::afterCommit(static function (): void {
                 throw new \RuntimeException('after-commit failure');
@@ -253,7 +260,7 @@ it('keeps committed data when an after-commit callback fails', function (string 
         });
     })->toThrow(\RuntimeException::class, 'after-commit failure');
 
-    expect((int) DB::table($table)->count())->toBe(1);
+    expect(DB::table($table)->count())->toBe(1);
 })->with('dblayer_drivers');
 
 it('preserves managed state when native commit or rollback fails', function (string $operation): void {
@@ -272,8 +279,8 @@ it('preserves managed state when native commit or rollback fails', function (str
 
         $stats = DB::transactionStats();
         expect(DB::transactionLevel())->toBe(1)
-            ->and($stats['current_level'])->toBe(1)
-            ->and($stats['in_transaction'])->toBeTrue();
+            ->and(($stats['current_level'] ?? null))->toBe(1)
+            ->and(($stats['in_transaction'] ?? null))->toBeTrue();
     } finally {
         $connection->disconnect();
     }
@@ -286,16 +293,20 @@ it('does not advance managed state when native transaction start returns false',
     $pdo = new class extends PDO {
         public function __construct() {}
 
+        #[\Override]
         public function beginTransaction(): bool
         {
             return false;
         }
 
+        /** @return array{string,int,string} */
+        #[\Override]
         public function errorInfo(): array
         {
             return ['HY000', 1, 'synthetic transaction start failure'];
         }
 
+        #[\Override]
         public function inTransaction(): bool
         {
             return false;
@@ -308,7 +319,7 @@ it('does not advance managed state when native transaction start returns false',
         expect(static fn() => DB::beginTransaction())
             ->toThrow(TransactionException::class, 'synthetic transaction start failure')
             ->and(DB::transactionLevel())->toBe(0)
-            ->and(DB::transactionStats()['in_transaction'])->toBeFalse();
+            ->and((DB::transactionStats()['in_transaction'] ?? null))->toBeFalse();
     } finally {
         $pdoProperty->setValue($connection, $nativePdo);
     }
@@ -324,7 +335,7 @@ it('preserves nesting when releasing a savepoint fails', function (): void {
         DB::statement('RELEASE SAVEPOINT trans_1');
         expect(fn() => DB::commit())->toThrow(ConnectionException::class)
             ->and(DB::transactionLevel())->toBe(2)
-            ->and(DB::transactionStats()['current_level'])->toBe(2);
+            ->and((DB::transactionStats()['current_level'] ?? null))->toBe(2);
     } finally {
         $connection->disconnect();
     }
@@ -341,11 +352,289 @@ it('keeps transaction counters non-negative across no-op and completed operation
 
     $stats = DB::transactionStats();
     foreach (['total', 'committed', 'rolled_back', 'deadlocks', 'current_level', 'savepoints'] as $key) {
-        expect($stats[$key])->toBeGreaterThanOrEqual(0);
+        $value = $stats[$key] ?? null;
+        Assert::assertIsInt($value);
+        expect($value)->toBeGreaterThanOrEqual(0);
     }
 
-    expect($stats['total'])->toBe(2)
-        ->and($stats['committed'])->toBe(1)
-        ->and($stats['rolled_back'])->toBe(1)
-        ->and($stats['current_level'])->toBe(0);
+    expect($stats['total'] ?? null)->toBe(2)
+        ->and($stats['committed'] ?? null)->toBe(1)
+        ->and($stats['rolled_back'] ?? null)->toBe(1)
+        ->and($stats['current_level'] ?? null)->toBe(0);
+});
+
+it('discards an uncertain commit connection without replay or masking the original failure', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $pdo = new class extends PDO {
+        public function __construct() {}
+
+        #[\Override]
+        public function beginTransaction(): bool
+        {
+            return true;
+        }
+
+        /**
+         * @throws \PDOException
+         */
+        #[\Override]
+        public function commit(): bool
+        {
+            throw new PDOException('commit response lost');
+        }
+
+        /**
+         * @throws \PDOException
+         */
+        #[\Override]
+        public function rollBack(): bool
+        {
+            throw new PDOException('rollback connection lost');
+        }
+
+        /**
+         * @throws \PDOException
+         */
+        #[\Override]
+        public function inTransaction(): bool
+        {
+            throw new PDOException('transaction state unavailable');
+        }
+    };
+    $pdoProperty = new ReflectionProperty($connection, 'pdo');
+    $pdoProperty->setValue($connection, $pdo);
+    $attempts = 0;
+    $effects = 0;
+
+    try {
+        $connection->transaction(static function (\Infocyph\DBLayer\Connection\Connection $active) use (&$attempts, &$effects): void {
+            ++$attempts;
+            $active->afterCommit(static function () use (&$effects): void {
+                ++$effects;
+            });
+        }, 3);
+        throw new LogicException('Expected transaction failure.');
+    } catch (TransactionException $failure) {
+        expect($failure->getPrevious())->toBeInstanceOf(PDOException::class)
+            ->and($failure->getPrevious()?->getMessage())->toBe('commit response lost')
+            ->and($failure->getMessage())->toContain('rollback connection lost');
+    }
+
+    expect($attempts)->toBe(1)
+        ->and($effects)->toBe(0)
+        ->and($connection->isConnected())->toBeFalse()
+        ->and($connection->transactionLevel())->toBe(0);
+});
+
+it('never replays a commit-phase error even when rollback reports success and the message is retryable', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $pdo = new class extends PDO {
+        private bool $active = false;
+
+        public function __construct() {}
+
+        #[\Override]
+        public function beginTransaction(): bool
+        {
+            return $this->active = true;
+        }
+
+        /** @throws PDOException */
+        #[\Override]
+        public function commit(): bool
+        {
+            throw new PDOException('database is locked');
+        }
+
+        #[\Override]
+        public function inTransaction(): bool
+        {
+            return $this->active;
+        }
+
+        #[\Override]
+        public function rollBack(): bool
+        {
+            $this->active = false;
+
+            return true;
+        }
+    };
+    (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
+    $attempts = 0;
+    $effects = 0;
+
+    expect(function () use ($connection, &$attempts, &$effects): void {
+        $connection->transaction(static function (Connection $active) use (&$attempts, &$effects): void {
+            ++$attempts;
+            $active->afterCommit(static function () use (&$effects): void {
+                ++$effects;
+            });
+        }, 3);
+    })->toThrow(TransactionException::class, 'database is locked');
+
+    expect($attempts)->toBe(1)
+        ->and($effects)->toBe(0)
+        ->and($connection->isConnected())->toBeFalse()
+        ->and($connection->transactionLevel())->toBe(0);
+});
+
+it('preserves exactly one native SQLite write when the commit response is lost', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $pdo = new class('sqlite::memory:') extends PDO {
+        /** @throws PDOException */
+        #[\Override]
+        public function commit(): bool
+        {
+            if (!parent::commit()) {
+                return false;
+            }
+
+            throw new PDOException('commit response lost after native success');
+        }
+    };
+    $pdo->exec('CREATE TABLE uncertain_commit (id INTEGER PRIMARY KEY)');
+    (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
+    $attempts = 0;
+    $effects = 0;
+
+    expect(function () use ($connection, &$attempts, &$effects): void {
+        $connection->transaction(static function (Connection $active) use (&$attempts, &$effects): void {
+            ++$attempts;
+            $active->getPdo()->exec('INSERT INTO uncertain_commit VALUES (1)');
+            $active->afterCommit(static function () use (&$effects): void {
+                ++$effects;
+            });
+        }, 3);
+    })->toThrow(TransactionException::class, 'commit response lost after native success');
+
+    $statement = $pdo->query('SELECT COUNT(*) FROM uncertain_commit');
+    Assert::assertInstanceOf(PDOStatement::class, $statement);
+    expect((int) $statement->fetchColumn())->toBe(1)
+        ->and($attempts)->toBe(1)
+        ->and($effects)->toBe(0)
+        ->and($connection->isConnected())->toBeFalse()
+        ->and($connection->transactionLevel())->toBe(0);
+});
+
+it('discards a manually managed transaction after an ambiguous native COMMIT', function (string $state, int $vendor, bool $returnsFalse): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $pdo = new class('sqlite::memory:', $state, $vendor, $returnsFalse) extends PDO {
+        public function __construct(string $dsn, private readonly string $state, private readonly int $vendor, private readonly bool $returnsFalse)
+        {
+            parent::__construct($dsn);
+        }
+
+        /** @throws PDOException */
+        #[\Override]
+        public function commit(): bool
+        {
+            if (!parent::commit() || $this->returnsFalse) {
+                return false;
+            }
+
+            $failure = new PDOException('manual commit response lost');
+            $failure->errorInfo = $this->errorInfo();
+
+            throw $failure;
+        }
+
+        /** @return array{string,int,string} */
+        #[\Override]
+        public function errorInfo(): array
+        {
+            return [$this->state, $this->vendor, 'manual commit response lost'];
+        }
+    };
+    $pdo->exec('CREATE TABLE manual_commit_fault (id INTEGER PRIMARY KEY)');
+    (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
+    $effects = 0;
+    $connection->beginTransaction();
+    $pdo->exec('INSERT INTO manual_commit_fault VALUES (1)');
+    $connection->afterCommit(static function () use (&$effects): void {
+        ++$effects;
+    });
+
+    expect(fn() => $connection->commit())->toThrow(TransactionException::class, 'manual commit response lost');
+    $connection->rollBack();
+
+    $statement = $pdo->query('SELECT COUNT(*) FROM manual_commit_fault');
+    Assert::assertInstanceOf(PDOStatement::class, $statement);
+    expect((int) $statement->fetchColumn())->toBe(1)
+        ->and($effects)->toBe(0)
+        ->and($connection->isConnected())->toBeFalse()
+        ->and($connection->transactionLevel())->toBe(0);
+})->with([
+    ['08S01', 0, false],
+    ['40003', 0, false],
+    ['HY000', 2013, false],
+    ['08007', 0, true],
+]);
+
+it('detaches both native handles even when their destructors throw', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+
+    $broken = static fn(): PDO => new class extends PDO {
+        public function __construct() {}
+
+        /** @throws PDOException */
+        public function __destruct()
+        {
+            throw new PDOException('native close failed');
+        }
+
+        #[\Override]
+        public function inTransaction(): bool
+        {
+            return false;
+        }
+    };
+
+    (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $broken());
+    (new ReflectionProperty($connection, 'readPdo'))->setValue($connection, $broken());
+    $connection->disconnect();
+
+    expect($connection->isConnected())->toBeFalse()
+        ->and($connection->transactionLevel())->toBe(0)
+        ->and($connection->scalar('select 1'))->toBe(1);
+});
+
+it('clears both cached statement buckets even when their destructors throw', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $connection->getPdo();
+    $broken = static fn(): PDOStatement => new
+    /** @extends PDOStatement<array<string,mixed>> */
+    class extends PDOStatement {
+        public function __construct() {}
+
+        #[\Override]
+        public function closeCursor(): bool
+        {
+            return true;
+        }
+
+        /** @throws PDOException */
+        public function __destruct()
+        {
+            throw new PDOException('native statement close failed');
+        }
+    };
+
+    $cache = new ReflectionProperty($connection, 'statementCache');
+    $cache->setValue($connection, [
+        'write' => ['first' => $broken(), 'second' => $broken()],
+        'read' => ['broken' => $broken()],
+    ]);
+    $connection->disconnect();
+
+    expect($cache->getValue($connection))->toBe(['write' => [], 'read' => []])
+        ->and($connection->isConnected())->toBeFalse()
+        ->and($connection->transactionLevel())->toBe(0)
+        ->and($connection->scalar('select 1'))->toBe(1);
 });

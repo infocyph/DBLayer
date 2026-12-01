@@ -44,6 +44,8 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
 
     /**
      * @param array<string,mixed> $config
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     #[\Override]
     public function validateConfig(array $config): void
@@ -54,7 +56,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         $this->rejectUnsupportedSettings(
             $config,
             $driver,
-            ['schema', 'sslmode', 'encrypt', 'trust_server_certificate', 'application_intent'],
+            ['schema', 'schema_startup', 'sslmode', 'encrypt', 'trust_server_certificate', 'application_intent'],
         );
         $this->requireOptionalTokenSetting($config, 'charset', $driver);
         $this->requireOptionalTokenSetting($config, 'collation', $driver);

@@ -12,6 +12,7 @@ final class SQLServerBindingInterpolator
 {
     /**
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public static function interpolate(PDO $pdo, string $sql, array $bindings): string
     {
@@ -70,6 +71,7 @@ final class SQLServerBindingInterpolator
     /**
      * @param array{positional:list<string>,named:array<string,string>} $values
      * @param array<string,true> $usedNames
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private static function assertAllNamedBindingsUsed(array $values, array $usedNames): void
     {
@@ -80,7 +82,10 @@ final class SQLServerBindingInterpolator
         }
     }
 
-    /** @param array{positional:list<string>,named:array<string,string>} $values */
+    /**
+     * @param array{positional:list<string>,named:array<string,string>} $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private static function assertAllPositionalBindingsUsed(string $sql, array $values, int $position): void
     {
         $expected = count($values['positional']);
@@ -139,6 +144,7 @@ final class SQLServerBindingInterpolator
     /**
      * @param array{positional:list<string>,named:array<string,string>} $values
      * @param array<string,true> $usedNames
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private static function namedValue(string $name, array $values, array &$usedNames): string
     {
@@ -151,7 +157,10 @@ final class SQLServerBindingInterpolator
         return $values['named'][$name];
     }
 
-    /** @param array{positional:list<string>,named:array<string,string>} $values */
+    /**
+     * @param array{positional:list<string>,named:array<string,string>} $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private static function positionalValue(string $sql, array $values, int $position): string
     {
         if (!array_key_exists($position, $values['positional'])) {
@@ -161,6 +170,9 @@ final class SQLServerBindingInterpolator
         return $values['positional'][$position];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private static function quote(PDO $pdo, mixed $value): string
     {
         if ($value === null) {
@@ -190,6 +202,7 @@ final class SQLServerBindingInterpolator
     /**
      * @param array<int|string,mixed> $bindings
      * @return array{positional:list<string>,named:array<string,string>}
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private static function quotedBindings(PDO $pdo, array $bindings): array
     {

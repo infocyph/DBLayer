@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
@@ -22,7 +23,7 @@ it('executes insertGetId once and invalidates cached reads for returning mutatio
 
     $id = DB::table($table)->insertGetId(['code' => 'one', 'value' => 'first']);
     expect((int) $id)->toBe(1)
-        ->and((int) DB::table($table)->where('code', 'one')->count())->toBe(1)
+        ->and(DB::table($table)->where('code', 'one')->count())->toBe(1)
         ->and($cached->get())->toHaveCount(1);
 
     $returned = DB::table($table)->insertReturning(['code' => 'two', 'value' => 'second']);
@@ -77,7 +78,7 @@ it('compiles empty membership predicates without broadening reads or writes', fu
     expect(DB::table($table)->whereIn('id', [])->get())->toBe([])
         ->and(DB::table($table)->whereIn('id', [])->update(['value' => 'changed']))->toBe(0)
         ->and(DB::table($table)->whereIn('id', [])->delete())->toBe(0)
-        ->and((int) DB::table($table)->whereNotIn('id', [])->count())->toBe(2)
+        ->and(DB::table($table)->whereNotIn('id', [])->count())->toBe(2)
         ->and(DB::table($table)->orderBy('id')->pluck('value'))->toBe(['one', 'two']);
 });
 
@@ -151,7 +152,9 @@ it('bypasses automatic caching for every complex dependency graph unless explici
         DB::table($table)->select('id', 'value')->where('id', 1)
             ->union(DB::table($table)->select('id', 'value')->where('id', 2)),
         DB::table($table)->whereExists(
-            static fn($query) => $query->from($table)->where('id', '>', 0),
+            static function (QueryBuilder $query) use ($table): void {
+                $query->from($table)->where('id', '>', 0);
+            },
         ),
     ];
 
@@ -183,7 +186,9 @@ it('propagates raw provenance from every structured child query shape', function
         DB::connection()->query()->fromSub($child, 'derived'),
         DB::table('parent_rows')->joinSub($child, 'derived', 'parent_rows.id', '=', 'derived.id'),
         DB::table('parent_rows')->union($child),
-        DB::table('parent_rows')->whereExists(static fn($query) => $query->from('child_rows')->selectRaw('1')),
+        DB::table('parent_rows')->whereExists(static function (QueryBuilder $query): void {
+            $query->from('child_rows')->selectRaw('1');
+        }),
     ];
 
     foreach ($parents as $parent) {
@@ -200,7 +205,7 @@ it('isolates success and failure observers from database semantics', function ()
     Events::listen('db.query.executed', static fn() => throw new RuntimeException('success observer failed'));
     expect(DB::select('select 1 as value'))->toBe([['value' => 1]])
         ->and(DB::table($table)->insert(['id' => 1, 'value' => 'stored']))->toBeTrue()
-        ->and((int) DB::table($table)->count())->toBe(1);
+        ->and(DB::table($table)->count())->toBe(1);
 
     Events::listen('db.query.failed', static fn() => throw new RuntimeException('failure observer failed'));
     expect(fn() => DB::select('select * from table_that_does_not_exist'))
@@ -217,7 +222,7 @@ it('dispatches the commit event before reporting an after-commit failure', funct
         $committed++;
     });
 
-    expect(fn() => DB::transaction(static function (): void {
+    expect(fn(): mixed => DB::transaction(static function (): void {
         DB::afterCommit(static fn() => throw new RuntimeException('after-commit failed'));
     }))->toThrow(RuntimeException::class, 'after-commit failed')
         ->and($committed)->toBe(1)

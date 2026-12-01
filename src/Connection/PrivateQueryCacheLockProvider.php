@@ -31,6 +31,10 @@ final class PrivateQueryCacheLockProvider implements LockProviderInterface
         $this->pid = getmypid();
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
+    #[\Override]
     public function acquire(string $key, float $waitSeconds, float $leaseSeconds = 30.0): ?LockHandle
     {
         if ($waitSeconds < 0.0 || !is_finite($waitSeconds)) {
@@ -55,6 +59,10 @@ final class PrivateQueryCacheLockProvider implements LockProviderInterface
         return $handle;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
+    #[\Override]
     public function refresh(?LockHandle $handle, float $leaseSeconds): bool
     {
         $this->synchronizeProcess();
@@ -69,6 +77,7 @@ final class PrivateQueryCacheLockProvider implements LockProviderInterface
         return true;
     }
 
+    #[\Override]
     public function release(?LockHandle $handle): void
     {
         $this->synchronizeProcess();
@@ -77,6 +86,9 @@ final class PrivateQueryCacheLockProvider implements LockProviderInterface
         }
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function expiration(float $now, float $leaseSeconds): float
     {
         $expires = $now + $leaseSeconds;

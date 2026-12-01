@@ -16,6 +16,7 @@ use Infocyph\Runwire\Runtime\Enum\RuntimeDriver;
 use Infocyph\Runwire\RuntimeCapabilities;
 use Infocyph\Runwire\RuntimeContext;
 
+require_once __DIR__ . '/ReleaseEvidencePaths.php';
 require_once __DIR__ . '/ReleaseHostResources.php';
 
 final class ReleaseRunwireSoak
@@ -37,6 +38,9 @@ final class ReleaseRunwireSoak
 
     private int $startedNanoseconds = 0;
 
+    /**
+     * @throws InvalidArgumentException
+     */
     public function __construct(
         private readonly string $project,
         private readonly string $output,
@@ -53,14 +57,19 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws RuntimeException
+     * @throws JsonException
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     * @throws \Infocyph\Runwire\Coroutine\Exception\CoroutineOverflowException
+     * @throws \Infocyph\Runwire\Coroutine\Exception\CoroutineDeadlockException
+     * @throws OverflowException
+     * @throws Throwable
+     */
     public function run(): void
     {
-        $autoload = $this->project . '/vendor/autoload.php';
-        if (!is_file($autoload)) {
-            throw new RuntimeException("Missing target autoloader: {$autoload}");
-        }
-
-        require_once $autoload;
+        ReleaseEvidencePaths::assertAutoloaded($this->project);
 
         $this->startedNanoseconds = hrtime(true);
         $this->initialOpenSockets = ReleaseHostResources::snapshot(ReleaseHostResources::pid())['sockets'];
@@ -146,7 +155,7 @@ final class ReleaseRunwireSoak
         ];
 
         $encoded = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        if (file_put_contents($this->output, $encoded . PHP_EOL) === false) {
+        if (file_put_contents(ReleaseEvidencePaths::evidence($this->output), $encoded . PHP_EOL) === false) {
             throw new RuntimeException("Unable to write Runwire soak result: {$this->output}");
         }
 
@@ -157,15 +166,19 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     private function config(): ConnectionConfig
     {
         return ConnectionConfig::fromArray([
             'driver' => 'pgsql',
-            'host' => getenv('DBLAYER_PERF_HOST') ?: '127.0.0.1',
-            'port' => (int) (getenv('DBLAYER_PERF_PORT') ?: 5432),
-            'database' => getenv('DBLAYER_PERF_DATABASE') ?: 'dblayer_perf',
-            'username' => getenv('DBLAYER_PERF_USER') ?: 'dblayer',
-            'password' => getenv('DBLAYER_PERF_PASSWORD') ?: 'dblayer',
+            'host' => releaseSoakEnv('DBLAYER_PERF_HOST', '127.0.0.1'),
+            'port' => (int) (releaseSoakEnv('DBLAYER_PERF_PORT', '5432')),
+            'database' => releaseSoakEnv('DBLAYER_PERF_DATABASE', 'dblayer_perf'),
+            'username' => releaseSoakEnv('DBLAYER_PERF_USER', 'dblayer'),
+            'password' => releaseSoakEnv('DBLAYER_PERF_PASSWORD', 'dblayer'),
             'statement_cache_enabled' => true,
             'statement_cache_size' => 32,
         ]);
@@ -189,6 +202,12 @@ final class ReleaseRunwireSoak
      *   idle_connections_after:int,
      *   total_connections_after:int
      * }
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     * @throws \Infocyph\Runwire\Coroutine\Exception\CoroutineOverflowException
+     * @throws \Infocyph\Runwire\Coroutine\Exception\CoroutineDeadlockException
+     * @throws OverflowException
+     * @throws Throwable
      */
     private function runPhase(int $generation, int $requestCount, int $offset): array
     {
@@ -223,7 +242,7 @@ final class ReleaseRunwireSoak
         $lease->release();
         unset($originalPdo);
         $started = hrtime(true);
-        $endAt = $started + (int) ($this->durationSeconds * 500_000_000);
+        $endAt = $started + (int) ($this->durationSeconds * 500_000_000.0);
         $counts = $this->emptyPhaseCounts();
 
         try {
@@ -267,6 +286,9 @@ final class ReleaseRunwireSoak
 
     /**
      * @return array{completed_requests:int,retry_recovery_verified:bool,maximum_lifetime_verified:bool,successful_requests:int,expected_cancellations:int,iterator_fences:int,unexpected_errors:int}
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     * @throws Throwable
      */
     private function runPhaseLoad(
         CoroutineScope $scope,
@@ -300,7 +322,11 @@ final class ReleaseRunwireSoak
         return $counts;
     }
 
-    /** @return array{successful_requests:int,expected_cancellations:int,unexpected_errors:int} */
+    /**
+     * @return array{successful_requests:int,expected_cancellations:int,unexpected_errors:int}
+     * @throws LogicException
+     * @throws Throwable
+     */
     private function runBatch(
         CoroutineScope $scope,
         PoolManager $manager,
@@ -333,6 +359,12 @@ final class ReleaseRunwireSoak
         return $counts;
     }
 
+    /**
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     */
     private function runRequest(
         PoolManager $manager,
         RuntimeContext $runtime,
@@ -383,6 +415,12 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws LogicException
+     * @throws Throwable
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws RuntimeException
+     */
     private function executeTenantRequest(
         ConnectionLease $lease,
         CoroutineScope $scope,
@@ -416,6 +454,12 @@ final class ReleaseRunwireSoak
         return $lease->connection()->scalar('select count(*) from release_soak_items where id between ? and ?', [1, 256]);
     }
 
+    /**
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     */
     private function verifyIteratorFence(
         PoolManager $manager,
         RuntimeContext $runtime,
@@ -449,6 +493,9 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws \RuntimeException
+     */
     private function sampleHostState(int $queueDepth): void
     {
         $this->hostSamples++;
@@ -471,6 +518,11 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     * @throws Throwable
+     */
     private function verifyMaximumLifetime(CoroutineScope $scope, RuntimeContext $runtime): bool
     {
         $pool = new Pool(['min_connections' => 0, 'max_connections' => 1, 'idle_timeout' => 0, 'max_lifetime' => 1]);
@@ -499,6 +551,14 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     private function verifyRetryRecovery(
         PoolManager $manager,
         RuntimeContext $runtime,
@@ -518,9 +578,9 @@ final class ReleaseRunwireSoak
             };
             $connection = $lease->connection();
             $connection->getPdo()->exec("set lock_timeout = '5ms'");
-            $value = $connection->withRunwire($runtime, fn() => $connection->withQueryRetryPolicy(
+            $value = $connection->withRunwire($runtime, fn(): mixed => $connection->withQueryRetryPolicy(
                 $policy,
-                fn() => $connection->scalar('select id from release_soak_items where id = 1 for update'),
+                fn(): mixed => $connection->scalar('select id from release_soak_items where id = 1 for update'),
             ), scope: $scope);
 
             return ($value === 1 || $value === '1') && $attempts === 1;
@@ -534,6 +594,13 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \RuntimeException
+     */
     private function verifyDeploymentOverlap(): bool
     {
         $oldPool = new Pool(['min_connections' => 1, 'max_connections' => 1]);
@@ -595,6 +662,11 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws RuntimeException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     private function resetDataset(): void
     {
         $connection = new Connection($this->config(), 'release-soak-setup');
@@ -626,6 +698,7 @@ final class ReleaseRunwireSoak
 }
 
 /** @param array<array-key,mixed> $options
+ * @throws InvalidArgumentException
  * @return non-empty-string */
 function releaseSoakRequiredOption(array $options, string $key): string
 {
@@ -639,18 +712,45 @@ function releaseSoakRequiredOption(array $options, string $key): string
     return $value;
 }
 
-$options = getopt('', ['project:', 'output:', 'requests::', 'concurrency::', 'duration::', 'revision:']);
-$projectOption = releaseSoakRequiredOption($options, 'project');
-$project = realpath($projectOption);
-if (!is_string($project)) {
-    throw new InvalidArgumentException("Project path does not exist: {$projectOption}");
+/**
+ * @param array<array-key,mixed> $options
+ * @throws InvalidArgumentException
+ */
+function releaseSoakNumericOption(array $options, string $key, int|float $default): int|float
+{
+    if (!array_key_exists($key, $options)) {
+        return $default;
+    }
+    $value = $options[$key];
+    if (!is_string($value) || !is_numeric($value)) {
+        throw new InvalidArgumentException("Invalid numeric --{$key} option.");
+    }
+    $numeric = (float) $value;
+    if (!is_finite($numeric)) {
+        throw new InvalidArgumentException("Non-finite --{$key} option.");
+    }
+
+    return is_int($default) ? (int) $numeric : $numeric;
 }
+
+function releaseSoakEnv(string $key, string $default): string
+{
+    $value = getenv($key);
+
+    return $value === false || $value === '' ? $default : $value;
+}
+
+$options = getopt('', ['project:', 'output:', 'requests::', 'concurrency::', 'duration::', 'revision:']);
+if ($options === false) {
+    throw new InvalidArgumentException('Unable to parse command-line options.');
+}
+$project = ReleaseEvidencePaths::project(releaseSoakRequiredOption($options, 'project'));
 
 (new ReleaseRunwireSoak(
     $project,
-    releaseSoakRequiredOption($options, 'output'),
-    max(1_000, (int) ($options['requests'] ?? 3_000)),
-    max(2, (int) ($options['concurrency'] ?? 4)),
-    max(1.0, (float) ($options['duration'] ?? 300.0)),
+    ReleaseEvidencePaths::evidence(releaseSoakRequiredOption($options, 'output')),
+    max(1_000, (int) releaseSoakNumericOption($options, 'requests', 3_000)),
+    max(2, (int) releaseSoakNumericOption($options, 'concurrency', 4)),
+    max(1.0, (float) releaseSoakNumericOption($options, 'duration', 300.0)),
     releaseSoakRequiredOption($options, 'revision'),
 ))->run();
