@@ -946,12 +946,17 @@ final class Connection
     {
         $this->runtimeReuseGeneration++;
 
-        if (
-            $this->managedTransactionLevel() > 0
-            || ($this->pdo?->inTransaction() ?? false)
-            || $this->activeStreamIterators > 0
-            || $this->activeStatementCursors !== []
-        ) {
+        try {
+            $unsafe = $this->managedTransactionLevel() > 0
+                || ($this->pdo?->inTransaction() ?? false)
+                || $this->activeStreamIterators > 0
+                || $this->activeStatementCursors !== [];
+        } catch (PDOException) {
+            // Unknown native state must never return to the idle pool.
+            $unsafe = true;
+        }
+
+        if ($unsafe) {
             $this->closeActiveStatementCursors();
 
             return false;
