@@ -401,10 +401,13 @@ it('preserves statement execution and failure logging on the exposed executor', 
     expect($executor->getFailedQueries())->toHaveCount(1);
 });
 
-/** A signature-compatible named callback must still not be dispatched from a string. */
+/**
+ * A signature-compatible named callback must still not be dispatched from a string.
+ * @throws RuntimeException
+ */
 function dblayerUnexpectedNestedCallback(\Infocyph\DBLayer\Query\QueryBuilder $query): void
 {
-    throw new RuntimeException('Named callback must never run.');
+    throw new RuntimeException('Named callback must never run: ' . $query::class);
 }
 
 it('treats strings as raw SQL rather than callback names in subqueries and CTEs', function (): void {

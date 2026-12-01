@@ -199,8 +199,10 @@ it('rejects evidence filenames outside the permitted grammar', function (): void
             expect(fn() => \ReleaseEvidencePaths::evidence($directory . '/' . $name))
                 ->toThrow(InvalidArgumentException::class);
         }
+        $canonical = realpath($directory);
+        Assert::assertIsString($canonical);
         expect(\ReleaseEvidencePaths::evidence($directory . '/valid.json'))
-            ->toBe(realpath($directory) . '/valid.json');
+            ->toBe($canonical . '/valid.json');
     } finally {
         rmdir($directory);
     }
