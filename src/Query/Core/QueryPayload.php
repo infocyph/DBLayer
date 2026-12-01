@@ -203,6 +203,21 @@ final readonly class QueryPayload
     }
 
     /**
+     * Return a plain qualified identifier, never an executable SQL expression.
+     *
+     * @internal
+     * @throws LogicException
+     */
+    public static function validatedIdentifier(string $identifier): string
+    {
+        if (preg_match('/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/D', $identifier) !== 1) {
+            throw new LogicException('Structured query requires a plain qualified identifier.');
+        }
+
+        return $identifier;
+    }
+
+    /**
      * Retrieve the independently stored raw row, verifying the public snapshot agrees.
      *
      * @internal
@@ -217,21 +232,6 @@ final readonly class QueryPayload
         }
 
         return $raw;
-    }
-
-    /**
-     * Return a plain qualified identifier, never an executable SQL expression.
-     *
-     * @internal
-     * @throws LogicException
-     */
-    public static function validatedIdentifier(string $identifier): string
-    {
-        if (preg_match('/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*$/D', $identifier) !== 1) {
-            throw new LogicException('Structured query requires a plain qualified identifier.');
-        }
-
-        return $identifier;
     }
 
     /**
