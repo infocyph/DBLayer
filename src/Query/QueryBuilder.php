@@ -1913,9 +1913,8 @@ class QueryBuilder
     }
 
     /**
-     * @param string $bucket
-     * @psalm-param 'from'|'having'|'join'|'select'|'union' $bucket
      * @param list<mixed> $bindings
+     * @psalm-param 'from'|'having'|'join'|'select'|'union' $bucket
      */
     private function appendBindingBucket(string $bucket, array $bindings): void
     {

@@ -5,9 +5,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B08a. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B08a-fix. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
-**Current checkpoint:** B07bp (`938f7c8`) hosted PHP 8.6: PHPStan 1, Psalm 79 / 498 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46592261588/job/142453070057)); six QA cells failed (comment policy on appendBindingBucket; Pest/Pint passed in inspected job), release preflight failed evidence path complexity, docs/smoke/clean install and three benchmarks passed. B07bq targets these three specific regressions. Fresh hosted verification pending; 2% gate unchanged.
+**Current checkpoint:** B08a (`92157c6`) hosted PHP 8.6 analysis: PHPStan PASS, Psalm 71 errors (36 security, six exception propagation), 498 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46593367005/job/142456654790)); docs, smoke, clean install and three microbenchmarks passed. Six QA cells failed; inspected QA log identifies Pint in AbstractSqlCompiler and QueryBuilder plus Rector redundant native string tag ([QA](https://github.com/infocyph/DBLayer/actions/runs/46593367005/job/142456654856)). Release workload passed preflight and was running at snapshot. B08a-fix targets the formatting and redundant tag. Fresh hosted verification pending; no qualification or budget change.
 
 ### Hosted evidence
 
@@ -249,3 +249,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07br: document 10 B07bp exception diagnostic instances across repository stream/projection and release comparator methods; replace DSN delimiter checks and explode offsets with checked separator positions (four Psalm findings) while retaining existing parsing semantics. Preserve runtime conversion at external retry callback boundary pending contract review. No gate changes. Hosted verification pending.
 
 - [x] B08a (DBL-001): preserve inherited virtual CTE names while compiling child payloads and exclude all in-scope virtual tables from physical prefix mapping. Existing child save/restore and root finally cleanup retain scope isolation. Extend existing five-driver tenant/depth/binding/raw-rejection regression with prefix off/on and verify subsequent physical-name compilation. No raw SQL policy or performance budget changes. Hosted verification pending; external consumer migration remains open.
+
+- [x] B08a-fix: remove redundant native string PHPDoc tag per exact Rector output, retain precise Psalm literal union and normalize docblock order; add blank line before compiler try block per Pint. No runtime or gate changes. Hosted verification pending.

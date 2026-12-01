@@ -38,6 +38,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         if ($this->tablePrefix === '') {
             return $this->compilePayload($payload);
         }
+
         try {
             foreach ($payload->ctes as $cte) {
                 $this->virtualTables[$cte['name']] = true;
