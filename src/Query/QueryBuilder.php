@@ -1675,8 +1675,8 @@ class QueryBuilder
     ): self {
         $boolean = $this->normalizeBoolean($boolean);
 
-        // Handle closure for nested where.
-        if (\is_callable($column)) {
+        // Strings are identifiers, even when they name existing PHP functions.
+        if (!is_string($column)) {
             return $this->whereNested($column, $boolean);
         }
 

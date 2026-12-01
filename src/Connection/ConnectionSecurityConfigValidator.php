@@ -161,8 +161,9 @@ final class ConnectionSecurityConfigValidator
             throw ConnectionException::invalidConfiguration("Security config key 'rate_limit_key' must be a string or null.");
         }
 
-        if (isset($security['rate_limit_callback']) && !is_callable($security['rate_limit_callback'])) {
-            throw ConnectionException::invalidConfiguration("Security config key 'rate_limit_callback' must be callable or null.");
+        $limiter = $security['rate_limit_callback'] ?? null;
+        if ($limiter !== null && (!is_object($limiter) || !is_callable($limiter))) {
+            throw ConnectionException::invalidConfiguration("Security config key 'rate_limit_callback' must be a Closure, invokable object or null.");
         }
 
         foreach (['strict_identifiers', 'allow_insecure'] as $key) {

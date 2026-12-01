@@ -13,6 +13,7 @@ use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Exceptions\SecurityException;
+use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Security\QueryValidator;
 use Infocyph\DBLayer\Security\Security;
 use Infocyph\DBLayer\Security\SecurityMode;
@@ -1910,6 +1911,28 @@ it('blocks queries exceeding configured parameter-count limits', function (): vo
     expect(static function (): array {
         return DB::select('select ?, ?, ?', [1, 2, 3], 'regression_security_param_count_limit');
     })->toThrow(SecurityException::class);
+});
+
+it('treats a PHP function name as a column in ordinary where clauses', function (): void {
+    DB::addConnection(['driver' => 'sqlite', 'database' => ':memory:'], 'regression_callable_column');
+    $connection = DB::connection('regression_callable_column');
+    $connection->statement('create table callable_columns (id integer primary key, strlen text)');
+    $connection->table('callable_columns')->insert(['id' => 1, 'strlen' => 'value']);
+
+    expect($connection->table('callable_columns')->where('strlen', '=', 'value')->count())->toBe(1)
+        ->and($connection->table('callable_columns')->where(static function (QueryBuilder $query): void {
+            $query->where('id', '=', 1);
+        })->count())->toBe(1);
+});
+
+it('rejects data-only callback descriptors in security configuration', function (): void {
+    foreach (['strlen', [\DateTimeImmutable::class, 'createFromFormat']] as $limiter) {
+        expect(static fn (): ConnectionConfig => ConnectionConfig::fromArray([
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'security' => ['rate_limit_callback' => $limiter],
+        ]))->toThrow(ConnectionException::class);
+    }
 });
 
 it('supports external distributed rate limit callback configuration', function (string $driver): void {

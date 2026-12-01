@@ -177,7 +177,12 @@ confirmation gates:
 The built-in limiter is process-local and keeps a bounded set of active time
 buckets. It removes expired buckets lazily and fails closed if active-key
 cardinality exhausts its capacity. Use ``rate_limit_callback`` for a shared,
-distributed limit across workers or hosts.
+distributed limit across workers or hosts. Supply a Closure or an invokable
+object from trusted application code. String function names and array callable
+descriptors are rejected; convert existing trusted callbacks explicitly using
+``Closure::fromCallable($callback)``. Ordinary ``where()`` string arguments
+always identify columns; pass a Closure or use ``whereNested()`` explicitly
+for trusted nested-query callbacks.
 
 Error and Log Hygiene
 ---------------------

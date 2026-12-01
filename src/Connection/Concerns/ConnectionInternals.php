@@ -496,7 +496,7 @@ trait ConnectionInternals
         int $perSecond,
         int $perMinute,
     ): bool {
-        if (!is_callable($customLimiter)) {
+        if (!is_object($customLimiter) || !is_callable($customLimiter)) {
             return false;
         }
 
