@@ -5,7 +5,7 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07di. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07dj. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
 **Current checkpoint:** B07dg (`f8c7924`) hosted PHP 8.6 PHPStan PASS, Psalm 6 SQL errors and 484 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46629090042/job/142579000823)); all three microbenchmarks and clean install passed. Latest fully completed QA matrix B07de: 6/6 passed, docs and downstream smoke passed. B07da matched-host throughput comparison passed all three concurrency levels at the unchanged 2% budget; soak was cancelled by supersession. Prior B07bz full release qualification passed, not current-head qualification. Latest B07dh/B07di cumulative CI and external production evidence remain pending.
 
@@ -36,6 +36,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 **Latest completed checkpoint:** B07de (`ac6f130`): PHPStan PASS, Psalm 14 (12 SQL, two nonsecurity), 483 other issues. All six QA cells, all microbenchmarks, clean install, docs and downstream smoke passed. [Analysis](https://github.com/infocyph/DBLayer/actions/runs/46627248100/job/142572603917). Class specialization introduced unrelated logger-to-expression paths, so B07df reverses that experiment, replaces the key-aware array_any callback with a short-circuit loop, and removes redundant type narrowing. B07da matched host comparison passed all three levels (improvements 1.045%, 0.130%, 0.763%); soak cancelled by later push, not certified. [Performance](https://github.com/infocyph/DBLayer/actions/runs/46625517877/job/142566251922).
 
 **B07df hosted analysis:** PHPStan PASS, Psalm 6 SQL findings, 484 other issues, no nonsecurity diagnostics. All three microbenchmarks and clean install passed. [Analysis](https://github.com/infocyph/DBLayer/actions/runs/46628759035/job/142577480904). B07dg binding replacement and B07dh direct validated predicate assignment require cumulative hosted verification.
+
+**B07di completed hosted analysis and QA:** PHPStan PASS, Psalm 6 SQL errors and 484 other issues; all six QA cells failed only at Rector ForeachToArrayAnyRector in QueryRawProvenance, after Pest, Pint and preceding checks passed. All three microbenchmarks, clean install, docs and smoke passed. [Analysis](https://github.com/infocyph/DBLayer/actions/runs/46629657015/job/142580684984) · [QA](https://github.com/infocyph/DBLayer/actions/runs/46629657015/job/142580684873). B07dj separates the data-field guard from recursive syntax traversal, retaining the early return and avoiding the previously observed impure callback issue. Cumulative verification required.
 
 ### Hosted evidence
 
@@ -375,3 +377,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07dh: replace the identity-returning predicate row normalizer with a void assertion and direct constructor assignment. Keep every existing outer-list/inner-map validation, exception and public payload snapshot unchanged. Avoid funneling distinct WHERE/HAVING arrays through a shared mixed-array return edge. No extra object, array copy, annotation escape, or runtime semantic change. Targets the remaining bound-row-to-raw SQL dataflow; hosted analyzer and QA evidence required.
 
 - [x] B07di: remove an extra blank line in the new predicate assertion and refresh the top-level checkpoint to the verified B07dg analyzer counts, latest fully completed QA evidence and matched-host/soak distinction. No changed runtime behavior or detector configuration. Hosted verification pending.
+
+- [x] B07dj: separate bound-data exclusion from recursive provenance inspection using an explicit guard and early return. Preserve the B07dd semantics and no extra allocations in the traversal; address the observed Rector finding without suppressing its rule or reintroducing the key-aware callback that produced the Psalm purity diagnostic at B07de. Hosted verification pending.

@@ -69,7 +69,10 @@ final class QueryRawProvenance
     private static function componentsContainRaw(array $components): bool
     {
         foreach ($components as $key => $component) {
-            if ($key !== 'value' && $key !== 'values' && self::componentIsRaw($component)) {
+            if ($key === 'value' || $key === 'values') {
+                continue;
+            }
+            if (self::componentIsRaw($component)) {
                 return true;
             }
         }
