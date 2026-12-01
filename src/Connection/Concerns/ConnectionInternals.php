@@ -71,15 +71,6 @@ trait ConnectionInternals
      */
     public function disconnect(): void
     {
-        try {
-            if ($this->pdo?->inTransaction() === true) {
-                $this->pdo->rollBack();
-            }
-        } catch (Throwable) {
-            // A broken handle may fail even when inspecting transaction state.
-            // Discard it below without masking the original transaction failure.
-        }
-
         // Retain both handles until their owning properties and cached statements
         // have been detached. PDO_SQLSRV can throw during native destruction.
         $handles = [$this->pdo, $this->readPdo];
@@ -89,8 +80,8 @@ trait ConnectionInternals
         foreach ([0, 1] as $index) {
             try {
                 $this->releaseNativeHandle($handles[$index]);
-            } catch (PDOException) {
-                // A failed native close must not mask the transaction failure.
+            } catch (Throwable) {
+                // Failed rollback or native close must not mask the transaction failure.
             }
         }
         $this->replicaSelector->reset();
@@ -922,14 +913,20 @@ trait ConnectionInternals
     }
 
     /**
-     * Release the final owner of a detached handle. PDO_SQLSRV may throw
-     * during destruction when the transport has already failed.
+     * Roll back an active detached handle and always release native ownership.
+     * PDO_SQLSRV may also throw during destruction after transport failure.
      *
      * @throws PDOException
      */
     private function releaseNativeHandle(?PDO &$handle): void
     {
-        $handle = null;
+        try {
+            if ($handle?->inTransaction() === true) {
+                $handle->rollBack();
+            }
+        } finally {
+            $handle = null;
+        }
     }
 
     /**
