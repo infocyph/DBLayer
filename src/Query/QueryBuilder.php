@@ -564,7 +564,7 @@ class QueryBuilder
     {
         $this->validateColumnIdentifier($as, false);
 
-        if (\is_callable($query)) {
+        if (!is_string($query) && !$query instanceof self) {
             $builder = $this->newQuery();
             $query($builder);
             $query = $builder;
@@ -968,7 +968,7 @@ class QueryBuilder
         $operator = $this->assertValidOperator($operator);
         $type = $this->normalizeJoinType($type, false);
 
-        if (is_callable($query)) {
+        if (!is_string($query) && !$query instanceof self) {
             $builder = $this->newQuery();
             $query($builder);
             $query = $builder;
@@ -1784,6 +1784,10 @@ class QueryBuilder
      */
     public function whereNested(callable $callback, string $boolean = 'and'): self
     {
+        if (!is_object($callback)) {
+            throw QueryException::invalidParameter('callback', 'Nested WHERE requires a Closure or invokable object.');
+        }
+
         $boolean = $this->normalizeBoolean($boolean);
         $query = $this->newQuery();
         $callback($query);

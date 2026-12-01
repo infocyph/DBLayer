@@ -111,7 +111,7 @@ trait QueryBuilderInternals
     ): self {
         $this->validateColumnIdentifier($name, false);
 
-        if (\is_callable($query)) {
+        if (!is_string($query) && !$query instanceof self) {
             $builder = $this->newQuery();
             $query($builder);
             $query = $builder;

@@ -400,3 +400,21 @@ it('preserves statement execution and failure logging on the exposed executor', 
         ->toThrow(QueryException::class);
     expect($executor->getFailedQueries())->toHaveCount(1);
 });
+
+it('treats strings as raw SQL rather than callback names in subqueries and CTEs', function (): void {
+    $connection = dblayerBatchAPopulatedConnection(['security' => ['raw_sql_policy' => 'deny']]);
+    expect(fn() => $connection->query()->fromSub('strlen', 'derived'))
+        ->toThrow(QueryException::class)
+        ->and(fn() => $connection->table('items')->joinSub('strlen', 'derived', 'items.id', '=', 'derived.id'))
+        ->toThrow(QueryException::class)
+        ->and(fn() => $connection->query()->with('derived', 'strlen'))
+        ->toThrow(QueryException::class)
+        ->and(fn() => $connection->query()->withRecursive('derived', 'strlen'))
+        ->toThrow(QueryException::class)
+        ->and(fn() => $connection->table('items')->whereNested('strlen'))
+        ->toThrow(QueryException::class);
+
+    expect($connection->table('items')->whereNested(static function (\Infocyph\DBLayer\Query\QueryBuilder $query): void {
+        $query->where('id', 1);
+    })->count())->toBe(1);
+});

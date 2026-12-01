@@ -42,6 +42,13 @@ CTE
 - ``with()``
 - ``withRecursive()``
 
+String inputs to ``fromSub()``, ``joinSub()``, ``with()`` and
+``withRecursive()`` are SQL fragments and always follow the raw SQL policy,
+even if they match a PHP function name. Pass a builder or a callable object
+for structured composition. Nested WHERE callbacks must be closures or
+invokable objects; convert trusted callable descriptors with
+``Closure::fromCallable()`` explicitly.
+
 Writes
 ------
 
