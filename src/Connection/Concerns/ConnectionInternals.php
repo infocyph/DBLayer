@@ -683,13 +683,7 @@ trait ConnectionInternals
      */
     private function hasResourceBindings(array $bindings): bool
     {
-        foreach ($bindings as $value) {
-            if (is_resource($value)) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($bindings, static fn($value) => is_resource($value));
     }
 
     /**

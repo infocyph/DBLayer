@@ -4,11 +4,55 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Connection\Concerns;
 
+use Infocyph\DBLayer\Query\Core\QueryType;
+use PDO;
 use PDOStatement;
+use Throwable;
 
 /** Normalize vendor-specific result types without changing textual columns. */
 trait ConnectionResultNormalization
 {
+    /**
+     * Run a query and return the first column from the first row.
+     *
+     * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
+    public function scalar(string $sql, array $bindings = []): mixed
+    {
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            return $this->runWithRunwireBinding($binding, fn(): mixed => $this->scalar($sql, $bindings));
+        }
+
+        if ($this->getDriverName() === 'mssql' || !in_array($this->fetchMode, [PDO::FETCH_ASSOC, PDO::FETCH_NUM, PDO::FETCH_BOTH], true)) {
+            $row = $this->select($sql, $bindings)[0] ?? null;
+        } else {
+            $this->assertExpectedQueryType($sql, QueryType::SELECT);
+            $statement = $this->executeKnownType($sql, $bindings, QueryType::SELECT);
+
+            try {
+                $row = $statement->fetch($this->fetchMode);
+            } catch (Throwable $failure) {
+                $this->closeFailedStatement($statement);
+
+                throw $failure;
+            }
+            $statement->closeCursor();
+        }
+
+        if (!is_array($row) || $row === []) {
+            return null;
+        }
+
+        return $row[array_key_first($row)];
+    }
+
     /**
      * @return array<array-key,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException

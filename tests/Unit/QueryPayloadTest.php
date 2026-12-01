@@ -318,7 +318,8 @@ it('detaches validated wildcard and explicit projection lists from caller refere
     $explicit = planV2QueryPayload(columns: [&$column]);
     $column = 'name';
 
-    expect($payload->columns)->toBe(['*'])
+    expect($column)->toBe('name')
+        ->and($payload->columns)->toBe(['*'])
         ->and($explicit->columns)->toBe(['id'])
         ->and($payload->containsRawFragments)->toBeFalse();
 });
