@@ -10,38 +10,6 @@ use Infocyph\DBLayer\Query\QueryBuilder;
 it('uses cachelayer file adapter through DB facade', function (string $driver): void {
     dblayerAddConnectionForDriver($driver);
 
-    $removeDirectory = null;
-    $removeDirectory = static function (string $directory) use (&$removeDirectory): void {
-        if (!is_dir($directory)) {
-            return;
-        }
-
-        $entries = scandir($directory);
-        if (!is_array($entries)) {
-            return;
-        }
-
-        foreach ($entries as $entry) {
-            if ($entry === '.' || $entry === '..') {
-                continue;
-            }
-
-            $path = $directory . DIRECTORY_SEPARATOR . $entry;
-            if (is_dir($path)) {
-                $removeDirectory($path);
-                continue;
-            }
-
-            if (is_file($path)) {
-                unlink($path);
-            }
-        }
-
-        if (is_dir($directory)) {
-            rmdir($directory);
-        }
-    };
-
     $cacheDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'dblayer-file-cache-' . bin2hex(random_bytes(6));
     $created = mkdir($cacheDir, 0700, true);
     if ($created !== true && !is_dir($cacheDir)) {
@@ -51,7 +19,7 @@ it('uses cachelayer file adapter through DB facade', function (string $driver): 
 
     $perms = fileperms($cacheDir);
     if ($perms === false || (($perms & 0x0002) === 0x0002)) {
-        $removeDirectory($cacheDir);
+        dblayerRemoveTestPath($cacheDir);
 
         throw new RuntimeException('Cache directory permissions cannot satisfy the file-cache security test.');
     }
@@ -86,7 +54,7 @@ it('uses cachelayer file adapter through DB facade', function (string $driver): 
 
     $cache->clear();
     DB::setCache(Cache::memory('dblayer-test'));
-    $removeDirectory($cacheDir);
+    dblayerRemoveTestPath($cacheDir);
 })->with('dblayer_drivers');
 
 it('reuses pooled connections via pool manager helpers', function (string $driver): void {

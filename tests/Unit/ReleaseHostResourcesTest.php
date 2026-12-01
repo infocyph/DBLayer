@@ -95,7 +95,7 @@ it('retains workload memory peaks and failed exits with configuration-free termi
     if ($pid === 0) {
         $buffer = str_repeat('x', 32 * 1024 * 1024);
         usleep(200_000);
-        ReleaseHostResources::exitForkedWorker(17);
+        ReleaseHostResources::exitForkedWorker(strlen($buffer) === 32 * 1024 * 1024 ? 17 : 18);
     }
     $result = ReleaseHostResources::waitForWorkers([$pid]);
     expect($result['worker_process_failures'])->toBe(1)

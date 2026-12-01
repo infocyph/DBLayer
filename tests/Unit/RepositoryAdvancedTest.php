@@ -2,11 +2,15 @@
 
 declare(strict_types=1);
 
+namespace Infocyph\DBLayer\Tests\Unit;
+
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Tests\Fixtures\RepositoryAbstractDto;
 use Infocyph\DBLayer\Tests\Fixtures\RepositoryHydratedDto;
 use Infocyph\DBLayer\Tests\Fixtures\RepositoryUserDto;
+use InvalidArgumentException;
+use ReflectionMethod;
 
 /**
  * @param list<array<string,mixed>> $rows
@@ -155,7 +159,7 @@ it('supports repository write helpers and convenience create-or-update operation
     expect($createdViaUpdateOrCreate['tenant_id'] ?? null)->toBe(10);
     expect($repository->count())->toBe(5);
 
-    $upsert = static fn() => $repository->upsert(
+    $upsert = static fn(): bool => $repository->upsert(
         [
             'email' => 'frank@example.test',
             'name' => 'Frank',

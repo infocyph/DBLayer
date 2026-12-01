@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+namespace Infocyph\DBLayer\Tests\Integration;
+
+use Fiber;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Exceptions\RecordNotFoundException;
 use Infocyph\DBLayer\Tests\Fixtures\BoundRepositoryConsumer;
 use Infocyph\DBLayer\Tests\Fixtures\TableRepositoryBoundUser;
-use Infocyph\InterMix\DI\Build\StaticRuntimeGenerator;
 use Infocyph\InterMix\DI\ContainerBuilder;
 use Infocyph\InterMix\DI\RuntimeContainerInterface;
 use Infocyph\InterMix\DI\Support\LifetimeEnum;
@@ -30,7 +32,7 @@ function boundRepositoryRuntime(string $mode, string $path): RuntimeContainerInt
 
     return $mode === 'compiled'
         ? ContainerBuilder::loadProductionArtifact($path, $report['graph'])
-        : new StaticRuntimeGenerator()->loadPrevalidated($path, $report['digest']);
+        : $builder->productionPrevalidated($path, $report['digest']);
 }
 
 it('binds real InterMix constructor and invocation parameters without leaking request data', function (string $mode): void {
@@ -62,9 +64,9 @@ it('binds real InterMix constructor and invocation parameters without leaking re
             ->and($runtime->invoke($callback, [$first->user]))->toBe($first->user)
             ->and($runtime->invoke(static fn(?TableRepositoryBoundUser $user) => $user, ['user' => null]))->toBeNull();
         expect(fn() => $runtime->invoke($callback, ['user' => 2]))->toThrow(RecordNotFoundException::class);
-        $one = new Fiber(fn() => $runtime->withinScope('request', function (RuntimeContainerInterface $scope) use ($consumer) {
+        $one = new Fiber(fn() => $runtime->withinScope('request', function (RuntimeContainerInterface $scope) use ($consumer): mixed {
             $model = $consumer($scope)->user;
-            Fiber::suspend($model->name);
+            expect(Fiber::suspend($model->name))->toBeNull();
 
             return $model->name;
         }, ['user' => 0]));

@@ -205,7 +205,7 @@ it('coordinates invalidation across instances that deliberately share one cache 
 it('does not resolve a query cache for connection setup ordinary reads or cleanup', function (): void {
     $calls = 0;
     $connection = new Connection(ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']));
-    $connection->setQueryCacheResolver(static function () use (&$calls): CacheInterface {
+    $connection->setQueryCacheResolver(static function () use (&$calls): never {
         ++$calls;
         throw new RuntimeException('Unused query cache was initialized.');
     });

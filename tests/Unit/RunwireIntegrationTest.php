@@ -459,24 +459,20 @@ it('rejects an overlapping carrier instead of borrowing another requests provide
     $runtime = RuntimeContext::standalone();
     $one = RequestContext::create($runtime);
     $two = RequestContext::create($runtime);
-    /**
-     * @phpstan-var WeakMap<Fiber<mixed,mixed,mixed,mixed>,\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext> $contexts
-     * @psalm-var WeakMap<Fiber<mixed>,\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext> $contexts
-     */
     $contexts = new WeakMap();
-    $connection->setRunwireContextProvider(static function () use ($contexts): ?\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext {
-        $fiber = Fiber::getCurrent();
-
-        return $fiber === null ? null : ($contexts[$fiber] ?? null);
-    });
     $first = new Fiber(static fn(): mixed => $connection->scalar('select 1'));
     $second = new Fiber(static fn(): mixed => $connection->scalar('select 2'));
     $contexts[$first] = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $one);
     $secondContext = new \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext($runtime, $two);
     $contexts[$second] = $secondContext;
+    $connection->setRunwireContextProvider(static function () use ($contexts): ?\Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext {
+        $fiber = Fiber::getCurrent();
+
+        return $fiber === null ? null : ($contexts[$fiber] ?? null);
+    });
     $listener = static function () use ($first): void {
         if (Fiber::getCurrent() === $first) {
-            Fiber::suspend();
+            expect(Fiber::suspend())->toBeNull();
         }
     };
     \Infocyph\DBLayer\Events\Events::listen('db.query.executing', $listener);

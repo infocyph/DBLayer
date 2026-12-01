@@ -283,16 +283,16 @@ function dblayerDsnOptions(?string $dsn): array
         return [];
     }
 
-    [, $settings] = explode(':', $dsn, 2);
+    $settings = explode(':', $dsn, 2)[1] ?? '';
     $options = [];
     foreach (explode(';', $settings) as $setting) {
         if (!str_contains($setting, '=')) {
             continue;
         }
 
-        [$key, $value] = explode('=', $setting, 2);
-        $key = strtolower(trim($key));
-        $value = trim($value);
+        $parts = explode('=', $setting, 2);
+        $key = strtolower(trim($parts[0]));
+        $value = trim($parts[1] ?? '');
         if ($key !== '' && $value !== '') {
             $options[$key] = $value;
         }
@@ -313,9 +313,9 @@ function dblayerMsSqlServer(?string $server): array
         return [$server, null];
     }
 
-    [$host, $port] = explode(',', $server, 2);
+    $parts = explode(',', $server, 2);
 
-    return [trim($host), trim($port)];
+    return [trim($parts[0]), trim($parts[1] ?? '')];
 }
 
 /**

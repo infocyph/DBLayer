@@ -222,7 +222,7 @@ it('dispatches the commit event before reporting an after-commit failure', funct
         $committed++;
     });
 
-    expect(fn() => DB::transaction(static function (): void {
+    expect(fn(): mixed => DB::transaction(static function (): void {
         DB::afterCommit(static fn() => throw new RuntimeException('after-commit failed'));
     }))->toThrow(RuntimeException::class, 'after-commit failed')
         ->and($committed)->toBe(1)

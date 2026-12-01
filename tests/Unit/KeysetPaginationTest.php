@@ -127,9 +127,8 @@ it('signs cursors when configured and rejects tampering', function (string $driv
         ->cursorPaginate(2, null, 'id', 'asc')
         ->nextCursor();
 
-    expect($cursor)->not->toBeNull()->and($cursor)->toContain('.');
-
     \PHPUnit\Framework\Assert::assertIsString($cursor);
+    expect($cursor)->not->toBeNull()->and($cursor)->toContain('.');
     $last = substr($cursor, -1);
     $tampered = substr($cursor, 0, -1) . ($last === 'A' ? 'B' : 'A');
 
