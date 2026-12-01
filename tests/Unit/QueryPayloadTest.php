@@ -187,3 +187,63 @@ it('rejects non-identifier function syntax in direct aggregate payloads', functi
         ->and($compiler->compile($payload->with(['aggregate' => ['function' => 'custom_agg', 'column' => 'id']]))->sql)
         ->toBe('SELECT CUSTOM_AGG("id") AS aggregate FROM "users"');
 });
+
+it('preserves predicate snapshots and arity when a payload is copied or overridden', function (): void {
+    $wheres = [
+        ['type' => 'basic', 'column' => 'id', 'value' => null],
+        ['type' => 'in', 'column' => 'id', 'values' => [2, 3]],
+        ['type' => 'between', 'column' => 'id', 'values' => [1, 4]],
+        ['type' => 'raw', 'sql' => '1 = 1'],
+    ];
+    $payload = planV2QueryPayload(wheres: $wheres, bindings: [null, 2, 3, 1, 4]);
+    $copy = $payload->with(['limit' => 5]);
+    $replacement = $copy->with([
+        'wheres' => [['type' => 'in', 'column' => 'id', 'values' => []]],
+        'bindings' => [],
+    ]);
+    $compiler = new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler();
+
+    expect($copy->wheres)->toBe($wheres)
+        ->and($copy->whereSyntax[1]['values'])->toBe(2)
+        ->and($copy->whereSyntax[2]['values'])->toBe(2)
+        ->and($copy->bindings)->toBe([null, 2, 3, 1, 4])
+        ->and($copy->containsRawFragments)->toBeTrue()
+        ->and($compiler->compile($copy)->sql)->toContain('IN (?, ?)')
+        ->and($replacement->wheres[0]['values'])->toBe([])
+        ->and($replacement->whereSyntax[0]['values'])->toBe(0)
+        ->and($compiler->compile($replacement)->sql)->toContain('0 = 1');
+});
+
+it('rejects mismatched or syntax-overwriting separated predicate data', function (): void {
+    /** @param array<int,array<string,mixed>> $data */
+    $factory = static function (array $data): QueryPayload {
+        return new QueryPayload(
+            type: QueryType::SELECT,
+            table: 'users',
+            columns: ['id'],
+            wheres: [['type' => 'in', 'column' => 'id', 'values' => 2]],
+            joins: [],
+            groups: [],
+            havings: [],
+            orders: [],
+            limit: null,
+            offset: null,
+            unions: [],
+            lock: null,
+            aggregate: null,
+            bindings: [1, 2],
+            whereValues: $data,
+        );
+    };
+    foreach ([
+        [0 => ['values' => [1]]],
+        [0 => ['values' => [1, 2], 'sql' => '1 = 1']],
+        [1 => ['values' => [1, 2]]],
+        [],
+    ] as $data) {
+        expect(fn(): QueryPayload => $factory($data))
+            ->toThrow(LogicException::class, 'predicate data does not match its syntax shape');
+    }
+
+    expect($factory([0 => ['values' => [1, 2]]])->wheres[0]['values'])->toBe([1, 2]);
+});

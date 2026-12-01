@@ -166,10 +166,16 @@ final readonly class QueryPayload
         ?array $havingValues = null,
     ) {
         $this->columns = self::normalizeColumns($columns);
-        [$this->whereSyntax, $this->whereValues, $this->wheres] = self::normalizePredicates($wheres, $whereValues);
+        $wheres = self::normalizeAssocRows($wheres);
+        $this->whereSyntax = $whereValues === null ? self::predicateSyntax($wheres) : $wheres;
+        $this->whereValues = $whereValues ?? self::predicateData($wheres);
+        $this->wheres = $whereValues === null ? $wheres : self::checkedPredicateSnapshots($wheres, $whereValues);
         $this->joins = self::normalizeJoins($joins);
         $this->groups = self::normalizeStringList($groups);
-        [$this->havingSyntax, $this->havingValues, $this->havings] = self::normalizePredicates($havings, $havingValues);
+        $havings = self::normalizeAssocRows($havings);
+        $this->havingSyntax = $havingValues === null ? self::predicateSyntax($havings) : $havings;
+        $this->havingValues = $havingValues ?? self::predicateData($havings);
+        $this->havings = $havingValues === null ? $havings : self::checkedPredicateSnapshots($havings, $havingValues);
         $this->orders = self::normalizeOrders($orders);
         $this->unions = self::normalizeUnions($unions);
         $this->aggregate = self::normalizeAggregate($aggregate);
@@ -327,6 +333,33 @@ final readonly class QueryPayload
                 throw new LogicException('QueryPayload associative components must use string keys.');
             }
         }
+    }
+
+    /**
+     * Validate internal data independently of SQL syntax, then restore public snapshots.
+     *
+     * @param list<array<string,mixed>> $syntax
+     * @param array<int,array<string,mixed>> $data
+     * @return list<array<string,mixed>>
+     * @throws LogicException
+     */
+    private static function checkedPredicateSnapshots(array $syntax, array $data): array
+    {
+        if (array_diff_key($data, $syntax) !== []) {
+            throw new LogicException('QueryPayload predicate data does not match its syntax shape.');
+        }
+
+        foreach ($syntax as $index => $row) {
+            $shape = [];
+            foreach ($data[$index] ?? [] as $key => $value) {
+                $shape[$key] = self::predicateShape($key, $value);
+            }
+            if (array_intersect_key($row, ['value' => true, 'values' => true]) !== $shape) {
+                throw new LogicException('QueryPayload predicate data does not match its syntax shape.');
+            }
+        }
+
+        return self::predicateSnapshots($syntax, $data);
     }
 
     /**
@@ -562,26 +595,6 @@ final readonly class QueryPayload
     }
 
     /**
-     * Normalize legacy predicates or the builder's separated syntax/data representation.
-     *
-     * @param list<array<string,mixed>> $rows
-     * @param array<int,array<string,mixed>>|null $data
-     * @return array{list<array<string,mixed>>,array<int,array<string,mixed>>,list<array<string,mixed>>}
-     * @throws LogicException
-     */
-    private static function normalizePredicates(array $rows, ?array $data): array
-    {
-        $rows = self::normalizeAssocRows($rows);
-        if ($data === null) {
-            return self::splitPredicates($rows);
-        }
-
-        self::validatePredicateData($rows, $data);
-
-        return [$rows, $data, self::predicateSnapshots($rows, $data)];
-    }
-
-    /**
      * @param array<int|string,mixed> $values
      * @return array<string,mixed>
      * @throws LogicException
@@ -650,6 +663,23 @@ final readonly class QueryPayload
         return $normalized;
     }
 
+    /**
+     * @param list<array<string,mixed>> $rows
+     * @return array<int,array<string,mixed>>
+     */
+    private static function predicateData(array $rows): array
+    {
+        $data = [];
+        foreach ($rows as $index => $row) {
+            $bound = array_intersect_key($row, ['value' => true, 'values' => true]);
+            if ($bound !== []) {
+                $data[$index] = $bound;
+            }
+        }
+
+        return $data;
+    }
+
     private static function predicateShape(string $key, mixed $value): ?int
     {
         return $key === 'values' && is_array($value) ? count($value) : null;
@@ -657,41 +687,18 @@ final readonly class QueryPayload
 
     /**
      * @param list<array<string,mixed>> $rows
-     * @return array{list<array<string,mixed>>,array<int,array<string,mixed>>,list<array<string,mixed>>}
+     * @return list<array<string,mixed>>
      */
-    private static function splitPredicates(array $rows): array
+    private static function predicateSyntax(array $rows): array
     {
         $syntax = [];
-        $data = [];
-        foreach ($rows as $index => $row) {
-            $bound = array_intersect_key($row, ['value' => true, 'values' => true]);
-            if ($bound !== []) {
-                $data[$index] = $bound;
-                foreach ($bound as $key => $value) {
-                    $row[$key] = self::predicateShape($key, $value);
-                }
+        foreach ($rows as $row) {
+            foreach (array_intersect_key($row, ['value' => true, 'values' => true]) as $key => $value) {
+                $row[$key] = self::predicateShape($key, $value);
             }
             $syntax[] = $row;
         }
 
-        return [$syntax, $data, $rows];
-    }
-
-    /**
-     * @param list<array<string,mixed>> $syntax
-     * @param array<int,array<string,mixed>> $data
-     * @throws LogicException
-     */
-    private static function validatePredicateData(array $syntax, array $data): void
-    {
-        foreach ($data as $index => $bound) {
-            foreach ($bound as $key => $value) {
-                if (!in_array($key, ['value', 'values'], true)
-                    || !isset($syntax[$index]) || !array_key_exists($key, $syntax[$index])
-                    || $syntax[$index][$key] !== self::predicateShape($key, $value)) {
-                    throw new LogicException('QueryPayload predicate data does not match its syntax shape.');
-                }
-            }
-        }
+        return $syntax;
     }
 }
