@@ -86,16 +86,7 @@ final class ReleaseEvidencePaths
             throw new InvalidArgumentException('Evidence path is outside the approved local files.');
         }
 
-        if ($mustExist) {
-            $canonical = realpath($resolved);
-            if ($canonical !== $resolved) {
-                throw new InvalidArgumentException('Evidence path is outside the approved local files.');
-            }
-
-            return $canonical;
-        }
-
-        return $resolved;
+        return $mustExist ? self::existingEvidence($approved, $resolved) : $resolved;
     }
 
     /**
@@ -126,6 +117,30 @@ final class ReleaseEvidencePaths
         $leaf = basename($directory);
         if (dirname($directory) === $temp && preg_match('/^dblayer-evidence-[a-f0-9]{12}$/D', $leaf) === 1) {
             return $temp . '/' . $leaf;
+        }
+
+        throw new InvalidArgumentException('Evidence path is outside the approved local files.');
+    }
+
+    /**
+     * Select an existing regular file from the approved local directory. The
+     * requested path is used only for exact matching, not as a read target.
+     * @throws InvalidArgumentException
+     */
+    private static function existingEvidence(string $directory, string $requested): string
+    {
+        try {
+            $entries = new DirectoryIterator($directory);
+            foreach ($entries as $entry) {
+                if ($entry->getPathname() === $requested && !$entry->isLink() && $entry->isFile()) {
+                    $canonical = $entry->getRealPath();
+                    if ($canonical === $requested) {
+                        return $canonical;
+                    }
+                }
+            }
+        } catch (RuntimeException $failure) {
+            throw new InvalidArgumentException('Unable to inspect the approved evidence directory.', previous: $failure);
         }
 
         throw new InvalidArgumentException('Evidence path is outside the approved local files.');
