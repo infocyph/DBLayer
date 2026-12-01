@@ -370,6 +370,7 @@ final class Connection
      *
      * @internal
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function beginNativeTransaction(): bool
     {
@@ -381,6 +382,7 @@ final class Connection
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      */
     public function beginTransaction(): bool
     {
@@ -425,6 +427,7 @@ final class Connection
      *
      * @internal
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function commitNativeTransaction(): bool
     {
@@ -777,6 +780,7 @@ final class Connection
     /**
      * Get the last inserted ID.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function lastInsertId(?string $name = null): string
     {
@@ -988,6 +992,7 @@ final class Connection
      *
      * @internal
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function rollBackNativeTransaction(): bool
     {
@@ -1532,6 +1537,8 @@ final class Connection
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function yieldRows(string $sql, array $bindings = [], ?int $fetchMode = null): Generator
     {

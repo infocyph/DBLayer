@@ -97,6 +97,7 @@ trait ConnectionInternals
     /**
      * Get read PDO connection (for read/write splitting).
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function getReadPdo(): PDO
     {
@@ -245,6 +246,7 @@ trait ConnectionInternals
     /**
      * Apply best-effort read-only transaction mode for current transaction.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function applyReadOnlyTransactionMode(): void
     {

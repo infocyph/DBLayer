@@ -29,6 +29,7 @@ final readonly class RepositoryRelationFilter
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function apply(
         RepositoryQuery $parentQuery,
@@ -103,6 +104,7 @@ final readonly class RepositoryRelationFilter
      * @param null|callable(QueryBuilder):void $constraint
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function applyDirectExists(
         RepositoryQuery $parentQuery,
@@ -289,6 +291,8 @@ final readonly class RepositoryRelationFilter
     /**
      * @return list<int|float|string|bool>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     private function distinctColumnValues(RepositoryQuery $query, string $column): array
     {
@@ -328,6 +332,7 @@ final readonly class RepositoryRelationFilter
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function matchingOneOfManyParentKeys(
         RelationDefinition $definition,
@@ -393,6 +398,7 @@ final readonly class RepositoryRelationFilter
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function matchingPivotParentKeys(RelationDefinition $definition, ?callable $constraint): array
     {

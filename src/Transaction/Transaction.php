@@ -56,6 +56,8 @@ final class Transaction
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function begin(): void
     {
@@ -193,6 +195,9 @@ final class Transaction
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     * @throws \InvalidArgumentException
      */
     public function rollBack(): void
     {
@@ -236,6 +241,7 @@ final class Transaction
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function beginTopLevel(): void
     {

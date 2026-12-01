@@ -85,6 +85,7 @@ final readonly class RepositoryOneOfManySelector
      * @return array{0:array<string,mixed>,1:list<mixed>}
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function loadThroughMap(RelationDefinition $definition, ?array $parentValues): array
     {
@@ -119,6 +120,7 @@ final readonly class RepositoryOneOfManySelector
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     private function scanDirectBatch(
         RelationDefinition $definition,
@@ -171,6 +173,7 @@ final readonly class RepositoryOneOfManySelector
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function scanThroughBatch(
         string $through,
@@ -216,6 +219,7 @@ final readonly class RepositoryOneOfManySelector
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     private function scanThroughRelatedBatch(
         RelationDefinition $definition,

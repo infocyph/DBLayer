@@ -232,6 +232,7 @@ class DB
      * @throws ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      */
     public static function beginTransaction(?string $connection = null): void
     {
@@ -521,6 +522,7 @@ class DB
      * Get the PDO instance.
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function getPdo(?string $connection = null): PDO
     {
@@ -552,6 +554,7 @@ class DB
      *
      * @param array<string,mixed> $securityOverrides
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function hardenProduction(array $securityOverrides = [], bool $refreshExisting = true): void
     {
@@ -777,6 +780,7 @@ class DB
      * Quote a value for use in a query.
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function quote(
         string $value,
@@ -1172,6 +1176,8 @@ class DB
      * @return Generator<mixed>
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public static function stream(
         string $query,
@@ -1349,6 +1355,7 @@ class DB
      * Get server version.
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function version(?string $connection = null): string
     {

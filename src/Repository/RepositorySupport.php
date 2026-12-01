@@ -11,7 +11,10 @@ final class RepositorySupport
 {
     private function __construct() {}
 
-    /** @return non-empty-string */
+    /**
+     * @return non-empty-string
+     * @throws \InvalidArgumentException
+     */
     public static function column(string $column): string
     {
         $column = trim($column);
@@ -64,6 +67,7 @@ final class RepositorySupport
     /**
      * @param string|array<int|string,string|callable(\Infocyph\DBLayer\Query\QueryBuilder):void> $relations
      * @return list<array{0:string,1:(callable(\Infocyph\DBLayer\Query\QueryBuilder):void)|null}>
+     * @throws \InvalidArgumentException
      */
     public static function relationConstraints(string|array $relations): array
     {
@@ -153,6 +157,9 @@ final class RepositorySupport
         return array_values($unique);
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public static function value(mixed $value): int|float|string|bool|null
     {
         if ($value === null || is_int($value) || is_float($value) || is_string($value) || is_bool($value)) {
