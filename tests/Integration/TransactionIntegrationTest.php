@@ -608,8 +608,16 @@ it('clears both cached statement buckets even when their destructors throw', fun
     dblayerAddConnectionForDriver('sqlite');
     $connection = DB::connection();
     $connection->getPdo();
-    $broken = static fn(): PDOStatement => new class extends PDOStatement {
+    $broken = static fn(): PDOStatement => new
+    /** @extends PDOStatement<array<string,mixed>> */
+    class extends PDOStatement {
         public function __construct() {}
+
+        #[\Override]
+        public function closeCursor(): bool
+        {
+            return true;
+        }
 
         /** @throws PDOException */
         public function __destruct()
@@ -619,7 +627,10 @@ it('clears both cached statement buckets even when their destructors throw', fun
     };
 
     $cache = new ReflectionProperty($connection, 'statementCache');
-    $cache->setValue($connection, ['write' => ['broken' => $broken()], 'read' => ['broken' => $broken()]]);
+    $cache->setValue($connection, [
+        'write' => ['first' => $broken(), 'second' => $broken()],
+        'read' => ['broken' => $broken()],
+    ]);
     $connection->disconnect();
 
     expect($cache->getValue($connection))->toBe(['write' => [], 'read' => []])

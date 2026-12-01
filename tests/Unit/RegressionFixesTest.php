@@ -1258,6 +1258,7 @@ it('logs query failures with sanitized context and without raw binding leakage',
         /** @var list<array{level:string,message:string,context:array<array-key,mixed>}> */
         public array $records = [];
 
+        /** @throws \InvalidArgumentException */
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
@@ -1339,6 +1340,7 @@ it('forwards logger entries to configured PSR-3 backend', function (string $driv
         /** @var list<array{level:string,message:string,context:array<array-key,mixed>}> */
         public array $records = [];
 
+        /** @throws \InvalidArgumentException */
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
@@ -1390,6 +1392,7 @@ it('supports configuring psr logger backend via facade helper', function (string
         /** @var list<array{level:string,message:string,context:array<array-key,mixed>}> */
         public array $records = [];
 
+        /** @throws \InvalidArgumentException */
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
@@ -1612,6 +1615,7 @@ it('does not duplicate facade query tracking when lifecycle events are enabled',
         /** @var list<array{level:string,message:string,context:array<array-key,mixed>}> */
         public array $records = [];
 
+        /** @throws \InvalidArgumentException */
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {

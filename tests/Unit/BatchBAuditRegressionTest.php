@@ -264,12 +264,15 @@ it('reserves an idle connection during an interleaved health probe', function ()
     $lease->release();
 
     $pdo = new class('sqlite::memory:') extends PDO {
+        /** @throws LogicException */
         #[\Override]
         public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
         {
-            Fiber::suspend();
+            if ($fetchModeArgs !== [] || Fiber::suspend('health-probe') !== 'resume-probe') {
+                throw new LogicException('Unexpected health probe arguments or resume value.');
+            }
 
-            return parent::query($query, $fetchMode, ...$fetchModeArgs);
+            return parent::query($query, $fetchMode);
         }
     };
     (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
@@ -277,11 +280,10 @@ it('reserves an idle connection during an interleaved health probe', function ()
     $probe = new Fiber(static function () use ($pool): void {
         $pool->healthCheck();
     });
-    $probe->start();
-
-    expect($probe->isSuspended())->toBeTrue()
+    expect($probe->start())->toBe('health-probe')
+        ->and($probe->isSuspended())->toBeTrue()
         ->and(fn() => $manager->checkout('main'))->toThrow(ConnectionException::class);
-    $probe->resume();
+    $probe->resume('resume-probe');
     expect($probe->isTerminated())->toBeTrue()
         ->and($pool->getStats()['idle_connections'])->toBe(1);
 

@@ -79,10 +79,16 @@ trait ConnectionInternals
         $this->readPdo = null;
         $this->clearStatementCache();
         foreach (['write', 'read'] as $bucket) {
-            try {
-                unset($statements[$bucket]);
-            } catch (Throwable) {
-                // A native statement destructor must not prevent handle disposal.
+            while (($statement = array_pop($statements[$bucket])) !== null) {
+                try {
+                    try {
+                        $statement->closeCursor();
+                    } finally {
+                        unset($statement);
+                    }
+                } catch (Throwable) {
+                    // Neither cursor close nor statement destruction may prevent handle disposal.
+                }
             }
         }
         foreach ([0, 1] as $index) {
