@@ -53,7 +53,7 @@ trait QueryBuilderInternals
         foreach ($resolvedColumns as $column) {
             if ($column instanceof Expression) {
                 $this->validateRawFragment($column->getValue());
-            } elseif (\is_string($column)) {
+            } else {
                 $this->validateColumnIdentifier($column, true);
             }
         }

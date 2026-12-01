@@ -9,8 +9,6 @@ namespace Infocyph\DBLayer\Query;
  *
  * Represents a raw SQL expression that should not be escaped or quoted.
  * Useful for database functions, raw SQL, and complex expressions.
- *
- * @psalm-taint-specialize
  */
 final readonly class Expression implements \Stringable
 {

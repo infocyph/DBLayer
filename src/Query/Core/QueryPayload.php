@@ -15,8 +15,6 @@ use Stringable;
  * Immutable query payload (AST-ish).
  *
  * Everything the driver/compiler needs to turn a structured query into SQL.
- *
- * @psalm-taint-specialize
  */
 final readonly class QueryPayload
 {

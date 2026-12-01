@@ -8,8 +8,6 @@ namespace Infocyph\DBLayer\Query\Core;
 
 /**
  * Result of driver compilation: raw SQL + bound values + type.
- *
- * @psalm-taint-specialize
  */
 final readonly class CompiledQuery
 {
