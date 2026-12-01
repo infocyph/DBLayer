@@ -1658,16 +1658,18 @@ class QueryBuilder
 
         $operator = $this->assertValidOperator($operator);
 
-        return $this->appendWhere(
-            [
-                'type' => 'basic',
-                'column' => $column,
-                'operator' => $operator,
-                'value' => $value,
-                'boolean' => $boolean,
-            ],
-            [$value],
-        );
+        $index = count($this->wheres);
+        $this->wheres[] = [
+            'type' => 'basic',
+            'column' => $column,
+            'operator' => $operator,
+            'value' => null,
+            'boolean' => $boolean,
+        ];
+        $this->wheres[$index]['value'] = $value;
+        $this->bindings[] = $value;
+
+        return $this;
     }
 
     /**
@@ -1681,16 +1683,19 @@ class QueryBuilder
         $boolean = $this->normalizeBoolean($boolean);
         $this->validateColumnIdentifier($column, false);
 
-        return $this->appendWhere(
-            [
-                'type' => 'between',
-                'column' => $column,
-                'values' => $values,
-                'boolean' => $boolean,
-                'not' => $not,
-            ],
-            [$values[0], $values[1]],
-        );
+        $index = count($this->wheres);
+        $this->wheres[] = [
+            'type' => 'between',
+            'column' => $column,
+            'values' => [],
+            'boolean' => $boolean,
+            'not' => $not,
+        ];
+        $this->wheres[$index]['values'] = $values;
+        $this->bindings[] = $values[0];
+        $this->bindings[] = $values[1];
+
+        return $this;
     }
 
     /**
@@ -1706,15 +1711,18 @@ class QueryBuilder
         $callback($query);
         $this->containsRawFragments = $this->containsRawFragments || $query->containsRawFragments;
 
-        return $this->appendWhere(
-            [
-                'type' => 'exists',
-                'query' => $query,
-                'boolean' => $boolean,
-                'not' => $not,
-            ],
-            $query->getBindings(),
-        );
+        $this->wheres[] = [
+            'type' => 'exists',
+            'query' => $query,
+            'boolean' => $boolean,
+            'not' => $not,
+        ];
+        $childBindings = $query->getBindings();
+        if ($childBindings !== []) {
+            $this->bindings = \array_merge($this->bindings, $childBindings);
+        }
+
+        return $this;
     }
 
     /**
@@ -1728,16 +1736,20 @@ class QueryBuilder
         $boolean = $this->normalizeBoolean($boolean);
         $this->validateColumnIdentifier($column, false);
 
-        return $this->appendWhere(
-            [
-                'type' => 'in',
-                'column' => $column,
-                'values' => $values,
-                'boolean' => $boolean,
-                'not' => $not,
-            ],
-            $values,
-        );
+        $index = count($this->wheres);
+        $this->wheres[] = [
+            'type' => 'in',
+            'column' => $column,
+            'values' => [],
+            'boolean' => $boolean,
+            'not' => $not,
+        ];
+        $this->wheres[$index]['values'] = $values;
+        if ($values !== []) {
+            $this->bindings = \array_merge($this->bindings, $values);
+        }
+
+        return $this;
     }
 
     /**
@@ -1894,23 +1906,6 @@ class QueryBuilder
             $this->bindingBuckets[$bucket] ?? [],
             $bindings,
         );
-    }
-
-    /**
-     * @param array<string,mixed> $where
-     * @param list<mixed> $bindings
-     */
-    private function appendWhere(array $where, array $bindings = []): self
-    {
-        $this->wheres[] = $where;
-
-        if ($bindings === []) {
-            return $this;
-        }
-
-        $this->bindings = \array_merge($this->bindings, $bindings);
-
-        return $this;
     }
 
     /**

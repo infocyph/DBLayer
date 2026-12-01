@@ -93,20 +93,18 @@ trait QueryBuilderCompilation
      */
     public function toPayload(): QueryPayload
     {
-        $wherePayloads = [];
-        foreach ($this->wheres as $where) {
+        $wherePayloads = $this->wheres;
+        foreach ($wherePayloads as $index => $where) {
             if (($where['query'] ?? null) instanceof self) {
-                $where['query'] = $where['query']->toPayload();
+                $wherePayloads[$index]['query'] = $where['query']->toPayload();
             }
-            $wherePayloads[] = $where;
         }
 
-        $joinPayloads = [];
-        foreach ($this->joins as $join) {
+        $joinPayloads = $this->joins;
+        foreach ($joinPayloads as $index => $join) {
             if (is_array($join) && ($join['query'] ?? null) instanceof self) {
-                $join['query'] = $join['query']->toPayload();
+                $joinPayloads[$index]['query'] = $join['query']->toPayload();
             }
-            $joinPayloads[] = $join;
         }
 
         $ctePayloads = [];
