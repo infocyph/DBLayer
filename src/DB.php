@@ -193,6 +193,7 @@ class DB
      *
      * @param array<string,mixed>|ConnectionConfig $config
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function addConnection(array|ConnectionConfig $config, string $name = 'default'): Connection
     {
@@ -229,6 +230,8 @@ class DB
      * Begin a transaction.
      *
      * @throws ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public static function beginTransaction(?string $connection = null): void
     {
@@ -256,6 +259,8 @@ class DB
      * Commit the active transaction.
      *
      * @throws ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public static function commit(?string $connection = null): void
     {
@@ -404,6 +409,8 @@ class DB
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     public static function explain(
         string $query,
@@ -590,6 +597,8 @@ class DB
      *
      * @throws ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public static function insert(string $query, array $bindings = [], ?string $connection = null): bool
     {
@@ -1016,6 +1025,7 @@ class DB
      * Set the database name.
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function setDatabaseName(string $database, ?string $connection = null): Connection
     {
@@ -1067,6 +1077,7 @@ class DB
      *
      * @param array<string,mixed> $security
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function setSecurityDefaults(array $security, bool $refreshExisting = true): void
     {
@@ -1111,6 +1122,8 @@ class DB
      * @param array<int,mixed> $bindings
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public static function statement(string $query, array $bindings = [], ?string $connection = null): bool
     {

@@ -49,6 +49,8 @@ trait ConnectionStreaming
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function stream(string $sql, array $bindings = [], ?int $fetchMode = null): Generator
     {
@@ -512,6 +514,10 @@ trait ConnectionStreaming
      * }|null $runwireBinding
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function streamGenerator(
         string $sql,

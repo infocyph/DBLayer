@@ -30,6 +30,7 @@ final readonly class MigrationRepository
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function all(): array
     {
@@ -57,6 +58,9 @@ final readonly class MigrationRepository
     /**
      * @return array<string,int> migration => batch
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \LogicException
      */
     public function applied(): array
     {
@@ -72,6 +76,7 @@ final readonly class MigrationRepository
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function delete(string $migration): void
     {
@@ -81,6 +86,8 @@ final readonly class MigrationRepository
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function ensureExists(): void
     {
@@ -108,6 +115,7 @@ final readonly class MigrationRepository
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function log(string $migration, int $batch): void
     {

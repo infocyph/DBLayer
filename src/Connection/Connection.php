@@ -351,6 +351,7 @@ final class Connection
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      */
     public function begin(): void
     {
@@ -378,6 +379,8 @@ final class Connection
     /**
      * Begin a managed transaction using the familiar PDO-style name.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function beginTransaction(): bool
     {
@@ -407,6 +410,8 @@ final class Connection
     /**
      * Commit the current managed transaction.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function commit(): bool
     {
@@ -591,6 +596,7 @@ final class Connection
     /**
      * Get the write PDO connection.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function getPdo(): PDO
     {
@@ -1101,6 +1107,10 @@ final class Connection
      * @param array<int|string,mixed> $bindings
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function scalar(string $sql, array $bindings = []): mixed
     {

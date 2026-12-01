@@ -43,6 +43,8 @@ final readonly class SchemaManager
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function drop(string $table): void
     {
@@ -89,6 +91,8 @@ final readonly class SchemaManager
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function dropIfExists(string $table): void
     {
@@ -98,6 +102,7 @@ final readonly class SchemaManager
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function hasColumn(string $table, string $column): bool
     {
@@ -115,6 +120,7 @@ final readonly class SchemaManager
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function hasTable(string $table): bool
     {
@@ -134,6 +140,8 @@ final readonly class SchemaManager
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function rename(string $from, string $to): void
     {
@@ -161,6 +169,7 @@ final readonly class SchemaManager
     /**
      * @return list<string>
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function tables(): array
     {
@@ -207,7 +216,12 @@ final readonly class SchemaManager
         return array_any($rows, fn($row) => ($row[$key] ?? null) === $value);
     }
 
-    /** @param non-empty-list<string> $statements */
+    /**
+     * @param non-empty-list<string> $statements
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     private function execute(array $statements): void
     {
         foreach ($statements as $statement) {
@@ -244,6 +258,10 @@ final readonly class SchemaManager
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function readSchemaRows(string $sql, array $bindings): array
     {
@@ -253,6 +271,11 @@ final readonly class SchemaManager
         return $rows;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
     private function restoreForeignKeyChecks(): void
     {
         foreach ($this->grammar->afterDropAllStatements() as $statement) {

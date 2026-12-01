@@ -255,6 +255,8 @@ final class Transaction
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function createSavepoint(int $level): void
     {
@@ -314,6 +316,8 @@ final class Transaction
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function releaseSavepoint(int $level): void
     {
@@ -329,6 +333,8 @@ final class Transaction
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function rollbackToSavepoint(int $level): void
     {

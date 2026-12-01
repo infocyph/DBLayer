@@ -144,7 +144,12 @@ final class TableQueryRepository extends Repository
         return $this->completeMutation($affected, 'afterForceDelete', 'force_delete', $context);
     }
 
-    /** Permanently delete rows matching a repository-aware scope. */
+    /**
+     * Permanently delete rows matching a repository-aware scope.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function forceDeleteWhere(?callable $scope = null): int
     {
         $context = ['force' => true, 'bulk' => true];
@@ -171,6 +176,8 @@ final class TableQueryRepository extends Repository
     /**
      * Restore all matching soft-deleted rows.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function restoreWhere(?callable $scope = null): int
     {
@@ -296,6 +303,8 @@ final class TableQueryRepository extends Repository
      *
      * @param array<string,mixed> $values
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function updateWhere(array $values, ?callable $scope = null): int
     {
@@ -487,6 +496,7 @@ final class TableQueryRepository extends Repository
     /**
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
      */
     private function prepareCreateAttributes(array $attributes): array
     {
@@ -508,6 +518,7 @@ final class TableQueryRepository extends Repository
     /**
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
      */
     private function prepareUpdateAttributes(array $attributes): array
     {
@@ -525,6 +536,7 @@ final class TableQueryRepository extends Repository
      * @param list<string> $columns
      * @param list<string> $uniqueBy
      * @return list<string>|null
+     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
      */
     private function prepareUpsertUpdateColumns(
         ?array $requested,
