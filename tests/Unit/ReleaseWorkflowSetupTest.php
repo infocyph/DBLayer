@@ -76,8 +76,6 @@ it('injects the ReqShield candidate while respecting released dependency constra
         ->and($prepared['conflict'])->toBe($manifest['conflict'])
         ->and($prepared['minimum-stability'])->toBe('stable')
         ->and($repository['type'])->toBe('path')->and($repository['url'])->toBe('../dblayer')
-        ->and(preg_match('/^\d+\.\d+\.\d+$/D', $version))->toBe(1)
-        ->and(version_compare($version, '6.0.0', '>='))->toBeTrue()
-        ->and(version_compare($version, '7.0.0', '<'))->toBeTrue()
+        ->and($version)->toBe('6.2.0')
         ->and(end($prepared['repositories']))->toBe($manifest['repositories'][0]);
 });

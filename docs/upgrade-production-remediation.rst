@@ -1,8 +1,9 @@
-Production Remediation Upgrade
-==============================
+Upgrading to DBLayer 6.2
+=======================
 
-This guide records the changes from DBLayer 6.1.4 to the production-remediation
-candidate. It is not a release announcement or a version assignment.
+DBLayer 6.2.0 is the production-hardening, security and performance release
+following 6.1.4. This guide describes the approved release target and required
+migration checks; publication is tracked separately.
 
 Dependencies and runtime
 ------------------------
@@ -78,14 +79,26 @@ See :doc:`configuration` and :doc:`caching`.
 Release compatibility
 ---------------------
 
-These changes intentionally reject some formerly accepted structured SQL and
-callback inputs and change commit-phase retry behavior. Together with the
-optional Runwire major-version floor, they require a compatibility-sensitive
-release decision, rather than treating the candidate as a routine patch.
+The approved release target is 6.2.0. The primary APIs and PHP 8.4 floor
+remain unchanged. This minor release deliberately tightens some previously
+accepted structured SQL and callback inputs, changes unsafe commit-phase retry
+behavior, and targets a newer optional Runwire integration. Do not assume that
+all applications using a 6.x Composer constraint are unaffected: review these
+migration requirements before upgrading.
 
 Before deploying, migrate affected expressions/callbacks and exercise the
 application's own database, transaction, role, and cache contracts. Library
 CI and native transport fixtures do not certify every external topology.
+
+Performance and memory
+----------------------
+
+The execution path avoids unnecessary configuration normalization, payload
+allocations and inactive lifecycle work. Ordinary scalar reads fetch only the
+first row; specialized fetch modes and SQL Server retain their compatible
+result handling. Prepared-statement cursor ownership and SQL provenance checks
+remain enforced. Matched workload measurements use production-only dependency
+profiles; the separate Runwire soak validates persistent-worker behavior.
 
 Deployment checklist
 --------------------

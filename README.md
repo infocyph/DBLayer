@@ -61,7 +61,7 @@ generator to the normal query path.
 composer require infocyph/dblayer
 ```
 
-For changes relative to DBLayer 6.1.4, see the [production remediation migration guide](docs/upgrade-production-remediation.rst).
+For the 6.2 upgrade from DBLayer 6.1.4, see the [6.2 migration guide](docs/upgrade-production-remediation.rst), especially the stricter SQL/callback validation, transaction recovery, pool ownership and optional Runwire compatibility notes.
 
 ## Quick Start
 
