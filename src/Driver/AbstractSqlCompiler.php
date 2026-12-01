@@ -38,14 +38,15 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         if ($this->tablePrefix === '') {
             return $this->compilePayload($payload);
         }
-        $this->logicalTables = TablePrefixMapper::logicalTables($payload, $this->tablePrefix);
-        $this->virtualTables = [];
-        foreach ($payload->ctes as $cte) {
-            $this->virtualTables[$cte['name']] = true;
-            unset($this->logicalTables[$cte['name']]);
-        }
-
         try {
+            foreach ($payload->ctes as $cte) {
+                $this->virtualTables[$cte['name']] = true;
+            }
+            $this->logicalTables = array_diff_key(
+                TablePrefixMapper::logicalTables($payload, $this->tablePrefix),
+                $this->virtualTables,
+            );
+
             return $this->compilePayload($payload);
         } finally {
             $this->logicalTables = [];

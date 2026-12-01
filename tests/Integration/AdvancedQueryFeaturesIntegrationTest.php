@@ -344,12 +344,14 @@ it('resolves qualified derived projections without guessing computed aliases', f
         ->and(array_map(dblayerTestInt(...), $aliased->pluck('id')))->toBe([6, 8]);
 })->with('dblayer_drivers');
 
-it('supports tenant-bound structured recursive CTEs without relaxing raw SQL validation', function (string $driver): void {
+it('supports tenant-bound structured recursive CTEs without relaxing raw SQL validation', function (string $driver, bool $prefixed): void {
     $name = 'recursive_cte';
-    dblayerAddConnectionForDriver($driver, $name);
+    $prefix = $prefixed ? 'cte_' : '';
+    dblayerAddConnectionForDriver($driver, $name, ['prefix' => $prefix]);
     $connection = DB::connection($name);
     $table = dblayerTable('recursive_tree');
-    $connection->statement("create table {$table} (id integer primary key, tenant_id integer not null, parent_id integer null)");
+    $physicalTable = $prefix . $table;
+    $connection->statement("create table {$physicalTable} (id integer primary key, tenant_id integer not null, parent_id integer null)");
     $connection->table($table)->insert([
         ['id' => 1, 'tenant_id' => 1, 'parent_id' => null],
         ['id' => 2, 'tenant_id' => 1, 'parent_id' => 1],
@@ -379,6 +381,11 @@ it('supports tenant-bound structured recursive CTEs without relaxing raw SQL val
         ->and($traverse(2, 1, 4))->toBe([])
         ->and($traverse(2, 4, 4))->toBe([[4, 0]]);
 
-    expect(fn() => $connection->query()->withRecursive('unsafe', 'SELECT id FROM ' . $table . ' WHERE id = ? AND tenant_id = ? UNION ALL SELECT id FROM ' . $table, [1, 1]))
+    expect(fn() => $connection->query()->withRecursive('unsafe', 'SELECT id FROM ' . $physicalTable . ' WHERE id = ? AND tenant_id = ? UNION ALL SELECT id FROM ' . $physicalTable, [1, 1]))
         ->toThrow(QueryException::class);
-})->with('dblayer_drivers');
+
+    if ($prefixed) {
+        expect($connection->table('descendants')->select('descendants.id')->toSelectSql())
+            ->toContain('cte_descendants');
+    }
+})->with('dblayer_drivers')->with([false, true]);
