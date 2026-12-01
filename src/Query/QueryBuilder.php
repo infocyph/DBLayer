@@ -43,42 +43,6 @@ class QueryBuilder
     use QueryBuilderResults;
 
     /**
-     * Allowed operators for where/having/join clauses.
-     *
-     * @var list<string>
-     */
-    private const array ALLOWED_OPERATORS = [
-        '=',
-        '!=',
-        '<>',
-        '<',
-        '>',
-        '<=',
-        '>=',
-        '<=>',
-        'like',
-        'not like',
-        'ilike',
-        'not ilike',
-        'regexp',
-        'not regexp',
-        'rlike',
-        'not rlike',
-        '~',
-        '~*',
-        '!~',
-        '!~*',
-        'similar to',
-        'not similar to',
-        'is',
-        'is not',
-        'between',
-        'not between',
-        'in',
-        'not in',
-    ];
-
-    /**
      * Aggregate function definition or null.
      *
      * @var array{function:string,column:string}|null

@@ -133,3 +133,14 @@ it('validates overridden payload components at the constructor boundary', functi
     expect(fn() => $with->invoke($payload, ['bindings' => ['named' => 1]]))
         ->toThrow(LogicException::class, 'bindings must be a list');
 });
+
+it('rejects arbitrary operator syntax in direct structured compiler payloads', function (): void {
+    $compiler = new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler();
+    $invalid = '= 1 OR 1=1 --';
+    $payload = planV2QueryPayload(wheres: [['type' => 'basic', 'column' => 'id', 'operator' => $invalid]], bindings: [1]);
+    expect(fn() => $compiler->compile($payload))->toThrow(LogicException::class, 'Unsupported structured comparison operator.')
+        ->and(fn() => $compiler->compile(planV2QueryPayload()->with(['havings' => [['column' => 'id', 'operator' => $invalid]], 'bindings' => [1]])))
+        ->toThrow(LogicException::class, 'Unsupported structured comparison operator.')
+        ->and(fn() => $compiler->compile(planV2QueryPayload(joins: [['type' => 'inner', 'table' => 'other', 'first' => 'users.id', 'operator' => $invalid, 'second' => 'other.id']])))
+        ->toThrow(LogicException::class, 'Unsupported structured comparison operator.');
+});

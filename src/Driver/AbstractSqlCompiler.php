@@ -133,7 +133,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         $first = true;
         foreach ($payload->havings as $having) {
             $column = $this->arrayString($having, 'column');
-            $operator = $this->arrayString($having, 'operator', '=');
+            $operator = $this->compileComparisonOperator($this->stringValue($having['operator'] ?? '=', '='));
             $boolean = strtolower($this->arrayString($having, 'boolean', 'and')) === 'or' ? 'OR' : 'AND';
             if ($column === '') {
                 throw new LogicException('HAVING clauses require a non-empty column.');
@@ -347,6 +347,15 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
     private function arrayString(array $data, string $key, string $default = ''): string
     {
         return array_key_exists($key, $data) ? $this->stringValue($data[$key], $default) : $default;
+    }
+
+    /**
+     * @throws \LogicException
+     */
+    private function compileComparisonOperator(string $operator): string
+    {
+        return QueryPayload::comparisonOperator($operator)
+            ?? throw new LogicException('Unsupported structured comparison operator.');
     }
 
     private function compileChildPayload(QueryPayload $payload): string

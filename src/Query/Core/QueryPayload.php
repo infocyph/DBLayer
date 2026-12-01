@@ -18,6 +18,38 @@ use Stringable;
  */
 final readonly class QueryPayload
 {
+    /** @var array<string,string> */
+    private const array COMPARISON_OPERATORS = [
+        '=' => '=',
+        '!=' => '!=',
+        '<>' => '<>',
+        '<' => '<',
+        '>' => '>',
+        '<=' => '<=',
+        '>=' => '>=',
+        '<=>' => '<=>',
+        'like' => 'like',
+        'not like' => 'not like',
+        'ilike' => 'ilike',
+        'not ilike' => 'not ilike',
+        'regexp' => 'regexp',
+        'not regexp' => 'not regexp',
+        'rlike' => 'rlike',
+        'not rlike' => 'not rlike',
+        '~' => '~',
+        '~*' => '~*',
+        '!~' => '!~',
+        '!~*' => '!~*',
+        'similar to' => 'similar to',
+        'not similar to' => 'not similar to',
+        'is' => 'is',
+        'is not' => 'is not',
+        'between' => 'between',
+        'not between' => 'not between',
+        'in' => 'in',
+        'not in' => 'not in',
+    ];
+
     /** @var array{function:string,column:string}|null */
     public ?array $aggregate;
 
@@ -148,6 +180,16 @@ final readonly class QueryPayload
             $this->ctes,
             $sourceQuery,
         );
+    }
+
+    /**
+     * Return a fixed SQL token for a supported, normalized comparison operator.
+     *
+     * @internal
+     */
+    public static function comparisonOperator(string $operator): ?string
+    {
+        return self::COMPARISON_OPERATORS[$operator] ?? null;
     }
 
     /**

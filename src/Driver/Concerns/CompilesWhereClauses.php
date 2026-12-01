@@ -12,7 +12,7 @@ trait CompilesWhereClauses
     /** @param array<string,mixed> $where */
     protected function compileWhereBasic(array $where): string
     {
-        $column = $this->arrayString($where, 'column');
+        $column = $this->stringValue($where['column'] ?? null);
         if ($column === '') {
             return '';
         }
@@ -20,14 +20,14 @@ trait CompilesWhereClauses
         return sprintf(
             '%s %s ?',
             $this->wrapColumnIdentifier($column),
-            $this->arrayString($where, 'operator', '='),
+            $this->compileComparisonOperator($this->stringValue($where['operator'] ?? '=', '=')),
         );
     }
 
     /** @param array<string,mixed> $where */
     protected function compileWhereBetween(array $where): string
     {
-        $column = $this->arrayString($where, 'column');
+        $column = $this->stringValue($where['column'] ?? null);
         $values = $where['values'] ?? null;
         if ($column === '' || !is_array($values) || count($values) < 2) {
             return '';
@@ -43,8 +43,8 @@ trait CompilesWhereClauses
     /** @param array<string,mixed> $where */
     protected function compileWhereColumn(array $where): string
     {
-        $first = $this->arrayString($where, 'first');
-        $second = $this->arrayString($where, 'second');
+        $first = $this->stringValue($where['first'] ?? null);
+        $second = $this->stringValue($where['second'] ?? null);
         if ($first === '' || $second === '') {
             return '';
         }
@@ -52,7 +52,7 @@ trait CompilesWhereClauses
         return sprintf(
             '%s %s %s',
             $this->wrapColumnIdentifier($first),
-            $this->arrayString($where, 'operator', '='),
+            $this->compileComparisonOperator($this->stringValue($where['operator'] ?? '=', '=')),
             $this->wrapColumnIdentifier($second),
         );
     }
@@ -60,7 +60,7 @@ trait CompilesWhereClauses
     /** @param array<string,mixed> $where */
     protected function compileWhereIn(array $where): string
     {
-        $column = $this->arrayString($where, 'column');
+        $column = $this->stringValue($where['column'] ?? null);
         $values = $where['values'] ?? null;
         if ($column === '' || !is_array($values)) {
             return '';
@@ -82,7 +82,7 @@ trait CompilesWhereClauses
     /** @param array<string,mixed> $where */
     protected function compileWhereNull(array $where): string
     {
-        $column = $this->arrayString($where, 'column');
+        $column = $this->stringValue($where['column'] ?? null);
         if ($column === '') {
             return '';
         }
@@ -108,13 +108,13 @@ trait CompilesWhereClauses
         $segments = [];
 
         foreach ($payload->wheres as $where) {
-            $type = $this->arrayString($where, 'type', 'basic');
+            $type = $this->stringValue($where['type'] ?? 'basic', 'basic');
             $segment = $this->compileWhereComponent($type, $where);
             if ($segment === '') {
                 throw new LogicException("WHERE component [{$type}] compiled to an empty expression.");
             }
 
-            $boolean = strtolower($this->arrayString($where, 'boolean', 'and')) === 'or' ? 'OR ' : 'AND ';
+            $boolean = strtolower($this->stringValue($where['boolean'] ?? 'and', 'and')) === 'or' ? 'OR ' : 'AND ';
             $segments[] = $segments === [] ? $segment : $boolean . $segment;
         }
 

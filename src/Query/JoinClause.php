@@ -6,6 +6,7 @@ namespace Infocyph\DBLayer\Query;
 
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Exceptions\SecurityException;
+use Infocyph\DBLayer\Query\Core\QueryPayload;
 use Infocyph\DBLayer\Security\Security;
 
 /**
@@ -18,38 +19,6 @@ use Infocyph\DBLayer\Security\Security;
  */
 final class JoinClause
 {
-    /**
-     * Allowed comparison operators for join clauses.
-     *
-     * @var list<string>
-     */
-    private const array ALLOWED_OPERATORS = [
-        '=',
-        '!=',
-        '<>',
-        '<',
-        '>',
-        '<=',
-        '>=',
-        '<=>',
-        'like',
-        'not like',
-        'ilike',
-        'not ilike',
-        'regexp',
-        'not regexp',
-        'rlike',
-        'not rlike',
-        '~',
-        '~*',
-        '!~',
-        '!~*',
-        'similar to',
-        'not similar to',
-        'is',
-        'is not',
-    ];
-
     /**
      * Optional structured table alias.
      */
@@ -285,11 +254,12 @@ final class JoinClause
         $normalized = preg_replace('/\s+/', ' ', trim($operator));
         $normalized = strtolower($normalized ?? $operator);
 
-        if (!\in_array($normalized, self::ALLOWED_OPERATORS, true)) {
+        if (in_array($normalized, ['between', 'not between', 'in', 'not in'], true)) {
             throw QueryException::invalidOperator($operator);
         }
 
-        return $normalized;
+        return QueryPayload::comparisonOperator($normalized)
+            ?? throw QueryException::invalidOperator($operator);
     }
 
     /**

@@ -50,13 +50,13 @@ trait CompilesJoins
             'basic' => sprintf(
                 '%s %s %s',
                 $this->wrapColumnIdentifier($this->arrayString($condition, 'first')),
-                $this->arrayString($condition, 'operator', '='),
+                $this->compileComparisonOperator($this->stringValue($condition['operator'] ?? '=', '=')),
                 $this->wrapColumnIdentifier($this->arrayString($condition, 'second')),
             ),
             'where' => sprintf(
                 '%s %s ?',
                 $this->wrapColumnIdentifier($this->arrayString($condition, 'column')),
-                $this->arrayString($condition, 'operator', '='),
+                $this->compileComparisonOperator($this->stringValue($condition['operator'] ?? '=', '=')),
             ),
             'whereIn' => ($condition['values'] ?? []) === []
                 ? '0 = 1'
@@ -119,7 +119,7 @@ trait CompilesJoins
         return sprintf(
             ' ON %s %s %s',
             $this->wrapColumnIdentifier($this->stringValue($join['first'])),
-            $this->stringValue($join['operator']),
+            $this->compileComparisonOperator($this->stringValue($join['operator'])),
             $this->wrapColumnIdentifier($this->stringValue($join['second'])),
         );
     }

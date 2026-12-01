@@ -6,6 +6,7 @@ namespace Infocyph\DBLayer\Query\Concerns;
 
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Exceptions\SecurityException;
+use Infocyph\DBLayer\Query\Core\QueryPayload;
 use Infocyph\DBLayer\Query\Core\QueryType;
 use Infocyph\DBLayer\Query\Expression;
 use Infocyph\DBLayer\Query\QueryBuilder;
@@ -146,13 +147,8 @@ trait QueryBuilderInternals
      */
     private function assertValidOperator(string $operator): string
     {
-        $normalized = $this->normalizeOperator($operator);
-
-        if (!\in_array($normalized, self::ALLOWED_OPERATORS, true)) {
-            throw QueryException::invalidOperator($operator);
-        }
-
-        return $normalized;
+        return QueryPayload::comparisonOperator($this->normalizeOperator($operator))
+            ?? throw QueryException::invalidOperator($operator);
     }
 
     /**
