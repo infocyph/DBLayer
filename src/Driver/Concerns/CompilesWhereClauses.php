@@ -109,10 +109,18 @@ trait CompilesWhereClauses
         );
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws LogicException
+     */
     protected function compileWhereRaw(array $where): string
     {
-        return $this->stringValue($where['sql'] ?? null);
+        $sql = $where['sql'] ?? null;
+        if (!is_string($sql) || trim($sql) === '') {
+            throw new LogicException('Raw WHERE requires a non-empty SQL string.');
+        }
+
+        return $sql;
     }
 
     /**

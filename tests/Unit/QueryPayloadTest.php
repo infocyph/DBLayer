@@ -258,3 +258,18 @@ it('requires explicit raw SQL for expression-shaped structured predicate columns
             ->and($raw->containsRawFragments)->toBeTrue();
     }
 });
+
+it('requires string SQL in direct raw WHERE components without coercing bound data', function (): void {
+    $compiler = new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler();
+    foreach ([null, false, 1, [], '   '] as $invalid) {
+        $payload = planV2QueryPayload(wheres: [['type' => 'raw', 'sql' => $invalid]]);
+        expect(fn() => $compiler->compile($payload))
+            ->toThrow(LogicException::class, 'non-empty SQL string');
+    }
+
+    $payload = planV2QueryPayload(wheres: [['type' => 'raw', 'sql' => 'id = ?']], bindings: [1]);
+    $compiled = $compiler->compile($payload);
+    expect($compiled->sql)->toContain('id = ?')
+        ->and($compiled->bindings)->toBe([1])
+        ->and($compiled->containsRawFragments)->toBeTrue();
+});
