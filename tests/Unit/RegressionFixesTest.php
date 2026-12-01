@@ -2138,3 +2138,27 @@ it('records successful and failed profiler-only queries without a facade query l
         DB::disableProfiler();
     }
 });
+
+it('preserves scalar fetch-mode semantics and releases the statement after the first row', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver);
+    $connection = DB::connection();
+    $table = dblayerTable('scalar_first_row');
+    $connection->statement(sprintf('create table %s (value integer)', $table));
+    $connection->statement(sprintf('insert into %s (value) values (1), (2), (3)', $table));
+    $sql = sprintf('select value from %s where value >= ? order by value', $table);
+
+    foreach ([PDO::FETCH_ASSOC, PDO::FETCH_NUM, PDO::FETCH_BOTH] as $mode) {
+        $connection->setFetchMode($mode);
+        expect($connection->scalar($sql, [1]))->toBe(1)
+            ->and($connection->scalar($sql, [2]))->toBe(2)
+            ->and($connection->scalar($sql, [4]))->toBeNull()
+            ->and($connection->scalar($sql, [1]))->toBe(1);
+    }
+
+    $connection->setFetchMode(PDO::FETCH_ASSOC);
+    expect($connection->scalar('select null as nullable_value'))->toBeNull()
+        ->and($connection->scalar('select 0 as zero_value'))->toBe(0);
+    $connection->setFetchMode(PDO::FETCH_OBJ);
+    expect($connection->scalar($sql, [1]))->toBeNull();
+    $connection->setFetchMode(PDO::FETCH_ASSOC);
+})->with('dblayer_drivers');

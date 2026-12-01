@@ -1123,7 +1123,25 @@ final class Connection
      */
     public function scalar(string $sql, array $bindings = []): mixed
     {
-        $row = $this->select($sql, $bindings)[0] ?? null;
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            return $this->runWithRunwireBinding($binding, fn(): mixed => $this->scalar($sql, $bindings));
+        }
+
+        if ($this->getDriverName() === 'mssql' || !in_array($this->fetchMode, [PDO::FETCH_ASSOC, PDO::FETCH_NUM, PDO::FETCH_BOTH], true)) {
+            $row = $this->select($sql, $bindings)[0] ?? null;
+        } else {
+            $this->assertExpectedQueryType($sql, QueryType::SELECT);
+            $statement = $this->executeKnownType($sql, $bindings, QueryType::SELECT);
+            try {
+                $row = $statement->fetch($this->fetchMode);
+            } catch (Throwable $failure) {
+                $this->closeFailedStatement($statement);
+
+                throw $failure;
+            }
+            $statement->closeCursor();
+        }
 
         if (!is_array($row) || $row === []) {
             return null;
