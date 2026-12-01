@@ -95,8 +95,9 @@ trait QueryBuilderCompilation
     {
         $wherePayloads = $this->wheres;
         foreach ($wherePayloads as $index => $where) {
-            if (($where['query'] ?? null) instanceof self) {
-                $wherePayloads[$index]['query'] = $where['query']->toPayload();
+            $query = $where['query'] ?? null;
+            if ($query instanceof self) {
+                $wherePayloads[$index]['query'] = $query->toPayload();
             }
         }
 

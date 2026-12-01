@@ -499,8 +499,9 @@ it('supports soft deletes, optimistic locking, casts, and lifecycle hooks', func
         ])
         ->beforeCreate(static function (array $payload) use (&$events): array {
             $events['before_create']++;
-            \PHPUnit\Framework\Assert::assertIsString($payload['name'] ?? null);
-            $payload['name'] = strtoupper($payload['name']);
+            $name = $payload['name'] ?? null;
+            \PHPUnit\Framework\Assert::assertIsString($name);
+            $payload['name'] = strtoupper($name);
 
             return $payload;
         })

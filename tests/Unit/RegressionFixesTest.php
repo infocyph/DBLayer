@@ -1254,21 +1254,19 @@ it('logs query failures with sanitized context and without raw binding leakage',
         'database' => ':memory:',
     ], 'regression_failure_logging_sanitized');
 
-    /** @var \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
-    $records = new \ArrayObject();
-    $psrLogger = new class ($records) extends AbstractLogger {
-        /** @param \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
-        public function __construct(private \ArrayObject $records) {}
+    $psrLogger = new class extends AbstractLogger {
+        /** @var list<array{level:string,message:string,context:array<array-key,mixed>}> */
+        public array $records = [];
 
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
             Assert::assertIsString($level);
-            $this->records->append([
+            $this->records[] = [
                 'level' => $level,
                 'message' => (string) $message,
                 'context' => $context,
-            ]);
+            ];
         }
     };
 
@@ -1280,7 +1278,7 @@ it('logs query failures with sanitized context and without raw binding leakage',
         'regression_failure_logging_sanitized',
     ))->toThrow(ConnectionException::class);
 
-    $lastRecord = $records[$records->count() - 1] ?? null;
+    $lastRecord = $psrLogger->records[count($psrLogger->records) - 1] ?? null;
     Assert::assertIsArray($lastRecord);
     $serializedContext = json_encode($lastRecord['context']);
     Assert::assertIsString($serializedContext);
@@ -1335,21 +1333,19 @@ it('forwards logger entries to configured PSR-3 backend', function (string $driv
     );
     DB::table($table, $connectionName)->insert(['name' => 'seed']);
 
-    /** @var \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
-    $records = new \ArrayObject();
-    $psrLogger = new class ($records) extends AbstractLogger {
-        /** @param \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
-        public function __construct(private \ArrayObject $records) {}
+    $psrLogger = new class extends AbstractLogger {
+        /** @var list<array{level:string,message:string,context:array<array-key,mixed>}> */
+        public array $records = [];
 
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
             Assert::assertIsString($level);
-            $this->records->append([
+            $this->records[] = [
                 'level' => $level,
                 'message' => (string) $message,
                 'context' => $context,
-            ]);
+            ];
         }
     };
 
@@ -1359,12 +1355,12 @@ it('forwards logger entries to configured PSR-3 backend', function (string $driv
         ->limit(1)
         ->get();
 
-    $lastRecord = $records[$records->count() - 1] ?? null;
+    $lastRecord = $psrLogger->records[count($psrLogger->records) - 1] ?? null;
     Assert::assertIsArray($lastRecord);
     $serializedContext = json_encode($lastRecord['context']);
     Assert::assertIsString($serializedContext);
 
-    expect($records->count())->toBeGreaterThan(0);
+    expect(count($psrLogger->records))->toBeGreaterThan(0);
     expect($lastRecord['level'])->toBe('info');
     expect($serializedContext)->toContain('[redacted:string:12]');
     expect($serializedContext)->not->toContain('secret-token');
@@ -1386,21 +1382,19 @@ it('supports configuring psr logger backend via facade helper', function (string
     );
     DB::table($table, $connectionName)->insert(['name' => 'seed']);
 
-    /** @var \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
-    $records = new \ArrayObject();
-    $psrLogger = new class ($records) extends AbstractLogger {
-        /** @param \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
-        public function __construct(private \ArrayObject $records) {}
+    $psrLogger = new class extends AbstractLogger {
+        /** @var list<array{level:string,message:string,context:array<array-key,mixed>}> */
+        public array $records = [];
 
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
             Assert::assertIsString($level);
-            $this->records->append([
+            $this->records[] = [
                 'level' => $level,
                 'message' => (string) $message,
                 'context' => $context,
-            ]);
+            ];
         }
     };
 
@@ -1414,7 +1408,7 @@ it('supports configuring psr logger backend via facade helper', function (string
     DB::setPsrLogger($psrLogger);
     DB::table($table, $connectionName)->limit(1)->get();
 
-    expect($records->count())->toBeGreaterThan(0);
+    expect(count($psrLogger->records))->toBeGreaterThan(0);
 
     DB::setPsrLogger(null);
     DB::disableLogger();
@@ -1608,21 +1602,19 @@ it('does not duplicate facade query tracking when lifecycle events are enabled',
         'database' => ':memory:',
     ], 'regression_no_duplicate_facade_tracking');
 
-    /** @var \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
-    $records = new \ArrayObject();
-    $psrLogger = new class ($records) extends AbstractLogger {
-        /** @param \ArrayObject<int,array{level:string,message:string,context:array<array-key,mixed>}> $records */
-        public function __construct(private \ArrayObject $records) {}
+    $psrLogger = new class extends AbstractLogger {
+        /** @var list<array{level:string,message:string,context:array<array-key,mixed>}> */
+        public array $records = [];
 
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
             Assert::assertIsString($level);
-            $this->records->append([
+            $this->records[] = [
                 'level' => $level,
                 'message' => (string) $message,
                 'context' => $context,
-            ]);
+            ];
         }
     };
 
@@ -1639,7 +1631,7 @@ it('does not duplicate facade query tracking when lifecycle events are enabled',
 
     expect(DB::getQueryLog())->toHaveCount(1);
     expect(DB::profiler()->profiles())->toHaveCount(1);
-    expect($records->count())->toBe(1);
+    expect(count($psrLogger->records))->toBe(1);
     expect(DB::telemetry()['summary']['query_count'])->toBe(1);
     expect($listenerCalls)->toBe(1);
 
