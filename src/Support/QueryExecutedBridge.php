@@ -23,14 +23,34 @@ final class QueryExecutedBridge
         array $listeners,
         callable $appendQueryLog,
     ): void {
-        QueryBridgeSupport::handleExecuted(
-            $queryEvent,
-            $connections,
-            $profiler,
-            $logger,
-            $loggingQueries,
-            $listeners,
-            $appendQueryLog,
-        );
+        $profilerEnabled = $profiler !== null && $profiler->isEnabled();
+        $loggerEnabled = $logger !== null && $logger->isEnabled();
+
+        if (!QueryBridgeSupport::shouldHandle($loggingQueries, $profilerEnabled, $loggerEnabled, $listeners)) {
+            return;
+        }
+
+        $payload = null;
+        if ($loggingQueries || $listeners !== []) {
+            $payload = QueryBridgeSupport::basePayload(
+                $queryEvent->sql,
+                $queryEvent->bindings,
+                $queryEvent->time,
+                $queryEvent->connection,
+                $connections,
+            ) + ['rows' => $queryEvent->rowsAffected];
+        }
+
+        if ($profilerEnabled) {
+            $profiler->record($queryEvent->sql, $queryEvent->bindings, $queryEvent->time);
+        }
+
+        if ($loggerEnabled) {
+            $logger->query($queryEvent->sql, $queryEvent->bindings, $queryEvent->time);
+        }
+
+        if ($payload !== null) {
+            QueryBridgeSupport::dispatchPayload($listeners, $loggingQueries, $appendQueryLog, $payload);
+        }
     }
 }

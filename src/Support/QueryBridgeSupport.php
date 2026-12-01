@@ -67,35 +67,7 @@ final class QueryBridgeSupport
         array $listeners,
         callable $appendQueryLog,
     ): void {
-        $profilerEnabled = $profiler !== null && $profiler->isEnabled();
-        $loggerEnabled = $logger !== null && $logger->isEnabled();
-
-        if (!self::shouldHandle($loggingQueries, $profilerEnabled, $loggerEnabled, $listeners)) {
-            return;
-        }
-
-        $payload = null;
-        if ($loggingQueries || $listeners !== []) {
-            $payload = self::basePayload(
-                $event->sql,
-                $event->bindings,
-                $event->time,
-                $event->connection,
-                $connections,
-            ) + ['rows' => $event->rowsAffected];
-        }
-
-        if ($profilerEnabled) {
-            $profiler->record($event->sql, $event->bindings, $event->time);
-        }
-
-        if ($loggerEnabled) {
-            $logger->query($event->sql, $event->bindings, $event->time);
-        }
-
-        if ($payload !== null) {
-            self::dispatchPayload($listeners, $loggingQueries, $appendQueryLog, $payload);
-        }
+        QueryExecutedBridge::handle($event, $connections, $profiler, $logger, $loggingQueries, $listeners, $appendQueryLog);
     }
 
     /**
