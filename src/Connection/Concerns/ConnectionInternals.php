@@ -45,6 +45,7 @@ trait ConnectionInternals
      * Fail fast at a cache/stream/runtime checkpoint.
      *
      * @internal Used by DBLayer-owned higher-level execution paths.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function assertQueryCheckpoint(float $startedAt): void
     {
@@ -396,6 +397,7 @@ trait ConnectionInternals
      * Build one read-replica PDO from an override config fragment.
      *
      * @param array<string,mixed> $readConfig
+     * @throws \InvalidArgumentException
      */
     private function createReadReplicaPdo(array $readConfig): PDO
     {
@@ -508,6 +510,7 @@ trait ConnectionInternals
      *
      * @param array<string,mixed> $securityConfig
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function enforceRateLimitIfConfigured(array $securityConfig): void
     {
@@ -638,6 +641,9 @@ trait ConnectionInternals
     /**
      * Decide which connection to reconnect based on the PDO instance.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function handleReconnectForPdo(PDO $pdo): void
     {
@@ -981,6 +987,7 @@ trait ConnectionInternals
 
     /**
      * Resolve effective write connection config with optional write overrides.
+     * @throws \InvalidArgumentException
      */
     private function resolveWriteConnectionConfig(): ConnectionConfig
     {

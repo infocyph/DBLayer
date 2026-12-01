@@ -11,6 +11,9 @@ use Infocyph\Runwire\RuntimeContext;
 
 final class RunwireBindingPolicy
 {
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public static function assertAllowed(
         RuntimeContext $runtime,
         ?RequestContext $request,

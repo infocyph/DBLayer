@@ -29,7 +29,9 @@ trait QueryBuilderResults
     /**
      * Materialize this result as ArrayKit's Collection.
      *
-     * @return Collection<int, array<string,mixed>>
+     * @return Collection
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function collect(): Collection
     {
@@ -52,6 +54,7 @@ trait QueryBuilderResults
      * @return list<array<string,mixed>>
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function get(): array
     {
@@ -94,6 +97,7 @@ trait QueryBuilderResults
      *
      * @return Generator<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function lazyById(
         int $chunkSize = 1000,
@@ -113,7 +117,7 @@ trait QueryBuilderResults
     /**
      * Adapt bounded keyset iteration to ArrayKit's lazy transformation API.
      *
-     * @return LazyCollection<int, array<string,mixed>>
+     * @return LazyCollection<non-negative-int, array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      * @throws \LogicException
@@ -157,6 +161,8 @@ trait QueryBuilderResults
      * Pluck a single column's values from the result set.
      *
      * @return array<int|string,mixed>
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function pluck(string $column, ?string $key = null): array
     {
@@ -188,6 +194,8 @@ trait QueryBuilderResults
     /**
      * Paginate without a COUNT query.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function simplePaginate(int $perPage = 15, ?int $page = null): SimplePaginator
     {
@@ -266,7 +274,10 @@ trait QueryBuilderResults
         }
     }
 
-    /** @return list<array<string,mixed>> */
+    /**
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function normalizeCachedRows(mixed $result): array
     {
         $this->assertCachedRows($result);

@@ -25,6 +25,9 @@ trait ConnectionMonitoring
      *
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     public function explain(
         string $sql,

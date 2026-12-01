@@ -25,6 +25,7 @@ final class ConnectionSecurityConfigValidator
         self::validateSecurityTlsPolicy($security);
     }
 
+    /** @param non-empty-string $pattern */
     private static function isInvalidRegex(string $pattern): bool
     {
         set_error_handler(static fn(): bool => true);

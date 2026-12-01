@@ -89,6 +89,7 @@ final class ConnectionConfig
     /**
      * @param array<string,mixed> $config
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function fromArray(array $config): self
     {
@@ -146,7 +147,10 @@ final class ConnectionConfig
         return $this->getReadConfigs()[0] ?? [];
     }
 
-    /** @return list<array<string,mixed>> */
+    /**
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function getReadConfigs(): array
     {
         return $this->resolveReplicaConfigs('read');
@@ -179,7 +183,10 @@ final class ConnectionConfig
         return $this->getWriteConfigs()[0] ?? [];
     }
 
-    /** @return list<array<string,mixed>> */
+    /**
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function getWriteConfigs(): array
     {
         return $this->resolveReplicaConfigs('write');
@@ -254,6 +261,7 @@ final class ConnectionConfig
 
     /**
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function with(string $key, mixed $value): self
     {

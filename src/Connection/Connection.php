@@ -348,6 +348,7 @@ final class Connection
 
     /**
      * Begin a managed transaction (supports nesting/savepoints).
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function begin(): void
     {
@@ -423,6 +424,7 @@ final class Connection
 
     /**
      * Commit transaction using the transaction manager.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function commitTransaction(): void
     {
@@ -483,6 +485,9 @@ final class Connection
      * Execute a statement with automatic reconnection on connection loss.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function execute(string $sql, array $bindings = []): PDOStatement
     {
@@ -850,6 +855,7 @@ final class Connection
      * Execute a callback inside a read-only transaction when supported.
      *
      * @param callable(self):mixed $callback
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function readOnlyTransaction(callable $callback, int $attempts = 1): mixed
     {
@@ -981,6 +987,7 @@ final class Connection
      * does not rely on SQL string reclassification. This still preserves the
      * centralized execution path for security checks, retry policy, lifecycle
      * events, telemetry/performance tracking, and pretend mode behavior.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function runCompiled(CompiledQuery $query): DriverResult
     {
@@ -1072,6 +1079,7 @@ final class Connection
      * Run a query and return the first column from the first row.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function scalar(string $sql, array $bindings = []): mixed
     {
@@ -1090,6 +1098,7 @@ final class Connection
      * @param array<int|string,mixed> $bindings
      * @return array<int,array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function select(string $sql, array $bindings = []): array
     {
@@ -1112,6 +1121,7 @@ final class Connection
      *
      * @param array<int|string,mixed> $bindings
      * @return list<list<array<string,mixed>>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function selectResultSets(string $sql, array $bindings = []): array
     {
@@ -1147,6 +1157,7 @@ final class Connection
 
     /**
      * Set database name (returns self for chaining).
+     * @throws \InvalidArgumentException
      */
     public function setDatabaseName(string $database): self
     {
@@ -1283,6 +1294,7 @@ final class Connection
      * Execute a callback within a transaction using the Transaction wrapper.
      *
      * @param callable(self):mixed $callback
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function transaction(callable $callback, int $attempts = 1): mixed
     {
@@ -1562,6 +1574,9 @@ final class Connection
      * Execute a query with explicit type, bypassing SQL write/read classification.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function executeKnownType(
         string $sql,

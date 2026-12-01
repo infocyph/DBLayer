@@ -200,8 +200,10 @@ abstract class Repository
      * Get all rows for this table as a Collection.
      *
      * @param list<Expression|string> $columns
-     * @return Collection<int|string,mixed>
+     * @return Collection
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function all(array $columns = ['*']): Collection
     {
@@ -256,6 +258,7 @@ abstract class Repository
      *
      * @param array<int,array<string,mixed>> $rows
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function bulkInsert(array $rows): bool
     {
@@ -382,6 +385,7 @@ abstract class Repository
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function create(array $attributes): array
     {
@@ -441,6 +445,7 @@ abstract class Repository
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function deleteById(mixed $id): int
     {
@@ -541,8 +546,10 @@ abstract class Repository
     /**
      * @param list<mixed> $ids
      * @param list<Expression|string> $columns
-     * @return Collection<int|string,mixed>
+     * @return Collection
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function findMany(array $ids, array $columns = ['*']): Collection
     {
@@ -630,6 +637,7 @@ abstract class Repository
      * @param array<string,mixed> $values
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function firstOrCreate(array $attributes, array $values = []): array
     {
@@ -664,6 +672,7 @@ abstract class Repository
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function forceDeleteById(mixed $id): int
     {
@@ -689,8 +698,10 @@ abstract class Repository
     /**
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
-     * @return Collection<int|string,mixed>
+     * @return Collection
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function get(?callable $scope = null, array $columns = ['*']): Collection
     {
@@ -709,6 +720,8 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @return array<string|int,list<array<string,mixed>>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function groupByKey(string $column, ?callable $scope = null): array
     {
@@ -744,6 +757,7 @@ abstract class Repository
      * @return Generator<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function lazyById(
         int $chunkSize = 1000,
@@ -771,7 +785,7 @@ abstract class Repository
      * @param callable(array<string,mixed>):mixed $mapper
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
-     * @return Collection<int|string,mixed>
+     * @return Collection
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function map(callable $mapper, ?callable $scope = null, array $columns = ['*']): Collection
@@ -798,7 +812,7 @@ abstract class Repository
      * @param class-string $className
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
-     * @return Collection<int|string,mixed>
+     * @return Collection
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \ReflectionException
@@ -863,6 +877,8 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @return array<int|string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function pluck(string $column, ?string $keyColumn = null, ?callable $scope = null): array
     {
@@ -883,6 +899,7 @@ abstract class Repository
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function restoreById(mixed $id): int
     {
@@ -996,6 +1013,7 @@ abstract class Repository
      * @param array<string,mixed> $values
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function updateByIdWithVersion(
         mixed $id,
@@ -1031,6 +1049,7 @@ abstract class Repository
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function updateOrCreate(array $attributes, array $values = []): array
     {
@@ -1072,6 +1091,7 @@ abstract class Repository
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function upsert(array $values, array $uniqueBy, ?array $update = null): bool
     {
@@ -1107,6 +1127,8 @@ abstract class Repository
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function value(string $column, ?callable $scope = null): mixed
     {
@@ -1386,6 +1408,7 @@ abstract class Repository
     /**
      * @param array<string,mixed> $payload
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     private function updatePreparedById(mixed $id, array $payload): int
     {

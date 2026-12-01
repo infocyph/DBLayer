@@ -17,7 +17,10 @@ use Infocyph\Runwire\RuntimeContext;
 
 trait ConnectionRunwire
 {
-    /** @phpstan-var Fiber<mixed, mixed, mixed, mixed>|null */
+    /**
+     * @phpstan-var Fiber<mixed, mixed, mixed, mixed>|null
+     * @psalm-var Fiber|null
+     */
     private ?Fiber $runwireCarrier = null;
 
     /** @var null|callable():?RunwireExecutionContext */
@@ -109,6 +112,9 @@ trait ConnectionRunwire
      * @return TResult
      *
      * @internal
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function runWithRunwireBinding(?array $binding, callable $callback): mixed
     {

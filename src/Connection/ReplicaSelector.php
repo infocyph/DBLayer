@@ -297,7 +297,7 @@ final class ReplicaSelector
     }
 
     /**
-     * @param list<int> $indexes
+     * @param non-empty-list<int> $indexes
      * @param list<array<string,mixed>> $replicas
      */
     private function weightedIndex(array $indexes, array $replicas): int

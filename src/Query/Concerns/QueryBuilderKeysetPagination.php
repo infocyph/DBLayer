@@ -29,6 +29,8 @@ trait QueryBuilderKeysetPagination
      * @param string|null $direction Tie-breaker direction, or inherited/default ASC
      *
      * @throws QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function cursorPaginate(
         int $perPage = 15,
@@ -139,7 +141,7 @@ trait QueryBuilderKeysetPagination
     }
 
     /**
-     * @param list<array<string,mixed>> $results
+     * @param non-empty-list<array<string,mixed>> $results
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function chunkCursorValue(array $results, string $column, mixed $previous): mixed
@@ -213,6 +215,9 @@ trait QueryBuilderKeysetPagination
         return $ascending ? '>' : '<';
     }
 
+    /**
+     * @throws \LogicException
+     */
     private function cursorFingerprint(QueryBuilder $query): string
     {
         $parts = [SqlFingerprint::normalize($query->toSelectSql())];
@@ -378,6 +383,9 @@ trait QueryBuilderKeysetPagination
      * }|null $runwireBinding
      * @return Generator<array{0:list<array<string,mixed>>,1:int}>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     private function keysetChunks(
         int $chunkSize,

@@ -48,6 +48,7 @@ trait ConnectionStreaming
      *
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function stream(string $sql, array $bindings = [], ?int $fetchMode = null): Generator
     {
@@ -83,6 +84,7 @@ trait ConnectionStreaming
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function unbufferedStream(
         string $sql,
@@ -267,6 +269,7 @@ trait ConnectionStreaming
      * }|null $runwireBinding
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function mysqlUnbufferedStream(
         string $sql,
@@ -494,6 +497,7 @@ trait ConnectionStreaming
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function streamGenerator(
         string $sql,
