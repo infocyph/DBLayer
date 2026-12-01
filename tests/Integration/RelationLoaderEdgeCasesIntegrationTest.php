@@ -15,6 +15,9 @@ use Infocyph\DBLayer\Schema\SchemaManager;
  * @throws \Infocyph\DBLayer\Exceptions\SchemaException
  * @throws \InvalidArgumentException
  * @throws \LogicException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ * @throws \Infocyph\Runwire\Exception\CancelledException
  */
 function relationEdgeLoader(int $batchSize = 500): RelationLoader
 {

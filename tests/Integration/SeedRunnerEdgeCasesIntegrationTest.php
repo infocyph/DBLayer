@@ -15,6 +15,8 @@ use Infocyph\DBLayer\Schema\SchemaManager;
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
  * @throws \Infocyph\DBLayer\Exceptions\SchemaException
  * @throws \LogicException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
  */
 function seedEdgeConnection(): Connection
 {
@@ -36,6 +38,9 @@ it('executes Seeder objects and generator manifests in order', function (): void
          * @throws \LogicException
          * @throws \Infocyph\DBLayer\Exceptions\QueryException
          * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+         * @throws \Infocyph\Runwire\Exception\CancelledException
+         * @throws \Throwable
          */
         #[\Override]
         public function run(Connection $connection, SeedContext $context): void
@@ -94,6 +99,9 @@ it('executes nested seeders synchronously in one seed context', function (): voi
          * @throws \Infocyph\DBLayer\Exceptions\QueryException
          * @throws \LogicException
          * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+         * @throws \Infocyph\Runwire\Exception\CancelledException
+         * @throws \Throwable
          */
         #[\Override]
         public function run(Connection $connection, SeedContext $context): void
@@ -127,6 +135,9 @@ it('rolls back parent and child seed writes together', function (): void {
          * @throws \Infocyph\DBLayer\Exceptions\QueryException
          * @throws \LogicException
          * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+         * @throws \Infocyph\Runwire\Exception\CancelledException
+         * @throws \Throwable
          */
         #[\Override]
         public function run(Connection $connection, SeedContext $context): void

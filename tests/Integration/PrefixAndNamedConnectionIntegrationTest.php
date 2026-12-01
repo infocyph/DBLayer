@@ -17,6 +17,9 @@ use Infocyph\DBLayer\Schema\SchemaManager;
  * @throws \Infocyph\DBLayer\Exceptions\QueryException
  * @throws \Infocyph\DBLayer\Exceptions\SchemaException
  * @throws \LogicException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ * @throws \Infocyph\Runwire\Exception\CancelledException
  */
 function prefixEdgeConnection(): \Infocyph\DBLayer\Connection\Connection
 {
@@ -181,6 +184,8 @@ it('isolates schema relation and migration state by named connection', function 
          * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
          * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
          * @throws \LogicException
+         * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+         * @throws \Throwable
          */
         #[\Override]
         public function down(SchemaManager $schema, MigrationContext $context): void
@@ -200,6 +205,8 @@ it('isolates schema relation and migration state by named connection', function 
          * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
          * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
          * @throws \LogicException
+         * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+         * @throws \Throwable
          */
         #[\Override]
         public function up(SchemaManager $schema, MigrationContext $context): void
