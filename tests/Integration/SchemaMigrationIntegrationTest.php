@@ -7,7 +7,6 @@ use Infocyph\CacheLayer\Cache\Lock\LockHandle;
 use Infocyph\CacheLayer\Cache\Lock\LockProviderInterface;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
-use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Exceptions\SchemaException;
@@ -515,9 +514,9 @@ it('enforces composite foreign keys and confines native cascades to the owning t
             ]))->toBeTrue();
 
         expect(fn(): bool => $connection->table($child)->insert(['id' => 3, 'tenant_id' => 3, 'order_id' => 7]))
-            ->toThrow(ConnectionException::class)
+            ->toThrow(QueryException::class)
             ->and(fn(): bool => $connection->table($parent)->insert(['tenant_id' => 1, 'order_id' => 7]))
-            ->toThrow(ConnectionException::class);
+            ->toThrow(QueryException::class);
 
         expect($connection->table($parent)->where('tenant_id', 1)->where('order_id', 7)->update(['order_id' => 8]))
             ->toBe(1)

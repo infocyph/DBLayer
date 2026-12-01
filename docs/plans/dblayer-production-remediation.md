@@ -5,7 +5,7 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B08h-fix. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B08h-contract. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
 **Current checkpoint:** B08f-fix (`fd8fc49`) native transport 5/6, three analyzers/audits and three microbenchmarks passed; docs and downstream smoke passed. SQL Server independent observer confirmed committed ledger and balances, but native PDO destruction threw 08S01 in disconnect() line 83, masking the primary transaction failure ([native failure](https://github.com/infocyph/DBLayer/actions/runs/46640160955/job/142616912366)). B08g detaches both handles before guarded native destruction and adds a two-handle destructor regression. Prior B07dl (`215d29c`) all four workflows green including full soak. DBL-005 Foundation-owned work excluded; latest cumulative qualification remains pending.
 
@@ -409,3 +409,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B08h: add the DBL-004 composite-key consumer control to the upstream native five-driver integration suite. Verify duplicate composite parent and cross-tenant orphan rejection through ConnectionException, update/delete cascades confined to the owning tenant and durable remaining row counts. SQLite foreign-key enforcement is explicitly enabled in the fixture. No runtime policy changes. Hosted QA pending.
 
 - [x] B08h-fix: B08g-close PHPStan reports parameterByRef.unusedType only ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46642022180/job/142623806059)); declare the true by-reference output type null, as guaranteed by finally. Psalm passed. No runtime change, suppression or policy change. Verify cumulative B08h composite-key cases and native cleanup.
+
+- [x] B08h-contract: assert the public QueryBuilder exception contract in the new composite FK regression. Executor::runCompiledObserved wraps ConnectionException into QueryException; the two expected native constraint failures must assert the actual public type. No change to assertions' intent, runtime or gate. Cumulative QA pending.
