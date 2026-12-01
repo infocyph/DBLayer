@@ -7,6 +7,10 @@ declare(strict_types=1);
  */
 final class ReleaseHostResources
 {
+    /**
+     * @throws \InvalidArgumentException
+     * @throws \RuntimeException
+     */
     public static function exitForkedWorker(int $exitCode): never
     {
         if ($exitCode < 0 || $exitCode > 255) {
@@ -94,6 +98,9 @@ final class ReleaseHostResources
         return ['worker_process_failures' => $failures, 'peak_rss_bytes' => $peakRss, 'resource_samples' => $samples];
     }
 
+    /**
+     * @throws \RuntimeException
+     */
     private static function residentRss(int $pid, int $root): ?int
     {
         $status = self::status($pid);
@@ -108,7 +115,10 @@ final class ReleaseHostResources
         throw new RuntimeException('Missing live release-controller operating-system RSS.');
     }
 
-    /** @return array{user_seconds:float,system_seconds:float} */
+    /**
+     * @return array{user_seconds:float,system_seconds:float}
+     * @throws \RuntimeException
+     */
     public static function cpuTime(): array
     {
         $usage = getrusage();
@@ -127,6 +137,9 @@ final class ReleaseHostResources
         ];
     }
 
+    /**
+     * @throws \RuntimeException
+     */
     public static function pid(): int
     {
         $pid = getmypid();
@@ -137,6 +150,9 @@ final class ReleaseHostResources
         return $pid;
     }
 
+    /**
+     * @throws \RuntimeException
+     */
     public static function peakRssBytes(): int
     {
         $status = self::status(self::pid());
@@ -158,6 +174,9 @@ final class ReleaseHostResources
         return is_string($status) ? $status : null;
     }
 
+    /**
+     * @throws \RuntimeException
+     */
     private static function statusMetric(string $status, string $metric): int
     {
         if (preg_match('/^' . $metric . ':\s+(\d+)\s+kB$/m', $status, $matches) !== 1) {

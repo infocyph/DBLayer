@@ -170,6 +170,10 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     private function config(): ConnectionConfig
     {
         return ConnectionConfig::fromArray([
@@ -362,6 +366,8 @@ final class ReleaseRunwireSoak
     /**
      * @throws InvalidArgumentException
      * @throws LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function runRequest(
         PoolManager $manager,
@@ -455,6 +461,8 @@ final class ReleaseRunwireSoak
     /**
      * @throws InvalidArgumentException
      * @throws LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function verifyIteratorFence(
         PoolManager $manager,
@@ -544,6 +552,12 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     */
     private function verifyRetryRecovery(
         PoolManager $manager,
         RuntimeContext $runtime,
@@ -582,6 +596,8 @@ final class ReleaseRunwireSoak
     /**
      * @throws InvalidArgumentException
      * @throws LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function verifyDeploymentOverlap(): bool
     {
@@ -646,6 +662,7 @@ final class ReleaseRunwireSoak
 
     /**
      * @throws RuntimeException
+     * @throws \LogicException
      */
     private function resetDataset(): void
     {

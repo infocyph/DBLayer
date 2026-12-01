@@ -129,6 +129,10 @@ final class ReleaseHostWorkload
         ];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     private function connection(string $name): Connection
     {
         return new Connection(ConnectionConfig::fromArray([
@@ -146,6 +150,9 @@ final class ReleaseHostWorkload
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws RuntimeException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function executeRequest(
         Connection $connection,
@@ -308,6 +315,7 @@ final class ReleaseHostWorkload
 
     /**
      * @throws RuntimeException
+     * @throws \LogicException
      */
     private function resetDataset(): void
     {
@@ -493,7 +501,10 @@ final class ReleaseHostWorkload
         return array_map(fn(mixed $value): float => $this->nonNegativeNumber($value, 'Invalid worker latency sample.'), $values);
     }
 
-    /** @return WorkerResult */
+    /**
+     * @return WorkerResult
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function runWorker(int $worker, ReleaseHostStartBarrier $barrier): array
     {
         $connection = $this->connection('release-host-' . $worker);
