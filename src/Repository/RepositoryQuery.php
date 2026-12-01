@@ -139,6 +139,9 @@ final class RepositoryQuery
      * @param callable(list<array<string,mixed>>,int):bool $callback
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function chunkById(
         int $count,
@@ -168,6 +171,7 @@ final class RepositoryQuery
     /**
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function cursor(?int $fetchMode = null): Generator
     {
@@ -178,6 +182,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function cursorPaginate(
         ?int $perPage = null,
@@ -217,6 +222,7 @@ final class RepositoryQuery
      * @return array<string,mixed>|null
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function find(mixed $id, array $columns = ['*']): ?array
     {
@@ -237,6 +243,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function findMany(array $ids, array $columns = ['*']): Collection
     {
@@ -282,6 +289,7 @@ final class RepositoryQuery
      * @return array<string,mixed>|null
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function first(array $columns = ['*']): ?array
     {
@@ -306,6 +314,7 @@ final class RepositoryQuery
      * @param callable(array<string,mixed>):mixed $mapper
      * @param list<Expression|string> $columns
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function firstMap(callable $mapper, array $columns = ['*']): mixed
     {
@@ -319,6 +328,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function get(array $columns = ['*']): Collection
     {
@@ -334,6 +344,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function groupByKey(string $column): array
     {
@@ -418,6 +429,8 @@ final class RepositoryQuery
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function paginate(?int $perPage = null, ?int $page = null): LengthAwarePaginator
     {
@@ -440,6 +453,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function pluck(string $column, ?string $keyColumn = null): array
     {
@@ -450,6 +464,8 @@ final class RepositoryQuery
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function project(array $rows): array
     {
@@ -470,6 +486,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function simplePaginate(?int $perPage = null, ?int $page = null): SimplePaginator
     {
@@ -490,6 +507,9 @@ final class RepositoryQuery
     /**
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function stream(?int $fetchMode = null): Generator
     {
@@ -499,6 +519,9 @@ final class RepositoryQuery
     /**
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function unbufferedStream(?int $fetchMode = null, int $fetchSize = 1000): Generator
     {
@@ -509,6 +532,7 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function value(string $column): mixed
     {
@@ -614,6 +638,8 @@ final class RepositoryQuery
      * @param iterable<mixed> $rows
      * @return Generator<mixed>
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function projectStream(iterable $rows): Generator
     {

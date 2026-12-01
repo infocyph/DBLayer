@@ -204,6 +204,7 @@ abstract class Repository
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function all(array $columns = ['*']): Collection
     {
@@ -309,6 +310,8 @@ abstract class Repository
      * @param callable(list<array<string,mixed>>,int):bool $callback
      * @param callable(QueryBuilder):void|null $scope
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function chunk(int $count, callable $callback, ?callable $scope = null): bool
     {
@@ -412,6 +415,9 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function cursor(?callable $scope = null, ?int $fetchMode = null): Generator
     {
@@ -532,6 +538,7 @@ abstract class Repository
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function find(mixed $id, array $columns = ['*']): ?array
     {
@@ -560,6 +567,7 @@ abstract class Repository
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function findMany(array $ids, array $columns = ['*']): Collection
     {
@@ -598,6 +606,7 @@ abstract class Repository
      * @throws \InvalidArgumentException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function first(?callable $scope = null, array $columns = ['*']): ?array
     {
@@ -616,6 +625,7 @@ abstract class Repository
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \ReflectionException
+     * @throws \LogicException
      */
     public function firstInto(string $className, ?callable $scope = null, array $columns = ['*']): ?object
     {
@@ -633,6 +643,9 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @param list<Expression|string> $columns
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function firstMap(callable $mapper, ?callable $scope = null, array $columns = ['*']): mixed
     {
@@ -652,6 +665,7 @@ abstract class Repository
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function firstOrCreate(array $attributes, array $values = []): array
     {
@@ -717,6 +731,7 @@ abstract class Repository
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function get(?callable $scope = null, array $columns = ['*']): Collection
     {
@@ -738,6 +753,7 @@ abstract class Repository
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function groupByKey(string $column, ?callable $scope = null): array
     {
@@ -775,6 +791,8 @@ abstract class Repository
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function lazyById(
         int $chunkSize = 1000,
@@ -805,6 +823,7 @@ abstract class Repository
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function map(callable $mapper, ?callable $scope = null, array $columns = ['*']): Collection
     {
@@ -834,6 +853,7 @@ abstract class Repository
      * @throws \InvalidArgumentException
      * @throws \ReflectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function mapInto(string $className, ?callable $scope = null, array $columns = ['*']): Collection
     {
@@ -880,6 +900,7 @@ abstract class Repository
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function paginate(?int $perPage = null, ?int $page = null, ?callable $scope = null): LengthAwarePaginator
     {
@@ -899,6 +920,7 @@ abstract class Repository
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function pluck(string $column, ?string $keyColumn = null, ?callable $scope = null): array
     {
@@ -969,6 +991,7 @@ abstract class Repository
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function simplePaginate(?int $perPage = null, ?int $page = null, ?callable $scope = null): SimplePaginator
     {
@@ -1023,6 +1046,7 @@ abstract class Repository
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function updateById(mixed $id, array $values): int
     {
@@ -1159,6 +1183,7 @@ abstract class Repository
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function value(string $column, ?callable $scope = null): mixed
     {
@@ -1201,6 +1226,8 @@ abstract class Repository
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function yieldRows(?callable $scope = null, ?int $fetchMode = null): Generator
     {

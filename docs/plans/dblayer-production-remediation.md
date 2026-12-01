@@ -5,9 +5,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07aj. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07ak. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
-**Current checkpoint:** B07aj implemented; B07ag PHP 8.6 emitted PHPStan PASS and 740 Psalm errors / 568 other issues before cancellation on supersession ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46577805467/job/142404760919)); cumulative qualification pending. B07ab verified PHP 8.6 PHPStan 0, Psalm 809 errors / 568 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46575593036/job/142397310481)); all six QA cells, clean install, three microbenchmarks, docs and downstream smoke passed. [Release performance](https://github.com/infocyph/DBLayer/actions/runs/46575592800/job/142397269138) failed matched RPS at concurrency 1 (2.94%) and 2 (2.35%); concurrency 4 (1.42%) within 2% budget. B07ac hosted verification pending; root cause investigation remains open.
+**Current checkpoint:** B07ak implemented; B07ai completed hosted PHP 8.6 analysis with PHPStan 0 and Psalm 659 errors / 568 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46578176147/job/142406107337)). B07ai clean install and three benchmarks passed; docs/smoke passed. QA and release performance not yet qualified at current HEAD. B07ab performance failed at concurrency 1 (2.94%) and 2 (2.35%); 2% budget unchanged. B07aj/ak cumulative hosted verification pending.
 
 ### Hosted evidence
 
@@ -179,3 +179,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07ai: 36 additional baseline exception sites across 11 fixture and process helper contracts; merge 8 duplicate relation override PHPDoc blocks from B07af, preserving return shapes and exception contracts (36 previously targeted sites, not counted twice). No runtime or test assertion changes. Hosted verification pending.
 
 - [x] B07aj: target 34 independent B07ag diagnostic sites across 12 regression suites: explicit nullable-result boundaries, numeric time operands, reflection callback return contracts, JSON encoding assertions, strict cleanup checks and Fiber resume assertions. Preserve all expected values and deliberate malformed-payload tests; no production runtime or gate changes. Smaller coherent corrective batch; hosted verification pending.
+
+- [x] B07ak: review 85 B07ai exception sites across 45 existing executor, fluent repository and repository result/mutation contracts. Document actual propagated security, cancellation, connection and callback/driver exceptions at the inspected call boundaries; no runtime or gate changes. Hosted verification pending.
