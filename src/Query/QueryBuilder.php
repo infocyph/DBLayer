@@ -301,6 +301,7 @@ class QueryBuilder
      *
      * @param mixed $fromId Initial cursor value for the chunk column.
      * @param callable(list<array<string,mixed>>,int):bool $callback
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function chunkById(
         int $count,
@@ -371,6 +372,7 @@ class QueryBuilder
 
     /**
      * Delete records.
+     * @throws \LogicException
      */
     public function delete(): int
     {
@@ -672,6 +674,7 @@ class QueryBuilder
      * Insert a new record (single or multiple rows).
      *
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
+     * @throws \LogicException
      */
     public function insert(array $values): bool
     {
@@ -693,6 +696,7 @@ class QueryBuilder
      *
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
      * @throws QueryException
+     * @throws \LogicException
      */
     public function insertGetId(array $values, ?string $sequence = null): string
     {
@@ -719,6 +723,8 @@ class QueryBuilder
      * Throws when the active driver does not declare native support.
      *
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function insertIgnore(array $values): bool
     {
@@ -740,6 +746,7 @@ class QueryBuilder
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
      * @return array<string,mixed>|null
      * @throws QueryException
+     * @throws \LogicException
      */
     public function insertReturning(array $values, ?string $column = null): ?array
     {
@@ -1295,6 +1302,7 @@ class QueryBuilder
 
     /**
      * Explicit helper to get the SQL for the current SELECT query.
+     * @throws \LogicException
      */
     public function toSelectSql(): string
     {
@@ -1342,6 +1350,7 @@ class QueryBuilder
 
     /**
      * Truncate the table.
+     * @throws \LogicException
      */
     public function truncate(): bool
     {
@@ -1361,6 +1370,7 @@ class QueryBuilder
      * connection occupied until this generator is consumed or closed.
      *
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function unbufferedStream(?int $fetchMode = null, int $fetchSize = 1000): Generator
     {
@@ -1430,6 +1440,7 @@ class QueryBuilder
      * Update records.
      *
      * @param array<string,mixed> $values
+     * @throws \LogicException
      */
     public function update(array $values): int
     {
@@ -1452,6 +1463,8 @@ class QueryBuilder
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
      * @param list<string> $uniqueBy
      * @param list<string>|null $update
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function upsert(array $values, array $uniqueBy, ?array $update = null): bool
     {

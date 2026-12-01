@@ -192,6 +192,7 @@ class DB
      * Add a database connection configuration (and instantiate shared Connection).
      *
      * @param array<string,mixed>|ConnectionConfig $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function addConnection(array|ConnectionConfig $config, string $name = 'default'): Connection
     {
@@ -543,6 +544,7 @@ class DB
      * Apply production-safe security defaults quickly.
      *
      * @param array<string,mixed> $securityOverrides
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function hardenProduction(array $securityOverrides = [], bool $refreshExisting = true): void
     {
@@ -587,6 +589,7 @@ class DB
      * @param array<int,mixed> $bindings
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public static function insert(string $query, array $bindings = [], ?string $connection = null): bool
     {
@@ -603,6 +606,7 @@ class DB
      * Schedule cache-tag invalidation after the surrounding transaction commits.
      *
      * @param list<string> $tags
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function invalidateCacheTagsAfterCommit(
         array $tags,
@@ -692,6 +696,7 @@ class DB
      * shared connection is typically sufficient.
      *
      * @param array<string,int> $poolConfig
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public static function pool(array $poolConfig = []): Pool
     {
@@ -825,6 +830,8 @@ class DB
     /**
      * Create an explicit, bounded relation loader for the selected connection.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public static function relations(
         ?string $connection = null,
@@ -1190,6 +1197,7 @@ class DB
      * Get a query builder for a table.
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public static function table(string $table, ?string $connection = null): QueryBuilder
     {
@@ -1272,6 +1280,7 @@ class DB
      * @return Generator<mixed>
      *
      * @throws ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public static function unbufferedStream(
         string $query,
@@ -1453,6 +1462,8 @@ class DB
      * Normalize a connection configuration into a ConnectionConfig instance.
      *
      * @param array<string,mixed>|ConnectionConfig $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     protected static function normalizeConfig(array|ConnectionConfig $config): ConnectionConfig
     {
@@ -1499,6 +1510,8 @@ class DB
 
     /**
      * Rebuild stored configs/connections so new security defaults take effect.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private static function applySecurityDefaultsToRegisteredConnections(bool $refreshExisting): void
     {

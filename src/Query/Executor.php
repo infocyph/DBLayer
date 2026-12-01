@@ -56,6 +56,9 @@ final class Executor
         $this->queryLogStart = 0;
     }
 
+    /**
+     * @throws \LogicException
+     */
     public function compileSelect(QueryBuilder $query): CompiledQuery
     {
         return $this->connection->getCompiler()->compile($query->toPayload());
@@ -63,6 +66,7 @@ final class Executor
 
     /**
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function delete(QueryBuilder $query): int
     {
@@ -156,6 +160,7 @@ final class Executor
     /**
      * @param array<int,array<string,mixed>>|array<string,mixed> $values
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function insert(QueryBuilder $query, array $values): bool
     {
@@ -195,6 +200,7 @@ final class Executor
      * @param array<int,array<string,mixed>>|array<string,mixed> $values
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function insertIgnore(QueryBuilder $query, array $values): bool
     {
@@ -235,6 +241,7 @@ final class Executor
      * @param array<int,array<string,mixed>>|array<string,mixed> $values
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function insertReturningResult(QueryBuilder $query, array $values, ?string $column = null): DriverResult
     {
@@ -311,7 +318,10 @@ final class Executor
         return $this->selectCompiled($this->compileSelect($query));
     }
 
-    /** @return list<array<string,mixed>> */
+    /**
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function selectCompiled(CompiledQuery $compiled): array
     {
         return $this->normalizeRows($this->runCompiledObserved($compiled)->rows ?? []);
@@ -335,6 +345,7 @@ final class Executor
 
     /**
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function truncate(QueryBuilder $query): bool
     {
@@ -347,6 +358,7 @@ final class Executor
     /**
      * @param array<string,mixed> $values
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function update(QueryBuilder $query, array $values): int
     {
@@ -365,6 +377,7 @@ final class Executor
      * @param list<string>|null $update
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function upsert(QueryBuilder $query, array $values, array $uniqueBy, ?array $update = null): bool
     {
@@ -410,6 +423,8 @@ final class Executor
      * @param list<string>|null $update
      * @param list<string> $returning
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function upsertReturning(QueryBuilder $query, array $values, array $uniqueBy, ?array $update = null, array $returning = ['*']): array
     {

@@ -50,6 +50,8 @@ trait QueryBuilderResults
      * Execute the query and get all results.
      *
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function get(): array
     {
@@ -91,6 +93,7 @@ trait QueryBuilderResults
      * Iterate in bounded keyset batches, releasing the statement between batches.
      *
      * @return Generator<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function lazyById(
         int $chunkSize = 1000,
@@ -111,6 +114,9 @@ trait QueryBuilderResults
      * Adapt bounded keyset iteration to ArrayKit's lazy transformation API.
      *
      * @return LazyCollection<int, array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function lazyCollection(
         int $chunkSize = 1000,
@@ -181,6 +187,7 @@ trait QueryBuilderResults
 
     /**
      * Paginate without a COUNT query.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function simplePaginate(int $perPage = 15, ?int $page = null): SimplePaginator
     {
@@ -198,7 +205,10 @@ trait QueryBuilderResults
         return new SimplePaginator($items, $perPage, $page, $hasMore);
     }
 
-    /** @phpstan-assert list<array<string,mixed>> $result */
+    /**
+     * @phpstan-assert list<array<string,mixed>> $result
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function assertCachedRows(mixed $result): void
     {
         if (!is_array($result) || !array_is_list($result)) {
@@ -225,6 +235,7 @@ trait QueryBuilderResults
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
      * @return Generator<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function lazyByIdGenerator(
         int $chunkSize,
