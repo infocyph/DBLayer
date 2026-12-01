@@ -225,7 +225,6 @@ final readonly class SchemaGrammar
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
-
     private function compileDropForeign(string $table, string $name): string
     {
         return $this->dialect->compileDropForeign($this->physicalTable($table), $name);
@@ -234,7 +233,6 @@ final readonly class SchemaGrammar
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
-
     private function compileDropIndex(string $table, string $name): string
     {
         return $this->dialect->compileDropIndex($this->physicalTable($table), $name);
@@ -243,7 +241,6 @@ final readonly class SchemaGrammar
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
-
     private function compileDropPrimary(string $table, ?string $name): string
     {
         return $this->dialect->compileDropPrimary($this->physicalTable($table), $name);
@@ -287,7 +284,6 @@ final readonly class SchemaGrammar
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
-
     private function compileRenameIndex(string $table, string $from, string $to): string
     {
         return $this->dialect->compileRenameIndex($this->physicalTable($table), $from, $to);
@@ -360,7 +356,6 @@ final readonly class SchemaGrammar
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
-
     private function wrapTable(string $table): string
     {
         return $this->wrap($this->physicalTable($table));
