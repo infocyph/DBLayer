@@ -27,6 +27,9 @@ final class RepositoryEvolutionUser extends TableRepository
         ];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     #[\Override]
     protected static function configureQuery(QueryBuilder $query): QueryBuilder
     {
@@ -116,7 +119,10 @@ final class RepositoryEvolutionParent extends TableRepository
 {
     protected static string $table = 'repository_evolution_parents';
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     protected static function relations(): array
     {

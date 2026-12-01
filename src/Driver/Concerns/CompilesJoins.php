@@ -82,7 +82,10 @@ trait CompilesJoins
         };
     }
 
-    /** @param array<string,mixed> $join */
+    /**
+     * @param array<string,mixed> $join
+     * @throws \LogicException
+     */
     private function compileStructuredJoin(array $join): string
     {
         $table = $this->arrayString($join, 'table');

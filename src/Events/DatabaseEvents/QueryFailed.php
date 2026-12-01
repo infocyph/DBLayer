@@ -61,6 +61,7 @@ final readonly class QueryFailed
      *   statement:string,
      *   fingerprint:string
      * }
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function toArray(): array
     {

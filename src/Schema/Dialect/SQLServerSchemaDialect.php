@@ -53,6 +53,9 @@ final class SQLServerSchemaDialect extends SchemaDialect
         return sprintf("EXEC sp_rename N'%s', N'%s', N'INDEX'", str_replace("'", "''", $table . '.' . $from), str_replace("'", "''", $to));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function compileRenameTable(string $from, string $to): string
     {
@@ -116,6 +119,9 @@ final class SQLServerSchemaDialect extends SchemaDialect
         return ['sql' => "SELECT table_schema + '.' + table_name AS qualified_name FROM information_schema.tables WHERE table_catalog = ? AND table_type = 'BASE TABLE' AND table_schema NOT IN ('sys', 'INFORMATION_SCHEMA')", 'bindings' => [$database], 'key' => 'qualified_name'];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function wrap(string $identifier): string
     {

@@ -39,6 +39,7 @@ final readonly class QueryExecuting
      *   connection:string,
      *   time:float
      * }
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function toArray(): array
     {

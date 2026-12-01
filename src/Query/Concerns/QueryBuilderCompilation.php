@@ -33,6 +33,7 @@ trait QueryBuilderCompilation
      * @param list<string> $partitionBy
      * @param list<string> $orderBy
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function selectWindow(
         string|Expression $functionExpression,

@@ -306,6 +306,7 @@ trait QueryBuilderInternals
     /**
      * Internal helper to run aggregate queries.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     private function runAggregate(string $function, string $column = '*', bool $ignoreLimitOffset = false): mixed
     {

@@ -101,6 +101,9 @@ final class SecurityValidator
         self::validateIdentifierSegmentLengths($table, 'Table');
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     */
     private static function validateIdentifierSegmentLengths(string $identifier, string $kind): void
     {
         foreach (explode('.', $identifier) as $segment) {

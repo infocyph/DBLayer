@@ -131,6 +131,9 @@ it('keeps the DBLayer 4.0 custom driver interface backward compatible', function
             $this->driver->applyStatementTimeout($pdo, $timeoutMs);
         }
 
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\QueryException
+         */
         #[\Override]
         public function compileExplain(
             string $sql,
@@ -184,6 +187,9 @@ it('keeps the DBLayer 4.0 custom driver interface backward compatible', function
             return $this->driver->mergeDefaults($config);
         }
 
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         */
         #[\Override]
         public function validateConfig(array $config): void
         {

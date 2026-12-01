@@ -130,6 +130,9 @@ abstract class SchemaDialect
         return true;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function wrap(string $identifier): string
     {
         Blueprint::assertIdentifier($identifier);
@@ -137,6 +140,9 @@ abstract class SchemaDialect
         return implode('.', array_map(static fn(string $part): string => '"' . $part . '"', explode('.', $identifier)));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     protected function unsupported(string $operation): never
     {
         throw SchemaException::unsupported($this->name(), $operation);

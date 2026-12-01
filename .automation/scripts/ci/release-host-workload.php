@@ -403,6 +403,8 @@ final class ReleaseHostWorkload
      * @throws RuntimeException
      * @throws JsonException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function runTrial(int $concurrency, int $trial): array
     {

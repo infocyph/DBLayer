@@ -80,6 +80,9 @@ abstract class AbstractMySqlSchemaDialect extends SchemaDialect
         return ['sql' => 'SELECT table_name FROM information_schema.tables WHERE table_schema = ? AND table_type = ?', 'bindings' => [$database, 'BASE TABLE'], 'key' => 'table_name'];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     #[\Override]
     public function wrap(string $identifier): string
     {

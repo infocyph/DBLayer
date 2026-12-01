@@ -131,7 +131,10 @@ final readonly class SchemaGrammar
         return $statements;
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileAlterColumns(Blueprint $blueprint): array
     {
         $statements = [];

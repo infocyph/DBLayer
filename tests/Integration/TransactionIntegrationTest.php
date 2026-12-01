@@ -375,18 +375,27 @@ it('discards an uncertain commit connection without replay or masking the origin
             return true;
         }
 
+        /**
+         * @throws \PDOException
+         */
         #[\Override]
         public function commit(): bool
         {
             throw new PDOException('commit response lost');
         }
 
+        /**
+         * @throws \PDOException
+         */
         #[\Override]
         public function rollBack(): bool
         {
             throw new PDOException('rollback connection lost');
         }
 
+        /**
+         * @throws \PDOException
+         */
         #[\Override]
         public function inTransaction(): bool
         {

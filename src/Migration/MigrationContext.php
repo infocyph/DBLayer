@@ -18,6 +18,7 @@ final readonly class MigrationContext
 
     /**
      * Refresh and verify migration ownership during a long, chunked migration.
+     * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      */
     public function checkpoint(): void
     {

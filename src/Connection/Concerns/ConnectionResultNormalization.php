@@ -9,7 +9,10 @@ use PDOStatement;
 /** Normalize vendor-specific result types without changing textual columns. */
 trait ConnectionResultNormalization
 {
-    /** @return array<array-key,mixed> */
+    /**
+     * @return array<array-key,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function fetchAllRows(PDOStatement $statement, int $fetchMode): array
     {
         $rows = $statement->fetchAll($fetchMode);

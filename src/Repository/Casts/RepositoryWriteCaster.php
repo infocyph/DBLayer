@@ -101,6 +101,7 @@ final class RepositoryWriteCaster
     /**
      * @param string|callable(mixed):mixed|AttributeCast $cast
      * @param array<string,mixed> $context
+     * @throws \InvalidArgumentException
      */
     private static function value(
         mixed $value,

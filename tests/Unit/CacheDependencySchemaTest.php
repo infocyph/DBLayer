@@ -6,6 +6,10 @@ use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\CacheLayer\Cache\Cache;
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function dblayerSchemaCacheConnection(string $schema, string $deployment = ''): Connection
 {
     return new Connection(ConnectionConfig::fromArray([

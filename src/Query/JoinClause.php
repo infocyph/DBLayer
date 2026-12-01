@@ -176,6 +176,7 @@ final class JoinClause
 
     /**
      * Add an OR ON clause.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function orOn(string $first, string $operator, string $second): self
     {
@@ -184,6 +185,7 @@ final class JoinClause
 
     /**
      * Add an OR WHERE clause to the join.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function orWhere(string $column, string $operator, mixed $value): self
     {

@@ -50,7 +50,10 @@ final class ForeignKeyDefinition
         return $this;
     }
 
-    /** @param string|list<string> $columns */
+    /**
+     * @param string|list<string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function references(string|array $columns): self
     {
         if ($columns === []) {

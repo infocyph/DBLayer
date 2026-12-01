@@ -7,6 +7,9 @@ use PHPUnit\Framework\Assert;
 require_once dirname(__DIR__, 2) . '/.automation/scripts/ci/ReleaseHostResources.php';
 require_once dirname(__DIR__, 2) . '/.automation/scripts/ci/ReleaseHostStartBarrier.php';
 
+/**
+ * @throws \InvalidArgumentException
+ */
 function dblayerWithReleaseStartBarrier(Closure $callback, float $timeoutSeconds = 5.0): void
 {
     $directory = sys_get_temp_dir() . '/dblayer-start-barrier-' . bin2hex(random_bytes(6));

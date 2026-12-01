@@ -355,6 +355,7 @@ final class Logger
 
     /**
      * @param array<string,mixed> $context
+     * @throws \Psr\Log\InvalidArgumentException
      */
     private function writeToPsrLogger(string $level, string $message, array $context): void
     {

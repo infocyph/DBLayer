@@ -23,7 +23,10 @@ final class ReleaseHostResources
         throw new RuntimeException('Unable to terminate forked release workload worker.');
     }
 
-    /** @return array{rss_bytes:int,sockets:int,pids:list<int>} */
+    /**
+     * @return array{rss_bytes:int,sockets:int,pids:list<int>}
+     * @throws \RuntimeException
+     */
     public static function snapshot(int $pid): array
     {
         $pids = [$pid];
@@ -70,6 +73,7 @@ final class ReleaseHostResources
     /**
      * @param list<int> $pids
      * @return array{worker_process_failures:int,peak_rss_bytes:int,resource_samples:int}
+     * @throws \RuntimeException
      */
     public static function waitForWorkers(array $pids, ?Closure $onSample = null): array
     {

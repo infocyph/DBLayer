@@ -41,6 +41,7 @@ final readonly class QueryExecuted
      *   driver:string,
      *   rows_affected:int|null
      * }
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function toArray(): array
     {

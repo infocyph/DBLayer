@@ -65,6 +65,9 @@ final class PostgreSQLDriver extends AbstractPdoDriver
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     #[\Override]
     public function compileExplain(
         string $sql,

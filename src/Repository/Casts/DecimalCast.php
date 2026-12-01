@@ -12,6 +12,9 @@ use InvalidArgumentException;
  */
 final readonly class DecimalCast implements AttributeCast
 {
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __construct(private int $scale)
     {
         if ($scale < 0 || $scale > 30) {
@@ -52,6 +55,9 @@ final readonly class DecimalCast implements AttributeCast
         return '1' . implode('', $digits);
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function normalize(mixed $value): mixed
     {
         if ($value === null) {

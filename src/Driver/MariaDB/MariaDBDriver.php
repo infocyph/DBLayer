@@ -40,6 +40,9 @@ final class MariaDBDriver extends AbstractMySqlFamilyDriver
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     #[\Override]
     public function compileExplain(
         string $sql,

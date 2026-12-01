@@ -323,7 +323,10 @@ abstract class TableRepository implements JsonSerializable
         return DB::transaction($callback, $attempts, static::resolveConnectionName($connection));
     }
 
-    /** @param array<string,mixed> $attributes */
+    /**
+     * @param array<string,mixed> $attributes
+     * @throws \InvalidArgumentException
+     */
     public function fill(array $attributes): static
     {
         foreach ($attributes as $name => $value) {
@@ -385,6 +388,7 @@ abstract class TableRepository implements JsonSerializable
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function save(): bool
     {

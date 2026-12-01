@@ -144,6 +144,9 @@ final class ColumnDefinition
         return $this->generated($expression, 'virtual');
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function generated(string|Expression $expression, string $storage): self
     {
         $expression = is_string($expression) ? Expression::make($expression) : $expression;

@@ -14,7 +14,10 @@ final class RepositoryRelationPolicyParent extends TableRepository
 {
     protected static string $table = 'repository_relation_policy_parents';
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     protected static function relations(): array
     {

@@ -13,6 +13,9 @@ final class TableRepositoryUser extends TableRepository
 
     protected static string $table = 'users';
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     protected static function configureRepository(Repository $repository): Repository
     {

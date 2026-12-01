@@ -13,6 +13,7 @@ use Infocyph\DBLayer\Query\Expression;
  * @param list<array{query:QueryPayload,all:bool}> $unions
  * @param list<array{name:string,query:string|QueryPayload,recursive:bool}> $ctes
  * @param list<mixed> $bindings
+ * @throws \LogicException
  */
 function planV2QueryPayload(
     array $columns = ['id'],

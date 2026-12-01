@@ -13,7 +13,11 @@ use Infocyph\Runwire\Runtime\Enum\CancellationReason;
 use Infocyph\Runwire\RuntimeContext;
 use PHPUnit\Framework\Assert;
 
-/** @return array{Connection,Generator<mixed>} */
+/**
+ * @return array{Connection,Generator<mixed>}
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ */
 function dblayerTransitionStream(bool $pooled, bool $unbuffered): array
 {
     $connection = new Connection(ConnectionConfig::fromArray([

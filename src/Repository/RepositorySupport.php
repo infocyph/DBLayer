@@ -128,6 +128,7 @@ final class RepositorySupport
     /**
      * @param list<string> $columns
      * @return list<non-empty-string>
+     * @throws \InvalidArgumentException
      */
     public static function uniqueColumns(array $columns): array
     {
@@ -143,6 +144,7 @@ final class RepositorySupport
     /**
      * @param list<mixed> $values
      * @return list<int|float|string|bool>
+     * @throws \InvalidArgumentException
      */
     public static function uniqueValues(array $values): array
     {
