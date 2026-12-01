@@ -6,6 +6,8 @@ namespace Infocyph\DBLayer\Exceptions;
 
 /**
  * Errors related to DBLayer's internal caching strategies.
+ *
+ * @api
  */
 final class CacheException extends DBException
 {

@@ -610,6 +610,8 @@ final class RepositoryQuery
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function unbufferedStream(?int $fetchMode = null, int $fetchSize = 1000): Generator
     {

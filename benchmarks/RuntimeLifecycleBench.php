@@ -13,6 +13,11 @@ use Infocyph\DBLayer\Connection\Pool;
 use Infocyph\DBLayer\Connection\PoolManager;
 use PhpBench\Attributes as Bench;
 
+/**
+ * PHPBench-discovered benchmark entry point.
+ *
+ * @api
+ */
 #[Bench\BeforeMethods(['setUpBeforeSubject'])]
 #[Bench\Iterations(8)]
 #[Bench\Revs(100)]

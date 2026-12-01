@@ -179,6 +179,8 @@ trait RepositoryQueryRelations
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function projectNested(
         array $rows,
@@ -215,6 +217,8 @@ trait RepositoryQueryRelations
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function projectNestedMorphTo(
         array $rows,

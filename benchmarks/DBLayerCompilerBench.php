@@ -10,6 +10,11 @@ use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\SchemaGrammar;
 use PhpBench\Attributes as Bench;
 
+/**
+ * PHPBench-discovered benchmark entry point.
+ *
+ * @api
+ */
 #[Bench\BeforeMethods(['setUpBeforeSubject'])]
 #[Bench\Iterations(8)]
 #[Bench\Revs(50)]

@@ -8,6 +8,8 @@ use Throwable;
 
 /**
  * Data validation errors (e.g. config validation, input checks).
+ *
+ * @api
  */
 final class ValidationException extends DBException
 {
