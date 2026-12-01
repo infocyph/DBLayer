@@ -5,9 +5,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07ad. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07ae. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
-**Current checkpoint:** B07ad implemented; B07ab verified PHP 8.6 PHPStan 0, Psalm 809 errors / 568 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46575593036/job/142397310481)); all six QA cells, clean install, three microbenchmarks, docs and downstream smoke passed. [Release performance](https://github.com/infocyph/DBLayer/actions/runs/46575592800/job/142397269138) failed matched RPS at concurrency 1 (2.94%) and 2 (2.35%); concurrency 4 (1.42%) within 2% budget. B07ac hosted verification pending; root cause investigation remains open.
+**Current checkpoint:** B07ae implemented; B07ab verified PHP 8.6 PHPStan 0, Psalm 809 errors / 568 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46575593036/job/142397310481)); all six QA cells, clean install, three microbenchmarks, docs and downstream smoke passed. [Release performance](https://github.com/infocyph/DBLayer/actions/runs/46575592800/job/142397269138) failed matched RPS at concurrency 1 (2.94%) and 2 (2.35%); concurrency 4 (1.42%) within 2% budget. B07ac hosted verification pending; root cause investigation remains open.
 
 ### Hosted evidence
 
@@ -167,3 +167,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07ac: reviewed 84 B07ab exception sites across 52 existing query builder, join, query result and repository methods; document exact reported call-site exceptions. No runtime changes, suppressions, or performance budget changes. Hosted verification pending.
 
 - [x] B07ad: review 76 B07ab exception sites across 38 existing schema, migration, facade, connection, transaction, streaming and table mutation method contracts. Preserve callback and native operation exception propagation, public signatures and runtime behavior. No runtime, analyzer or performance budget changes. Hosted verification pending.
+
+- [x] B07ae: review 59 B07ab exception sites across 24 existing benchmark and release harness method contracts. Preserve exact workloads, resource checks, process synchronization, failure handling and matched comparison budgets. No runtime or quality-gate changes. Hosted verification pending.

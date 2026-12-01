@@ -45,6 +45,7 @@ final class RuntimeLifecycleBench
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function benchInstanceQueryCacheHit(): void
     {
@@ -60,6 +61,7 @@ final class RuntimeLifecycleBench
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function benchInstanceQueryCacheMiss(): void
     {
@@ -126,6 +128,7 @@ final class RuntimeLifecycleBench
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function benchWarmDedicatedSelect(): void
     {
@@ -134,6 +137,7 @@ final class RuntimeLifecycleBench
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function benchWarmPreparedStatementReuse(): void
     {
@@ -146,6 +150,8 @@ final class RuntimeLifecycleBench
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function setUpBeforeSubject(): void
     {

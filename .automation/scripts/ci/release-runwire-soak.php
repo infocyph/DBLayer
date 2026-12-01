@@ -497,6 +497,9 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws \RuntimeException
+     */
     private function sampleHostState(int $queueDepth): void
     {
         $this->hostSamples++;
@@ -663,6 +666,7 @@ final class ReleaseRunwireSoak
     /**
      * @throws RuntimeException
      * @throws \LogicException
+     * @throws \Throwable
      */
     private function resetDataset(): void
     {

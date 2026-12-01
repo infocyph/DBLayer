@@ -43,6 +43,7 @@ final class ReleaseHostWorkload
      * @throws InvalidArgumentException
      * @throws JsonException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function run(): void
     {
@@ -96,6 +97,7 @@ final class ReleaseHostWorkload
      * @return array<string,string>
      * @throws RuntimeException
      * @throws JsonException
+     * @throws \InvalidArgumentException
      */
     private function environment(): array
     {
@@ -316,6 +318,7 @@ final class ReleaseHostWorkload
     /**
      * @throws RuntimeException
      * @throws \LogicException
+     * @throws \Throwable
      */
     private function resetDataset(): void
     {
@@ -354,6 +357,10 @@ final class ReleaseHostWorkload
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws RuntimeException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function warmUp(int $concurrency): void
     {
@@ -391,6 +398,7 @@ final class ReleaseHostWorkload
      * @return array<string,mixed>
      * @throws RuntimeException
      * @throws JsonException
+     * @throws \InvalidArgumentException
      */
     private function runTrial(int $concurrency, int $trial): array
     {
@@ -504,6 +512,9 @@ final class ReleaseHostWorkload
     /**
      * @return WorkerResult
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \RuntimeException
      */
     private function runWorker(int $worker, ReleaseHostStartBarrier $barrier): array
     {
