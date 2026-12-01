@@ -110,3 +110,19 @@ it('builds OpenTelemetry payload and slow-query percentile report', function (st
     expect($flushedSpans)->toBeArray();
     expect(DB::telemetry()['summary']['query_count'])->toBe(0);
 })->with('dblayer_drivers');
+
+it('records and resets explicitly started profiling measurements', function (): void {
+    $profiler = new \Infocyph\DBLayer\Support\Profiler();
+    $profiler->enable();
+    $profiler->start();
+    $profiler->finish('select ?', [1]);
+    $profiler->finish('select ?', [2]);
+
+    expect($profiler->getStats()['count'])->toBe(1)
+        ->and($profiler->profiles()[0]['bindings'])->toBe([1]);
+    $profiler->start();
+    $profiler->clear();
+    $profiler->finish('select ?', [3]);
+
+    expect($profiler->profiles())->toBe([]);
+});

@@ -98,3 +98,12 @@ it('uses separate schema dialects for all five engines', function (): void {
         expect($sql)->not->toBe('');
     }
 });
+
+it('distinguishes deadlocks from unrelated failures through driver messages and native metadata', function (): void {
+    $native = new PDOException('transaction conflict');
+    $native->errorInfo = ['40P01', null, 'transaction conflict'];
+
+    expect(DriverProfile::causedByDeadlock('mysql', new RuntimeException('Deadlock found when trying to get lock')))->toBeTrue()
+        ->and(DriverProfile::causedByDeadlock('pgsql', $native))->toBeTrue()
+        ->and(DriverProfile::causedByDeadlock('mysql', new RuntimeException('Connection refused')))->toBeFalse();
+});

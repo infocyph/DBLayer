@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
+use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Query\ConnectionRepository;
@@ -366,4 +367,36 @@ it('does not report a cooperative timeout after a completed mutation', function 
     expect($affected)->toBe(1)
         ->and($connection->hasStickyWrite())->toBeTrue()
         ->and($query->get()[0]['value'])->toBe('committed');
+});
+
+it('executes typed facade batch operations in order and rejects unsupported operation names', function (): void {
+    DB::addConnection(['driver' => 'sqlite', 'database' => ':memory:'], 'batch_contract');
+    try {
+        $results = DB::batch([
+            ['operation' => 'statement', 'sql' => 'create table batch_contract_items (id integer primary key, value text)'],
+            ['operation' => 'insert', 'sql' => 'insert into batch_contract_items (id, value) values (?, ?)', 'bindings' => [1, 'initial']],
+            ['operation' => 'update', 'sql' => 'update batch_contract_items set value = ? where id = ?', 'bindings' => ['changed', 1]],
+            ['operation' => 'scalar', 'sql' => 'select value from batch_contract_items where id = ?', 'bindings' => [1]],
+            ['operation' => 'delete', 'sql' => 'delete from batch_contract_items where id = ?', 'bindings' => [1]],
+            ['operation' => 'scalar', 'sql' => 'select count(*) from batch_contract_items'],
+        ], 'batch_contract');
+
+        expect($results)->toBe([true, true, 1, 'changed', 1, 0]);
+        expect(fn(): array => DB::batch([['operation' => 'unknown', 'sql' => 'select 1']], 'batch_contract'))
+            ->toThrow(InvalidArgumentException::class);
+    } finally {
+        DB::disconnect('batch_contract');
+    }
+});
+
+it('preserves statement execution and failure logging on the exposed executor', function (): void {
+    $connection = dblayerBatchAPopulatedConnection();
+    $executor = $connection->getExecutorInstance();
+    $executor->enableQueryLog();
+
+    expect($executor->statement('update items set value = ? where id = ?', ['observed', 1]))->toBeTrue()
+        ->and($connection->scalar('select value from items where id = ?', [1]))->toBe('observed');
+    expect(fn(): bool => $executor->statement('update missing_batch_table set value = ?', ['failure']))
+        ->toThrow(QueryException::class);
+    expect($executor->getFailedQueries())->toHaveCount(1);
 });
