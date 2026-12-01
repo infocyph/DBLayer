@@ -45,6 +45,7 @@ final class ConnectionConfig
     /**
      * @param array<string,mixed> $config
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function __construct(array $config)
     {
@@ -85,7 +86,10 @@ final class ConnectionConfig
         $this->config = $config;
     }
 
-    /** @param array<string,mixed> $config */
+    /**
+     * @param array<string,mixed> $config
+     * @throws \InvalidArgumentException
+     */
     public static function fromArray(array $config): self
     {
         return new self($config);
@@ -248,6 +252,9 @@ final class ConnectionConfig
         return $safe;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function with(string $key, mixed $value): self
     {
         $config = $this->config;
@@ -397,7 +404,10 @@ final class ConnectionConfig
         }
     }
 
-    /** @return list<array<string,mixed>> */
+    /**
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function resolveReplicaConfigs(string $key): array
     {
         $replica = $this->config[$key] ?? [];

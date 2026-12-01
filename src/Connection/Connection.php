@@ -250,6 +250,7 @@ final class Connection
 
     /**
      * Create a new connection instance.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function __construct(
         /**
@@ -364,6 +365,7 @@ final class Connection
      * Begin the native PDO transaction used by the managed transaction engine.
      *
      * @internal
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function beginNativeTransaction(): bool
     {
@@ -412,6 +414,7 @@ final class Connection
      * Commit the native PDO transaction used by the managed transaction engine.
      *
      * @internal
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function commitNativeTransaction(): bool
     {
@@ -437,6 +440,7 @@ final class Connection
      * Run a delete statement.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function delete(string $sql, array $bindings = []): int
     {
@@ -529,6 +533,7 @@ final class Connection
 
     /**
      * Get driver name.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function getDriverName(): string
     {
@@ -669,6 +674,7 @@ final class Connection
      * Run an insert statement.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function insert(string $sql, array $bindings = []): bool
     {
@@ -691,6 +697,8 @@ final class Connection
      *
      * @param list<string> $tags
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     public function invalidateQueryCacheTagsAfterCommit(array $tags): void
     {
@@ -745,6 +753,7 @@ final class Connection
 
     /**
      * Get the last inserted ID.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function lastInsertId(?string $name = null): string
     {
@@ -862,6 +871,9 @@ final class Connection
     /**
      * Reconnect to database with exponential backoff (write or read).
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function reconnect(bool $isWrite): void
     {
@@ -947,6 +959,7 @@ final class Connection
      * Roll back the native PDO transaction used by the managed transaction engine.
      *
      * @internal
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function rollBackNativeTransaction(): bool
     {
@@ -1076,6 +1089,7 @@ final class Connection
      *
      * @param array<int|string,mixed> $bindings
      * @return array<int,array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function select(string $sql, array $bindings = []): array
     {
@@ -1314,6 +1328,8 @@ final class Connection
     /**
      * Execute an unprepared statement.
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
      */
     public function unprepared(string $sql): bool
     {
@@ -1350,6 +1366,7 @@ final class Connection
      * Run an update statement.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function update(string $sql, array $bindings = []): int
     {
@@ -1559,6 +1576,9 @@ final class Connection
      * Execute statement using known read/write intent.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function executeTypedStatement(
         string $sql,

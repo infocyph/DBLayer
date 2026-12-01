@@ -73,6 +73,7 @@ trait ConnectionRunwire
      * @return array{runtime:RuntimeContext,request:?RequestContext,scope:?CoroutineScope}|null
      *
      * @internal
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function runwireBinding(): ?array
     {
@@ -141,6 +142,9 @@ trait ConnectionRunwire
      * @template TResult
      * @param callable():TResult $callback
      * @return TResult
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function withRunwire(
         RuntimeContext $runtime,
@@ -226,7 +230,10 @@ trait ConnectionRunwire
         return $callback();
     }
 
-    /** @return array{runtime:RuntimeContext,request:?RequestContext,scope:?CoroutineScope}|null */
+    /**
+     * @return array{runtime:RuntimeContext,request:?RequestContext,scope:?CoroutineScope}|null
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function runwireOperationBinding(): ?array
     {
         if ($this->runwireRuntime !== null) {

@@ -53,6 +53,9 @@ final class Transaction
         $this->afterCommitCallbacks[$this->level][] = $callback;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     */
     public function begin(): void
     {
         if ($this->level === 0) {
@@ -71,6 +74,8 @@ final class Transaction
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
      */
     public function commit(): void
     {
@@ -186,6 +191,7 @@ final class Transaction
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function rollBack(): void
     {
@@ -214,6 +220,11 @@ final class Transaction
         Events::dispatch('db.transaction.rolled_back', [new TransactionRolledBack($this->connection, $durationMs)]);
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
     private function backoff(int $attempt): void
     {
         $this->connection->cooperativeSleep(
@@ -223,6 +234,7 @@ final class Transaction
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function beginTopLevel(): void
     {

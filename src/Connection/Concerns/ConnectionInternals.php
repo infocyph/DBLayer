@@ -93,6 +93,7 @@ trait ConnectionInternals
 
     /**
      * Get read PDO connection (for read/write splitting).
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function getReadPdo(): PDO
     {
@@ -240,6 +241,7 @@ trait ConnectionInternals
 
     /**
      * Apply best-effort read-only transaction mode for current transaction.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function applyReadOnlyTransactionMode(): void
     {
@@ -635,6 +637,7 @@ trait ConnectionInternals
 
     /**
      * Decide which connection to reconnect based on the PDO instance.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function handleReconnectForPdo(PDO $pdo): void
     {
@@ -928,6 +931,7 @@ trait ConnectionInternals
      * Resolve logical rate-limit identifier for this connection.
      *
      * @param array<string,mixed> $securityConfig
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function resolveRateLimitIdentifier(array $securityConfig): string
     {
@@ -998,6 +1002,7 @@ trait ConnectionInternals
      * @param array<int|string,mixed> $bindings
      * @param callable(PDO):TResult $operation
      * @return array{0:TResult,1:int|null}
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function runRetryableOperation(
         string $sql,
@@ -1046,6 +1051,7 @@ trait ConnectionInternals
      * Execute a prepared statement on a given PDO instance.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Throwable
      */
     private function runStatement(
         PDO $pdo,

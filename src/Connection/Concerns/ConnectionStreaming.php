@@ -82,6 +82,7 @@ trait ConnectionStreaming
      *
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function unbufferedStream(
         string $sql,
@@ -125,6 +126,9 @@ trait ConnectionStreaming
         };
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function assertStreamGeneration(int $reuseGeneration): void
     {
         if ($reuseGeneration !== $this->runtimeReuseGeneration) {
@@ -177,6 +181,9 @@ trait ConnectionStreaming
     /**
      * @param array<int|string,mixed> $bindings
      * @return array{0:PDO|null,1:bool}
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function declarePostgresStreamCursor(string $cursor, string $sql, array $bindings): array
     {
@@ -325,6 +332,7 @@ trait ConnectionStreaming
      * }|null $runwireBinding
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function postgresUnbufferedStream(
         string $sql,
@@ -429,6 +437,7 @@ trait ConnectionStreaming
     /**
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function streamFastGenerator(
         string $sql,
