@@ -2162,3 +2162,45 @@ it('preserves scalar fetch-mode semantics and releases the statement after the f
     expect($connection->scalar($sql, [1]))->toBeNull();
     $connection->setFetchMode(PDO::FETCH_ASSOC);
 })->with('dblayer_drivers');
+
+it('selects the scalar fetch strategy after execution observers have run', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $listener = static function (QueryExecuted $event) use ($connection): void {
+        if ($event->connection === $connection) {
+            $connection->setFetchMode(PDO::FETCH_KEY_PAIR);
+        }
+    };
+    Events::listen('db.query.executed', $listener);
+
+    try {
+        // KEY_PAIR is a fetchAll-only mode: the old scalar contract returns null
+        // when the keyed result contains no row at offset zero.
+        expect($connection->scalar('select 1 as lookup_id, 2 as lookup_value'))->toBeNull()
+            ->and($connection->getFetchMode())->toBe(PDO::FETCH_KEY_PAIR);
+    } finally {
+        Events::forget('db.query.executed', $listener);
+        $connection->setFetchMode(PDO::FETCH_ASSOC);
+    }
+    expect($connection->scalar('select 1'))->toBe(1);
+});
+
+it('retains a list result for native upsert returning with keyed PDO fetch modes', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $table = dblayerTable('returning_keyed');
+    $connection->statement(sprintf('create table %s (id integer primary key, value integer)', $table));
+    $connection->setFetchMode(PDO::FETCH_GROUP | PDO::FETCH_ASSOC);
+
+    try {
+        $rows = $connection->table($table)->upsertReturning(
+            [['id' => 7, 'value' => 12]],
+            ['id'],
+            ['value'],
+            ['id', 'value'],
+        );
+        expect($rows)->toBe([[['value' => 12]]]);
+    } finally {
+        $connection->setFetchMode(PDO::FETCH_ASSOC);
+    }
+});

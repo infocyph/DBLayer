@@ -30,14 +30,16 @@ trait ConnectionResultNormalization
             return $this->runWithRunwireBinding($binding, fn(): mixed => $this->scalar($sql, $bindings));
         }
 
-        if ($this->getDriverName() === 'mssql' || !in_array($this->fetchMode, [PDO::FETCH_ASSOC, PDO::FETCH_NUM, PDO::FETCH_BOTH], true)) {
-            $row = $this->select($sql, $bindings)[0] ?? null;
-        } else {
-            $this->assertExpectedQueryType($sql, QueryType::SELECT);
-            $statement = $this->executeKnownType($sql, $bindings, QueryType::SELECT);
+        $this->assertExpectedQueryType($sql, QueryType::SELECT);
+        $statement = $this->executeKnownType($sql, $bindings, QueryType::SELECT);
+        // Execution observers can change the fetch mode before the result is read.
+        $mode = $this->fetchMode;
 
+        if ($this->getDriverName() === 'mssql' || !in_array($mode, [PDO::FETCH_ASSOC, PDO::FETCH_NUM, PDO::FETCH_BOTH], true)) {
+            $row = $this->fetchAllRows($statement, $mode)[0] ?? null;
+        } else {
             try {
-                $row = $statement->fetch($this->fetchMode);
+                $row = $statement->fetch($mode);
             } catch (Throwable $failure) {
                 $this->closeFailedStatement($statement);
 

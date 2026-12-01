@@ -465,7 +465,7 @@ trait ExecutorInternals
             ),
         );
 
-        return $this->runCompiledObserved($compiled)->rows ?? [];
+        return array_values($this->runCompiledObserved($compiled)->rows ?? []);
     }
 
     /**
