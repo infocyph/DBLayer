@@ -210,3 +210,27 @@ it('preserves predicate snapshots and placeholder bindings when a payload is cop
         ->and($replacement->wheres[0]['values'])->toBe([])
         ->and($compiler->compile($replacement)->sql)->toContain('0 = 1');
 });
+
+it('rejects SQL expressions as structured mutation table and column identifiers', function (): void {
+    $compilers = [
+        new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler(),
+        new \Infocyph\DBLayer\Driver\PostgreSQL\PostgreSQLCompiler(),
+        new \Infocyph\DBLayer\Driver\MySQL\MySQLCompiler(),
+        new \Infocyph\DBLayer\Driver\MariaDB\MariaDBCompiler(),
+        new \Infocyph\DBLayer\Driver\SQLServer\SQLServerCompiler(),
+    ];
+    $payload = planV2QueryPayload();
+    foreach ($compilers as $compiler) {
+        expect(fn() => $compiler->compile($payload->with(['type' => QueryType::INSERT, 'insertRows' => [['lower(id)' => 1]]])))
+            ->toThrow(LogicException::class, 'plain qualified identifier')
+            ->and(fn() => $compiler->compile($payload->with(['type' => QueryType::UPDATE, 'updateValues' => ['id + 1' => 1]])))
+            ->toThrow(LogicException::class, 'plain qualified identifier')
+            ->and(fn() => $compiler->compile($payload->with(['type' => QueryType::INSERT, 'table' => 'users as u', 'insertRows' => [['id' => 1]]])))
+            ->toThrow(LogicException::class, 'plain qualified identifier');
+
+        $value = "x' OR 1=1 --";
+        $insert = $compiler->compile($payload->with(['type' => QueryType::INSERT, 'insertRows' => [['name' => $value]]]));
+        expect($insert->sql)->not->toContain($value)
+            ->and($insert->bindings)->toBe([$value]);
+    }
+});
