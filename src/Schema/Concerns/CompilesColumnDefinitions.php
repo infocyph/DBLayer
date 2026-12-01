@@ -9,6 +9,9 @@ use Infocyph\DBLayer\Schema\ColumnDefinition;
 
 trait CompilesColumnDefinitions
 {
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compile(ColumnDefinition $column): string
     {
         $this->validateAutoIncrement($column);
@@ -30,7 +33,10 @@ trait CompilesColumnDefinitions
             . ($column->primary && !$this->dialect->isSqlServer() ? ' PRIMARY KEY' : '');
     }
 
-    /** @return non-empty-list<string> */
+    /**
+     * @return non-empty-list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     public function compileChange(string $wrappedTable, ColumnDefinition $column): array
     {
         if ($this->dialect->isSqlite()) {

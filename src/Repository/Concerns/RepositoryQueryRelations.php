@@ -13,7 +13,11 @@ use InvalidArgumentException;
 
 trait RepositoryQueryRelations
 {
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public function whereDoesntHave(string $relation, ?callable $constraint = null): self
     {
         $definition = $this->directRelationDefinition($relation);
@@ -22,7 +26,11 @@ trait RepositoryQueryRelations
         return $this;
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public function whereHas(string $relation, ?callable $constraint = null): self
     {
         $definition = $this->directRelationDefinition($relation);
@@ -31,6 +39,9 @@ trait RepositoryQueryRelations
         return $this;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function whereRelation(
         string $relation,
         string $column,
@@ -68,6 +79,9 @@ trait RepositoryQueryRelations
         return $this;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function directRelationDefinition(string $name): RelationDefinition
     {
         if (str_contains($name, '.')) {
@@ -109,6 +123,7 @@ trait RepositoryQueryRelations
     /**
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
+     * @throws \InvalidArgumentException
      */
     private function loadRelations(array $rows): array
     {
@@ -134,6 +149,9 @@ trait RepositoryQueryRelations
      * @param list<array<string,mixed>> $rows
      * @param array<string,null|callable(QueryBuilder):void> $nested
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function projectNested(
         array $rows,
@@ -165,6 +183,9 @@ trait RepositoryQueryRelations
      * @param list<array<string,mixed>> $rows
      * @param array<string,null|callable(QueryBuilder):void> $nested
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function projectNestedMorphTo(
         array $rows,
@@ -203,7 +224,10 @@ trait RepositoryQueryRelations
         return $rows;
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     private function registerRelation(string $path, ?callable $constraint): void
     {
         $path = trim($path);
@@ -224,6 +248,9 @@ trait RepositoryQueryRelations
         $this->requestedRelations[$path] = $constraint;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function relationDefinition(string $name): RelationDefinition
     {
         $definition = $this->definition->relations[$name] ?? null;

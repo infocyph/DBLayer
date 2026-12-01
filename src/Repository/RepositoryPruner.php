@@ -29,6 +29,7 @@ final readonly class RepositoryPruner
      * Count rows matching a pruning scope.
      *
      * @param null|callable(RepositoryQuery):void $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function count(?callable $scope = null): int
     {
@@ -44,6 +45,10 @@ final readonly class RepositoryPruner
      * soft deletes. Set $force=true for permanent deletion.
      *
      * @param null|callable(RepositoryQuery):void $scope
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function prune(
         ?callable $scope = null,
@@ -98,7 +103,12 @@ final readonly class RepositoryPruner
         return $deleted;
     }
 
-    /** @param null|callable(RepositoryQuery):void $scope */
+    /**
+     * @param null|callable(RepositoryQuery):void $scope
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     private function query(?callable $scope): RepositoryQuery
     {
         $class = $this->repositoryClass;

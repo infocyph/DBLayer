@@ -13,6 +13,9 @@ final readonly class SchemaManager
 {
     private SchemaGrammar $grammar;
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function __construct(private Connection $connection)
     {
         $this->grammar = new SchemaGrammar($connection->getDriverName(), $connection->getTablePrefix());
@@ -197,7 +200,12 @@ final readonly class SchemaManager
         }
     }
 
-    /** @param list<string> $tables */
+    /**
+     * @param list<string> $tables
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     */
     private function invalidateTables(array $tables): void
     {
         $tags = array_map(

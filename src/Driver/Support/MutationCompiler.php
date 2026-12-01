@@ -15,6 +15,7 @@ final class MutationCompiler
      * @param list<array<string,mixed>> $rows
      * @param callable(string):string $wrapIdentifier
      * @return array{0:string,1:list<mixed>}
+     * @throws \LogicException
      */
     public static function compileInsert(
         string $table,
@@ -73,6 +74,7 @@ final class MutationCompiler
      * @param list<mixed> $whereBindings
      * @param callable(string):string $wrapIdentifier
      * @return array{0:string,1:list<mixed>}
+     * @throws \LogicException
      */
     public static function compileUpdate(
         string $table,

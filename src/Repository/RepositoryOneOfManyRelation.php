@@ -10,6 +10,9 @@ use InvalidArgumentException;
 /** Hydrate already-selected one-of-many winners through the related repository. */
 final readonly class RepositoryOneOfManyRelation
 {
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __construct(private int $batchSize = 500)
     {
         if ($batchSize < 1) {
@@ -21,6 +24,7 @@ final readonly class RepositoryOneOfManyRelation
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
+     * @throws \InvalidArgumentException
      */
     public function load(
         array $parents,
@@ -88,6 +92,9 @@ final readonly class RepositoryOneOfManyRelation
      * @param list<string> $internalColumns
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function winnerRows(
         string $related,

@@ -94,7 +94,10 @@ final class TableQueryRepository extends Repository
         return $affected;
     }
 
-    /** Delete all rows matching a repository-aware scope. */
+    /**
+     * Delete all rows matching a repository-aware scope.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function deleteWhere(?callable $scope = null): int
     {
         $context = ['soft' => $this->softDeletes];
@@ -165,7 +168,10 @@ final class TableQueryRepository extends Repository
         return $this->completeMutation($affected, 'afterRestore', 'restore', $context);
     }
 
-    /** Restore all matching soft-deleted rows. */
+    /**
+     * Restore all matching soft-deleted rows.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function restoreWhere(?callable $scope = null): int
     {
         if (!$this->softDeletes) {
@@ -289,6 +295,7 @@ final class TableQueryRepository extends Repository
      * Update all rows matching a repository-aware scope.
      *
      * @param array<string,mixed> $values
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function updateWhere(array $values, ?callable $scope = null): int
     {
@@ -412,6 +419,7 @@ final class TableQueryRepository extends Repository
     /**
      * @param array<string,mixed> $attributes
      * @param list<string> $allowed
+     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
      */
     private function assertAllowedAttributes(array $attributes, array $allowed, bool $creating): void
     {
@@ -430,6 +438,9 @@ final class TableQueryRepository extends Repository
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function builderWithoutSoftDeleteConstraint(): QueryBuilder
     {
         $withTrashed = $this->withTrashed;
@@ -456,6 +467,7 @@ final class TableQueryRepository extends Repository
     /**
      * @param array<array-key,mixed> $row
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
      */
     private function normalizeWriteRow(array $row): array
     {

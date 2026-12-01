@@ -33,6 +33,7 @@ final readonly class RepositoryRelationLoader
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
+     * @throws \InvalidArgumentException
      */
     public function load(
         array $parents,
@@ -74,6 +75,8 @@ final readonly class RepositoryRelationLoader
      * @param list<int|float|string|bool> $values
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function fetchByValues(
         array $values,
@@ -107,6 +110,7 @@ final readonly class RepositoryRelationLoader
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function fetchForClass(
         array $values,
@@ -156,6 +160,8 @@ final readonly class RepositoryRelationLoader
      * @param array<string,array<string,int|float|string|bool>> $groupedValues
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,array<string,array<string,mixed>>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function fetchMorphRows(
         array $groupedValues,
@@ -339,6 +345,7 @@ final readonly class RepositoryRelationLoader
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
+     * @throws \InvalidArgumentException
      */
     private function morphTo(
         array $parents,

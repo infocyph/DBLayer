@@ -11,7 +11,10 @@ use InvalidArgumentException;
 
 trait RepositoryQueryAggregates
 {
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \InvalidArgumentException
+     */
     public function withAggregate(
         string $relation,
         string $column,
@@ -99,6 +102,9 @@ trait RepositoryQueryAggregates
         return $function === 'count' ? $this->numericInt($value) : $value;
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function assertAggregateAlias(string $alias): void
     {
         if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $alias) !== 1) {
@@ -109,6 +115,7 @@ trait RepositoryQueryAggregates
     /**
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
+     * @throws \InvalidArgumentException
      */
     private function loadAggregates(array $rows): array
     {
@@ -143,7 +150,10 @@ trait RepositoryQueryAggregates
         return is_numeric($value) ? (int) $value : 0;
     }
 
-    /** @return array{0:string,1:?string} */
+    /**
+     * @return array{0:string,1:?string}
+     * @throws \InvalidArgumentException
+     */
     private function parseAggregateAlias(string $expression): array
     {
         $parts = preg_split('/\s+as\s+/i', trim($expression), 2);
