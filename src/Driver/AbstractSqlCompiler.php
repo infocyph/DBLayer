@@ -349,15 +349,6 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return array_key_exists($key, $data) ? $this->stringValue($data[$key], $default) : $default;
     }
 
-    /**
-     * @throws \LogicException
-     */
-    private function compileComparisonOperator(string $operator): string
-    {
-        return QueryPayload::comparisonOperator($operator)
-            ?? throw new LogicException('Unsupported structured comparison operator.');
-    }
-
     private function compileChildPayload(QueryPayload $payload): string
     {
         $logical = $this->logicalTables;
@@ -369,6 +360,15 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             $this->logicalTables = $logical;
             $this->virtualTables = $virtual;
         }
+    }
+
+    /**
+     * @throws \LogicException
+     */
+    private function compileComparisonOperator(string $operator): string
+    {
+        return QueryPayload::comparisonOperator($operator)
+            ?? throw new LogicException('Unsupported structured comparison operator.');
     }
 
     private function compilePayload(QueryPayload $payload): CompiledQuery

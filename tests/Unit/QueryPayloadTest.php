@@ -130,7 +130,7 @@ it('validates overridden payload components at the constructor boundary', functi
         ->and($updated->limit)->toBe(5);
 
     $with = new ReflectionMethod($payload, 'with');
-    expect(fn() => $with->invoke($payload, ['bindings' => ['named' => 1]]))
+    expect(fn(): mixed => $with->invoke($payload, ['bindings' => ['named' => 1]]))
         ->toThrow(LogicException::class, 'bindings must be a list');
 });
 

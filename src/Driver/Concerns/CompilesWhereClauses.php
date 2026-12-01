@@ -9,7 +9,10 @@ use LogicException;
 
 trait CompilesWhereClauses
 {
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     protected function compileWhereBasic(array $where): string
     {
         $column = $this->stringValue($where['column'] ?? null);
@@ -40,7 +43,10 @@ trait CompilesWhereClauses
         );
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     protected function compileWhereColumn(array $where): string
     {
         $first = $this->stringValue($where['first'] ?? null);
@@ -121,7 +127,10 @@ trait CompilesWhereClauses
         return implode(' ', $segments);
     }
 
-    /** @param array<string,mixed> $where */
+    /**
+     * @param array<string,mixed> $where
+     * @throws \LogicException
+     */
     private function compileWhereComponent(string $type, array $where): string
     {
         return match ($type) {

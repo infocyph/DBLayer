@@ -109,7 +109,10 @@ trait CompilesJoins
         return sprintf('%s JOIN %s%s', $type, $tableSql, $this->compileStructuredJoinCondition($join));
     }
 
-    /** @param array<string,mixed> $join */
+    /**
+     * @param array<string,mixed> $join
+     * @throws \LogicException
+     */
     private function compileStructuredJoinCondition(array $join): string
     {
         if (!isset($join['first'], $join['operator'], $join['second'])) {

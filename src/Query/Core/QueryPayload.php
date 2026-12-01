@@ -447,7 +447,9 @@ final readonly class QueryPayload
      */
     private static function normalizeMixedList(array $values): array
     {
-        self::assertList($values, 'bindings');
+        if (!array_is_list($values)) {
+            throw new LogicException('QueryPayload bindings must be a list.');
+        }
 
         return $values;
     }
