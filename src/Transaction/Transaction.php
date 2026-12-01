@@ -273,8 +273,8 @@ final class Transaction
             throw $failure;
         }
 
-        $message = $info[2] ?? null;
-        $failure = TransactionException::commitFailed(is_string($message) && $message !== '' ? $message : 'The PDO driver returned false.');
+        $message = is_string($info[2] ?? null) ? $info[2] : '';
+        $failure = TransactionException::commitFailed($message !== '' ? $message : 'The PDO driver returned false.');
         if ($this->isAmbiguousCommitState($info, '')) {
             $this->discardAmbiguousCommit();
         }
@@ -341,18 +341,16 @@ final class Transaction
      * SQLSTATE connection exceptions and unknown completion, plus native
      * connection-loss codes already recognized by the library.
      *
-     * @param array<int,mixed> $info
+     * @param array<array-key,mixed> $info
      */
     private function isAmbiguousCommitState(array $info, string $code): bool
     {
-        $state = $info[0] ?? $code;
-        if (is_string($state) && (str_starts_with($state, '08') || in_array($state, ['40003', '57P01', '57P02', '57P03'], true))) {
+        $state = is_string($info[0] ?? null) ? $info[0] : $code;
+        if (str_starts_with($state, '08') || in_array($state, ['40003', '57P01', '57P02', '57P03'], true)) {
             return true;
         }
 
-        $vendor = $info[1] ?? null;
-
-        return in_array($code, ['2006', '2013'], true) || in_array($vendor, [2006, 2013, '2006', '2013'], true);
+        return in_array($code, ['2006', '2013'], true) || in_array($info[1] ?? null, [2006, 2013, '2006', '2013'], true);
     }
 
     private function nativeErrorMessage(PDO $pdo, string $fallback): string
