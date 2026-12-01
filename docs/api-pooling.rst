@@ -40,6 +40,8 @@ or DI-owned runtimes because it returns an explicit ownership token.
 returns and rejects a ``Traversable`` result that would escape after release.
 For streams, cursors, lazy iteration, or another deferred connection-bound
 result, use ``checkout()`` and retain the lease until iteration completes.
+A callback failure remains primary if lease cleanup also fails; the cleanup
+failure is recorded in the database event diagnostics.
 
 ConnectionLease
 ---------------
@@ -51,7 +53,10 @@ ConnectionLease
 
 A lease represents exactly one checkout generation. Access after release,
 double release, stale release, and release through a bare connection while an
-active tokenized checkout exists are rejected.
+active tokenized checkout exists are rejected. The low-level pool also rejects
+manager-owned releases and duplicate idle releases. A failed release consumes
+the lease: do not continue using its connection. Direct low-level checkouts
+remain available for strictly scoped callers, not generation-safe ownership.
 
 Worker Lifecycle
 ----------------

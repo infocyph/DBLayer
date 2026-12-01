@@ -56,7 +56,7 @@ final class ConnectionLease
             throw ConnectionException::invalidConfiguration('Connection lease has already been released.');
         }
 
-        $this->manager->releaseLease($this->connection, $this->name, $this->token);
         $this->released = true;
+        $this->manager->releaseLease($this->connection, $this->name, $this->token);
     }
 }

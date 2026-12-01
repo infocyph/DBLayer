@@ -39,7 +39,7 @@ final class Pool
     ];
 
     /**
-     * Max number of active connections to probe per health-check run.
+     * Max number of idle connections to probe per health-check run.
      */
     private const int HEALTH_CHECK_BATCH_SIZE = 5;
 
@@ -53,12 +53,12 @@ final class Pool
     /**
      * Pool of known connections (active + idle).
      *
-     * @var array<string,array<int,array{connection:Connection,created_at:float}>>
+     * @var array<string,array<int,array{connection:Connection,created_at:float,owner:?PoolManager}>>
      */
     private array $connections = [];
 
     /**
-     * Rolling cursor used to probe active connections in batches.
+     * Rolling cursor used to probe idle connections in batches.
      */
     private int $healthCursor = 0;
 
@@ -195,34 +195,29 @@ final class Pool
 
     /**
      * Get a connection from the pool.
+     *
+     * The optional owner is reserved for PoolManager-mediated checkouts.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      */
-    public function getConnection(string $name = 'default'): Connection
+    public function getConnection(string $name = 'default', ?PoolManager $owner = null): Connection
     {
         if (!isset($this->configs[$name])) {
             throw ConnectionException::configNotFound($name);
         }
 
-        // Try to reuse an idle connection.
         $connection = $this->getIdleConnection($name);
         if ($connection !== null) {
             $this->stats['reused']++;
-
-            return $connection;
+        } elseif ($this->canCreateConnection() || $this->reclaimIdleConnection($name)) {
+            $connection = $this->createConnection($name);
+        } else {
+            throw ConnectionException::poolExhausted($this->poolConfig['max_connections']);
         }
 
-        // Check if we can create a new connection.
-        if ($this->canCreateConnection()) {
-            return $this->createConnection($name);
-        }
+        $this->connections[$name][spl_object_id($connection)]['owner'] = $owner;
 
-        if ($this->reclaimIdleConnection($name)) {
-            return $this->createConnection($name);
-        }
-
-        // Pool is exhausted.
-        throw ConnectionException::poolExhausted($this->poolConfig['max_connections']);
+        return $connection;
     }
 
     /**
@@ -262,7 +257,7 @@ final class Pool
     }
 
     /**
-     * Perform health check on all connections.
+     * Perform health checks on idle connections.
      *
      * Uses Connection::isHealthy(), which delegates to HealthCheck when attached.
      */
@@ -292,14 +287,24 @@ final class Pool
 
     /**
      * Release a connection back to the pool.
+     *
+     * The optional owner is reserved for PoolManager-mediated releases.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    public function releaseConnection(string $name, Connection $connection): void
+    public function releaseConnection(string $name, Connection $connection, ?PoolManager $owner = null): void
     {
         $connectionId = spl_object_id($connection);
 
         if (!isset($this->connections[$name][$connectionId])) {
             throw ConnectionException::invalidConfiguration('Cannot release a foreign connection into the pool.');
+        }
+
+        if (isset($this->idle[$name][$connectionId])) {
+            throw ConnectionException::invalidConfiguration('Cannot release an already idle connection.');
+        }
+
+        if ($this->connections[$name][$connectionId]['owner'] !== $owner) {
+            throw ConnectionException::invalidConfiguration('Cannot release a connection owned by another checkout API.');
         }
 
         if (!$connection->resetRuntimeStateForReuse()) {
@@ -325,7 +330,8 @@ final class Pool
             return;
         }
 
-        // Add to idle pool.
+        // Release manager ownership before exposing the wrapper for checkout.
+        $this->connections[$name][$connectionId]['owner'] = null;
         $this->idle[$name] ??= [];
 
         $this->idle[$name][$connectionId] = [
@@ -502,6 +508,7 @@ final class Pool
         $this->connections[$name][$connectionId] = [
             'connection' => $connection,
             'created_at' => microtime(true),
+            'owner' => null,
         ];
 
         $this->stats['created']++;
@@ -567,10 +574,21 @@ final class Pool
         for ($i = 0; $i < $batchSize; $i++) {
             $index = ($this->healthCursor + $i) % $total;
             $item = $candidates[$index];
+            $name = $item['name'];
+            $connection = $item['connection'];
+            $id = spl_object_id($connection);
+            $idle = $this->idle[$name][$id] ?? null;
+            if ($idle === null) {
+                continue;
+            }
 
-            if (!$item['connection']->isHealthy()) {
-                $this->removeConnection($item['name'], $item['connection']);
+            // Reserve the wrapper during a potentially interleaved native probe.
+            unset($this->idle[$name][$id]);
+            if (!$connection->isHealthy()) {
+                $this->removeConnection($name, $connection);
                 $this->stats['health_failures']++;
+            } elseif (isset($this->connections[$name][$id])) {
+                $this->idle[$name][$id] = $idle;
             }
         }
 

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Connection;
 
+use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
+use Throwable;
 
 /**
  * DI-friendly facade over the low-level Pool.
@@ -41,7 +43,7 @@ final class PoolManager
      */
     public function checkout(string $name = 'default'): ConnectionLease
     {
-        $connection = $this->pool->getConnection($name);
+        $connection = $this->pool->getConnection($name, $this);
         $id = spl_object_id($connection);
 
         if (isset($this->activeLeases[$id]) || isset($this->connectionNames[$id])) {
@@ -69,7 +71,7 @@ final class PoolManager
      */
     public function get(string $name = 'default'): Connection
     {
-        $connection = $this->pool->getConnection($name);
+        $connection = $this->pool->getConnection($name, $this);
         $id = spl_object_id($connection);
 
         if (isset($this->activeLeases[$id]) || isset($this->connectionNames[$id])) {
@@ -116,7 +118,7 @@ final class PoolManager
         }
 
         unset($this->connectionNames[$id]);
-        $this->pool->releaseConnection($ownedName, $connection);
+        $this->pool->releaseConnection($ownedName, $connection, $this);
     }
 
     /**
@@ -137,7 +139,7 @@ final class PoolManager
         }
 
         unset($this->activeLeases[$id]);
-        $this->pool->releaseConnection($name, $connection);
+        $this->pool->releaseConnection($name, $connection, $this);
     }
 
     /**
@@ -148,6 +150,7 @@ final class PoolManager
      * @return T
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws Throwable
      */
     public function using(string $name, callable $callback): mixed
     {
@@ -161,11 +164,19 @@ final class PoolManager
                     'Lazy results cannot escape PoolManager::using(); use an explicit connection lease for iterator lifetime.',
                 );
             }
+        } catch (Throwable $failure) {
+            try {
+                $lease->release();
+            } catch (Throwable $cleanupFailure) {
+                Events::reportDiagnostic('db.pool.release', $cleanupFailure);
+            }
 
-            return $result;
-        } finally {
-            $lease->release();
+            throw $failure;
         }
+
+        $lease->release();
+
+        return $result;
     }
 
     /**

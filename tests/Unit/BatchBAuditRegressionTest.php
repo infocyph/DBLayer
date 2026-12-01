@@ -206,3 +206,51 @@ it('drops only DBLayer-owned private result caches during runtime reset', functi
     expect($connection->resetRuntimeStateForReuse())->toBeTrue()
         ->and($connection->queryCache())->toBe($shared);
 });
+
+it('rejects bypassing a manager checkout through the low-level pool and duplicate idle release', function (): void {
+    $pool = new Pool(['min_connections' => 0, 'max_connections' => 1]);
+    $pool->addConfig('main', ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']));
+    $manager = new PoolManager($pool);
+    $other = new PoolManager($pool);
+    $lease = $manager->checkout('main');
+    $connection = $lease->connection();
+
+    expect(fn() => $pool->releaseConnection('main', $connection))->toThrow(ConnectionException::class, 'another checkout API')
+        ->and(fn() => $other->release($connection))->toThrow(ConnectionException::class)
+        ->and(fn() => $other->checkout('main'))->toThrow(ConnectionException::class)
+        ->and($pool->getStats()['active_connections'])->toBe(1);
+    $lease->release();
+
+    expect(fn() => $pool->releaseConnection('main', $connection))->toThrow(ConnectionException::class, 'already idle');
+    $legacy = $manager->get('main');
+    expect($legacy)->toBe($connection)
+        ->and(fn() => $pool->releaseConnection('main', $legacy))->toThrow(ConnectionException::class, 'another checkout API');
+    $manager->release($legacy);
+
+    $direct = $pool->getConnection('main');
+    expect($direct)->toBe($connection);
+    $pool->releaseConnection('main', $direct);
+    expect($pool->getStats()['idle_connections'])->toBe(1);
+});
+
+it('invalidates a failed lease release and retains the primary scoped callback error', function (): void {
+    $pool = new Pool(['min_connections' => 0, 'max_connections' => 1]);
+    $pool->addConfig('main', ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']));
+    $manager = new PoolManager($pool);
+    $lease = $manager->checkout('main');
+    $pool->closeAll();
+
+    expect(fn() => $lease->release())->toThrow(ConnectionException::class, 'foreign connection')
+        ->and($lease->isReleased())->toBeTrue()
+        ->and(fn() => $lease->connection())->toThrow(ConnectionException::class);
+
+    expect(fn() => $manager->using('main', static function () use ($pool): never {
+        $pool->closeAll();
+
+        throw new LogicException('primary callback failure');
+    }))->toThrow(LogicException::class, 'primary callback failure');
+
+    $next = $manager->checkout('main');
+    expect($next->connection()->scalar('select 42'))->toBe(42);
+    $next->release();
+});

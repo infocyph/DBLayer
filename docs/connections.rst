@@ -380,7 +380,10 @@ with the same tokenized ownership semantics:
 ``PoolManager::get()``/``release()`` remain convenience APIs for strictly scoped
 legacy callers. Prefer ``checkout()`` for persistent or interleaved execution
 models because a bare ``Connection`` reference does not itself express checkout
-generation ownership.
+generation ownership. Do not return a manager-owned connection through the
+low-level pool API; it now rejects that ownership mismatch. A lease is consumed
+even if its release fails. Callback-scoped cleanup preserves the original
+callback exception.
 
 Runwire Runtime Composition
 ---------------------------
