@@ -40,6 +40,7 @@ as lookup pages after reading the guides.
    installation
    quickstart
    upgrade-6.0
+   upgrade-production-remediation
    architecture
 
 .. toctree::

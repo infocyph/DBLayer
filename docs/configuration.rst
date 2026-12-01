@@ -52,7 +52,7 @@ MySQL/MariaDB     ``host``, ``port``, ``username``, ``password``, ``charset``,
                   ``collation``, ``unix_socket``, ``ssl_ca``, ``ssl_cert``,
                   ``ssl_key``, ``ssl_verify_server_cert``
 PostgreSQL        ``host``, ``port``, ``username``, ``password``, ``charset``,
-                  ``schema``, ``sslmode``
+                  ``schema``, ``schema_startup``, ``sslmode``
 SQL Server        ``host``, ``port``, ``username``, ``password``, ``encrypt``,
                   ``trust_server_certificate``, ``application_intent``
 SQLite            ``database``; network, credential, charset, collation,

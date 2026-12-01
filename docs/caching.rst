@@ -133,7 +133,11 @@ physical replica indexes.
 Use ``cache_scope`` when result visibility depends on application/session state
 such as RLS or role/tenant policy that is not otherwise represented by the
 connection identity. Changing this scope intentionally produces a cold cache
-boundary.
+boundary. With PostgreSQL ``schema_startup=false``, DBLayer does not discover
+an arbitrary server-managed search path on every query. Qualify non-public
+table names, and configure ``cache_scope`` and, where deployments must not
+share invalidation tags, ``cache_dependency_scope``. Do not reuse a cache
+identity after changing a role or its effective search path.
 
 When multiple independent database deployments deliberately share the same
 CacheLayer backend, give those deployments distinct CacheLayer namespaces and/or

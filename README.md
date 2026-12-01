@@ -61,6 +61,8 @@ generator to the normal query path.
 composer require infocyph/dblayer
 ```
 
+For changes relative to DBLayer 6.1.4, see the [production remediation migration guide](docs/upgrade-production-remediation.rst).
+
 ## Quick Start
 
 ### Basic Configuration
@@ -104,7 +106,7 @@ with the wrong driver throws instead of being silently ignored.
 | --- | --- |
 | All drivers | `database`, `prefix`, `options`, `timeout`, `persistent`, `write`, `read`, replica selection/timing, statement caching, query comments, `sticky`, and SQL `security` |
 | MySQL/MariaDB | `host`, `port`, `username`, `password`, `charset`, `collation`, `unix_socket`, `ssl_ca`, `ssl_cert`, `ssl_key`, `ssl_verify_server_cert` |
-| PostgreSQL | `host`, `port`, `username`, `password`, `charset`, `schema`, `sslmode` |
+| PostgreSQL | `host`, `port`, `username`, `password`, `charset`, `schema`, `schema_startup`, `sslmode` |
 | Microsoft SQL Server | `host`, `port`, `username`, `password`, `encrypt`, `trust_server_certificate`, `application_intent` |
 | SQLite | `database`; network, credential, schema, charset, collation, and TLS settings are rejected |
 
@@ -116,7 +118,9 @@ set `security.require_tls=true` when encryption is mandatory.
 PostgreSQL `charset`, `schema`, `timeout`, and `sslmode` are written into the
 libpq DSN as `client_encoding`, startup `search_path`, `connect_timeout`, and
 `sslmode`. Supported SSL modes are `disable`, `allow`, `prefer`, `require`,
-`verify-ca`, and `verify-full`.
+`verify-ca`, and `verify-full`. For PgBouncer deployments that reject startup
+schema options, set `schema_startup=false` with the default `public` schema and a
+trusted server-managed search path; qualify tenant table names explicitly.
 
 SQL Server uses Microsoft's PDO_SQLSRV driver. `encrypt`,
 `trust_server_certificate`, and `application_intent` are translated into its

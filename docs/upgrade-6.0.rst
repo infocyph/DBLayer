@@ -6,7 +6,8 @@ transactions, lazy resource ownership, and persistent runtimes. It also raises
 the direct dependency floors to ArrayKit ``^5.3`` and CacheLayer ``^4.0``.
 
 This guide records the original 6.0 migration. For the current dependency
-floors and Runwire 3.0 integration, see :doc:`installation`. Existing hosts
+floors and current Runwire integration, see :doc:`installation` and
+:doc:`upgrade-production-remediation`. Existing hosts
 upgrading from Runwire 2.1 should upgrade their host runtime alongside the
 optional integration dependencies.
 

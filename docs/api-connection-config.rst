@@ -69,8 +69,8 @@ Driver Settings
 
 - MySQL/MariaDB: ``host``, ``port``, credentials, ``charset``, ``collation``,
   ``unix_socket``, and MySQL TLS keys.
-- PostgreSQL: ``host``, ``port``, credentials, ``charset``, ``schema``, and
-  ``sslmode``.
+- PostgreSQL: ``host``, ``port``, credentials, ``charset``, ``schema``,
+  ``schema_startup``, and ``sslmode``.
 - Microsoft SQL Server: ``host``, ``port``, credentials, ``encrypt``,
   ``trust_server_certificate``, and ``application_intent``. The common
   ``timeout`` key becomes ``LoginTimeout`` in the DSN; ``login_timeout`` is not
