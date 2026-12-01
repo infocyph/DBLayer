@@ -292,3 +292,18 @@ it('reserves an idle connection during an interleaved health probe', function ()
     $connection->disconnect();
     $next->release();
 });
+
+it('keeps nontransactional reads free of transaction manager allocation', function (): void {
+    $connection = dblayerBatchBConnection(['statement_cache_enabled' => true]);
+    $manager = new ReflectionProperty($connection, 'transactionManager');
+
+    expect($connection->transactionLevel())->toBe(0)
+        ->and($connection->transactionStats())->toBe([])
+        ->and($connection->scalar('select 1'))->toBe(1)
+        ->and($connection->scalar('select 1'))->toBe(1)
+        ->and($manager->getValue($connection))->toBeNull();
+
+    expect($connection->transaction(static fn(Connection $active): Connection => $active))->toBe($connection)
+        ->and($connection->transactionLevel())->toBe(0)
+        ->and($connection->transactionStats()['committed'] ?? null)->toBe(1);
+});

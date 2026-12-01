@@ -2122,3 +2122,19 @@ it('enables hardened defaults through facade helper', function (): void {
     expect(DB::connection('hardened_mysql')->getConfig()->securityConfig()['require_tls'] ?? null)
         ->toBeTrue();
 });
+
+it('records successful and failed profiler-only queries without a facade query log', function (): void {
+    $name = 'regression_profiler_only';
+    dblayerAddConnectionForDriver('sqlite', $name);
+    DB::disableQueryLog();
+    DB::enableProfiler();
+
+    try {
+        expect(DB::scalar('select 1', [], $name))->toBe(1);
+        expect(fn() => DB::select('select * from missing_profiler_only_table', [], $name))->toThrow(ConnectionException::class);
+        expect(DB::profiler()->profiles())->toHaveCount(2)
+            ->and(DB::getQueryLog())->toBe([]);
+    } finally {
+        DB::disableProfiler();
+    }
+});

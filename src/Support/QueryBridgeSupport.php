@@ -74,13 +74,16 @@ final class QueryBridgeSupport
             return;
         }
 
-        $payload = self::basePayload(
-            $event->sql,
-            $event->bindings,
-            $event->time,
-            $event->connection,
-            $connections,
-        ) + ['rows' => $event->rowsAffected];
+        $payload = null;
+        if ($loggingQueries || $listeners !== []) {
+            $payload = self::basePayload(
+                $event->sql,
+                $event->bindings,
+                $event->time,
+                $event->connection,
+                $connections,
+            ) + ['rows' => $event->rowsAffected];
+        }
 
         if ($profilerEnabled) {
             $profiler->record($event->sql, $event->bindings, $event->time);
@@ -90,7 +93,9 @@ final class QueryBridgeSupport
             $logger->query($event->sql, $event->bindings, $event->time);
         }
 
-        self::dispatchPayload($listeners, $loggingQueries, $appendQueryLog, $payload);
+        if ($payload !== null) {
+            self::dispatchPayload($listeners, $loggingQueries, $appendQueryLog, $payload);
+        }
     }
 
     /**

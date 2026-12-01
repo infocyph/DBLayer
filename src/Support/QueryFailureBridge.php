@@ -50,9 +50,9 @@ final class QueryFailureBridge
             );
         }
 
-        $payload = self::payload($event, $connections);
-
-        QueryBridgeSupport::dispatchPayload($listeners, $loggingQueries, $appendQueryLog, $payload);
+        if ($loggingQueries || $listeners !== []) {
+            QueryBridgeSupport::dispatchPayload($listeners, $loggingQueries, $appendQueryLog, self::payload($event, $connections));
+        }
     }
 
     /**
