@@ -82,6 +82,7 @@ final readonly class RepositoryRelationLoader
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function fetchByValues(
         array $values,
@@ -118,6 +119,8 @@ final readonly class RepositoryRelationLoader
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function fetchForClass(
         array $values,
@@ -171,6 +174,7 @@ final readonly class RepositoryRelationLoader
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function fetchMorphRows(
         array $groupedValues,

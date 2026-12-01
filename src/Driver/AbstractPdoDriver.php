@@ -246,6 +246,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      *
      * @param array<string,mixed> $config
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     #[\Override]
     public function validateConfig(array $config): void
@@ -545,6 +546,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @param list<string> $required
      * @param list<string> $requiredAny
      * @param list<string> $optionalStrings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function validateNetworkConfig(
         array $config,

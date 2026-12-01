@@ -93,6 +93,7 @@ final class MigrationRunner
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function pretend(): array
     {
@@ -217,6 +218,7 @@ final class MigrationRunner
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function status(): array
     {
@@ -268,6 +270,7 @@ final class MigrationRunner
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function applyPending(?LockHandle $handle, bool $step = false): array
     {

@@ -32,6 +32,11 @@ final class SQLiteMonitor extends AbstractDatabaseMonitor
         return [];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
+
     #[\Override]
     public function maintenance(): array
     {

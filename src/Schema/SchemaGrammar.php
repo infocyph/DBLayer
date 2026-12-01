@@ -208,7 +208,10 @@ final readonly class SchemaGrammar
         return $statements;
     }
 
-    /** @param list<string> $columns */
+    /**
+     * @param list<string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
     private function compileCreateIndex(string $table, array $columns, bool $unique, ?string $name): string
     {
         $resolvedName = $name ?? $this->defaultIndexName($table, $columns, $unique ? 'unique' : 'index');
@@ -216,15 +219,27 @@ final readonly class SchemaGrammar
         return sprintf('CREATE %sINDEX %s ON %s (%s)', $unique ? 'UNIQUE ' : '', $this->wrap($resolvedName), $this->wrapTable($table), $this->wrapList($columns));
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
+
     private function compileDropForeign(string $table, string $name): string
     {
         return $this->dialect->compileDropForeign($this->physicalTable($table), $name);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
+
     private function compileDropIndex(string $table, string $name): string
     {
         return $this->dialect->compileDropIndex($this->physicalTable($table), $name);
     }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
 
     private function compileDropPrimary(string $table, ?string $name): string
     {
@@ -265,6 +280,10 @@ final readonly class SchemaGrammar
 
         return sprintf('%sPRIMARY KEY (%s)', $prefix, $this->wrapList($columns));
     }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
 
     private function compileRenameIndex(string $table, string $from, string $to): string
     {
@@ -334,6 +353,10 @@ final readonly class SchemaGrammar
     {
         return implode(', ', array_map($this->wrap(...), $identifiers));
     }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
 
     private function wrapTable(string $table): string
     {

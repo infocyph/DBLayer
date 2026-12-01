@@ -45,6 +45,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
     /**
      * @param array<string,mixed> $config
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     #[\Override]
     public function validateConfig(array $config): void

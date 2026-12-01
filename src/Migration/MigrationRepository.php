@@ -65,6 +65,9 @@ final readonly class MigrationRepository
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function applied(): array
     {

@@ -318,6 +318,8 @@ final readonly class RepositoryOneOfManySelector
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function selectThrough(RelationDefinition $definition, ?array $parentValues): array
     {
