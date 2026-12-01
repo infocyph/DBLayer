@@ -41,6 +41,7 @@ final class TransactionManager
 
     /**
      * Begin a transaction on a specific connection.
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      */
     public function begin(Connection $connection): void
     {

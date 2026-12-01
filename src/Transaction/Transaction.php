@@ -55,6 +55,7 @@ final class Transaction
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function begin(): void
     {
@@ -243,6 +244,9 @@ final class Transaction
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function causedByRetryableTransactionError(Throwable $e): bool
     {
         return DriverProfile::causedByRetryableTransactionError($this->connection->getDriverName(), $e);
@@ -250,6 +254,7 @@ final class Transaction
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function createSavepoint(int $level): void
     {
@@ -308,6 +313,7 @@ final class Transaction
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function releaseSavepoint(int $level): void
     {
@@ -322,6 +328,7 @@ final class Transaction
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function rollbackToSavepoint(int $level): void
     {

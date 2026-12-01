@@ -141,7 +141,10 @@ final class ConnectionConfig
         return (!is_int($v) && !is_numeric($v)) ? 160 : max(32, (int) $v);
     }
 
-    /** @return array<string,mixed> */
+    /**
+     * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function getReadConfig(): array
     {
         return $this->getReadConfigs()[0] ?? [];
@@ -177,7 +180,10 @@ final class ConnectionConfig
         return is_string($strategy) ? $strategy : 'random';
     }
 
-    /** @return array<string,mixed> */
+    /**
+     * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function getWriteConfig(): array
     {
         return $this->getWriteConfigs()[0] ?? [];
@@ -192,11 +198,17 @@ final class ConnectionConfig
         return $this->resolveReplicaConfigs('write');
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function hasReadConfig(): bool
     {
         return $this->getReadConfigs() !== [];
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function hasWriteConfig(): bool
     {
         return $this->getWriteConfigs() !== [];

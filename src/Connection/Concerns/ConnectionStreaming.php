@@ -228,6 +228,9 @@ trait ConnectionStreaming
      *   request:?\Infocyph\Runwire\RequestContext,
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     private function fetchStreamRow(
         PDOStatement $statement,
@@ -270,6 +273,8 @@ trait ConnectionStreaming
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     private function mysqlUnbufferedStream(
         string $sql,
@@ -314,6 +319,11 @@ trait ConnectionStreaming
      *   request:?\Infocyph\Runwire\RequestContext,
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function openStreamStatement(string $sql, array $bindings, ?array $runwireBinding): PDOStatement
     {
@@ -336,6 +346,8 @@ trait ConnectionStreaming
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     private function postgresUnbufferedStream(
         string $sql,
@@ -441,6 +453,8 @@ trait ConnectionStreaming
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function streamFastGenerator(
         string $sql,

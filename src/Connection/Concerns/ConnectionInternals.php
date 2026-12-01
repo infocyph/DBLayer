@@ -46,6 +46,8 @@ trait ConnectionInternals
      *
      * @internal Used by DBLayer-owned higher-level execution paths.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function assertQueryCheckpoint(float $startedAt): void
     {
@@ -319,6 +321,7 @@ trait ConnectionInternals
     /**
      * Establish write database connection via the driver.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function connect(): void
     {
@@ -344,6 +347,7 @@ trait ConnectionInternals
 
     /**
      * Establish read replica connection via the driver.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function connectRead(): void
     {
@@ -398,6 +402,7 @@ trait ConnectionInternals
      *
      * @param array<string,mixed> $readConfig
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function createReadReplicaPdo(array $readConfig): PDO
     {
@@ -785,6 +790,7 @@ trait ConnectionInternals
      *
      * @param array<int|string,mixed> $bindings
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function prepareSqlForExecution(
         string $sql,
@@ -988,6 +994,7 @@ trait ConnectionInternals
     /**
      * Resolve effective write connection config with optional write overrides.
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function resolveWriteConnectionConfig(): ConnectionConfig
     {

@@ -349,6 +349,8 @@ final class Connection
     /**
      * Begin a managed transaction (supports nesting/savepoints).
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function begin(): void
     {
@@ -375,6 +377,7 @@ final class Connection
 
     /**
      * Begin a managed transaction using the familiar PDO-style name.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function beginTransaction(): bool
     {
@@ -403,6 +406,7 @@ final class Connection
 
     /**
      * Commit the current managed transaction.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function commit(): bool
     {
@@ -425,6 +429,8 @@ final class Connection
     /**
      * Commit transaction using the transaction manager.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     public function commitTransaction(): void
     {
@@ -443,6 +449,9 @@ final class Connection
      *
      * @param array<int|string,mixed> $bindings
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function delete(string $sql, array $bindings = []): int
     {
@@ -680,6 +689,9 @@ final class Connection
      *
      * @param array<int|string,mixed> $bindings
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function insert(string $sql, array $bindings = []): bool
     {
@@ -856,6 +868,10 @@ final class Connection
      *
      * @param callable(self):mixed $callback
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function readOnlyTransaction(callable $callback, int $attempts = 1): mixed
     {
@@ -988,6 +1004,10 @@ final class Connection
      * centralized execution path for security checks, retry policy, lifecycle
      * events, telemetry/performance tracking, and pretend mode behavior.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function runCompiled(CompiledQuery $query): DriverResult
     {
@@ -1080,6 +1100,7 @@ final class Connection
      *
      * @param array<int|string,mixed> $bindings
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function scalar(string $sql, array $bindings = []): mixed
     {
@@ -1099,6 +1120,10 @@ final class Connection
      * @return array<int,array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function select(string $sql, array $bindings = []): array
     {
@@ -1122,6 +1147,10 @@ final class Connection
      * @param array<int|string,mixed> $bindings
      * @return list<list<array<string,mixed>>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function selectResultSets(string $sql, array $bindings = []): array
     {
@@ -1158,6 +1187,7 @@ final class Connection
     /**
      * Set database name (returns self for chaining).
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function setDatabaseName(string $database): self
     {
@@ -1235,6 +1265,9 @@ final class Connection
      * Execute a general statement (INSERT, UPDATE, DELETE, DDL).
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function statement(string $sql, array $bindings = []): bool
     {
@@ -1383,6 +1416,9 @@ final class Connection
      *
      * @param array<int|string,mixed> $bindings
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function update(string $sql, array $bindings = []): int
     {
@@ -1485,6 +1521,7 @@ final class Connection
      *
      * @param array<int|string,mixed> $bindings
      * @return Generator<mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function yieldRows(string $sql, array $bindings = [], ?int $fetchMode = null): Generator
     {
@@ -1701,6 +1738,9 @@ final class Connection
     /**
      * @param array<int|string,mixed> $bindings
      * @return array<int,array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function fetchAllFromKnownTypeStatement(
         string $sql,
@@ -1736,6 +1776,9 @@ final class Connection
     /**
      * @param array<int|string,mixed> $bindings
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function recoverFromExecutionFailure(
         PDOException $exception,
