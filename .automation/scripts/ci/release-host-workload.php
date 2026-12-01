@@ -17,7 +17,10 @@ final class ReleaseHostWorkload
     /** @var list<int> */
     private array $concurrencies;
 
-    /** @param list<int|string> $concurrencies */
+    /**
+     * @param list<int|string> $concurrencies
+     * @throws InvalidArgumentException
+     */
     public function __construct(
         private readonly string $project,
         private readonly string $output,
@@ -35,6 +38,12 @@ final class ReleaseHostWorkload
         $this->concurrencies = array_values(array_unique(array_map('intval', $concurrencies)));
     }
 
+    /**
+     * @throws RuntimeException
+     * @throws InvalidArgumentException
+     * @throws JsonException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function run(): void
     {
         $autoload = $this->project . '/vendor/autoload.php';
@@ -83,7 +92,11 @@ final class ReleaseHostWorkload
         }
     }
 
-    /** @return array<string,string> */
+    /**
+     * @return array<string,string>
+     * @throws RuntimeException
+     * @throws JsonException
+     */
     private function environment(): array
     {
         $extensions = [];
@@ -130,6 +143,10 @@ final class ReleaseHostWorkload
         ]), $name);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws RuntimeException
+     */
     private function executeRequest(
         Connection $connection,
         int $worker,
@@ -193,6 +210,9 @@ final class ReleaseHostWorkload
         }
     }
 
+    /**
+     * @throws RuntimeException
+     */
     private function verifyStream(Connection $connection, int $id): void
     {
         $streamed = 0;
@@ -286,6 +306,9 @@ final class ReleaseHostWorkload
         return $sorted[$index];
     }
 
+    /**
+     * @throws RuntimeException
+     */
     private function resetDataset(): void
     {
         $connection = $this->connection('release-host-setup');
@@ -320,6 +343,10 @@ final class ReleaseHostWorkload
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws RuntimeException
+     */
     private function warmUp(int $concurrency): void
     {
         if ($this->warmupSeconds <= 0.0) {
@@ -352,7 +379,11 @@ final class ReleaseHostWorkload
         }
     }
 
-    /** @return array<string,mixed> */
+    /**
+     * @return array<string,mixed>
+     * @throws RuntimeException
+     * @throws JsonException
+     */
     private function runTrial(int $concurrency, int $trial): array
     {
         $directory = sys_get_temp_dir() . '/dblayer-release-host-' . ReleaseHostResources::pid() . '-' . $concurrency . '-' . $trial;
@@ -402,7 +433,11 @@ final class ReleaseHostWorkload
         return $result;
     }
 
-    /** @return WorkerResult */
+    /**
+     * @return WorkerResult
+     * @throws RuntimeException
+     * @throws JsonException
+     */
     private function readWorkerResult(string $file): array
     {
         $contents = file_get_contents($file);
@@ -438,6 +473,9 @@ final class ReleaseHostWorkload
         ];
     }
 
+    /**
+     * @throws RuntimeException
+     */
     private function nonNegativeNumber(mixed $value, string $error): float
     {
         if ((!is_float($value) && !is_int($value)) || !is_finite((float) $value) || $value < 0.0) {
@@ -448,6 +486,7 @@ final class ReleaseHostWorkload
     }
 
     /** @param list<mixed> $values
+     * @throws RuntimeException
      * @return list<float> */
     private function validateLatencies(array $values): array
     {
@@ -509,6 +548,7 @@ final class ReleaseHostWorkload
 }
 
 /** @param array<array-key,mixed> $options
+ * @throws InvalidArgumentException
  * @return non-empty-string */
 function releaseHostRequiredOption(array $options, string $key): string
 {
@@ -522,7 +562,10 @@ function releaseHostRequiredOption(array $options, string $key): string
     return $value;
 }
 
-/** @param array<array-key,mixed> $options */
+/**
+ * @param array<array-key,mixed> $options
+ * @throws InvalidArgumentException
+ */
 function releaseHostNumericOption(array $options, string $key, int|float $default): int|float
 {
     if (!array_key_exists($key, $options)) {

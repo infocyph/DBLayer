@@ -37,6 +37,9 @@ final class ReleaseRunwireSoak
 
     private int $startedNanoseconds = 0;
 
+    /**
+     * @throws InvalidArgumentException
+     */
     public function __construct(
         private readonly string $project,
         private readonly string $output,
@@ -53,6 +56,16 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws RuntimeException
+     * @throws JsonException
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     * @throws \Infocyph\Runwire\Coroutine\Exception\CoroutineOverflowException
+     * @throws \Infocyph\Runwire\Coroutine\Exception\CoroutineDeadlockException
+     * @throws OverflowException
+     * @throws Throwable
+     */
     public function run(): void
     {
         $autoload = $this->project . '/vendor/autoload.php';
@@ -189,6 +202,12 @@ final class ReleaseRunwireSoak
      *   idle_connections_after:int,
      *   total_connections_after:int
      * }
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     * @throws \Infocyph\Runwire\Coroutine\Exception\CoroutineOverflowException
+     * @throws \Infocyph\Runwire\Coroutine\Exception\CoroutineDeadlockException
+     * @throws OverflowException
+     * @throws Throwable
      */
     private function runPhase(int $generation, int $requestCount, int $offset): array
     {
@@ -267,6 +286,9 @@ final class ReleaseRunwireSoak
 
     /**
      * @return array{completed_requests:int,retry_recovery_verified:bool,maximum_lifetime_verified:bool,successful_requests:int,expected_cancellations:int,iterator_fences:int,unexpected_errors:int}
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     * @throws Throwable
      */
     private function runPhaseLoad(
         CoroutineScope $scope,
@@ -300,7 +322,11 @@ final class ReleaseRunwireSoak
         return $counts;
     }
 
-    /** @return array{successful_requests:int,expected_cancellations:int,unexpected_errors:int} */
+    /**
+     * @return array{successful_requests:int,expected_cancellations:int,unexpected_errors:int}
+     * @throws LogicException
+     * @throws Throwable
+     */
     private function runBatch(
         CoroutineScope $scope,
         PoolManager $manager,
@@ -333,6 +359,10 @@ final class ReleaseRunwireSoak
         return $counts;
     }
 
+    /**
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     */
     private function runRequest(
         PoolManager $manager,
         RuntimeContext $runtime,
@@ -383,6 +413,12 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws LogicException
+     * @throws Throwable
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws RuntimeException
+     */
     private function executeTenantRequest(
         ConnectionLease $lease,
         CoroutineScope $scope,
@@ -416,6 +452,10 @@ final class ReleaseRunwireSoak
         return $lease->connection()->scalar('select count(*) from release_soak_items where id between ? and ?', [1, 256]);
     }
 
+    /**
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     */
     private function verifyIteratorFence(
         PoolManager $manager,
         RuntimeContext $runtime,
@@ -471,6 +511,11 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     * @throws Throwable
+     */
     private function verifyMaximumLifetime(CoroutineScope $scope, RuntimeContext $runtime): bool
     {
         $pool = new Pool(['min_connections' => 0, 'max_connections' => 1, 'idle_timeout' => 0, 'max_lifetime' => 1]);
@@ -534,6 +579,10 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws InvalidArgumentException
+     * @throws LogicException
+     */
     private function verifyDeploymentOverlap(): bool
     {
         $oldPool = new Pool(['min_connections' => 1, 'max_connections' => 1]);
@@ -595,6 +644,9 @@ final class ReleaseRunwireSoak
         }
     }
 
+    /**
+     * @throws RuntimeException
+     */
     private function resetDataset(): void
     {
         $connection = new Connection($this->config(), 'release-soak-setup');
@@ -626,6 +678,7 @@ final class ReleaseRunwireSoak
 }
 
 /** @param array<array-key,mixed> $options
+ * @throws InvalidArgumentException
  * @return non-empty-string */
 function releaseSoakRequiredOption(array $options, string $key): string
 {
@@ -639,7 +692,10 @@ function releaseSoakRequiredOption(array $options, string $key): string
     return $value;
 }
 
-/** @param array<array-key,mixed> $options */
+/**
+ * @param array<array-key,mixed> $options
+ * @throws InvalidArgumentException
+ */
 function releaseSoakNumericOption(array $options, string $key, int|float $default): int|float
 {
     if (!array_key_exists($key, $options)) {

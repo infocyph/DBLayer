@@ -13,6 +13,10 @@ final class ReleaseHostComparator
         private readonly string $candidateRevision,
     ) {}
 
+    /**
+     * @throws RuntimeException
+     * @throws JsonException
+     */
     public function run(): void
     {
         $baseline = $this->readResult($this->baselineFile);
@@ -150,6 +154,7 @@ final class ReleaseHostComparator
     /**
      * @param array<array-key,mixed> $result
      * @return array<int,list<array<array-key,mixed>>>
+     * @throws RuntimeException
      */
     private function validateResult(array $result, string $revision): array
     {
@@ -181,7 +186,10 @@ final class ReleaseHostComparator
         return $this->validateTrials($result['runs'] ?? null);
     }
 
-    /** @return array<int,list<array<array-key,mixed>>> */
+    /**
+     * @return array<int,list<array<array-key,mixed>>>
+     * @throws RuntimeException
+     */
     private function validateTrials(mixed $runs): array
     {
         if (!is_array($runs) || !array_is_list($runs) || count($runs) !== 21) {
@@ -212,6 +220,7 @@ final class ReleaseHostComparator
     }
 
     /** @param array<array-key,mixed> $run
+     * @throws RuntimeException
      * @return array{0:int,1:int} */
     private function validateTrial(array $run): array
     {
@@ -232,7 +241,10 @@ final class ReleaseHostComparator
         return [$concurrency, $trial];
     }
 
-    /** @param array<array-key,mixed> $record */
+    /**
+     * @param array<array-key,mixed> $record
+     * @throws RuntimeException
+     */
     private function requireMetric(array $record, string $field, float $minimum): void
     {
         $value = $record[$field] ?? null;
@@ -323,7 +335,11 @@ final class ReleaseHostComparator
         return ($values[$middle - 1] + $values[$middle]) / 2.0;
     }
 
-    /** @return array<array-key,mixed> */
+    /**
+     * @return array<array-key,mixed>
+     * @throws RuntimeException
+     * @throws JsonException
+     */
     private function readResult(string $file): array
     {
         $contents = file_get_contents($file);
@@ -369,6 +385,7 @@ final class ReleaseHostComparator
 }
 
 /** @param array<array-key,mixed> $options
+ * @throws InvalidArgumentException
  * @return non-empty-string */
 function releaseCompareRequiredOption(array $options, string $key): string
 {
@@ -382,7 +399,10 @@ function releaseCompareRequiredOption(array $options, string $key): string
     return $value;
 }
 
-/** @param array<array-key,mixed> $options */
+/**
+ * @param array<array-key,mixed> $options
+ * @throws InvalidArgumentException
+ */
 function releaseCompareNumericOption(array $options, string $key, int|float $default): int|float
 {
     if (!array_key_exists($key, $options)) {

@@ -3,9 +3,11 @@
 PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility assessment.
 [Production feedback](https://github.com/infocyph/infbyte-app-experiment/blob/main/feedbacks/dblayer.md) · [PHPForge principles](https://github.com/infocyph/PHPForge/blob/main/resources/engineering-principles.md)
 
-## Current status — 2026-11-30
+## Current status — 2026-12-01
 
-**Latest implementation revision:** `4dab3e5` (B06z). **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07f. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+
+**Current checkpoint:** B07f implemented; latest verified analyzer checkpoint B07d (`234c9a9`): PHPStan 27, Psalm 935, 571 other issues ([PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46562262387/job/142352828679)). B07e/f hosted verification pending. Last confirmed performance pass B07b ([run](https://github.com/infocyph/DBLayer/actions/runs/46476113966)); B07b QA failed Rector after Pest passed, corrective B07c pushed. At B07d docs, smoke, clean install and all three benchmarks passed; QA and release performance pending at initial snapshot.
 
 ### Hosted evidence
 
@@ -29,7 +31,7 @@ Latest verified reduction since B06o: PHPStan 549 (93.7%); Psalm errors 150. B07
 
 ### Remaining gates / execution queue
 
-- [ ] Finish PHPStan (33 last verified); retain intentional invalid-input and runtime contract tests; reduce QueryBuilder complexity without public API break.
+- [ ] Finish PHPStan (27 last verified); retain intentional invalid-input and runtime contract tests; reduce QueryBuilder complexity without public API break.
 - [ ] Finish Psalm in 50–100-site logical batches: independent type/operand/contract defects, then actual exception propagation; remeasure after every batch. Do not treat estimated targets as resolved.
 - [ ] Resolve and qualify DBL-001 recursive CTE prefix/consumer migration, DBL-002 projection contract, DBL-003 native uncertain-commit/lease, proxy session/transaction and TLS evidence; DBL-004 native regression breadth; DBL-005 Foundation-owned issues remain outside scope.
 - [ ] Complete PHPForge structural/reduction, hot-path and documentation audit.
@@ -109,6 +111,8 @@ Latest verified reduction since B06o: PHPStan 549 (93.7%); Psalm errors 150. B07
 - [x] B07d: document 57 baseline MissingThrowsDocblock sites across migration runner (15), schema grammar (13), column compiler (9), schema manager (8) and relation factory (12), plus verified local callers. 47 method declarations updated. Preserve actual migration callback/cleanup Throwable propagation; explicit schema and relation exceptions only elsewhere. No runtime behavior or quality gate changes. Hosted verification pending.
 
 - [x] B07e: review 77 benchmark MissingThrowsDocblock sites (DBLayerBench 63, DBLayerCompilerBench 14), document explicit database/schema/payload exceptions at benchmark entry points and actual local setup/wrapper propagation (43 declarations); Throwable retained only where transaction/lazy dependency contracts propagate it. Fix remaining stream cancellation callback void contract without changing assertion. At 234c9a9: PHPStan 27, Psalm 935, 571 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46562262387/job/142352828679)); clean install, docs, smoke, benchmarks green, QA/performance pending at snapshot. No workload, budget or analyzer changes. Hosted verification pending. FLOW-02/TYPE/PERF.
+
+- [x] B07f: review 90 reported exception sites across release soak (42), host workload (31) and comparator (17); document direct CLI, workload correctness, evidence parsing, coroutine and validation exceptions and actual local propagation (34 declarations). Preserve uncaught failure semantics, exact workload and comparison budgets; no runtime changes. Hosted verification pending. FLOW-02/TYPE/PERF/OPS.
 
 ## Rule evidence
 
