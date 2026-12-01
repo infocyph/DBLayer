@@ -149,6 +149,9 @@ final class TableQueryRepository extends Repository
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function forceDeleteWhere(?callable $scope = null): int
     {
@@ -178,6 +181,9 @@ final class TableQueryRepository extends Repository
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function restoreWhere(?callable $scope = null): int
     {
@@ -262,6 +268,7 @@ final class TableQueryRepository extends Repository
      * @param array<string,mixed> $attributes
      * @param array<string,mixed> $values
      * @return array<string,mixed>
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     #[\Override]
     public function updateOrCreate(array $attributes, array $values = []): array
@@ -305,6 +312,9 @@ final class TableQueryRepository extends Repository
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function updateWhere(array $values, ?callable $scope = null): int
     {
