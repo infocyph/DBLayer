@@ -68,7 +68,10 @@ final class QueryRawProvenance
      */
     private static function componentsContainRaw(array $components): bool
     {
-        return array_any($components, fn($component) => self::componentIsRaw($component));
+        return array_any(
+            $components,
+            fn(mixed $component, int|string $key): bool => $key !== 'value' && $key !== 'values' && self::componentIsRaw($component),
+        );
     }
 
     /**

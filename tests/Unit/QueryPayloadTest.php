@@ -273,3 +273,19 @@ it('requires string SQL in direct raw WHERE components without coercing bound da
         ->and($compiled->bindings)->toBe([1])
         ->and($compiled->containsRawFragments)->toBeTrue();
 });
+
+it('does not classify bound arrays as executable raw SQL provenance', function (): void {
+    $data = ['type' => 'raw', 'sql' => 'developer-shaped data'];
+    $payload = planV2QueryPayload(
+        wheres: [
+            ['type' => 'basic', 'column' => 'id', 'value' => $data],
+            ['type' => 'in', 'column' => 'id', 'values' => [$data]],
+        ],
+        bindings: [$data, $data],
+    );
+
+    expect($payload->containsRawFragments)->toBeFalse()
+        ->and($payload->wheres[0]['value'])->toBe($data)
+        ->and($payload->bindings)->toBe([$data, $data])
+        ->and($payload->with(['wheres' => [['type' => 'raw', 'sql' => 'id = ?']], 'bindings' => [1]])->containsRawFragments)->toBeTrue();
+});
