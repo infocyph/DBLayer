@@ -1,5 +1,5 @@
 Upgrading to DBLayer 6.2
-=======================
+========================
 
 DBLayer 6.2.0 is the production-hardening, security and performance release
 following 6.1.4. This guide describes the approved release target and required
