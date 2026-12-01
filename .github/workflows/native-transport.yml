@@ -121,3 +121,46 @@ jobs:
       - run: composer update --no-interaction --prefer-dist --no-progress --prefer-stable
       - name: Verify encrypted transport and rejected peer identities
         run: bash .automation/scripts/ci/native-mysql-tls.sh
+
+  postgres-commit-loss:
+    name: "Native PostgreSQL uncertain COMMIT"
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: dblayer
+          POSTGRES_USER: dblayer
+          POSTGRES_PASSWORD: dblayer
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dblayer -d dblayer"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.6"
+          extensions: pdo_pgsql
+          coverage: none
+          tools: composer:v2
+      - run: composer update --no-interaction --prefer-dist --no-progress --prefer-stable
+      - name: Lose the actual server COMMIT acknowledgement
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d "$RUNNER_TEMP/commit-fault.XXXXXXXX")"
+          python3 .automation/scripts/ci/native-postgres-commit-proxy.py "$root" &
+          proxy_pid=$!
+          trap 'kill "$proxy_pid" 2>/dev/null || true; rm -rf "$root"' EXIT
+          for attempt in {1..30}; do
+            if test -s "$root/port"; then break; fi
+            sleep 1
+          done
+          test -s "$root/port"
+          export DBLAYER_TEST_COMMIT_PORT="$(cat "$root/port")"
+          timeout 60s php -d auto_prepend_file=vendor/autoload.php .automation/scripts/ci/verify-native-commit.php
+          test -f "$root/ack-dropped"
