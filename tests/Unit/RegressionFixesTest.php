@@ -1261,7 +1261,9 @@ it('logs query failures with sanitized context and without raw binding leakage',
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
-            Assert::assertIsString($level);
+            if (!is_string($level)) {
+                throw new \InvalidArgumentException('Expected a string log level.');
+            }
             $this->records[] = [
                 'level' => $level,
                 'message' => (string) $message,
@@ -1340,7 +1342,9 @@ it('forwards logger entries to configured PSR-3 backend', function (string $driv
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
-            Assert::assertIsString($level);
+            if (!is_string($level)) {
+                throw new \InvalidArgumentException('Expected a string log level.');
+            }
             $this->records[] = [
                 'level' => $level,
                 'message' => (string) $message,
@@ -1389,7 +1393,9 @@ it('supports configuring psr logger backend via facade helper', function (string
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
-            Assert::assertIsString($level);
+            if (!is_string($level)) {
+                throw new \InvalidArgumentException('Expected a string log level.');
+            }
             $this->records[] = [
                 'level' => $level,
                 'message' => (string) $message,
@@ -1609,7 +1615,9 @@ it('does not duplicate facade query tracking when lifecycle events are enabled',
         #[\Override]
         public function log($level, \Stringable|string $message, array $context = []): void
         {
-            Assert::assertIsString($level);
+            if (!is_string($level)) {
+                throw new \InvalidArgumentException('Expected a string log level.');
+            }
             $this->records[] = [
                 'level' => $level,
                 'message' => (string) $message,

@@ -273,8 +273,8 @@ final class Transaction
             throw $failure;
         }
 
-        $message = is_string($info[2] ?? null) ? $info[2] : '';
-        $failure = TransactionException::commitFailed($message !== '' ? $message : 'The PDO driver returned false.');
+        $message = $info[2] ?? null;
+        $failure = TransactionException::commitFailed(is_string($message) && $message !== '' ? $message : 'The PDO driver returned false.');
         if ($this->isAmbiguousCommitState($info, '')) {
             $this->discardAmbiguousCommit();
         }
@@ -345,7 +345,10 @@ final class Transaction
      */
     private function isAmbiguousCommitState(array $info, string $code): bool
     {
-        $state = is_string($info[0] ?? null) ? $info[0] : $code;
+        $state = $info[0] ?? null;
+        if (!is_string($state)) {
+            $state = $code;
+        }
         if (str_starts_with($state, '08') || in_array($state, ['40003', '57P01', '57P02', '57P03'], true)) {
             return true;
         }
