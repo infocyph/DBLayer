@@ -12,7 +12,13 @@ use Infocyph\InterMix\DI\RuntimeContainerInterface;
 use Infocyph\InterMix\DI\Support\LifetimeEnum;
 use PHPUnit\Framework\Assert;
 
-/** Exercise the published converter through each production container mode. */
+/**
+ * Exercise the published converter through each production container mode.
+ * @throws \Infocyph\InterMix\Exceptions\ContainerException
+ * @throws \ReflectionException
+ * @throws \RuntimeException
+ * @throws \InvalidArgumentException
+ */
 function boundRepositoryRuntime(string $mode, string $path): RuntimeContainerInterface
 {
     $builder = new ContainerBuilder()->enableAutoBind()->input('user')

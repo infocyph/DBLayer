@@ -8,6 +8,14 @@ use Infocyph\DBLayer\Query\ConnectionRepository;
 use Infocyph\DBLayer\Query\Executor;
 use Infocyph\DBLayer\Query\ResultProcessor;
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \InvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+ * @throws \Throwable
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ * @throws \LogicException
+ */
 function dblayerConnectionRepositoryConnection(): Connection
 {
     $connection = new Connection(ConnectionConfig::fromArray([

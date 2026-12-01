@@ -176,6 +176,12 @@ it('isolates schema relation and migration state by named connection', function 
         'posts',
     );
     $migration = new class implements Migration {
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+         * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \LogicException
+         */
         #[\Override]
         public function down(SchemaManager $schema, MigrationContext $context): void
         {
@@ -189,6 +195,12 @@ it('isolates schema relation and migration state by named connection', function 
             return '20260729000000_named_connection';
         }
 
+        /**
+         * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+         * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+         * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+         * @throws \LogicException
+         */
         #[\Override]
         public function up(SchemaManager $schema, MigrationContext $context): void
         {

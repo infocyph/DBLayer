@@ -136,6 +136,7 @@ function dblayerTestConnections(): array
 /**
  * @param array<string,mixed> $overrides
  * @return array<string,mixed>
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
  */
 function dblayerAddConnectionForDriver(string $driver, string $name = 'default', array $overrides = []): array
 {
@@ -171,6 +172,9 @@ function dblayerTransientDeadlockMessage(string $driver): string
         'mysql' => 'deadlock found when trying to get lock', 'mariadb' => 'deadlock', 'pgsql' => 'deadlock detected', 'mssql' => 'transaction was deadlocked on lock resources and has been chosen as the deadlock victim', default => 'database is locked',
     };
 }
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ */
 function dblayerConnectionDriver(?string $connection = null): string
 {
     return DB::connection($connection)->getDriverName();
@@ -179,6 +183,9 @@ function dblayerTable(string $prefix): string
 {
     return strtolower($prefix . '_' . bin2hex(random_bytes(4)));
 }
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ */
 function dblayerDropTable(string $table, ?string $connection = null): void
 {
     DB::statement(sprintf('drop table if exists %s', $table), [], $connection);
@@ -187,7 +194,10 @@ function dblayerDropTable(string $table, ?string $connection = null): void
 {
     return dblayerTestConnections()[$driver] ?? null;
 }
-/** @return array<string,mixed> */
+/**
+ * @return array<string,mixed>
+ * @throws \RuntimeException
+ */
 function dblayerRequireDriver(string $driver): array
 {
     $config = dblayerConnectionConfig($driver);
@@ -305,6 +315,7 @@ function dblayerMsSqlServer(?string $server): array
 
 /**
  * @return array<string,array{primary:array<string,mixed>,replica:array<string,mixed>}>
+ * @throws \RuntimeException
  */
 function dblayerReplicationConnections(): array
 {

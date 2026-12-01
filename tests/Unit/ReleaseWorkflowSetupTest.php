@@ -8,6 +8,13 @@ use Symfony\Component\Yaml\Yaml;
 /**
  * @param array<string,mixed> $manifest
  * @return array<string,mixed>
+ * @throws \Symfony\Component\Yaml\Exception\ParseException
+ * @throws \RuntimeException
+ * @throws \Symfony\Component\Process\Exception\LogicException
+ * @throws \Symfony\Component\Process\Exception\ProcessFailedException
+ * @throws \Symfony\Component\Process\Exception\RuntimeException
+ * @throws \Symfony\Component\Process\Exception\ProcessTimedOutException
+ * @throws \Symfony\Component\Process\Exception\ProcessSignaledException
  */
 function dblayerRunWorkflowManifestSetup(string $workflowName, string $job, string $stepName, array $manifest): array
 {

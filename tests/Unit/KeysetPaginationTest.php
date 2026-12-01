@@ -9,6 +9,9 @@ use Infocyph\DBLayer\Query\QueryBuilder;
 
 /**
  * @return array{connection:string,table:string}
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ * @throws \LogicException
  */
 function setupKeysetFixture(string $driver, bool $signed = false): array
 {
@@ -47,6 +50,10 @@ function setupKeysetFixture(string $driver, bool $signed = false): array
     return ['connection' => $connection, 'table' => $table];
 }
 
+/**
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ */
 function keysetQuery(string $table, string $connection, int $tenant = 10): QueryBuilder
 {
     return DB::table($table, $connection)
