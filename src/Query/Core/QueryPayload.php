@@ -289,7 +289,6 @@ final readonly class QueryPayload
 
             self::assertStringKeys($value);
         }
-
     }
 
     /**
