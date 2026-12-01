@@ -250,7 +250,8 @@ trait RepositoryQueryRelations
             }
         }
 
-        return array_values($rows);
+        /** @var list<array<string,mixed>> $rows */
+        return $rows;
     }
 
     /**
