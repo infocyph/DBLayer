@@ -97,3 +97,24 @@ jobs:
         run: |
           docker logs dblayer-pgbouncer || true
           docker rm -f dblayer-pgbouncer || true
+
+  mysql-tls:
+    name: "Native TLS (${{ matrix.backend }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [mysql, mariadb]
+    env:
+      DB_BACKEND: ${{ matrix.backend }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.6"
+          extensions: pdo_mysql
+          coverage: none
+          tools: composer:v2
+      - run: composer update --no-interaction --prefer-dist --no-progress --prefer-stable
+      - name: Verify encrypted transport and rejected peer identities
+        run: bash .automation/scripts/ci/native-mysql-tls.sh
