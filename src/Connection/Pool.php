@@ -110,6 +110,7 @@ final class Pool
      * Create a new connection pool.
      *
      * @param array<string,int> $poolConfig
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function __construct(array $poolConfig = [])
     {
@@ -140,6 +141,7 @@ final class Pool
 
     /**
      * Add a connection configuration to the pool.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function addConfig(string $name, ConnectionConfig $config): void
     {
@@ -192,6 +194,7 @@ final class Pool
 
     /**
      * Get a connection from the pool.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function getConnection(string $name = 'default'): Connection
     {
@@ -287,6 +290,7 @@ final class Pool
 
     /**
      * Release a connection back to the pool.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function releaseConnection(string $name, Connection $connection): void
     {
@@ -369,6 +373,7 @@ final class Pool
      *
      * This is host-invoked warmup only; it does not install timers or own a
      * worker/event-loop lifecycle. Active connected leases count toward target.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function warmUp(string $name = 'default', ?int $target = null): int
     {

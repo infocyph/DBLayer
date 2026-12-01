@@ -36,6 +36,7 @@ final class PoolManager
 
     /**
      * Checkout a pooled connection with an exclusive ownership token.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function checkout(string $name = 'default'): ConnectionLease
     {
@@ -62,6 +63,7 @@ final class PoolManager
      *
      * Prefer checkout() in persistent or interleaved execution models because a
      * bare Connection reference cannot prove which reuse generation owns it.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function get(string $name = 'default'): Connection
     {
@@ -86,6 +88,7 @@ final class PoolManager
 
     /**
      * Release a legacy get() checkout.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function release(Connection $connection, ?string $name = null): void
     {
@@ -118,6 +121,7 @@ final class PoolManager
      * Release one tokenized checkout.
      *
      * @internal Called by ConnectionLease.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function releaseLease(Connection $connection, string $name, int $token): void
     {
@@ -140,6 +144,7 @@ final class PoolManager
      * @template T
      * @param callable(Connection):T $callback
      * @return T
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function using(string $name, callable $callback): mixed
     {

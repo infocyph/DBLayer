@@ -135,6 +135,8 @@ trait ConnectionInternals
      * Direct Connection users remain independent from the process-static DB
      * facade. A private memory cache is created only when cacheFor() is used
      * without an explicitly supplied shared CacheLayer backend.
+     * @throws \LogicException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      */
     public function queryCache(): CacheInterface
     {
@@ -313,6 +315,7 @@ trait ConnectionInternals
 
     /**
      * Establish write database connection via the driver.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function connect(): void
     {
@@ -473,6 +476,7 @@ trait ConnectionInternals
 
     /**
      * @param array{queries_per_second:int,queries_per_minute:int} $limits
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     private function enforceCustomRateLimiter(
         mixed $customLimiter,
@@ -501,6 +505,7 @@ trait ConnectionInternals
      * Apply configured query-rate limits when limits are enabled for this connection.
      *
      * @param array<string,mixed> $securityConfig
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     private function enforceRateLimitIfConfigured(array $securityConfig): void
     {
@@ -551,6 +556,7 @@ trait ConnectionInternals
      * Bind values and execute an already-prepared statement.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Throwable
      */
     private function executePreparedStatement(PDOStatement $statement, array $bindings): PDOStatement
     {
@@ -769,6 +775,7 @@ trait ConnectionInternals
      * Validate policy controls and apply the configured query comment.
      *
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     private function prepareSqlForExecution(
         string $sql,

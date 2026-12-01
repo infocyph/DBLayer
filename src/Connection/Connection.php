@@ -276,6 +276,7 @@ final class Connection
      * Register a callback that runs after the surrounding top-level commit.
      *
      * @param callable():void $callback
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function afterCommit(callable $callback): void
     {
@@ -446,6 +447,7 @@ final class Connection
 
     /**
      * Disable SQL security checks for this connection instance.
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     public function disableSecurityChecks(): void
     {
@@ -569,6 +571,7 @@ final class Connection
 
     /**
      * Get the write PDO connection.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function getPdo(): PDO
     {
@@ -687,6 +690,7 @@ final class Connection
      * an externally owned native transaction makes deferred commit ownership unknowable.
      *
      * @param list<string> $tags
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function invalidateQueryCacheTagsAfterCommit(array $tags): void
     {
@@ -857,6 +861,7 @@ final class Connection
 
     /**
      * Reconnect to database with exponential backoff (write or read).
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function reconnect(bool $isWrite): void
     {
@@ -1030,7 +1035,10 @@ final class Connection
         return new DriverResult(null, 0);
     }
 
-    /** @return positive-int */
+    /**
+     * @return positive-int
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function safeBatchSize(int $parametersPerRow = 1, int $fixedBindings = 0, ?int $requested = null): int
     {
         if ($parametersPerRow < 1 || $fixedBindings < 0) {
@@ -1250,6 +1258,7 @@ final class Connection
 
     /**
      * Get a query builder for the given table.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function table(string $table): QueryBuilder
     {
@@ -1304,6 +1313,7 @@ final class Connection
 
     /**
      * Execute an unprepared statement.
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      */
     public function unprepared(string $sql): bool
     {
@@ -1461,6 +1471,9 @@ final class Connection
         return self::$pretendPdo;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function assertExpectedQueryType(string $sql, QueryType $expected): void
     {
         $actual = SqlStatementInspector::leadingStatementKeyword($sql);
@@ -1577,6 +1590,8 @@ final class Connection
      * @param callable(PDO):TResult $operation
      * @param callable():TResult $pretendResult
      * @return TResult
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
      */
     private function executeWithRetry(
         string $sql,
@@ -1681,6 +1696,7 @@ final class Connection
 
     /**
      * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function recoverFromExecutionFailure(
         PDOException $exception,

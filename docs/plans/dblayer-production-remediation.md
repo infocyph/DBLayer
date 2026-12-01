@@ -5,9 +5,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07h + B07h-fix. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07i. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
-**Current checkpoint:** B07h implemented; latest verified analyzer checkpoint B07g (`9985718`): PHPStan 0, Psalm 764, 571 other issues ([PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46564671231/job/142360595464)). Clean install, docs, smoke and all three microbenchmarks passed at B07g; all six QA cells failed only on Pint ordered_class_elements in QueryBuilderResults ([QA](https://github.com/infocyph/DBLayer/actions/runs/46564671231/job/142360595531)); B07h-fix corrects alphabetical private method order. Release performance not yet qualified. B07h hosted verification pending.
+**Current checkpoint:** B07i implemented; latest verified analyzer checkpoint B07g (`9985718`): PHPStan 0, Psalm 764, 571 other issues ([PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46564671231/job/142360595464)). Clean install, docs, smoke and all three microbenchmarks passed at B07g; all six QA cells failed only on Pint ordered_class_elements in QueryBuilderResults ([QA](https://github.com/infocyph/DBLayer/actions/runs/46564671231/job/142360595531)); B07h-fix corrects alphabetical private method order. Release performance not yet qualified. B07h/i hosted verification pending.
 
 ### Hosted evidence
 
@@ -123,3 +123,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07h: 65 B07g exception propagation sites across 43 existing repository, keyset and table-repository method contracts. Exact reported exceptions only; no catches, suppressions, or runtime changes. Hosted verification pending; newly exposed callers remain in queue.
 
 - [x] B07h-fix: correct Pint ordered_class_elements in QueryBuilderResults, as reported by all six B07g QA cells. Method body unchanged. Hosted rerun pending.
+
+- [x] B07i: 67 B07g exception propagation sites across 48 connection, pooling, Runwire and transaction method contracts. Exact reported exceptions only; no runtime or retry-policy changes. Hosted verification pending.

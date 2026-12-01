@@ -42,7 +42,10 @@ final class ConnectionConfig
     /** @var array<string,mixed> */
     private array $config;
 
-    /** @param array<string,mixed> $config */
+    /**
+     * @param array<string,mixed> $config
+     * @throws \InvalidArgumentException
+     */
     public function __construct(array $config)
     {
         if (isset($config['driver']) && is_string($config['driver'])) {
@@ -100,6 +103,9 @@ final class ConnectionConfig
         return is_string($v) ? $v : '';
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     public function getDriver(): string
     {
         $v = $this->config['driver'] ?? '';
@@ -253,6 +259,7 @@ final class ConnectionConfig
     /**
      * @param list<array<string,mixed>> $replicas
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function expandReplicaHostVariants(array $replicas): array
     {
@@ -289,6 +296,9 @@ final class ConnectionConfig
         return self::DRIVER_ALIASES[$driver] ?? $driver;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function normalizeReadStrategy(mixed $strategy): string
     {
         if (!is_string($strategy)) {
@@ -305,6 +315,7 @@ final class ConnectionConfig
     /**
      * @param array<int|string,mixed> $replicas
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function normalizeReplicaConfigs(array $replicas): array
     {
@@ -360,7 +371,10 @@ final class ConnectionConfig
         return is_array($value) ? $this->redactSensitiveConfig($value) : $value;
     }
 
-    /** @return array<int|string,mixed> */
+    /**
+     * @return array<int|string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function requireReplicaArray(mixed $replicas, string $key): array
     {
         if (!is_array($replicas)) {
@@ -399,7 +413,10 @@ final class ConnectionConfig
         return in_array(strtolower(trim($key)), self::SAFE_EXPORT_REDACT_KEYS, true);
     }
 
-    /** @param array<string,mixed> $config */
+    /**
+     * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function validateCacheScopes(array $config): void
     {
         foreach (['cache_scope', 'cache_dependency_scope'] as $scopeKey) {
@@ -412,7 +429,10 @@ final class ConnectionConfig
         }
     }
 
-    /** @param array<string,mixed> $config */
+    /**
+     * @param array<string,mixed> $config
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function validateConfig(array $config): void
     {
         $driver = $config['driver'] ?? null;
@@ -433,7 +453,10 @@ final class ConnectionConfig
         $this->validateCacheScopes($config);
     }
 
-    /** @param array<string,mixed> $replica */
+    /**
+     * @param array<string,mixed> $replica
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function validateReplicaDescriptor(array $replica, string $key): void
     {
         if (array_key_exists('host', $replica) && !is_string($replica['host'])) {
@@ -447,7 +470,10 @@ final class ConnectionConfig
         }
     }
 
-    /** @param array<string,mixed> $security */
+    /**
+     * @param array<string,mixed> $security
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function validateSecurityConfig(array $security): void
     {
         ConnectionSecurityConfigValidator::validate($security);

@@ -42,6 +42,9 @@ trait ConnectionRunwire
      * Sleep during bounded retry/backoff using a borrowed Runwire scope when available.
      *
      * @internal
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     public function cooperativeSleep(float $seconds): void
     {
@@ -197,6 +200,9 @@ trait ConnectionRunwire
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function assertRunwireCarrier(): void
     {
         if ($this->runwireRuntime !== null && $this->runwireCarrier !== Fiber::getCurrent()) {
@@ -204,6 +210,10 @@ trait ConnectionRunwire
         }
     }
 
+    /**
+     * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     */
     private function executeRunwireBinding(
         RuntimeContext $runtime,
         ?RequestContext $request,

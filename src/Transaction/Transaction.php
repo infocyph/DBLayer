@@ -69,6 +69,9 @@ final class Transaction
         $this->stats['current_level'] = $this->level;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     */
     public function commit(): void
     {
         if ($this->level === 0) {
@@ -97,6 +100,10 @@ final class Transaction
         $this->runAfterCommitCallbacks($callbacks);
     }
 
+    /**
+     * @throws \Throwable
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     */
     public function execute(callable $callback, int $attempts = 1): mixed
     {
         $attempts = max(1, min($attempts, self::MAX_ATTEMPTS));
@@ -177,6 +184,9 @@ final class Transaction
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     */
     public function rollBack(): void
     {
         if ($this->level === 0) {
@@ -211,6 +221,9 @@ final class Transaction
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     */
     private function beginTopLevel(): void
     {
         if (!$this->connection->beginNativeTransaction()) {
@@ -223,6 +236,9 @@ final class Transaction
         return DriverProfile::causedByRetryableTransactionError($this->connection->getDriverName(), $e);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     */
     private function createSavepoint(int $level): void
     {
         if (!$this->connection->getCapabilities()->supportsSavepoints) {
@@ -278,6 +294,9 @@ final class Transaction
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     */
     private function releaseSavepoint(int $level): void
     {
         if (!$this->connection->getCapabilities()->supportsSavepoints) {
@@ -289,6 +308,9 @@ final class Transaction
         }
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\TransactionException
+     */
     private function rollbackToSavepoint(int $level): void
     {
         if (!$this->connection->getCapabilities()->supportsSavepoints) {
@@ -297,7 +319,10 @@ final class Transaction
         $this->connection->statement(DriverProfile::rollbackToSavepointSql($this->connection->getDriverName(), 'trans_' . $level));
     }
 
-    /** @param list<callable():void> $callbacks */
+    /**
+     * @param list<callable():void> $callbacks
+     * @throws \Throwable
+     */
     private function runAfterCommitCallbacks(array $callbacks): void
     {
         $firstFailure = null;
