@@ -5,7 +5,7 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07bq. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07br. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
 **Current checkpoint:** B07bp (`938f7c8`) hosted PHP 8.6: PHPStan 1, Psalm 79 / 498 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46592261588/job/142453070057)); six QA cells failed (comment policy on appendBindingBucket; Pest/Pint passed in inspected job), release preflight failed evidence path complexity, docs/smoke/clean install and three benchmarks passed. B07bq targets these three specific regressions. Fresh hosted verification pending; 2% gate unchanged.
 
@@ -245,3 +245,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07bp: constrain release harness project/autoload paths to the actual checkout and matched baseline, restrict JSON reads/writes to release evidence or named integration-test temporary paths, reject wrappers and redirected files, validate output before starting measured work, and add remote-path and symlink rejection controls. Relation example emits CLI output explicitly. Targets seven CLI file/include/SSRF and two example output findings at B07bm; no taint suppressions or escape claims, no workload/budget changes. Hosted analysis and QA pending; SQL and callable taint findings remain open.
 
 - [x] B07bq: correct list shape at existing-index projection without copying, separate native string and precise Psalm binding bucket contracts, extract approved-directory policy from release evidence validation to reduce cognitive complexity. Preserve existing paths, symlink/JSON checks, query behavior and gates. Hosted verification pending.
+
+- [x] B07br: document 10 B07bp exception diagnostic instances across repository stream/projection and release comparator methods; replace DSN delimiter checks and explode offsets with checked separator positions (four Psalm findings) while retaining existing parsing semantics. Preserve runtime conversion at external retry callback boundary pending contract review. No gate changes. Hosted verification pending.

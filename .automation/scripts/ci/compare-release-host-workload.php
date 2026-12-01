@@ -18,6 +18,7 @@ final class ReleaseHostComparator
     /**
      * @throws RuntimeException
      * @throws JsonException
+     * @throws InvalidArgumentException
      */
     public function run(): void
     {
@@ -341,6 +342,7 @@ final class ReleaseHostComparator
      * @return array<array-key,mixed>
      * @throws RuntimeException
      * @throws JsonException
+     * @throws InvalidArgumentException
      */
     private function readResult(string $file): array
     {

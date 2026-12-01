@@ -279,20 +279,25 @@ function dblayerMsSqlConfigFromEnv(): ?array
 /** @return array<string,string> */
 function dblayerDsnOptions(?string $dsn): array
 {
-    if ($dsn === null || !str_contains($dsn, ':')) {
+    if ($dsn === null) {
         return [];
     }
 
-    [, $settings] = explode(':', $dsn, 2);
+    $separator = strpos($dsn, ':');
+    if ($separator === false) {
+        return [];
+    }
+
+    $settings = substr($dsn, $separator + 1);
     $options = [];
     foreach (explode(';', $settings) as $setting) {
-        if (!str_contains($setting, '=')) {
+        $separator = strpos($setting, '=');
+        if ($separator === false) {
             continue;
         }
 
-        $parts = explode('=', $setting, 2);
-        $key = strtolower(trim($parts[0]));
-        $value = trim($parts[1]);
+        $key = strtolower(trim(substr($setting, 0, $separator)));
+        $value = trim(substr($setting, $separator + 1));
         if ($key !== '' && $value !== '') {
             $options[$key] = $value;
         }
@@ -309,13 +314,12 @@ function dblayerMsSqlServer(?string $server): array
     }
 
     $server = preg_replace('/\Atcp:/i', '', $server) ?? $server;
-    if (!str_contains($server, ',')) {
+    $separator = strpos($server, ',');
+    if ($separator === false) {
         return [$server, null];
     }
 
-    $parts = explode(',', $server, 2);
-
-    return [trim($parts[0]), trim($parts[1])];
+    return [trim(substr($server, 0, $separator)), trim(substr($server, $separator + 1))];
 }
 
 /**
