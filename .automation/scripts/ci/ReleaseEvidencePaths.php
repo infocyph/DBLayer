@@ -86,6 +86,15 @@ final class ReleaseEvidencePaths
             throw new InvalidArgumentException('Evidence path is outside the approved local files.');
         }
 
+        if ($mustExist) {
+            $canonical = realpath($resolved);
+            if ($canonical !== $resolved) {
+                throw new InvalidArgumentException('Evidence path is outside the approved local files.');
+            }
+
+            return $canonical;
+        }
+
         return $resolved;
     }
 
