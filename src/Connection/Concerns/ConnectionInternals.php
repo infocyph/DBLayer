@@ -909,6 +909,17 @@ trait ConnectionInternals
     }
 
     /**
+     * Record an inert execution without allocating a native operation callback.
+     * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
+    private function recordPretendExecution(string $sql, array $bindings): void
+    {
+        $this->assertNotCancelled();
+        $this->recordPretend($sql, $bindings);
+    }
+
+    /**
      * Record query statistics based on read/write classification.
      */
     private function recordQuery(bool $isWrite): void

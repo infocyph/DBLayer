@@ -1432,6 +1432,11 @@ final class Connection
         $finalSql = $this->applyQueryComment($sql);
 
         $isWrite = $this->isWriteQuery($sql);
+        if ($this->pretending) {
+            $this->recordPretendExecution($finalSql, []);
+
+            return true;
+        }
 
         return $this->executeWithRetry(
             $finalSql,
@@ -1442,7 +1447,6 @@ final class Connection
 
                 return true;
             },
-            static fn(): bool => true,
         );
     }
 
@@ -1685,23 +1689,26 @@ final class Connection
         }
 
         $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
+        if ($this->pretending) {
+            $this->recordPretendExecution($finalSql, $bindings);
+
+            return $this->createPretendStatement($isWrite);
+        }
 
         return $this->executeWithRetry(
             $finalSql,
             $bindings,
             $isWrite,
             fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite, $sql),
-            fn(): PDOStatement => $this->createPretendStatement($isWrite),
         );
     }
 
     /**
-     * Run a statement lifecycle with retry/pretend/security-budget handling.
+     * Run a real statement lifecycle with retry/security-budget handling.
      *
      * @template TResult
      * @param array<int|string,mixed> $bindings
      * @param callable(PDO):TResult $operation
-     * @param callable():TResult $pretendResult
      * @return TResult
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Throwable
@@ -1711,15 +1718,7 @@ final class Connection
         array $bindings,
         bool $isWrite,
         callable $operation,
-        callable $pretendResult,
     ): mixed {
-        if ($this->pretending) {
-            $this->assertNotCancelled();
-            $this->recordPretend($sql, $bindings);
-
-            return $pretendResult();
-        }
-
         if (
             $isWrite
             && $this->hasQueryCache()

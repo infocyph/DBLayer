@@ -192,6 +192,11 @@ trait ConnectionStreaming
     private function declarePostgresStreamCursor(string $cursor, string $sql, array $bindings): array
     {
         $finalSql = $this->prepareSqlForExecution($sql, $bindings);
+        if ($this->pretending) {
+            $this->recordPretendExecution($sql, $bindings);
+
+            return [null, false];
+        }
         $declareSql = "DECLARE {$cursor} NO SCROLL CURSOR FOR {$finalSql}";
 
         return $this->executeWithRetry(
@@ -220,7 +225,6 @@ trait ConnectionStreaming
 
                 return [$pdo, $ownsTransaction];
             },
-            static fn(): array => [null, false],
         );
     }
 
