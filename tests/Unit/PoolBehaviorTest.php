@@ -79,7 +79,7 @@ it('treats a zero max lifetime as disabled', function (): void {
     $connections = $reflection->getProperty('connections');
     /** @var array<string,array<int,array{connection:\Infocyph\DBLayer\Connection\Connection,created_at:float}>> $known */
     $known = $connections->getValue($pool);
-    $known['default'][$firstId]['created_at'] = microtime(true) - 10;
+    $known['default'][$firstId]['created_at'] = microtime(true) - 10.0;
     $connections->setValue($pool, $known);
 
     $pool->releaseConnection('default', $first);
@@ -148,7 +148,7 @@ it('resets sticky deadline cancellation and query context before pool reuse', fu
     $connection = $pool->getConnection('default');
     $connection->statement('create table runtime_state (id integer primary key)');
     $connection->table('runtime_state')->insert(['id' => 1]);
-    $connection->setQueryDeadlineAt(microtime(true) + 60);
+    $connection->setQueryDeadlineAt(microtime(true) + 60.0);
     $connection->setQueryTimeoutMs(500);
     $connection->setQueryCommentContext(['request' => 'first']);
 

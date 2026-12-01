@@ -352,14 +352,15 @@ it('keeps transaction counters non-negative across no-op and completed operation
 
     $stats = DB::transactionStats();
     foreach (['total', 'committed', 'rolled_back', 'deadlocks', 'current_level', 'savepoints'] as $key) {
-        Assert::assertIsInt($stats[$key] ?? null);
-        expect($stats[$key])->toBeGreaterThanOrEqual(0);
+        $value = $stats[$key] ?? null;
+        Assert::assertIsInt($value);
+        expect($value)->toBeGreaterThanOrEqual(0);
     }
 
-    expect($stats['total'])->toBe(2)
-        ->and($stats['committed'])->toBe(1)
-        ->and($stats['rolled_back'])->toBe(1)
-        ->and($stats['current_level'])->toBe(0);
+    expect($stats['total'] ?? null)->toBe(2)
+        ->and($stats['committed'] ?? null)->toBe(1)
+        ->and($stats['rolled_back'] ?? null)->toBe(1)
+        ->and($stats['current_level'] ?? null)->toBe(0);
 });
 
 it('discards an uncertain commit connection without replay or masking the original failure', function (): void {

@@ -14,7 +14,8 @@ function dblayerWithReleaseStartBarrier(Closure $callback, float $timeoutSeconds
     try {
         $callback(new ReleaseHostStartBarrier($directory, 2, $timeoutSeconds), $directory);
     } finally {
-        foreach (glob($directory . '/*') ?: [] as $file) {
+        $files = glob($directory . '/*');
+        foreach ($files === false ? [] : $files as $file) {
             unlink($file);
         }
         rmdir($directory);

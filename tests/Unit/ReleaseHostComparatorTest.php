@@ -62,7 +62,8 @@ function dblayerCompareReleaseEvidence(array $baseline, array $candidate, ?strin
 
         return [$process->getExitCode(), $result, $process->getErrorOutput()];
     } finally {
-        foreach (glob($directory . '/*') ?: [] as $file) {
+        $files = glob($directory . '/*');
+        foreach ($files === false ? [] : $files as $file) {
             unlink($file);
         }
         rmdir($directory);

@@ -126,8 +126,9 @@ it('signs cursors when configured and rejects tampering', function (string $driv
 
     expect($cursor)->not->toBeNull()->and($cursor)->toContain('.');
 
-    $last = substr((string) $cursor, -1);
-    $tampered = substr((string) $cursor, 0, -1) . ($last === 'A' ? 'B' : 'A');
+    \PHPUnit\Framework\Assert::assertIsString($cursor);
+    $last = substr($cursor, -1);
+    $tampered = substr($cursor, 0, -1) . ($last === 'A' ? 'B' : 'A');
 
     expect(
         static fn() => keysetQuery($table, $connection)

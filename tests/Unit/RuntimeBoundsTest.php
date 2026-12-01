@@ -78,7 +78,7 @@ it('purges expired rate limit buckets before enforcing capacity', function (): v
     $expiresAt = $reflection->getProperty('expiresAt');
 
     $storage->setValue($limiter, ['expired:1' => 1]);
-    $expiresAt->setValue($limiter, ['expired:1' => microtime(true) - 1]);
+    $expiresAt->setValue($limiter, ['expired:1' => microtime(true) - 1.0]);
 
     $limiter->check('current', 10, 60);
 

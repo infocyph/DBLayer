@@ -79,8 +79,7 @@ it('routes reads to PHPForge physical replicas after primary writes replicate', 
             DB::table($table, $primaryName)->insert(['id' => 1, 'marker' => $marker]);
 
             DB::addConnection($topology['replica'], $replicaName);
-            $replicatedMarker = null;
-            $deadline = microtime(true) + 15;
+            $deadline = microtime(true) + 15.0;
             do {
                 try {
                     $replicatedMarker = DB::connection($replicaName)->scalar(

@@ -32,22 +32,24 @@ it('keeps interleaved fiber checkouts on distinct active connections', function 
     $first = new Fiber(static function () use ($manager, &$ids): void {
         $lease = $manager->checkout();
         $ids['first'] = spl_object_id($lease->connection());
-        Fiber::suspend();
+        \PHPUnit\Framework\Assert::assertNull(Fiber::suspend());
         $lease->release();
     });
     $second = new Fiber(static function () use ($manager, &$ids): void {
         $lease = $manager->checkout();
         $ids['second'] = spl_object_id($lease->connection());
-        Fiber::suspend();
+        \PHPUnit\Framework\Assert::assertNull(Fiber::suspend());
         $lease->release();
     });
 
     $first->start();
     $second->start();
 
-    \PHPUnit\Framework\Assert::assertIsInt($ids['first'] ?? null);
-    \PHPUnit\Framework\Assert::assertIsInt($ids['second'] ?? null);
-    expect($ids['first'])->not->toBe($ids['second'])
+    $firstId = $ids['first'] ?? null;
+    $secondId = $ids['second'] ?? null;
+    \PHPUnit\Framework\Assert::assertIsInt($firstId);
+    \PHPUnit\Framework\Assert::assertIsInt($secondId);
+    expect($firstId)->not->toBe($secondId)
         ->and($manager->getPool()->getStats()['active_connections'])->toBe(2);
 
     $first->resume();

@@ -37,6 +37,7 @@ it('preserves explicit deployment isolation for qualified tables', function (): 
 
 it('does not reuse warm result entries carrying the previous dependency identity', function (): void {
     $file = tempnam(sys_get_temp_dir(), 'dblayer-cache-upgrade-');
+    \PHPUnit\Framework\Assert::assertIsString($file);
     $config = ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => $file]);
     $legacy = new Connection($config, 'cache-upgrade');
     // Seed the previous release's immutable identities to reproduce a warm external cache.

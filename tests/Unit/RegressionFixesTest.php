@@ -758,12 +758,12 @@ it('adds sanitized query comments when configured', function (string $driver): v
         $conn->select('select 1 as ok');
     });
 
-    $sql = (string) ($logged[0]['sql'] ?? '');
+    $sql = $logged[0]['sql'] ?? '';
     expect($sql)->toStartWith('/* ');
     expect($sql)->toContain('app=api-service');
 
     preg_match('#/\*\s*(.*?)\s*\*/#', $sql, $matches);
-    $commentPayload = (string) ($matches[1] ?? '');
+    $commentPayload = $matches[1] ?? '';
 
     expect(strlen($commentPayload))->toBeLessThanOrEqual(32);
     expect($commentPayload)->not->toContain('*');
@@ -789,11 +789,11 @@ it('sanitizes and bounds query comment context against delimiter and control cha
         $conn->select('select 1');
     });
 
-    $sql = (string) ($logged[0]['sql'] ?? '');
+    $sql = $logged[0]['sql'] ?? '';
     expect($sql)->toStartWith('/* ');
 
     preg_match('#/\*\s*(.*?)\s*\*/#', $sql, $matches);
-    $commentPayload = (string) ($matches[1] ?? '');
+    $commentPayload = $matches[1] ?? '';
 
     expect(strlen($commentPayload))->toBeLessThanOrEqual(48);
     expect($commentPayload)->not->toContain('*/');
@@ -1254,7 +1254,8 @@ it('logs query failures with sanitized context and without raw binding leakage',
 
     $lastRecord = $records[$records->count() - 1] ?? null;
     Assert::assertIsArray($lastRecord);
-    $serializedContext = json_encode($lastRecord['context']) ?: '';
+    $serializedContext = json_encode($lastRecord['context']);
+    Assert::assertIsString($serializedContext);
 
     expect($lastRecord['level'] === 'error' || $lastRecord['level'] === 'ERROR')->toBeTrue();
     expect($lastRecord['message'])->toContain('fingerprint');
@@ -1332,7 +1333,8 @@ it('forwards logger entries to configured PSR-3 backend', function (string $driv
 
     $lastRecord = $records[$records->count() - 1] ?? null;
     Assert::assertIsArray($lastRecord);
-    $serializedContext = json_encode($lastRecord['context']) ?: '';
+    $serializedContext = json_encode($lastRecord['context']);
+    Assert::assertIsString($serializedContext);
 
     expect($records->count())->toBeGreaterThan(0);
     expect($lastRecord['level'])->toBe('info');
