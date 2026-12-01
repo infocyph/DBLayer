@@ -78,6 +78,7 @@ final readonly class RepositoryThroughRelation
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function matchingParentKeys(
         RelationDefinition $definition,
@@ -164,6 +165,7 @@ final readonly class RepositoryThroughRelation
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function distinctValues(RepositoryQuery $query, string $column): array
     {
@@ -243,6 +245,7 @@ final readonly class RepositoryThroughRelation
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function relatedRows(
         array $throughRows,
@@ -301,6 +304,7 @@ final readonly class RepositoryThroughRelation
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function throughRows(array $parents, RelationDefinition $definition): array
     {

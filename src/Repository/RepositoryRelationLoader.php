@@ -36,6 +36,7 @@ final readonly class RepositoryRelationLoader
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function load(
         array $parents,
@@ -116,6 +117,7 @@ final readonly class RepositoryRelationLoader
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function fetchForClass(
         array $values,
@@ -261,6 +263,7 @@ final readonly class RepositoryRelationLoader
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function many(
         array $parents,
@@ -292,6 +295,8 @@ final readonly class RepositoryRelationLoader
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function manyToMany(
         array $parents,
@@ -400,6 +405,7 @@ final readonly class RepositoryRelationLoader
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function one(
         array $parents,

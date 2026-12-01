@@ -48,7 +48,10 @@ trait RepositoryQueryAggregates
         return $this->withAggregate($relation, $column, 'avg', $alias, $constraint);
     }
 
-    /** @param string|array<int|string,string|callable(QueryBuilder):void> ...$relations */
+    /**
+     * @param string|array<int|string,string|callable(QueryBuilder):void> ...$relations
+     * @throws \InvalidArgumentException
+     */
     public function withCount(string|array ...$relations): self
     {
         $this->registerAggregateList('count', '*', false, $relations);
@@ -56,7 +59,10 @@ trait RepositoryQueryAggregates
         return $this;
     }
 
-    /** @param string|array<int|string,string|callable(QueryBuilder):void> ...$relations */
+    /**
+     * @param string|array<int|string,string|callable(QueryBuilder):void> ...$relations
+     * @throws \InvalidArgumentException
+     */
     public function withExists(string|array ...$relations): self
     {
         $this->registerAggregateList('count', '*', true, $relations);
@@ -130,6 +136,7 @@ trait RepositoryQueryAggregates
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     private function loadAggregates(array $rows): array
     {

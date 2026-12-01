@@ -16,6 +16,7 @@ use Infocyph\Runwire\RuntimeContext;
  * A framework or intermediate library can pass its already active Runwire
  * objects. A null runtime uses ordinary synchronous PDO. The host owns the
  * worker, event loop, request/task completion, and pool drain.
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
  */
 function runPooledTask(
     PoolManager $manager,

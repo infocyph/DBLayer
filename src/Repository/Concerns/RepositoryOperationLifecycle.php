@@ -130,6 +130,7 @@ trait RepositoryOperationLifecycle
      * Register one explicit set-based operation hook.
      *
      * @param callable(array<string,mixed>,TableQueryRepository):void $callback
+     * @throws \InvalidArgumentException
      */
     public function onOperation(string $event, callable $callback): static
     {
@@ -165,6 +166,9 @@ trait RepositoryOperationLifecycle
         }
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function normalizeOperationName(string $operation): string
     {
         $operation = strtolower(trim($operation));
@@ -177,7 +181,10 @@ trait RepositoryOperationLifecycle
         return $operation;
     }
 
-    /** @param array<string,mixed> $context */
+    /**
+     * @param array<string,mixed> $context
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function scheduleAfterCommit(string $operation, array $context): void
     {
         if ($this->afterCommitHooks === []) {

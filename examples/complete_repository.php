@@ -142,6 +142,9 @@ final class PostRepository extends TableRepository
         ];
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     protected static function configureRepository(QueryRepository $repository): QueryRepository
     {
@@ -183,7 +186,10 @@ final class PostRepository extends TableRepository
         ];
     }
 
-    /** @return array<string,RelationDefinition> */
+    /**
+     * @return array<string,RelationDefinition>
+     * @throws \InvalidArgumentException
+     */
     #[\Override]
     protected static function relations(): array
     {

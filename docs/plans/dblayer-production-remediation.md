@@ -5,9 +5,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07au. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07av. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
-**Current checkpoint:** B07ap (`dc6ee9f`) verified PHPStan 0, Psalm 637 errors / 568 other issues ([PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46582375063/job/142420162788)); exception propagation exposed additional caller findings (479 MissingThrowsDocblock versus 367 at B07an). All six functional QA cells, clean install, microbenchmarks, docs and smoke passed; release performance still running when inspected. B07aq through B07au target 316 distinct fresh exception sites; cumulative verification pending. Security report remains skipped; no budget change.
+**Current checkpoint:** B07ap (`dc6ee9f`) verified PHPStan 0, Psalm 637 errors / 568 other issues ([PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46582375063/job/142420162788)); exception propagation exposed additional caller findings (479 MissingThrowsDocblock versus 367 at B07an). All six functional QA cells, clean install, microbenchmarks, docs and smoke passed; release performance still running when inspected. B07aq through B07av target 366 distinct fresh exception diagnostic sites; cumulative verification pending. Security report remains skipped; no budget change.
 
 ### Hosted evidence
 
@@ -201,3 +201,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07at: review 58 B07ap exception diagnostic sites across 30 query execution, keyset pagination, result and relation-loading contracts. Document exact propagated exceptions; preserve query scope, cache and cursor semantics. CORE-01/TYPE/DATA/FLOW-02: no runtime or gate changes. Hosted verification pending.
 
 - [x] B07au: review 51 B07ap exception diagnostic sites across 17 existing repository, keyset, migration and shared test-fixture contracts. Document precise reported exceptions at inspected calls and preserve existing return shapes, fixtures, assertions and negative controls. CORE-01/TYPE/DATA/FLOW-02: no runtime or gate changes. Hosted verification pending.
+
+- [x] B07av: review 50 B07ap exception diagnostic sites across 25 relation/aggregate/lifecycle and executable example method contracts. Document exact reported propagated exceptions and direct validation throws; deduplicate identical exception types per method. Preserve example behavior, relation semantics, assertions and lifecycle callbacks. CORE-01/TYPE/DATA/FLOW-02: no runtime or gate changes. Hosted verification pending.
