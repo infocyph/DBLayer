@@ -164,3 +164,61 @@ jobs:
           export DBLAYER_TEST_COMMIT_PORT="$(cat "$root/port")"
           timeout 60s php -d auto_prepend_file=vendor/autoload.php .automation/scripts/ci/verify-native-commit.php
           test -f "$root/ack-dropped"
+
+  sqlserver-commit-loss:
+    name: "Native SQL Server encrypted uncertain COMMIT"
+    runs-on: ubuntu-latest
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-22.04
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: "DBLayer_Strong!2026"
+          MSSQL_MEMORY_LIMIT_MB: "3072"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'DBLayer_Strong!2026' -C -Q 'SELECT 1' >/dev/null"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 40
+    env:
+      DBLAYER_TEST_MSSQL_PASSWORD: "DBLayer_Strong!2026"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.6"
+          extensions: pdo_sqlsrv
+          coverage: none
+          tools: composer:v2
+      - run: composer update --no-interaction --prefer-dist --no-progress --prefer-stable
+      - name: Create isolated database
+        env:
+          MSSQL_CONTAINER: ${{ job.services.mssql.id }}
+        run: |
+          docker exec "$MSSQL_CONTAINER" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$DBLAYER_TEST_MSSQL_PASSWORD" -C -b -Q "CREATE DATABASE dblayer"
+      - name: Hold encrypted response until independent durable observation
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d "$RUNNER_TEMP/sqlserver-commit-fault.XXXXXXXX")"
+          export DBLAYER_TEST_COMMIT_ROOT="$root"
+          python3 .automation/scripts/ci/native-sqlserver-commit-proxy.py "$root" 1433 &
+          proxy_pid=$!
+          trap 'kill "$proxy_pid" 2>/dev/null || true; rm -rf "$root"' EXIT
+          for attempt in {1..30}; do
+            if test -s "$root/port"; then break; fi
+            sleep 1
+          done
+          test -s "$root/port"
+          export DBLAYER_TEST_COMMIT_PORT="$(cat "$root/port")"
+          probe=.automation/scripts/ci/verify-native-sqlserver-commit.php
+          DBLAYER_TEST_COMMIT_MODE=worker timeout 90s php -d auto_prepend_file=vendor/autoload.php "$probe" > "$root/worker.log" 2>&1 &
+          worker_pid=$!
+          trap 'cat "$root/worker.log"; kill "$worker_pid" "$proxy_pid" 2>/dev/null || true; rm -rf "$root"' EXIT
+          DBLAYER_TEST_COMMIT_MODE=observe timeout 60s php -d auto_prepend_file=vendor/autoload.php "$probe"
+          wait "$worker_pid"
+          test -f "$root/commit-observed"
+          test -f "$root/ack-dropped"
