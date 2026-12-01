@@ -64,29 +64,15 @@ final class ReleaseEvidencePaths
      */
     public static function evidence(string $path, bool $mustExist = false): string
     {
-        if (str_contains($path, ':') || str_contains($path, "\0")) {
-            throw new InvalidArgumentException('Evidence must be a local JSON file.');
-        }
+        return $mustExist ? self::existing($path) : self::validatedOutput($path);
+    }
 
-        $directory = realpath(dirname($path));
-        $name = basename($path);
-        if ($directory === false || !str_ends_with($name, '.json')) {
-            throw new InvalidArgumentException('Invalid evidence file path.');
-        }
+    /** @throws InvalidArgumentException */
+    public static function existing(string $path): string
+    {
+        $requested = self::validatedOutput($path);
 
-        $stem = substr($name, 0, -5);
-        if (preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/D', $stem) !== 1) {
-            throw new InvalidArgumentException('Invalid evidence file path.');
-        }
-
-        $approved = self::approvedEvidenceDirectory($directory, $stem);
-        $resolved = $approved . '/' . $stem . '.json';
-        if (is_link($resolved) || (file_exists($resolved) && !is_file($resolved))
-            || ($mustExist && !is_file($resolved))) {
-            throw new InvalidArgumentException('Evidence path is outside the approved local files.');
-        }
-
-        return $mustExist ? self::existingEvidence($approved, $resolved) : $resolved;
+        return self::existingEvidence(dirname($requested), $requested);
     }
 
     /**
@@ -144,5 +130,32 @@ final class ReleaseEvidencePaths
         }
 
         throw new InvalidArgumentException('Evidence path is outside the approved local files.');
+    }
+
+    /** @throws InvalidArgumentException */
+    private static function validatedOutput(string $path): string
+    {
+        if (str_contains($path, ':') || str_contains($path, "\0")) {
+            throw new InvalidArgumentException('Evidence must be a local JSON file.');
+        }
+
+        $directory = realpath(dirname($path));
+        $name = basename($path);
+        if ($directory === false || !str_ends_with($name, '.json')) {
+            throw new InvalidArgumentException('Invalid evidence file path.');
+        }
+
+        $stem = substr($name, 0, -5);
+        if (preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/D', $stem) !== 1) {
+            throw new InvalidArgumentException('Invalid evidence file path.');
+        }
+
+        $approved = self::approvedEvidenceDirectory($directory, $stem);
+        $resolved = $approved . '/' . $stem . '.json';
+        if (is_link($resolved) || (file_exists($resolved) && !is_file($resolved))) {
+            throw new InvalidArgumentException('Evidence path is outside the approved local files.');
+        }
+
+        return $resolved;
     }
 }
