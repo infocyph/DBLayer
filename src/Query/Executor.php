@@ -337,7 +337,10 @@ final class Executor
         $this->reconfigureQueryLogStorage();
     }
 
-    /** @param array<int|string,mixed> $bindings */
+    /**
+     * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function statement(string $sql, array $bindings = []): bool
     {
         $bindings = $this->normalizeBindings($bindings);

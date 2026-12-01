@@ -230,6 +230,7 @@ trait ExecutorInternals
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function fetchRowsByUniqueKeys(
         string $table,
@@ -465,6 +466,10 @@ trait ExecutorInternals
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function runCompiledObserved(CompiledQuery $compiled): DriverResult
     {

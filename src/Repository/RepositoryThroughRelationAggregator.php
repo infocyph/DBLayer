@@ -28,6 +28,7 @@ final readonly class RepositoryThroughRelationAggregator
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     public function aggregate(
         array $parents,
@@ -53,6 +54,7 @@ final readonly class RepositoryThroughRelationAggregator
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function aggregateAverage(
         RelationDefinition $definition,
@@ -112,6 +114,7 @@ final readonly class RepositoryThroughRelationAggregator
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function aggregateRows(
         RelationDefinition $definition,
@@ -148,6 +151,7 @@ final readonly class RepositoryThroughRelationAggregator
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function aggregateScalar(
         RelationDefinition $definition,
@@ -212,6 +216,7 @@ final readonly class RepositoryThroughRelationAggregator
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function throughMap(array $parents, RelationDefinition $definition): array
     {

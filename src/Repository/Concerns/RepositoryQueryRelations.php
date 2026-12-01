@@ -44,6 +44,7 @@ trait RepositoryQueryRelations
     /**
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function whereRelation(
         string $relation,

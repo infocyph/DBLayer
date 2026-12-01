@@ -114,6 +114,7 @@ final readonly class RepositoryRelationLoader
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function fetchForClass(
         array $values,
@@ -199,6 +200,7 @@ final readonly class RepositoryRelationLoader
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function fetchRelated(
         array $parents,
@@ -253,6 +255,8 @@ final readonly class RepositoryRelationLoader
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function many(
         array $parents,
@@ -387,6 +391,8 @@ final readonly class RepositoryRelationLoader
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function one(
         array $parents,

@@ -102,6 +102,7 @@ abstract class TableRepository implements JsonSerializable
      * @throws \BadMethodCallException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public static function __callStatic(string $method, array $arguments): mixed
     {
@@ -240,6 +241,11 @@ abstract class TableRepository implements JsonSerializable
         );
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     */
     public static function rawQuery(?string $connection = null): QueryBuilder
     {
         return static::builder($connection);
@@ -371,6 +377,7 @@ abstract class TableRepository implements JsonSerializable
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function save(): bool
     {
@@ -488,6 +495,7 @@ abstract class TableRepository implements JsonSerializable
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function deleteRecord(): bool
     {
@@ -528,6 +536,7 @@ abstract class TableRepository implements JsonSerializable
      * @param array<int|string,mixed> $arguments
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function updateRecord(array $arguments): bool
     {

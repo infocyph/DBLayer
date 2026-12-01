@@ -75,6 +75,7 @@ trait RepositoryInternals
      *
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
+     * @throws \InvalidArgumentException
      */
     private function applyReadCastsToRows(array $rows): array
     {
@@ -391,6 +392,9 @@ trait RepositoryInternals
      * @param array<string,mixed> $attributes
      * @return array<string,mixed>|null
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     private function firstByAttributes(array $attributes): ?array
     {

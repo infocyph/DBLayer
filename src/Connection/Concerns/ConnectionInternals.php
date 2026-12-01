@@ -1017,6 +1017,9 @@ trait ConnectionInternals
      * @param callable(PDO):TResult $operation
      * @return array{0:TResult,1:int|null}
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
     private function runRetryableOperation(
         string $sql,

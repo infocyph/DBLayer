@@ -25,6 +25,8 @@ final readonly class RepositoryOneOfManyRelation
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function load(
         array $parents,
@@ -95,6 +97,7 @@ final readonly class RepositoryOneOfManyRelation
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function winnerRows(
         string $related,
