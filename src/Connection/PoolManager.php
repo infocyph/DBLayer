@@ -147,6 +147,7 @@ final class PoolManager
      * @param callable(Connection):T $callback
      * @return T
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function using(string $name, callable $callback): mixed
     {

@@ -279,6 +279,8 @@ final readonly class RepositoryRelationLoader
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function many(
         array $parents,
@@ -425,6 +427,8 @@ final readonly class RepositoryRelationLoader
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     private function one(
         array $parents,

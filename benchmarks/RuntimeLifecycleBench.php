@@ -96,6 +96,7 @@ final class RuntimeLifecycleBench
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function benchPoolCheckoutRelease(): void
     {

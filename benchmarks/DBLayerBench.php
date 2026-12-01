@@ -146,6 +146,8 @@ final class DBLayerBench
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function benchLazyByIdRows(): void
     {

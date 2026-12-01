@@ -469,6 +469,7 @@ final class TableQueryRepository extends Repository
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function builderWithoutSoftDeleteConstraint(): QueryBuilder
     {

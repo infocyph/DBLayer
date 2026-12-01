@@ -12,6 +12,7 @@ final class QueryExecutedBridge
      * @param array<string,\Infocyph\DBLayer\Connection\Connection> $connections
      * @param list<callable(array<string,mixed>):void> $listeners
      * @param callable(array<string,mixed>):void $appendQueryLog
+     * @throws \Psr\Log\InvalidArgumentException
      */
     public static function handle(
         QueryExecuted $queryEvent,
