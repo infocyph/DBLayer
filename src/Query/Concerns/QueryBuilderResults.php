@@ -80,9 +80,7 @@ trait QueryBuilderResults
             return $this->executor->selectCompiled($compiled);
         }
 
-        $sql = $compiled->sql;
-        $bindings = $compiled->bindings;
-        $bindingFingerprint = $this->cacheBindingFingerprint($bindings);
+        $bindingFingerprint = $this->cacheBindingFingerprint($compiled->bindings);
 
         if ($bindingFingerprint === null) {
             return $this->executor->selectCompiled($compiled);
@@ -94,18 +92,13 @@ trait QueryBuilderResults
             $this->connection->assertQueryCheckpoint($cacheStartedAt);
         }
 
-        $result = $this->connection->queryCache()->remember(
-            $this->resultCacheKey($sql, $bindingFingerprint),
-            fn(): array => $this->executor->selectCompiled($compiled),
-            $this->cacheTtl,
-            $this->resultCacheTags(),
-        );
+        $rows = $this->rememberQueryRows($compiled, $bindingFingerprint);
 
         if ($cacheStartedAt !== null) {
             $this->connection->assertQueryCheckpoint($cacheStartedAt);
         }
 
-        return $this->normalizeCachedRows($result);
+        return $rows;
     }
 
     /**
@@ -306,17 +299,6 @@ trait QueryBuilderResults
                 yield $row;
             }
         }
-    }
-
-    /**
-     * @return list<array<string,mixed>>
-     * @throws \Infocyph\DBLayer\Exceptions\QueryException
-     */
-    private function normalizeCachedRows(mixed $result): array
-    {
-        $this->assertCachedRows($result);
-
-        return $result;
     }
 
     /**

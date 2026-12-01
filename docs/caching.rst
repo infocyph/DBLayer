@@ -1,7 +1,7 @@
 Caching
 ~~~~~~~
 
-DBLayer uses ``infocyph/cachelayer`` ``^4.0.2``. Query-result caching is opt-in
+DBLayer uses ``infocyph/cachelayer`` ``^4.2``. Query-result caching is opt-in
 and ordinary database-only paths do not need to initialize a cache adapter.
 
 The important runtime rule is ownership: a ``QueryBuilder`` uses the cache
@@ -126,7 +126,7 @@ The database-integrated form is opt-in on ``QueryBuilder``:
 
 Automatic result identities include a versioned logical cache scope: connection
 name, driver, database, table prefix, effective schema, database username/role
-identity, optional ``cache_scope``, result mode, compiled SQL fingerprint, and
+identity, optional ``cache_scope``, result mode, the exact compiled SQL, and
 normalized scalar bindings. They do not contain passwords, TLS material, or
 physical replica indexes.
 
@@ -167,7 +167,11 @@ writing connection.
 Consistency Bypasses
 --------------------
 
-Result caching is bypassed for active managed transactions, sticky
+Result caching supports associative PDO results. Dry runs via ``pretend()``
+bypass cache reads, writes, and invalidation. Existing results are repopulated
+on demand when upgrading to the new key format.
+
+Result caching is also bypassed for active managed transactions, sticky
 read-after-write state, locking reads, cursors, streaming, lazy/chunked reads,
 unsupported resource bindings, and raw query fragments without explicit tags.
 Queries with CTE, UNION, derived-table, nested, or subquery dependencies also

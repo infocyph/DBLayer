@@ -6,8 +6,10 @@ namespace Infocyph\DBLayer\Query\Concerns;
 
 use DateInterval;
 use Infocyph\DBLayer\Exceptions\QueryException;
+use Infocyph\DBLayer\Query\Core\CompiledQuery;
+use Infocyph\DBLayer\Query\Core\UncacheableQueryResult;
 use Infocyph\DBLayer\Query\JoinClause;
-use Infocyph\DBLayer\Support\SqlFingerprint;
+use PDO;
 
 trait QueryBuilderCaching
 {
@@ -151,7 +153,7 @@ trait QueryBuilderCaching
             $encoded[] = $value;
         }
 
-        return hash('xxh3', implode("\0", $encoded));
+        return hash('sha256', implode("\0", $encoded), true);
     }
 
     private function canUseResultCache(): bool
@@ -159,6 +161,8 @@ trait QueryBuilderCaching
         if (
             !$this->cacheEnabled
             || $this->lock !== null
+            || $this->connection->isPretending()
+            || $this->connection->getFetchMode() !== PDO::FETCH_ASSOC
             || $this->connection->managedTransactionLevel() > 0
             || $this->connection->hasActiveNativeTransaction()
         ) {
@@ -215,19 +219,50 @@ trait QueryBuilderCaching
     }
 
     /**
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Throwable
+     */
+    private function rememberQueryRows(CompiledQuery $query, string $bindingFingerprint): array
+    {
+        try {
+            $result = $this->connection->queryCache()->remember(
+                $this->resultCacheKey($query->sql, $bindingFingerprint),
+                function () use ($query): array {
+                    $rows = $this->executor->selectCompiled($query);
+                    if ($this->connection->getFetchMode() !== PDO::FETCH_ASSOC) {
+                        // An execution observer can change the mode on a cache miss.
+                        throw new UncacheableQueryResult($rows);
+                    }
+
+                    return $rows;
+                },
+                $this->cacheTtl,
+                $this->resultCacheTags(),
+            );
+        } catch (UncacheableQueryResult $result) {
+            return $result->rows;
+        }
+
+        $this->assertCachedRows($result);
+
+        return $result;
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function resultCacheKey(string $sql, string $bindingFingerprint): string
     {
-        $scope = $this->connection->cacheScopeFingerprint();
-        $query = hash('xxh3', implode("\0", [
-            'select-array',
-            SqlFingerprint::hash($sql, 32),
-            $bindingFingerprint,
-            $this->cacheKey ?? '',
-        ]));
+        $query = hash('sha256', 'select-assoc-v2:'
+            . $this->connection->cacheScopeFingerprint()
+            . $bindingFingerprint
+            . strlen($sql) . ':' . $sql
+            . ($this->cacheKey ?? ''));
 
-        return 'dblayer.query.' . $scope . '.' . $query;
+        return 'dblayer.query.' . substr($query, 0, 48);
     }
 
     /** @return list<string> */

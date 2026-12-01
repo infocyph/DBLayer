@@ -238,3 +238,17 @@ it('rejects non-finite cursor positions', function (float $position): void {
     'negative infinity' => -INF,
     'not a number' => NAN,
 ]);
+
+it('checks the size of the complete cursor including its signature', function (): void {
+    $orders = [['column' => 'sort_key', 'direction' => 'asc']];
+    $fingerprint = str_repeat('f', 32);
+    $signingKey = str_repeat('k', 32);
+    $position = str_repeat('a', 6_044);
+
+    $unsigned = CursorCodec::encode($orders, [$position], 'next', $fingerprint);
+    expect(CursorCodec::decode($unsigned, $orders, $fingerprint)['values'])->toBe([$position]);
+    expect(fn() => CursorCodec::encode($orders, [$position], 'next', $fingerprint, $signingKey))
+        ->toThrow(QueryException::class, 'exceeds the maximum size');
+    expect(fn() => CursorCodec::encode($orders, [str_repeat('a', 6_200)], 'next', $fingerprint))
+        ->toThrow(QueryException::class, 'exceeds the maximum size');
+});

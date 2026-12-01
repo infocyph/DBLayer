@@ -97,15 +97,16 @@ final class CursorCodec
             throw QueryException::invalidParameter('cursor', 'Cursor values cannot be encoded safely.');
         }
 
-        $payload = self::base64UrlEncode($json);
-
-        if ($signingKey === null) {
-            return $payload;
+        $token = self::base64UrlEncode($json);
+        if ($signingKey !== null) {
+            $token .= '.' . self::base64UrlEncode(hash_hmac('sha256', $token, $signingKey, true));
         }
 
-        return $payload . '.' . self::base64UrlEncode(
-            hash_hmac('sha256', $payload, $signingKey, true),
-        );
+        if (strlen($token) > self::MAX_CURSOR_BYTES) {
+            throw QueryException::invalidParameter('cursor', 'Cursor exceeds the maximum size.');
+        }
+
+        return $token;
     }
 
     /** @throws QueryException */

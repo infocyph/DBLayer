@@ -726,7 +726,7 @@ final class Connection
      */
     public function invalidateQueryCacheTagsAfterCommit(array $tags): void
     {
-        if ($tags === [] || !$this->hasQueryCache()) {
+        if ($this->pretending || $tags === [] || !$this->hasQueryCache()) {
             return;
         }
 
@@ -773,6 +773,12 @@ final class Connection
         } catch (PDOException) {
             return false;
         }
+    }
+
+    /** @internal Query execution is recording statements without running them. */
+    public function isPretending(): bool
+    {
+        return $this->pretending;
     }
 
     /**
