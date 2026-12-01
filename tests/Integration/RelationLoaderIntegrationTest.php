@@ -7,6 +7,14 @@ use Infocyph\DBLayer\Repository\RelationLoader;
 use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
+/**
+ * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException
+ * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+ * @throws \InvalidArgumentException
+ * @throws \LogicException
+ */
 function relationTestLoader(int $batchSize = 500): RelationLoader
 {
     DB::purge();
