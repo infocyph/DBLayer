@@ -77,6 +77,9 @@ trait RepositoryQueryMutations
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function firstOrCreate(array $attributes, array $values = []): array
     {
@@ -243,6 +246,9 @@ trait RepositoryQueryMutations
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
      */
     public function updateById(mixed $id, array $values): int
     {
@@ -280,6 +286,8 @@ trait RepositoryQueryMutations
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function updateOrCreate(array $attributes, array $values = []): array
     {

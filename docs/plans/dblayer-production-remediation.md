@@ -5,9 +5,9 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B07bc. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07bd. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
-**Current checkpoint:** B07ax (`c5dfd41`) hosted PHP 8.6 analysis reports PHPStan 2 / Psalm 504 errors (346 MissingThrowsDocblock) / 568 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46584370811/job/142426850739)); docs, smoke, clean install and all microbenchmarks passed; QA and release performance pending at inspection. B07ay targets 67 B07ax exception sites, including the underlying missing TableQueryRepository::updateOrCreate contract that caused two PHPStan unused-throws findings at its facade. B07az targets a further 68 distinct B07ax monitoring exception sites. B07ba targets a further 67 distinct B07ax repository and lifecycle exception sites. B07bb targets a further 50 distinct B07ax schema and driver exception sites. B07bc targets a further 53 distinct B07ax query, relation and benchmark exception sites. Cumulative hosted verification pending. Security report and external qualification remain open; 2% budget unchanged.
+**Current checkpoint:** B07bc (`ea69c32`) hosted PHP 8.6 analysis reports PHPStan PASS / Psalm 304 errors (146 MissingThrowsDocblock) / 568 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46585227767/job/142429478594)); all six QA cells, clean install, three microbenchmarks, docs and smoke passed. Release performance pending at inspection. B07bd targets 52 B07bc exception sites; hosted verification pending. Security report and external qualification remain open; 2% budget unchanged.
 
 ### Hosted evidence
 
@@ -31,7 +31,7 @@ Latest verified reduction since B06o: PHPStan 549 (93.7%); Psalm errors 150. B07
 
 ### Remaining gates / execution queue
 
-- [ ] Restore PHPStan green (2 at B07j; B07k targets both exception contracts); retain intentional invalid-input and runtime contract tests; reduce QueryBuilder complexity without public API break.
+- [ ] Retain PHPStan green (PHP 8.6 verified at B07bc; cumulative hosted matrix verification pending); retain intentional invalid-input and runtime contract tests; reduce QueryBuilder complexity without public API break.
 - [ ] Finish Psalm in 50–100-site logical batches: independent type/operand/contract defects, then actual exception propagation; remeasure after every batch. Do not treat estimated targets as resolved.
 - [ ] Resolve and qualify DBL-001 recursive CTE prefix/consumer migration, DBL-002 projection contract, DBL-003 native uncertain-commit/lease, proxy session/transaction and TLS evidence; DBL-004 native regression breadth; DBL-005 Foundation-owned issues remain outside scope.
 - [ ] Complete PHPForge structural/reduction, hot-path and documentation audit.
@@ -217,3 +217,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07bb: review 50 B07ax exception sites across 35 existing schema dialect, column/compiler and native driver validation contracts. Record exact schema identifier and configuration validation exceptions and unsupported operation failures; preserve all SQL, TLS, configuration behavior and public signatures. CORE-01/TYPE/DATA/SEC/FLOW-02: no runtime or gate changes. Hosted verification pending.
 
 - [x] B07bc: review 53 B07ax exception sites across 26 existing query builder, relation selection/aggregation/filtering and benchmark contracts. Record precise reported propagated exceptions; preserve query scope, cache behavior, benchmark workload, measurements and all public signatures. CORE-01/TYPE/DATA/FLOW-02: no runtime or gate changes. Hosted verification pending.
+
+- [x] B07bd: review 52 B07bc exception diagnostic sites across 25 repository read, mutation, pagination and through-relation contracts. Record exact propagated exceptions at inspected calls; preserve public signatures, scope, assertions and runtime behavior. CORE-01/TYPE/DATA/FLOW-02: no runtime or quality-gate changes. Hosted verification pending.

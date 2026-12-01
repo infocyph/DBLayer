@@ -109,6 +109,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function all(array $columns = ['*']): Collection
     {
@@ -193,6 +195,9 @@ final class RepositoryQuery
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function cursorPaginate(
         ?int $perPage = null,
@@ -235,6 +240,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function find(mixed $id, array $columns = ['*']): ?array
     {
@@ -307,6 +314,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function first(array $columns = ['*']): ?array
     {
@@ -434,6 +443,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function map(callable $mapper, array $columns = ['*']): Collection
     {
@@ -457,6 +468,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function mapInto(string $className, array $columns = ['*']): Collection
     {
@@ -469,6 +482,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function paginate(?int $perPage = null, ?int $page = null): LengthAwarePaginator
     {
@@ -507,6 +522,7 @@ final class RepositoryQuery
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function project(array $rows): array
     {
@@ -529,6 +545,8 @@ final class RepositoryQuery
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public function simplePaginate(?int $perPage = null, ?int $page = null): SimplePaginator
     {
@@ -688,6 +706,7 @@ final class RepositoryQuery
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     private function projectStream(iterable $rows): Generator
     {

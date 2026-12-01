@@ -19,6 +19,9 @@ trait RepositoryQueryRelations
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function whereDoesntHave(string $relation, ?callable $constraint = null): self
     {
@@ -34,6 +37,9 @@ trait RepositoryQueryRelations
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function whereHas(string $relation, ?callable $constraint = null): self
     {
@@ -136,6 +142,7 @@ trait RepositoryQueryRelations
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     private function loadRelations(array $rows): array
     {
