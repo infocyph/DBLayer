@@ -92,7 +92,7 @@ final class ReleaseHostResources
                     continue;
                 }
                 unset($pids[$index]);
-                if ($waited === -1 || !pcntl_wifexited($status) || pcntl_wexitstatus($status) !== 0) {
+                if (self::workerFailed($waited, $status)) {
                     $failures++;
                 }
             }
@@ -100,6 +100,11 @@ final class ReleaseHostResources
         }
 
         return ['worker_process_failures' => $failures, 'peak_rss_bytes' => $peakRss, 'resource_samples' => $samples];
+    }
+
+    private static function workerFailed(int $waited, mixed $status): bool
+    {
+        return $waited === -1 || !is_int($status) || !pcntl_wifexited($status) || pcntl_wexitstatus($status) !== 0;
     }
 
     /**
