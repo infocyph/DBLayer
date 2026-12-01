@@ -343,7 +343,10 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return implode('.', array_map(static fn(string $part): string => $part === '*' ? '*' : $quote . $part . $quote, explode('.', $identifier)));
     }
 
-    /** @param array<string,mixed> $data */
+    /**
+     * @param array<string,mixed> $data
+     * @psalm-taint-specialize
+     */
     private function arrayString(array $data, string $key, string $default = ''): string
     {
         return array_key_exists($key, $data) ? $this->stringValue($data[$key], $default) : $default;
@@ -417,6 +420,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $clause === '' ? '' : $keyword . ' ' . $clause;
     }
 
+    /** @psalm-taint-specialize */
     private function stringValue(mixed $value, string $default = ''): string
     {
         if (is_string($value)) {

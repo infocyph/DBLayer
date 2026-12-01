@@ -5,7 +5,7 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 
 ## Current status — 2026-12-01
 
-**Latest implementation batch:** B08b-style. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
+**Latest implementation batch:** B07cp. **Release status:** not qualified. Historical entries below describe evidence available when their batches were committed; this section supersedes stale pending-status statements. A checked implementation entry means its changes are pushed, not that every targeted finding is eliminated or that release gates passed. Release gates remain separately tracked.
 
 **Current checkpoint:** B07cf (`f601e87`) hosted PHP 8.6: PHPStan PASS, Psalm 18 errors (17 SQL, one SSRF), 485 other issues ([analysis](https://github.com/infocyph/DBLayer/actions/runs/46613015891/job/142522897553)); all six QA cells, clean install, benchmarks, docs and smoke passed. Release performance failed at concurrency 2 (+5.795% median matched-pair RPS regression versus 2%); concurrency 1/4 improved 13.325%/12.374%. Soak skipped after budget failure ([performance](https://github.com/infocyph/DBLayer/actions/runs/46613014867)). Prior B07bz full release qualification passed; latest head not qualified. B07cg removes duplicate payload normalization and redundant query-comment scalar normalization. Hosted verification pending; no budget change.
 
@@ -18,6 +18,8 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 **B08b-lease hosted analysis:** PHPStan 1 (Transaction::execute cognitive complexity 15; limit below 12), Psalm 12 security errors, 483 other issues; clean install and all microbenchmarks passed. [Analysis](https://github.com/infocyph/DBLayer/actions/runs/46618747682/job/142542843107). B08b-fix extracts the cold failure-recovery responsibility without changing its order or behavior. B07cn filesystem remediation pending verification.
 
 **Latest verified analysis:** B08b-fix (`d752ab7`) PHPStan 0, Psalm 12 (11 SQL, one SSRF), 483 other issues; all microbenchmarks, clean install, docs and smoke passed. [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46619332815/job/142544753756). B07co separates existing-file reads from the write-path return flow, which was still reported even for a constant true parameter.
+
+**B07co intermediate hosted diagnostic output:** PHPStan PASS, Psalm 11 SQL errors, zero SSRF, 483 other issues. [Analysis log](https://github.com/infocyph/DBLayer/actions/runs/46619988425/job/142547044747). The newer commit cancelled this workflow after its diagnostic output, so this is not full qualification. B07cp uses documented per-call taint specialization on deterministic normalization/scalar helpers, preserving taint at each actual invocation rather than globally sharing input across calls.
 
 ### Hosted evidence
 
@@ -317,3 +319,5 @@ EXEC-01/02/03: scope DBLayer only; preserve public API, query authorization, nat
 - [x] B07co: separate the comparator's existing-only evidence resolution from the public backward-compatible read/write path API. Share the same path validation and require a matching native regular-file entry for reads. Preserves prior rejection checks and output behavior; no detector suppression. Hosted verification pending.
 
 - [x] B08b-style: normalize transaction label/statement line boundaries and the cold recovery try-block spacing after the B08b-fix QA Pint failure; keep the retry and rollback semantics intact. Alphabetize the new offline evidence helper public methods for shared Pint ordering. [Prior failing QA](https://github.com/infocyph/DBLayer/actions/runs/46619332815/job/142544754014). Hosted verification pending.
+
+- [x] B07cp: annotate deterministic input-to-output normalization and compiler scalar conversion helpers with Psalm's documented per-call specialization (`@psalm-taint-specialize`), which retains each actual input's taint and does not escape, suppress or exclude any source or sink. No runtime, public contract, or allocation change. See https://psalm.dev/docs/security_analysis/avoiding_false_positives/#specializing-taints-in-functions. Verify fresh hosted results and continue on any real remaining trace.

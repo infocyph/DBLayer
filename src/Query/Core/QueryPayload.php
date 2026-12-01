@@ -312,6 +312,7 @@ final readonly class QueryPayload
      * @param array<int|string,mixed> $values
      * @return list<array<string,mixed>>
      * @throws LogicException
+     * @psalm-taint-specialize
      */
     private static function normalizeAssocRows(array $values): array
     {
@@ -412,6 +413,7 @@ final readonly class QueryPayload
      * @param array<int|string,mixed> $values
      * @return list<array<string,mixed>>
      * @throws LogicException
+     * @psalm-taint-specialize
      */
     private static function normalizeInsertRows(array $values): array
     {
@@ -433,6 +435,7 @@ final readonly class QueryPayload
      * @param array<int|string,mixed> $values
      * @return list<array<string,mixed>|object>
      * @throws LogicException
+     * @psalm-taint-specialize
      */
     private static function normalizeJoins(array $values): array
     {
@@ -460,6 +463,7 @@ final readonly class QueryPayload
      * @param array<int|string,mixed> $values
      * @return list<mixed>
      * @throws LogicException
+     * @psalm-taint-specialize
      */
     private static function normalizeMixedList(array $values): array
     {
@@ -508,6 +512,7 @@ final readonly class QueryPayload
      * @param array<int|string,mixed> $values
      * @return array<string,mixed>
      * @throws LogicException
+     * @psalm-taint-specialize
      */
     private static function normalizeStringKeyMap(array $values): array
     {
