@@ -21,7 +21,7 @@ PR #40; baseline c530bf861d29 (6.1.4). Release version pending compatibility ass
 | B06y `f76637c` | 33 | 1017 | 571 | [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46474409208/job/142044670864) |
 | B06z `4dab3e5` | 33 | 966 | 571 | [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/46474843870/job/142046703526) |
 
-Latest verified reduction since B06o: PHPStan 553 (94.4%); Psalm errors 121. Counts are analyzer output, not a count of independently verified fixes.
+Latest verified reduction since B06o: PHPStan 549 (93.7%); Psalm errors 150. B07b: 37 PHPStan / 937 Psalm / 571 other issues, [analysis](https://github.com/infocyph/DBLayer/actions/runs/46476114699/job/142051232039). Counts are analyzer output, not a count of independently verified fixes.
 
 - B06z documentation and downstream smoke succeeded; clean installation succeeded. Analysis, six functional QA cells, three microbenchmarks and [release performance](https://github.com/infocyph/DBLayer/actions/runs/46474843329) were running at the evidence snapshot.
 - Last completed full functional QA: B06x, all six stable/lowest PHP 8.4/8.5/8.6 cells passed; clean install, benchmarks, docs and downstream smoke passed. B06y QA cancelled on supersession, not a pass or functional failure.
@@ -103,6 +103,8 @@ Latest verified reduction since B06o: PHPStan 553 (94.4%); Psalm errors 121. Cou
 - [x] B07a: release CLI parsing rejects invalid/repeated numeric options and explicit getenv/false handling; retain performance budgets and workload defaults. Namespace actual white-box Runwire/stream tests in existing test namespace, preserve provider identity, clarify typed coroutine results and event accumulation. Target approximately 65 baseline PHPStan/Psalm sites; B06z PHPStan 33, Psalm 966 (51 fewer), clean install and benchmarks passed; QA cancelled on supersession. New hosted evidence pending. FLOW-02/TYPE/OPS/PERF.
 
 - [x] B07b: document the precise QueryBuilder validation and payload-construction exception contracts. Reviewed 69 reported MissingThrowsDocblock sites against direct throw expressions and validation/helper calls; propagate QueryException through existing convenience aliases and aggregate entry point, and LogicException through the four payload mutation constructors. 61 declarations updated; no runtime changes or blanket Throwable annotations. Cross-class caller propagation and hosted verification remain open. FLOW-02/TYPE.
+
+- [x] B07c: recover overnight QA: five explicit string casts conflict with RemoveConcatAutocastRector in three production files; use equivalent sprintf formatting, preserve trace ID inputs and existing thresholds. Correct stream void callback bodies, coroutine identifier narrowing and typed event collection. At d3916f6: PHPStan 37, Psalm 937, 571 other issues (job 142051232039); release performance passed (46476113966), docs/smoke/clean install/benchmarks passed; all six QA cells failed Rector after Pest passed (job 142051232342). This is a small regression-recovery batch, not a 50–100-site remediation claim. Hosted verification pending.
 
 ## Rule evidence
 

@@ -142,7 +142,7 @@ final class Security
 
         if ($elapsed > $maxTime) {
             throw SecurityException::unsafeOperation(
-                "Transaction exceeded max time of {$maxTime}s (elapsed: " . (string) round($elapsed, 3) . 's).',
+                sprintf('Transaction exceeded max time of %ss (elapsed: %ss).', $maxTime, round($elapsed, 3)),
             );
         }
     }

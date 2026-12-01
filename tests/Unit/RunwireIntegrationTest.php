@@ -321,7 +321,7 @@ it('keeps concurrent Runwire requests on distinct pooled connections', function 
             $firstResult = $first->await();
             $secondResult = $second->await();
 
-            return [[$firstResult[0], $firstResult[1], $firstResult[2]], [$secondResult[0], $secondResult[1], $secondResult[2]]];
+            return [[\dblayerTestInt($firstResult[0]), $firstResult[1], $firstResult[2]], [\dblayerTestInt($secondResult[0]), $secondResult[1], $secondResult[2]]];
         },
     );
 

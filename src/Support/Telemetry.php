@@ -415,8 +415,8 @@ final class Telemetry
             $rowsAffected = Numeric::arrayInt($query, 'rows_affected');
 
             $spans[] = [
-                'traceId' => self::hexHash('trace-' . $spanId . '-' . (string) $end, 32),
-                'spanId' => self::hexHash('span-' . $spanId . '-' . (string) $start, 16),
+                'traceId' => self::hexHash(sprintf('trace-%s-%s', $spanId, $end), 32),
+                'spanId' => self::hexHash(sprintf('span-%s-%s', $spanId, $start), 16),
                 'name' => 'db.query',
                 'kind' => 3, // CLIENT
                 'startTimeUnixNano' => (string) self::toUnixNano($start),

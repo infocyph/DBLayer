@@ -1666,6 +1666,7 @@ it('emits one final success event after retry recovery and no duplicate success 
     $table = dblayerTable('retry_events_items');
 
     $executed = 0;
+    /** @var \ArrayObject<int,QueryFailed> $failed */
     $failed = new \ArrayObject();
     $executing = 0;
 

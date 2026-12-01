@@ -130,7 +130,7 @@ final class HealthCheck
             // Check latency threshold.
             if ($latency > $this->config['max_latency_ms']) {
                 $this->metrics['is_healthy'] = false;
-                $this->metrics['last_error'] = 'High latency: ' . (string) round($latency, 2) . 'ms';
+                $this->metrics['last_error'] = sprintf('High latency: %sms', round($latency, 2));
 
                 return false;
             }
@@ -151,7 +151,7 @@ final class HealthCheck
 
                 if ($errorRate > $this->config['max_error_rate']) {
                     $this->metrics['is_healthy'] = false;
-                    $this->metrics['last_error'] = 'High error rate: ' . (string) round($errorRate * 100.0, 2) . '%';
+                    $this->metrics['last_error'] = sprintf('High error rate: %s%%', round((float) $errorRate * 100.0, 2));
 
                     return false;
                 }
