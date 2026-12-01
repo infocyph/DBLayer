@@ -203,6 +203,7 @@ final readonly class RepositoryRelationLoader
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function fetchRelated(
         array $parents,
@@ -365,6 +366,7 @@ final readonly class RepositoryRelationLoader
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     private function morphTo(
         array $parents,
@@ -438,7 +440,10 @@ final readonly class RepositoryRelationLoader
         return $attributes;
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     * @throws \InvalidArgumentException
+     */
     private function pivotProjection(
         RelationDefinition $definition,
         string $pivotParentKey,

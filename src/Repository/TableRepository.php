@@ -128,6 +128,9 @@ abstract class TableRepository implements JsonSerializable
         return isset($this->attributes[$name]);
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function __set(string $name, mixed $value): void
     {
         $this->attributes[RepositorySupport::column($name)] = $value;
@@ -199,6 +202,7 @@ abstract class TableRepository implements JsonSerializable
      * @throws \Infocyph\DBLayer\Exceptions\RecordNotFoundException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public static function fromBoundValue(mixed $value): static
     {
@@ -294,6 +298,8 @@ abstract class TableRepository implements JsonSerializable
     /**
      * @param array<int,mixed> $bindings
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
      */
     public static function sqlStatement(string $query, array $bindings = [], ?string $connection = null): bool
     {
@@ -360,6 +366,7 @@ abstract class TableRepository implements JsonSerializable
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function refresh(): static
     {
@@ -537,6 +544,7 @@ abstract class TableRepository implements JsonSerializable
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     private function updateRecord(array $arguments): bool
     {

@@ -52,6 +52,9 @@ final readonly class RepositoryOneOfManySelector
         }
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     private function applyMorphConstraint(RepositoryQuery $query, RelationDefinition $definition): void
     {
         if (
@@ -86,6 +89,7 @@ final readonly class RepositoryOneOfManySelector
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function loadThroughMap(RelationDefinition $definition, ?array $parentValues): array
     {
@@ -263,6 +267,7 @@ final readonly class RepositoryOneOfManySelector
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function selectDirect(RelationDefinition $definition, ?array $parentValues): array
     {
@@ -320,6 +325,7 @@ final readonly class RepositoryOneOfManySelector
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function selectThroughRelated(
         RelationDefinition $definition,

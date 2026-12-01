@@ -128,6 +128,8 @@ trait RepositoryQueryAggregates
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function loadAggregates(array $rows): array
     {
@@ -207,6 +209,7 @@ trait RepositoryQueryAggregates
 
     /**
      * @param array<int|string,string|array<int|string,string|callable(QueryBuilder):void>> $relations
+     * @throws \InvalidArgumentException
      */
     private function registerAggregateList(
         string $function,

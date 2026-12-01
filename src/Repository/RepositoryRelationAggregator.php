@@ -34,6 +34,7 @@ final readonly class RepositoryRelationAggregator
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
      */
     public function aggregate(
         array $parents,
@@ -116,6 +117,7 @@ final readonly class RepositoryRelationAggregator
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function aggregateDirect(
         array $parents,
@@ -208,6 +210,7 @@ final readonly class RepositoryRelationAggregator
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function aggregateMorphTo(
         array $parents,
@@ -308,6 +311,7 @@ final readonly class RepositoryRelationAggregator
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function applyPivotMorphConstraint(QueryBuilder $query, RelationDefinition $definition): void
     {
@@ -420,6 +424,7 @@ final readonly class RepositoryRelationAggregator
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     private function pivotRows(array $parents, RelationDefinition $definition): array
     {

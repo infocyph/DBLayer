@@ -33,6 +33,7 @@ final readonly class RepositoryThroughRelation
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function load(
         array $parents,
@@ -162,6 +163,7 @@ final readonly class RepositoryThroughRelation
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function distinctValues(RepositoryQuery $query, string $column): array
     {

@@ -67,6 +67,7 @@ trait RepositoryQueryMutations
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function firstOrCreate(array $attributes, array $values = []): array
     {
@@ -211,6 +212,7 @@ trait RepositoryQueryMutations
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function updateById(mixed $id, array $values): int
     {

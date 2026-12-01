@@ -197,6 +197,7 @@ final readonly class RepositoryRelationFilter
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function applyPivotMorphConstraint(QueryBuilder $query, RelationDefinition $definition): void
     {
@@ -260,6 +261,7 @@ final readonly class RepositoryRelationFilter
     /**
      * @param list<int|float|string|bool> $values
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function applyValues(
         RepositoryQuery $query,
@@ -314,6 +316,7 @@ final readonly class RepositoryRelationFilter
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function matchingDirectParentKeys(RelationDefinition $definition, ?callable $constraint): array
     {
@@ -442,6 +445,7 @@ final readonly class RepositoryRelationFilter
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     private function morphGroups(RelationDefinition $definition, ?callable $constraint): array
     {

@@ -30,6 +30,8 @@ final readonly class RepositoryPruner
      *
      * @param null|callable(RepositoryQuery):void $scope
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function count(?callable $scope = null): int
     {
@@ -49,6 +51,7 @@ final readonly class RepositoryPruner
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
      */
     public function prune(
         ?callable $scope = null,

@@ -18,6 +18,7 @@ trait RepositoryQueryRelations
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function whereDoesntHave(string $relation, ?callable $constraint = null): self
     {
@@ -32,6 +33,7 @@ trait RepositoryQueryRelations
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function whereHas(string $relation, ?callable $constraint = null): self
     {
