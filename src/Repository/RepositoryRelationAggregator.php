@@ -112,6 +112,7 @@ final readonly class RepositoryRelationAggregator
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function aggregateDirect(
         array $parents,
@@ -167,6 +168,7 @@ final readonly class RepositoryRelationAggregator
      * @param null|callable(QueryBuilder):void $constraint
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function aggregateMorphGroup(
         array &$result,
@@ -199,6 +201,9 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function aggregateMorphTo(
         array $parents,
@@ -221,6 +226,7 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \InvalidArgumentException
      */
     private function aggregateOneOfMany(
         array $parents,
@@ -260,6 +266,8 @@ final readonly class RepositoryRelationAggregator
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function aggregatePivot(
         array $parents,
@@ -282,7 +290,6 @@ final readonly class RepositoryRelationAggregator
     private function applyConstraints(RepositoryQuery $query, RelationDefinition $definition, ?callable $constraint): void
     {
         if ($definition->scope !== null) {
-            /** @var callable(QueryBuilder):void $scope */
             $scope = $definition->scope;
             $query->apply($scope);
         }
@@ -327,7 +334,7 @@ final readonly class RepositoryRelationAggregator
 
         $count = Numeric::toInt($state['count'] ?? null);
 
-        return $count > 0 ? Numeric::toFloat($state['sum'] ?? null) / $count : null;
+        return $count > 0 ? Numeric::toFloat($state['sum'] ?? null) / (float) $count : null;
     }
 
     /**
@@ -364,6 +371,7 @@ final readonly class RepositoryRelationAggregator
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function pivotRelatedValues(
         array $pivotRows,

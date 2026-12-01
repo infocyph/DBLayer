@@ -26,6 +26,8 @@ final readonly class RepositoryThroughRelationAggregator
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function aggregate(
         array $parents,
@@ -49,6 +51,8 @@ final readonly class RepositoryThroughRelationAggregator
      * @param array<string,string> $parentByThrough
      * @param list<int|float|string|bool> $relatedValues
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function aggregateAverage(
         RelationDefinition $definition,
@@ -74,7 +78,7 @@ final readonly class RepositoryThroughRelationAggregator
 
         $result = [];
         foreach ($states as $parent => $state) {
-            $result[$parent] = $state['count'] > 0 ? $state['sum'] / $state['count'] : null;
+            $result[$parent] = $state['count'] > 0 ? $state['sum'] / (float) $state['count'] : null;
         }
 
         return $result;
@@ -107,6 +111,7 @@ final readonly class RepositoryThroughRelationAggregator
      * @return iterable<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function aggregateRows(
         RelationDefinition $definition,
@@ -141,6 +146,8 @@ final readonly class RepositoryThroughRelationAggregator
      * @param array<string,string> $parentByThrough
      * @param list<int|float|string|bool> $relatedValues
      * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function aggregateScalar(
         RelationDefinition $definition,
@@ -169,7 +176,6 @@ final readonly class RepositoryThroughRelationAggregator
     private function applyScopes(RepositoryQuery $query, RelationDefinition $definition, ?callable $constraint): void
     {
         if ($definition->scope !== null) {
-            /** @var callable(QueryBuilder):void $scope */
             $scope = $definition->scope;
             $query->apply($scope);
         }
@@ -205,6 +211,7 @@ final readonly class RepositoryThroughRelationAggregator
      * @return array{0:array<string,string>,1:list<int|float|string|bool>}
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function throughMap(array $parents, RelationDefinition $definition): array
     {

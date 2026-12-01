@@ -43,12 +43,10 @@ final readonly class RepositoryOneOfManySelector
     private function applyCandidateScopes(RepositoryQuery $query, RelationDefinition $definition): void
     {
         if ($definition->scope !== null) {
-            /** @var callable(QueryBuilder):void $scope */
             $scope = $definition->scope;
             $query->apply($scope);
         }
         if ($definition->oneOfManyScope !== null) {
-            /** @var callable(QueryBuilder):void $scope */
             $scope = $definition->oneOfManyScope;
             $query->apply($scope);
         }
@@ -120,6 +118,7 @@ final readonly class RepositoryOneOfManySelector
      * @param array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}> $winners
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function scanDirectBatch(
         RelationDefinition $definition,
@@ -170,6 +169,8 @@ final readonly class RepositoryOneOfManySelector
      * @param array<string,mixed> $parentByThrough
      * @param array<string,mixed> $throughValues
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function scanThroughBatch(
         string $through,
@@ -214,6 +215,7 @@ final readonly class RepositoryOneOfManySelector
      * @param array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}> $winners
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function scanThroughRelatedBatch(
         RelationDefinition $definition,
@@ -293,6 +295,9 @@ final readonly class RepositoryOneOfManySelector
     /**
      * @param list<mixed>|null $parentValues
      * @return array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \InvalidArgumentException
      */
     private function selectThrough(RelationDefinition $definition, ?array $parentValues): array
     {

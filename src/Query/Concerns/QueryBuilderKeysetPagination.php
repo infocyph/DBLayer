@@ -127,7 +127,10 @@ trait QueryBuilderKeysetPagination
         );
     }
 
-    /** @param list<array{column:string,direction:string}> $orders */
+    /**
+     * @param list<array{column:string,direction:string}> $orders
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function assertCursorResultMappings(array $orders): void
     {
         foreach ($orders as $order) {
@@ -330,6 +333,9 @@ trait QueryBuilderKeysetPagination
      * }|null $runwireBinding
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
      */
     private function fetchChunkById(
         int $chunkSize,
@@ -354,7 +360,6 @@ trait QueryBuilderKeysetPagination
             return $clone->get();
         }
 
-        /** @var list<array<string,mixed>> $rows */
         $rows = $this->connection->withRunwire(
             $runwireBinding['runtime'],
             static fn(): array => $clone->get(),

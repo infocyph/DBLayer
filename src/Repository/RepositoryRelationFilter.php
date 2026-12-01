@@ -28,6 +28,7 @@ final readonly class RepositoryRelationFilter
      * @param null|callable(QueryBuilder):void $constraint
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function apply(
         RepositoryQuery $parentQuery,
@@ -243,7 +244,6 @@ final readonly class RepositoryRelationFilter
         ?callable $constraint,
     ): void {
         if ($definition->scope !== null) {
-            /** @var callable(QueryBuilder):void $scope */
             $scope = $definition->scope;
             $query->apply($scope);
         }
@@ -385,6 +385,8 @@ final readonly class RepositoryRelationFilter
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<int|float|string|bool>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function matchingPivotParentKeys(RelationDefinition $definition, ?callable $constraint): array
     {
@@ -426,6 +428,8 @@ final readonly class RepositoryRelationFilter
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,list<int|float|string|bool>>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function morphGroups(RelationDefinition $definition, ?callable $constraint): array
     {
@@ -442,6 +446,8 @@ final readonly class RepositoryRelationFilter
     /**
      * @param class-string<TableRepository> $related
      * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     private function relatedQuery(
         string $related,

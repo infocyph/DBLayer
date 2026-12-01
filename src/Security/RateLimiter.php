@@ -30,6 +30,9 @@ final class RateLimiter
      */
     private array $storage = [];
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     */
     public function __construct(private readonly int $maxEntries = self::DEFAULT_MAX_ENTRIES)
     {
         if ($this->maxEntries <= 0) {
@@ -70,7 +73,7 @@ final class RateLimiter
 
         if (!isset($this->storage[$storageKey])) {
             $this->storage[$storageKey] = 1;
-            $this->expiresAt[$storageKey] = $now + $ttlSeconds;
+            $this->expiresAt[$storageKey] = $now + (float) $ttlSeconds;
 
             return;
         }

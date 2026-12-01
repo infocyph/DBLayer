@@ -40,7 +40,7 @@ final class SQLiteMonitor extends AbstractDatabaseMonitor
             'page_size' => $pageSize,
             'free_pages' => $freePages,
             'reclaimable_bytes' => $freePages * $pageSize,
-            'reclaimable_percent' => $pageCount > 0 ? round(($freePages / $pageCount) * 100, 4) : 0.0,
+            'reclaimable_percent' => $pageCount > 0 ? round(((float) $freePages / (float) $pageCount) * 100.0, 4) : 0.0,
         ]];
     }
 

@@ -28,6 +28,7 @@ final class SQLiteSchemaDialect extends SchemaDialect
         return ['sql' => $sql, 'bindings' => [], 'key' => 'name', 'value' => $column];
     }
 
+    /** @return never */
     #[\Override]
     public function compileDropForeign(string $table, string $name): string
     {
@@ -35,6 +36,7 @@ final class SQLiteSchemaDialect extends SchemaDialect
         $this->unsupported('drop foreign key');
     }
 
+    /** @return never */
     #[\Override]
     public function compileDropPrimary(string $table, ?string $name): string
     {
@@ -42,6 +44,7 @@ final class SQLiteSchemaDialect extends SchemaDialect
         $this->unsupported('drop primary key');
     }
 
+    /** @return never */
     #[\Override]
     public function compileRenameIndex(string $table, string $from, string $to): string
     {

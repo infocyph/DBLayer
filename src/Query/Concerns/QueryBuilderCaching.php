@@ -24,6 +24,7 @@ trait QueryBuilderCaching
 
     /**
      * Opt this query into CacheLayer-backed result caching.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function cacheFor(DateInterval|int|null $ttl): self
     {
@@ -39,6 +40,7 @@ trait QueryBuilderCaching
 
     /**
      * Set an optional explicit identity for this cached query.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function cacheKey(?string $key): self
     {
@@ -82,6 +84,9 @@ trait QueryBuilderCaching
         return $this;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private static function validateCallerCacheTag(string $tag): string
     {
         $tag = trim($tag);
@@ -131,7 +136,7 @@ trait QueryBuilderCaching
                 is_int($binding) => 'i:' . $binding,
                 is_float($binding) => 'f:' . sprintf('%.17g', $binding),
                 is_string($binding) => 's:' . strlen($binding) . ':' . $binding,
-                $binding instanceof \Stringable => 's:' . strlen((string) $binding) . ':' . $binding,
+                $binding instanceof \Stringable => 's:' . strlen((string) $binding) . ':' . (string) $binding,
                 default => null,
             };
 
@@ -186,6 +191,11 @@ trait QueryBuilderCaching
         return $this->wheresContainChildQueries($this->wheres);
     }
 
+    /**
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     */
     private function invalidateCachedTables(): void
     {
         if (!$this->connection->hasQueryCache()) {

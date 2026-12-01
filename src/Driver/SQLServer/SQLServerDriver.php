@@ -61,6 +61,10 @@ final class SQLServerDriver extends AbstractPdoDriver
         }
     }
 
+    /**
+     * @return never
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     #[\Override]
     public function compileExplain(
         string $sql,
@@ -91,6 +95,8 @@ final class SQLServerDriver extends AbstractPdoDriver
     /**
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     public function executeExplain(PDO $pdo, string $sql, array $bindings, bool $analyze = false, bool $buffers = false, bool $verbose = false): array
     {

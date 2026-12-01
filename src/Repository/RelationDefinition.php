@@ -62,7 +62,7 @@ final readonly class RelationDefinition
         public mixed $oneOfManyScope = null,
         public array $oneOfManyOrders = [],
     ) {
-        foreach ($oneOfManyOrders as $column => $aggregate) {
+        foreach (array_keys($oneOfManyOrders) as $column) {
             if (trim($column) === '') {
                 throw new InvalidArgumentException('Advanced one-of-many orders require non-empty columns mapped to max or min.');
             }
@@ -82,7 +82,10 @@ final readonly class RelationDefinition
         return $this->copy(pivotAccessor: $accessor);
     }
 
-    /** @param callable(QueryBuilder):void $scope */
+    /**
+     * @param callable(QueryBuilder):void $scope
+     * @throws \InvalidArgumentException
+     */
     public function constrain(callable $scope): self
     {
         return $this->copy(scope: $scope);
@@ -122,12 +125,18 @@ final readonly class RelationDefinition
         return $this->ofMany($column, 'min');
     }
 
+    /**
+     * @throws \InvalidArgumentException
+     */
     public function one(): self
     {
         return $this->copy(type: $this->toOneType());
     }
 
-    /** @param list<string> $columns */
+    /**
+     * @param list<string> $columns
+     * @throws \InvalidArgumentException
+     */
     public function select(array $columns): self
     {
         return $this->copy(columns: $columns);
