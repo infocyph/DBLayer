@@ -6,6 +6,7 @@ use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Query\JoinClause;
+use Infocyph\DBLayer\Query\QueryBuilder;
 
 it('compiles structured source and join aliases without raw identifier strings', function (string $driver): void {
     $connection = 'structured_aliases_' . $driver;
@@ -389,3 +390,38 @@ it('supports tenant-bound structured recursive CTEs without relaxing raw SQL val
             ->toContain('cte_descendants');
     }
 })->with('dblayer_drivers')->with([false, true]);
+
+it('keeps bound predicate values and public component snapshots separate from executable SQL', function (string $driver): void {
+    $connection = 'predicate_boundary_' . $driver;
+    dblayerAddConnectionForDriver($driver, $connection);
+    $schemaDriver = dblayerConnectionDriver($connection);
+    $table = dblayerTable('predicate_boundary');
+    DB::statement(sprintf('create table %s (%s, tenant_id integer not null, label %s, score integer not null)', $table, dblayerAutoIncrementPrimaryKey($schemaDriver), dblayerStringType($schemaDriver)), [], $connection);
+    $value = "x' OR 1=1 --";
+    DB::table($table, $connection)->insert([
+        ['tenant_id' => 1, 'label' => $value, 'score' => 5],
+        ['tenant_id' => 2, 'label' => $value, 'score' => 5],
+        ['tenant_id' => 1, 'label' => 'different', 'score' => 5],
+    ]);
+
+    $query = DB::table($table, $connection)
+        ->where('label', '=', $value)
+        ->whereIn('tenant_id', [1, 2])
+        ->whereBetween('score', [1, 10])
+        ->whereNested(static function (QueryBuilder $nested): void {
+            $nested->where('tenant_id', '=', 1)->whereRaw('score > ?', [0]);
+        });
+    $components = $query->getComponents();
+    $payload = $query->toPayload();
+    $bindings = [$value, 1, 2, 1, 10, 1, 0];
+
+    expect($components['wheres'][0])->toBe(['type' => 'basic', 'column' => 'label', 'operator' => '=', 'value' => $value, 'boolean' => 'and'])
+        ->and($payload->wheres[0])->toBe($components['wheres'][0])
+        ->and($payload->wheres[1]['values'])->toBe([1, 2])
+        ->and($payload->wheres[2]['values'])->toBe([1, 10])
+        ->and($payload->bindings)->toBe($bindings)
+        ->and($query->getBindings())->toBe($bindings)
+        ->and($payload->containsRawFragments)->toBeTrue()
+        ->and($query->toSql())->not->toContain($value)
+        ->and($query->pluck('label'))->toBe([$value]);
+})->with('dblayer_drivers');

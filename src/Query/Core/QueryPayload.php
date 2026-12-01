@@ -319,8 +319,9 @@ final readonly class QueryPayload
      */
     private static function normalizeAssocRows(array $values): array
     {
-        self::assertList($values, 'row components');
-        $normalized = [];
+        if (!array_is_list($values)) {
+            throw new LogicException('QueryPayload row components must be a list.');
+        }
 
         foreach ($values as $value) {
             if (!is_array($value)) {
@@ -328,10 +329,11 @@ final readonly class QueryPayload
             }
 
             self::assertStringKeys($value);
-            $normalized[] = $value;
         }
 
-        return $normalized;
+        // The outer list and every inner string-keyed row have been checked.
+        /** @var list<array<string,mixed>> $values */
+        return $values;
     }
 
     /**
