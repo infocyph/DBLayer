@@ -462,7 +462,7 @@ it('rejects an overlapping carrier instead of borrowing another requests provide
     $runtime = RuntimeContext::standalone();
     $one = RequestContext::create($runtime);
     $two = RequestContext::create($runtime);
-    /** @phpstan-var WeakMap<Fiber, \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext> $contexts */
+    /** @phpstan-var WeakMap<Fiber<*, *, *, *>, \Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext> $contexts */
     $contexts = new WeakMap();
     $first = new Fiber(static fn(): mixed => $connection->scalar('select 1'));
     $second = new Fiber(static fn(): mixed => $connection->scalar('select 2'));

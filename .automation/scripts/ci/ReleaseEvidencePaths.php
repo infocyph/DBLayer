@@ -61,8 +61,6 @@ final class ReleaseEvidencePaths
      * and symlinks and non-regular files are rejected before returning.
      *
      * @throws InvalidArgumentException
-     * @psalm-taint-escape file
-     * @psalm-taint-escape ssrf
      */
     public static function evidence(string $path, bool $mustExist = false): string
     {

@@ -40,6 +40,8 @@ use LogicException;
  * @method static RepositoryQuery withoutGlobalScope(string $name)
  * @method static RepositoryQuery withoutTrashed()
  * @method static RepositoryQuery withTrashed()
+ * @psalm-method bool delete()
+ * @psalm-method bool update(array<string,mixed> $values)
  */
 abstract class TableRepository implements JsonSerializable
 {
