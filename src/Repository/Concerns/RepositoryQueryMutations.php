@@ -21,6 +21,7 @@ trait RepositoryQueryMutations
      * @param list<array<string,mixed>> $rows
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function bulkInsert(array $rows): bool
     {
@@ -32,6 +33,7 @@ trait RepositoryQueryMutations
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function create(array $attributes): array
     {
@@ -52,6 +54,7 @@ trait RepositoryQueryMutations
      * @param mixed $id Repository primary-key value.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function deleteById(mixed $id): int
     {
@@ -73,6 +76,8 @@ trait RepositoryQueryMutations
     /**
      * Permanently delete rows matching the current fluent query.
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function forceDelete(): int
     {
@@ -83,6 +88,7 @@ trait RepositoryQueryMutations
      * @param mixed $id Repository primary-key value.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function forceDeleteById(mixed $id): int
     {
@@ -96,6 +102,7 @@ trait RepositoryQueryMutations
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function insert(array $values): bool
     {
@@ -128,6 +135,7 @@ trait RepositoryQueryMutations
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function insertGetId(array $values, ?string $sequence = null): string
     {
@@ -166,6 +174,7 @@ trait RepositoryQueryMutations
      * Restore soft-deleted rows matching the current fluent query.
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function restore(): int
     {
@@ -176,6 +185,7 @@ trait RepositoryQueryMutations
      * @param mixed $id Repository primary-key value.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function restoreById(mixed $id): int
     {
@@ -188,6 +198,7 @@ trait RepositoryQueryMutations
      * @param array<string,mixed> $values
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function update(array $values): int
     {
@@ -214,6 +225,7 @@ trait RepositoryQueryMutations
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function updateByIdWithVersion(
         mixed $id,
@@ -231,6 +243,7 @@ trait RepositoryQueryMutations
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function updateOrCreate(array $attributes, array $values = []): array
     {

@@ -89,6 +89,10 @@ final class MigrationRunner
      * Compile pending migration SQL without executing it.
      *
      * @return array<string,list<array{sql:string,bindings:array<int|string,mixed>}>>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \LogicException
      */
     public function pretend(): array
     {
@@ -209,6 +213,10 @@ final class MigrationRunner
      * Report all registered and applied migrations.
      *
      * @return list<array{id:string,applied:bool,batch:int|null}>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \LogicException
      */
     public function status(): array
     {
@@ -257,6 +265,9 @@ final class MigrationRunner
      * @return list<string>
      * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     * @throws \LogicException
      */
     private function applyPending(?LockHandle $handle, bool $step = false): array
     {
