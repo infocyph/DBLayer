@@ -205,6 +205,7 @@ final class Executor
      *
      * @param array<array-key,mixed> $values
      * @param array<array-key,mixed> $uniqueBy
+     * @param list<string> $cacheTags
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -212,7 +213,7 @@ final class Executor
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \Throwable
      */
-    public function insertIfAbsent(QueryBuilder $query, array $values, array $uniqueBy): bool
+    public function insertIfAbsent(QueryBuilder $query, array $values, array $uniqueBy, array $cacheTags = []): bool
     {
         $target = $this->validateClaimTarget($values, $uniqueBy);
         if (!$this->connection->getCapabilities()->supportsTargetedInsertConflict) {
@@ -228,7 +229,7 @@ final class Executor
             throw QueryException::invalidParameter('insertIfAbsent', 'Pretend mode cannot establish an atomic claim outcome.');
         }
 
-        $affected = $this->runCompiledObserved($compiled, atomicClaim: true)->rowCount;
+        $affected = $this->runCompiledObserved($compiled, atomicClaim: true, claimCacheTags: $cacheTags)->rowCount;
 
         return match ($affected) {
             0 => false,

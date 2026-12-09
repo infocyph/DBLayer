@@ -442,3 +442,23 @@ it('normalizes SQLite count_changes claim outcomes independently of fetch mode',
     expect($connection->table('items')->count())->toBe(3)
         ->and($connection->table('items')->where('id', '=', 3)->value('value'))->toBe('three');
 });
+
+it('invalidates a successful atomic claim before executed observers can read cached rows', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $connection->setQueryCache(Cache::memory('dblayer-claim-observer'));
+    $read = $connection->table('items')->orderBy('id')->cacheFor(60);
+    expect($read->get())->toHaveCount(2);
+    $seen = null;
+    $listener = static function (\Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted $event) use ($read, &$seen): void {
+        if ($event->rowsAffected === 1) {
+            $seen = count($read->get());
+        }
+    };
+    \Infocyph\DBLayer\Events\Events::listen('db.query.executed', $listener);
+    try {
+        expect($connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))->toBeTrue()
+            ->and($seen)->toBe(3);
+    } finally {
+        \Infocyph\DBLayer\Events\Events::forget('db.query.executed', $listener);
+    }
+});

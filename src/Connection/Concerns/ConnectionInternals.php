@@ -1049,6 +1049,7 @@ trait ConnectionInternals
      * @template TResult
      * @param array<int|string,mixed> $bindings
      * @param callable(PDO):TResult $operation
+     * @param list<string> $claimCacheTags
      * @return array{0:TResult,1:int|null}
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
@@ -1063,6 +1064,7 @@ trait ConnectionInternals
         float $start,
         int &$attemptsUsed,
         bool $atomicClaim,
+        array $claimCacheTags,
     ): array {
         if ($this->queryBudgetActive) {
             $this->assertNotCancelled();
@@ -1097,7 +1099,10 @@ trait ConnectionInternals
                 continue;
             }
 
-            // Post-execution accounting must not re-enter the native retry path.
+            // Cache work and post-execution accounting must not re-enter the native retry path.
+            if ($atomicClaim && $result === 1 && $claimCacheTags !== []) {
+                $this->invalidateQueryCacheTagsAfterCommit($claimCacheTags);
+            }
             $this->markExecutionSuccess($start, $isWrite, $sql, $bindings);
             $rowsAffected = $this->resolveRowsAffectedFromExecutionResult($result, $isWrite);
 

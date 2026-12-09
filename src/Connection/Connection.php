@@ -1594,6 +1594,7 @@ final class Connection
      * @template TResult
      * @param array<int|string,mixed> $bindings
      * @param callable(PDO):TResult $operation
+     * @param list<string> $claimCacheTags
      * @return TResult
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Throwable
@@ -1604,6 +1605,7 @@ final class Connection
         bool $isWrite,
         callable $operation,
         bool $atomicClaim = false,
+        array $claimCacheTags = [],
     ): mixed {
         if (
             $isWrite
@@ -1632,6 +1634,7 @@ final class Connection
                 $start,
                 $attempts,
                 $atomicClaim,
+                $claimCacheTags,
             );
             $success = true;
 
