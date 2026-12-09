@@ -352,3 +352,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B06b — barrier-synchronized independent process acceptance
 
 - Reuse existing Linux release harness readiness barrier and worker-reaping utilities (no new process subsystem/dependency). Three forked workers initialize independent PostgreSQL or file-backed SQLite handles before a common release, each claims the same key with a distinct value. Assert one true, two false, one persisted row and winning value. Native statement/lock and process alarm bound execution, with child exit and test-owned path cleanup. No sleep-based scheduling assumption or skips; hosted acceptance pending. B06 remains open for other engines and further fault cases.
+
+### B03d.3 — qualify generated SQL Server conditional INSERT
+
+- Replace the handwritten B03d.1 SQL in the existing native integration probe with the B03d.2 compiler output, retaining all insertion, no-update conflict, caller transaction continuation and unrelated duplicate assertions. Execute the generated binding order directly on the primary PDO until production eligibility/outcome handling is implemented. This checks the real candidate SQL without prematurely enabling the capability. Hosted verification pending.

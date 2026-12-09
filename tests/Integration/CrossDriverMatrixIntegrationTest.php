@@ -336,20 +336,27 @@ it('characterizes SQL Server conditional insert outcomes before enabling the cla
     $pdo->exec('create table dbo.dblayer_claim_probe (id integer primary key, external_id integer not null unique, value integer not null check (value > 0))');
 
     try {
-        $statement = $pdo->prepare('insert into dbo.dblayer_claim_probe (id, external_id, value) output inserted.id select ?, ?, ? where not exists (select 1 from dbo.dblayer_claim_probe with (updlock, holdlock) where id = ?)');
+        $compiled = $connection->getCompiler()->compile(
+            $connection->table('dbo.dblayer_claim_probe')->toInsertPayload(
+                [['id' => 1, 'external_id' => 10, 'value' => 1]],
+                mode: 'claim',
+                uniqueBy: ['id'],
+            ),
+        );
+        $statement = $pdo->prepare($compiled->sql);
         \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $statement);
         $pdo->beginTransaction();
-        $statement->execute([1, 10, 1, 1]);
+        $statement->execute($compiled->bindings);
         expect(array_map(dblayerTestInt(...), $statement->fetchAll(PDO::FETCH_COLUMN)))->toBe([1]);
         $statement->closeCursor();
-        $statement->execute([1, 11, 2, 1]);
+        $statement->execute([1, 11, 2]);
         expect($statement->fetchAll(PDO::FETCH_COLUMN))->toBe([]);
         $statement->closeCursor();
-        $statement->execute([2, 12, 3, 2]);
+        $statement->execute([2, 12, 3]);
         expect(array_map(dblayerTestInt(...), $statement->fetchAll(PDO::FETCH_COLUMN)))->toBe([2]);
         $statement->closeCursor();
         $pdo->commit();
-        expect(fn(): bool => $statement->execute([3, 10, 4, 3]))->toThrow(PDOException::class);
+        expect(fn(): bool => $statement->execute([3, 10, 4]))->toThrow(PDOException::class);
         $statement->closeCursor();
         expect($connection->table('dbo.dblayer_claim_probe')->count())->toBe(2);
     } finally {
