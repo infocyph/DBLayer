@@ -63,6 +63,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         if ($statement === false) {
             return false;
         }
+
         try {
             $row = $statement->fetch(PDO::FETCH_NUM);
             if (!is_array($row) || !is_string($row[1] ?? null) || !str_starts_with($row[1], 'CREATE TABLE ')) {
@@ -314,6 +315,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         if ($statement === false) {
             return [];
         }
+
         try {
             return $statement->execute([$schema, $table]) ? $statement->fetchAll(PDO::FETCH_NUM) : [];
         } finally {

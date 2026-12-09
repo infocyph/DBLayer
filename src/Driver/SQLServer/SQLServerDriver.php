@@ -291,14 +291,9 @@ final class SQLServerDriver extends AbstractPdoDriver
             $indexes[(int) $row[0]][$row[1]] = (int) $row[2];
         }
 
-        foreach ($indexes as $types) {
-            if (count($types) === count($target) && array_diff_key($target, $types) === []
-                && array_all($target, static fn(mixed $value, string $column): bool => self::isExactClaimInteger($types[$column], $value))) {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($indexes, static fn(array $types): bool => count($types) === count($target)
+            && array_diff_key($target, $types) === []
+            && array_all($target, static fn(mixed $value, string $column): bool => self::isExactClaimInteger($types[$column], $value)));
     }
 
     /** @return list<array<string,mixed>> */

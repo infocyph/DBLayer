@@ -445,3 +445,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 
 - Enable the locked conditional INSERT/OUTPUT path for an exact enabled unfiltered unique B-tree key with nonnullable, noncomputed, nonidentity native integer columns and exact in-range PHP integer values. Validate all index key columns; reject triggers, RLS, temporal/memory-optimized tables, IGNORE_DUP_KEY, and missing database VIEW DEFINITION visibility. No unrelated duplicate-code conversion. Simplify predicate to nonnullable equality; consume native OUTPUT count and close claim cursors before observers. Compiled claim target retains key values for conversion checks. Native composite key/XACT_ABORT/invalid target and IGNORE_DUP_KEY tests added.
 - Deliberate initial restriction: string, nullable, generated/identity keys and ambiguous metadata fail closed. Broader conversion/collation semantics and concurrent native acceptance remain open. All engines require quiescent schema/session DDL. Hosted verification pending; no new source files or dependencies.
+
+### B01n — native five-engine hosted QA follow-up
+
+- `005c71b` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48300528095): all three analysis lanes passed, six QA failures from Pint blank-line policy and Rector ForeachToArrayAnyRector, not Pest. PHP 8.6 stable Pest and all other QA tools passed. Docs/native transport/installed smoke passed. Correct both reported findings with no gate changes. Exact-head confirmation pending.
