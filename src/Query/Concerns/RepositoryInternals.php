@@ -244,11 +244,12 @@ trait RepositoryInternals
 
     private function castNamedValue(mixed $value, string $type, bool $forWrite): mixed
     {
-        if ($value === null && in_array(strtolower($type), ['int', 'integer', 'float', 'double', 'real', 'bool', 'boolean', 'string'], true)) {
+        $type = strtolower($type);
+        if ($value === null && in_array($type, ['int', 'integer', 'float', 'double', 'real', 'bool', 'boolean', 'string'], true)) {
             return null;
         }
 
-        return match (strtolower($type)) {
+        return match ($type) {
             'int', 'integer' => $this->castToInt($value),
             'float', 'double', 'real' => $this->castToFloat($value),
             'bool', 'boolean' => $this->castToBool($value),
@@ -731,20 +732,5 @@ trait RepositoryInternals
                 $hook($context, $this);
             }
         }
-    }
-
-    /**
-     * @param array<int|string,mixed> $values
-     * @return list<mixed>
-     */
-    private function toList(array $values): array
-    {
-        $list = [];
-
-        foreach ($values as $value) {
-            $list[] = $value;
-        }
-
-        return $list;
     }
 }

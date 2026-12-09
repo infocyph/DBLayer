@@ -138,7 +138,7 @@ final class RateLimiter
         $prefix = $key . ':';
         $separator = strlen($key);
 
-        foreach (array_keys($this->storage) as $storageKey) {
+        foreach ($this->storage as $storageKey => $_count) {
             if (str_starts_with($storageKey, $prefix) && strrpos($storageKey, ':') === $separator) {
                 unset($this->storage[$storageKey], $this->expiresAt[$storageKey]);
             }

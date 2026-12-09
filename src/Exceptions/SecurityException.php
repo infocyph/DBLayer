@@ -16,12 +16,13 @@ final class SecurityException extends DBException
     }
 
     public static function rateLimitExceeded(
+        #[\SensitiveParameter]
         string $key,
         int $maxAttempts,
         int $ttlSeconds,
     ): self {
         return new self(
-            "Rate limit exceeded for key [{$key}]: max {$maxAttempts} attempts within {$ttlSeconds} seconds.",
+            sprintf('Rate limit exceeded for redacted key (%d bytes): max %d attempts within %d seconds.', strlen($key), $maxAttempts, $ttlSeconds),
         );
     }
 

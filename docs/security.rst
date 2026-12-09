@@ -210,3 +210,7 @@ Error and Log Hygiene
 
    Security mode ``OFF`` disables automatic SQL validation. Use it only in
    controlled internal scenarios, never as a default in shared environments.
+
+Rate-limit failures report the key length rather than its content. Caller-owned
+rate-limit identifiers can contain sensitive account or session information;
+do not rely on exception text to recover those identifiers.

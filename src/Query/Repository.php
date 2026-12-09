@@ -616,7 +616,7 @@ abstract class Repository
         }
 
         $key = $this->normalizeColumnName($this->primaryKey(), 'id');
-        $requestedIds = $this->toList($ids);
+        $requestedIds = array_values($ids);
         $uniqueIds = $this->uniqueFindManyIds($requestedIds);
         $rows = [];
 

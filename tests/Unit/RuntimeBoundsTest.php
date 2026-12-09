@@ -122,3 +122,18 @@ it('resets only the exact process-local rate limit identity across TTL windows',
         ->and($limiter->getCount('tenant:child:60', 60))->toBe(1);
     expect(fn() => $limiter->check('tenant:child', 1, 60))->toThrow(SecurityException::class);
 });
+
+it('does not expose rate limit identifiers in rejection messages', function (): void {
+    $limiter = new RateLimiter();
+    $identifier = 'private-session-identifier';
+    $limiter->check($identifier, 1, 60);
+
+    try {
+        $limiter->check($identifier, 1, 60);
+        throw new LogicException('Expected rate limit rejection.');
+    } catch (\Infocyph\DBLayer\Exceptions\SecurityException $failure) {
+        expect($failure->getMessage())->toContain('Rate limit exceeded')
+            ->and($failure->getMessage())->not->toContain($identifier)
+            ->and($limiter->getCount($identifier, 60))->toBe(2);
+    }
+});
