@@ -33,7 +33,7 @@ final readonly class SeedRunner
             $this->connection,
             static function (iterable $children) use (&$execute): int {
                 if ($execute === null) {
-                    throw new \LogicException('Seed execution context is not initialized.');
+                    throw new \LogicException('Seed execution context is not active.');
                 }
 
                 return $execute($children);
@@ -57,16 +57,20 @@ final readonly class SeedRunner
             return $executed - $before;
         };
 
-        if (!$transactional) {
-            return $execute($resolved);
-        }
+        try {
+            if (!$transactional) {
+                return $execute($resolved);
+            }
 
-        $result = $this->connection->transaction(static fn() => $execute($resolved));
-        if (!is_int($result)) {
-            throw new \LogicException('Transactional seed execution returned an invalid count.');
-        }
+            $result = $this->connection->transaction(static fn() => $execute($resolved));
+            if (!is_int($result)) {
+                throw new \LogicException('Transactional seed execution returned an invalid count.');
+            }
 
-        return $result;
+            return $result;
+        } finally {
+            $execute = null;
+        }
     }
 
     /**

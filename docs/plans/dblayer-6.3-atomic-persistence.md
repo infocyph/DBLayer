@@ -640,3 +640,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B01y — eliminate redundant list conversion
 
 - PHPStan arrayValues.list ([finding 10037](https://github.com/infocyph/DBLayer/security/code-scanning/10037)): findMany already accepts a documented list and its private iteration helpers do not require copying or reindexing it. Use the original input directly for deduplication and final order reconstruction. Existing ordering and duplicate-request tests remain. No analyzer suppression. Deterministic verification pending.
+
+### B07m.1 — close escaped seed execution contexts
+
+- MEM-09, OPS-05/12, DATA-03: SeedRunner used a reference-captured recursive executor retained by SeedContext. An escaped context could execute additional seeders after the transaction had committed or rolled back, and retained a closure cycle. Clear the executor in finally on every exit; synchronous nested calls remain unchanged and late calls fail closed. Add success/failure escaped-context regression and document lifetime. Review existing pool token ownership, active cursor/transaction reset, migration lock cleanup and Runwire binding restoration; retain those independent lifecycle boundaries. No change to seed transaction replay policy or public signatures. Hosted deterministic QA pending.

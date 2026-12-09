@@ -154,3 +154,27 @@ it('rolls back parent and child seed writes together', function (): void {
         ->toThrow(RuntimeException::class, 'nested seed failure')
         ->and($connection->table('seed_items')->count())->toBe(0);
 });
+
+it('rejects escaped seed contexts after successful or failed execution', function (bool $fails): void {
+    $connection = seedEdgeConnection();
+    $captured = null;
+    $seeder = static function (Connection $db, SeedContext $context) use (&$captured, $fails): void {
+        $captured = $context;
+        $db->table('seed_items')->insert(['name' => 'parent']);
+        if ($fails) {
+            throw new RuntimeException('seed failed');
+        }
+    };
+    $runner = new SeedRunner($connection);
+    if ($fails) {
+        expect(fn() => $runner->run([$seeder]))->toThrow(RuntimeException::class, 'seed failed');
+    } else {
+        expect($runner->run([$seeder]))->toBe(1);
+    }
+
+    expect($captured)->toBeInstanceOf(SeedContext::class);
+    expect(fn() => $captured->call([
+        static fn(Connection $db) => $db->table('seed_items')->insert(['name' => 'escaped']),
+    ]))->toThrow(LogicException::class, 'not active')
+        ->and($connection->table('seed_items')->count())->toBe($fails ? 0 : 1);
+})->with([true, false]);
