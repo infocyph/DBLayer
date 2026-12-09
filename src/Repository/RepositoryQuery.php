@@ -68,28 +68,30 @@ final class RepositoryQuery
      */
     public function __call(string $method, array $arguments): mixed
     {
-        if ($this->isBlockedBuilderMutation($method)) {
-            throw new BadMethodCallException(sprintf(
-                'Mutation %s::%s() has no repository-aware equivalent. Use raw() or builder() for an explicit policy bypass.',
-                self::class,
-                $method,
-            ));
-        }
+        $fluent = self::fluentBuilderMethod($method);
+        if ($fluent === null) {
+            if ($this->isBlockedBuilderMutation($method)) {
+                throw new BadMethodCallException(sprintf(
+                    'Mutation %s::%s() has no repository-aware equivalent. Use raw() or builder() for an explicit policy bypass.',
+                    self::class,
+                    $method,
+                ));
+            }
+            if (!method_exists($this->builder, $method)) {
+                throw new BadMethodCallException(sprintf(
+                    'Method %s::%s() does not exist on the underlying query builder.',
+                    self::class,
+                    $method,
+                ));
+            }
 
-        if (!method_exists($this->builder, $method)) {
-            throw new BadMethodCallException(sprintf(
-                'Method %s::%s() does not exist on the underlying query builder.',
-                self::class,
-                $method,
-            ));
+            throw new BadMethodCallException(
+                'Only fluent QueryBuilder operations can be forwarded. Use raw() or builder() for an explicit policy bypass.',
+            );
         }
-
-        $method = self::fluentBuilderMethod($method) ?? throw new BadMethodCallException(
-            'Only fluent QueryBuilder operations can be forwarded. Use raw() or builder() for an explicit policy bypass.',
-        );
-        $this->builder->$method(...$arguments);
+        $this->builder->$fluent(...$arguments);
         $this->operations[] = [
-            'method' => $method,
+            'method' => $fluent,
             'arguments' => $arguments,
         ];
 

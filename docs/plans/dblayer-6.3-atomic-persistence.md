@@ -137,7 +137,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | EXEC-03 | Pending | Final diff and exact-head verification not complete |
 | CORE-01 | Partial | Existing query pipeline reused; conservative schema eligibility and no unsafe fallback; trade-offs pending acceptance |
 | CORE-02 | Partial | Framework-neutral library, bounded runtime, Runwire optional; matched workload/soak pending |
-| FLOW-01 | Verified at 693cfe5 | Security & Standards all QA/analyzer/benchmark jobs passed; final rerun required |
+| FLOW-01 | Verified at 0023717 | Security & Standards all QA/analyzer/benchmark jobs passed; final rerun required |
 | FLOW-02 | Verified at 693cfe5 | B01b–t root-cause remediation, zero-skip scanner and review threads cleared; no gate weakening |
 | FLOW-03 | Applied | GitHub Actions-only iteration, bounded connector inspections; complete semantic review pending |
 | FLOW-04 | Applied | PHPForge CI analyzer/quality tools remain authoritative |
@@ -151,17 +151,17 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | FLOW-12 | Pending final verification | No weakened checks; incomplete full sweep and performance remain explicit |
 | PERF-01 | Pending | Matched RPS/RPM workload B08 and candidate-only host claims B08b |
 | PERF-02 | Open | Pending source/hosted review |
-| PERF-03 | Pending | Seven matched pairs per concurrency and native host candidate evidence; latest run not finished |
+| PERF-03 | Failed at 0023717 | Seven matched pairs per concurrency; throughput passed, concurrency 4 p95 failed; candidate claims passed |
 | PERF-04 | Open | Pending source/hosted review |
 | PERF-05 | Partial | B08a SQLite microbenchmarks and B08b PostgreSQL host mixed claim transaction; other engine claim performance not measured |
 | PERF-06 | Open | Pending source/hosted review |
-| PERF-07 | Pending | 2% existing matched legacy RPS budget, p95/RSS and 300s soak retained |
+| PERF-07 | Failed at 0023717 | 2% throughput gate passed, p95 gate failed at concurrency 4; 300s soak not reached |
 | COMPAT-01 | Verified at 693cfe5 | PHP 8.4/8.5/8.6 lowest/stable QA; native services and clean install |
 | COMPAT-02 | Partial | Additive claim/capability/exception APIs; intentional lifecycle ordering correction B04l requires verification |
 | COMPAT-03 | Verified at 693cfe5 | Pint, PHPCS and syntax passed; current HEAD pending |
 | COMPAT-04 | Partial | API and guide updates, docs passed at 693cfe5; current docs pending |
 | COMPAT-05 | Open | Pending source/hosted review |
-| TYPE-01 | Open | Pending source/hosted review |
+| TYPE-01 | Partial | B07g.1 integer pagination and B07f.1 identifier boundaries verified at 0023717; wider sweep open |
 | TYPE-02 | Open | Pending source/hosted review |
 | STRUCT-01 | Open | Pending source/hosted review |
 | STRUCT-02 | Open | Pending source/hosted review |
@@ -194,7 +194,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | MEM-07 | Open | Pending source/hosted review |
 | MEM-08 | Open | Pending source/hosted review |
 | MEM-09 | Open | Pending source/hosted review |
-| SEC-01 | Open | Pending source/hosted review |
+| SEC-01 | Partial | Native fail-closed claim eligibility, B07f.1 identifier and B07f.2 literal redaction verified at 0023717; wider review open |
 | SEC-02 | Open | Pending source/hosted review |
 | SEC-03 | Open | Pending source/hosted review |
 | SEC-04 | Open | Pending source/hosted review |
@@ -212,7 +212,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | DATA-06 | Partial | Commit-aware invalidation and duplicate/rollback tests passed; B04l observer order pending |
 | DATA-07 | Open | Pending source/hosted review |
 | OBS-01 | Partial | Existing lifecycle events reused; B04l state publication correction; broader event boundary review open |
-| OBS-02 | Open | Pending source/hosted review |
+| OBS-02 | Partial | B07f.2 injection diagnostics redact SQL literals; wider diagnostics review open |
 | OBS-03 | Open | Pending source/hosted review |
 | OBS-04 | Open | Pending source/hosted review |
 | CONFIG-01 | Verified at 693cfe5 | Composer PSR-4 src and explicit dev classmap, clean install/smoke |
@@ -556,3 +556,9 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B07f.2 — redact SQL fragments at injection diagnostic boundary
 
 - SEC-01, OBS-02: QueryValidator supplied a bounded but raw SQL fragment to SecurityException::sqlInjectionDetected; Security::detectSqlInjection also logs the resulting exception message, allowing literal values into default security logs. Preserve the factory signature, detection patterns and diagnostic category; report only the redacted fragment length instead of fragment content. Regression asserts detection remains active and literal data is absent from the message. No security gate or hot success-path change. Hosted verification pending.
+
+### B08e.1 — matched workload checkpoint and fluent forwarding hot path
+
+- `0023717` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48318279582), documentation, native transport and installed smoke all passed; zero unresolved review threads. This verifies the prior four Psalm corrections and identifier/diagnostic regressions.
+- [Release performance](https://github.com/infocyph/DBLayer/actions/runs/48318278961) failed only the concurrency 4 p95 budget (6.738ms vs 6.446ms); matched median successful-RPS changes +1.88%, +0.54%, +6.78% at concurrency 1/2/4. Candidate claim validation passed; soak not reached. Previous concurrency 2 throughput regression did not recur. Neither measurement establishes the root cause or a stable speedup.
+- PERF-01/03/07, REQUEST-01, SEC-01: inspect legacy workload and base-to-candidate repository forwarding changes. Resolve existing canonical fluent allowlist once on successful forwarding instead of checking denylist and method_exists first; preserve all denied-call diagnostics, explicit policy bypass contract and replay revalidation. Existing repository policy and terminal-mutation regression suite remains authoritative. No benchmark threshold, sample count, schema guard or test weakening. Exact-head functional and performance evidence pending.
