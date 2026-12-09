@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
+use Infocyph\DBLayer\Support\ArrayNormalizer;
 use PHPUnit\Framework\Assert;
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
@@ -21,12 +22,9 @@ try {
     Assert::assertIsString($encoded);
     $config = json_decode($encoded, true, flags: JSON_THROW_ON_ERROR);
     Assert::assertIsArray($config);
-    $settings = [];
-    foreach ($config as $key => $value) {
-        if (!is_string($key)) {
-            throw new InvalidArgumentException('Expected a named connection setting.');
-        }
-        $settings[$key] = $value;
+    $settings = ArrayNormalizer::stringKeyArray($config);
+    if (count($settings) !== count($config)) {
+        throw new InvalidArgumentException('Expected a named connection setting.');
     }
 
     $connection = new Connection(ConnectionConfig::fromArray($settings), 'claim-process');

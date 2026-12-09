@@ -549,28 +549,17 @@ it('rejects SQLite claims when declared native integrity constraints are disable
 
 it('rejects impossible native claim affected counts before exposing an outcome', function (int $affected): void {
     $connection = dblayerBatchBConnection();
-    $statement = new /** @extends PDOStatement<array<string,mixed>> */ class($affected) extends PDOStatement {
-        public function __construct(private readonly int $affected) {}
+    $validate = new ReflectionMethod($connection, 'validateClaimAffectedRows');
+    expect(fn(): mixed => $validate->invoke($connection, $affected))
+        ->toThrow(ConnectionException::class, 'Unexpected native affected row count');
+})->with([-1, 2]);
 
-        #[\Override]
-        public function closeCursor(): bool
-        {
-            return true;
-        }
-
-        #[\Override]
-        public function columnCount(): int
-        {
-            return 0;
-        }
-
-        #[\Override]
-        public function rowCount(): int
-        {
-            return $this->affected;
-        }
-    };
+it('rejects a successful native multirow result in the single-row claim normalization path', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $statement = $connection->getPdo()->prepare('insert into items (id, value) values (?, ?), (?, ?)');
+    \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $statement);
+    $statement->execute([3, 'three', 4, 'four']);
     $normalize = new ReflectionMethod($connection, 'nativeClaimAffectedRows');
     expect(fn(): mixed => $normalize->invoke($connection, $statement))
         ->toThrow(ConnectionException::class, 'Unexpected native affected row count');
-})->with([-1, 2]);
+});

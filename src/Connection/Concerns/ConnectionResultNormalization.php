@@ -185,11 +185,7 @@ trait ConnectionResultNormalization
         }
         $statement->closeCursor();
 
-        if ($affected < 0 || $affected > 1 || ($affected === 0 && $this->driver instanceof AbstractMySqlFamilyDriver)) {
-            throw ConnectionException::invalidConfiguration('Unexpected native affected row count for a single-row atomic claim.');
-        }
-
-        return $affected;
+        return $this->validateClaimAffectedRows($affected);
     }
 
     private function normalizeSqlServerBigInt(mixed $value): mixed
@@ -335,5 +331,17 @@ trait ConnectionResultNormalization
         $declaredType = $metadata['sqlsrv:decl_type'] ?? null;
 
         return is_string($declaredType) ? strtolower($declaredType) : '';
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
+    private function validateClaimAffectedRows(int $affected): int
+    {
+        if ($affected < 0 || $affected > 1 || ($affected === 0 && $this->driver instanceof AbstractMySqlFamilyDriver)) {
+            throw ConnectionException::invalidConfiguration('Unexpected native affected row count for a single-row atomic claim.');
+        }
+
+        return $affected;
     }
 }

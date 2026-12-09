@@ -497,3 +497,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B01s — fresh-interpreter native acceptance and remaining style corrections
 
 - `ad26de1` [PHP 8.4 stable QA](https://github.com/infocyph/DBLayer/actions/runs/48305616993/job/148309620480): Pest passed (including the full five-engine process election, SQLite integrity settings and post-execution outcome regression), skip scanner, reference integrity, duplicate/comment checks and Rector passed. Only Pint DBException static/instance method order and PHPCS forbidden CLI exit remained. Reorder methods and reuse existing release-worker termination helper on failure; successful fresh interpreter returns naturally. No gate or test relaxation. Full six-cell exact-head acceptance remains pending.
+
+### B01t — review-thread root causes in test infrastructure
+
+- Reuse existing ArrayNormalizer::stringKeyArray for decoded worker config; retain explicit rejection if any key is discarded. Remove mixed-value fixture assignment and duplicate normalization. Separate native affected-count validation from cursor/result consumption; cover impossible -1 and 2 directly and preserve end-to-end result normalization assertion using a real SQLite two-row PDO statement instead of a PDOStatement subclass (whose inherited IteratorAggregate purity contract triggered review). No suppression or assertion weakening. Hosted verification pending.
