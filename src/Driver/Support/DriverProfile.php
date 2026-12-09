@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Driver\Support;
 
 use Infocyph\DBLayer\Exceptions\ConnectionException;
+use Infocyph\DBLayer\Exceptions\DBException;
 use PDOException;
 use Throwable;
 
@@ -71,6 +72,18 @@ final class DriverProfile
         return self::causedByDriverClassifier($driver, $e, self::messageSuggestsRetryableTransactionConflict(...), self::metadataSuggestsRetryableTransactionConflict(...));
     }
 
+    /** Whether structured metadata proves a unique violation, not its target identity. */
+    public static function isNativeUniqueViolation(string $driver, ?string $state, ?int $code): bool
+    {
+        return match ($driver) {
+            'pgsql' => $state === '23505',
+            'mysql', 'mariadb' => $state === '23000' && $code === 1062,
+            'sqlite' => $state === '23000' && in_array($code, [1555, 2067], true),
+            'mssql' => $state === '23000' && in_array($code, [2601, 2627], true),
+            default => false,
+        };
+    }
+
     public static function createSavepointSql(string $driver, string $savepoint): string
     {
         return strtolower($driver) === 'mssql' ? 'SAVE TRANSACTION ' . $savepoint : 'SAVEPOINT ' . $savepoint;
@@ -89,6 +102,10 @@ final class DriverProfile
     private static function causedByDriverClassifier(string $driver, Throwable $e, callable $messageClassifier, callable $metadataClassifier): bool
     {
         $driver = strtolower($driver);
+        if ($e instanceof DBException && ($e->nativeSqlState() !== null || $e->nativeDriverCode() !== null)) {
+            return $metadataClassifier($driver, $e);
+        }
+
         if ($messageClassifier($driver, $e->getMessage())) {
             return true;
         }
@@ -120,8 +137,13 @@ final class DriverProfile
      * @param list<string> $states
      * @param list<string> $codes
      */
-    private static function metadataMatchesStateAndCodeSets(PDOException $e, array $states, array $codes): bool
+    private static function metadataMatchesStateAndCodeSets(PDOException|DBException $e, array $states, array $codes): bool
     {
+        if ($e instanceof DBException) {
+            return self::matchesKnownDeadlockCode($e->nativeSqlState(), $states)
+                || self::matchesKnownDeadlockCode(self::nullableString($e->nativeDriverCode()), $codes);
+        }
+
         $info = $e->errorInfo;
         $state = is_array($info) && isset($info[0]) ? self::nullableString($info[0]) : null;
         $vendor = is_array($info) && isset($info[1]) ? self::nullableString($info[1]) : null;
@@ -129,12 +151,12 @@ final class DriverProfile
         return self::matchesKnownDeadlockCode($state, $states) || self::matchesKnownDeadlockCode($vendor, $codes) || self::matchesKnownDeadlockCode((string) $e->getCode(), $codes);
     }
 
-    private static function metadataSuggestsDeadlock(string $driver, PDOException $e): bool
+    private static function metadataSuggestsDeadlock(string $driver, PDOException|DBException $e): bool
     {
         return self::metadataMatchesStateAndCodeSets($e, self::DEADLOCK_SQLSTATES[$driver] ?? [], self::DEADLOCK_ERROR_CODES[$driver] ?? []);
     }
 
-    private static function metadataSuggestsRetryableTransactionConflict(string $driver, PDOException $e): bool
+    private static function metadataSuggestsRetryableTransactionConflict(string $driver, PDOException|DBException $e): bool
     {
         return self::metadataMatchesStateAndCodeSets($e, self::RETRYABLE_TX_SQLSTATES[$driver] ?? [], self::RETRYABLE_TX_ERROR_CODES[$driver] ?? []);
     }

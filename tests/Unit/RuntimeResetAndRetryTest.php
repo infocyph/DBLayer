@@ -121,3 +121,15 @@ it('enforces retry max-attempt bounds even when custom policy always retries', f
     expect((bool) $shouldRetry->invoke($connection, $invalidSql, 1, 'insert into t values (1)', []))->toBeTrue();
     expect((bool) $shouldRetry->invoke($connection, $invalidSql, 5, 'insert into t values (1)', []))->toBeFalse();
 });
+
+it('uses wrapped native metadata before transaction message hints', function (): void {
+    $native = new PDOException('redacted');
+    $native->errorInfo = ['40001', 7, 'redacted'];
+    $failure = \Infocyph\DBLayer\Exceptions\ConnectionException::queryFailed('insert into items values (?)', 'redacted', $native);
+    $wrapped = \Infocyph\DBLayer\Exceptions\QueryException::executionFailed('insert into items values (?)', 'redacted', failure: $failure);
+    expect(DriverProfile::causedByRetryableTransactionError('pgsql', $wrapped))->toBeTrue();
+
+    $native->errorInfo = ['23505', 7, 'deadlock'];
+    $failure = \Infocyph\DBLayer\Exceptions\ConnectionException::queryFailed('insert into items values (?)', 'deadlock', $native);
+    expect(DriverProfile::causedByRetryableTransactionError('pgsql', $failure))->toBeFalse();
+});

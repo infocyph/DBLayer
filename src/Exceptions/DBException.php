@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Exceptions;
 
+use Infocyph\DBLayer\Driver\Support\DriverProfile;
 use PDOException;
 use RuntimeException;
 use Throwable;
@@ -55,13 +56,7 @@ class DBException extends RuntimeException
      */
     public function isNativeUniqueViolation(string $driver): bool
     {
-        return match ($driver) {
-            'pgsql' => $this->nativeSqlState === '23505',
-            'mysql', 'mariadb' => $this->nativeSqlState === '23000' && $this->nativeDriverCode === 1062,
-            'sqlite' => $this->nativeSqlState === '23000' && in_array($this->nativeDriverCode, [1555, 2067], true),
-            'mssql' => $this->nativeSqlState === '23000' && in_array($this->nativeDriverCode, [2601, 2627], true),
-            default => false,
-        };
+        return DriverProfile::isNativeUniqueViolation($driver, $this->nativeSqlState, $this->nativeDriverCode);
     }
 
     /** Native vendor error code, if available. */

@@ -260,3 +260,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B04a — non-replayable atomic claim execution
 
 - Thread an execution-local retry permission through the existing compiled INSERT, Runwire binding and native recovery pipeline. Claims bypass custom retry policies even outside transactions; legacy query behavior remains unchanged. No mutable per-connection retry override or extra query. Reject pretend claims rather than produce a simulated duplicate. Add SQLite regression for custom-policy bypass and pretend mode. Acknowledgement-loss, observer/cache handling and native transaction matrix remain open; hosted verification pending. PERF/COMPAT/DB/OPS partial.
+
+### B02c — centralize structured native classifiers
+
+- Move unique-violation code mapping to existing DriverProfile; retain DBException public accessor. Consume structured wrapped metadata before legacy transaction message hints, so a known uniqueness error with misleading text cannot become a retryable transaction conflict. Preserve legacy unstructured fallback; observer provenance and sanitization still require separate acceptance. Add wrapped serialization and misleading unique-message regressions. Hosted verification pending; B02 remains open.
