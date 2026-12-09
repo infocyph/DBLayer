@@ -546,7 +546,7 @@ trait ExecutorInternals
     private function validateClaimTarget(array $values, ?array $uniqueBy): array
     {
         if ($values === [] || ($uniqueBy !== null && ($uniqueBy === [] || !array_is_list($uniqueBy)))) {
-            throw QueryException::invalidParameter('insertIfAbsent', 'One row and a non-empty list of unique columns are required.');
+            throw QueryException::invalidParameter('insertIfAbsent', 'One row and either null or a non-empty list of unique columns are required.');
         }
 
         foreach (array_keys($values) as $column) {

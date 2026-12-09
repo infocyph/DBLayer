@@ -534,6 +534,11 @@ it('attributes MySQL-family multi-key claims to the requested business index', f
     $pdo->exec("set session lc_messages = 'en_US'");
     $pdo->exec('create table dblayer_multi_claim (id integer auto_increment primary key, token varchar(128) not null, family varchar(128) not null, constraint uq_token unique (token), constraint uq_family unique (family)) engine=InnoDB');
     try {
+        $native = $connection->getDriver();
+        \PHPUnit\Framework\Assert::assertInstanceOf(\Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver::class, $native);
+        expect($native->isStrictClaimTableEligible($pdo, 'dblayer_multi_claim', ['token']))->toBeTrue()
+            ->and($native->isStrictClaimTableEligible($pdo, 'dblayer_multi_claim', []))->toBeFalse()
+            ->and($native->isStrictClaimTableEligible($pdo, 'dblayer_multi_claim', ['missing']))->toBeFalse();
         $connection->transaction(static function (Connection $active): void {
             $query = $active->table('dblayer_multi_claim');
             expect($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-a'], ['token']))->toBeTrue()
@@ -555,6 +560,10 @@ it('claims SQL Server text and UUID keys using native stored key conversion', fu
     $pdo->exec('set xact_abort on');
     $pdo->exec('create table dbo.dblayer_text_claim (id int identity primary key, token varchar(16) collate Latin1_General_100_CI_AS not null unique, family uniqueidentifier not null unique, value int not null)');
     try {
+        $native = $connection->getDriver();
+        \PHPUnit\Framework\Assert::assertInstanceOf(\Infocyph\DBLayer\Driver\SQLServer\SQLServerDriver::class, $native);
+        expect($native->isConditionalClaimTableEligible($pdo, 'dbo.dblayer_text_claim', ['token' => 'Token-A']))->toBeTrue()
+            ->and($native->isConditionalClaimTableEligible($pdo, 'dbo.dblayer_text_claim', ['token' => str_repeat('a', 17)]))->toBeFalse();
         $connection->transaction(static function (Connection $active): void {
             $query = $active->table('dbo.dblayer_text_claim');
             expect($query->insertIfAbsent(['token' => 'Token-A', 'family' => '12345678-1234-1234-1234-123456789abc', 'value' => 1], ['token']))->toBeTrue()
