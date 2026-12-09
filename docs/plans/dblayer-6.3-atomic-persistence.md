@@ -518,3 +518,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B08c — align public contract, tracker and qualification evidence
 
 - Update README, API reference, event ordering notes and limitations without creating another release guide. Reconcile summary status rows to the fully green `693cfe5` checkpoint and current unverified changes. Fill evidenced rule dispositions; unreviewed rules deliberately remain open rather than receiving blanket completion. Existing .gitattributes excludes documentation, automation, tests, benchmarks and plan from package export. Keep tracker until qualification is complete. B09 is publication verification only; no external consumer scope. Current HEAD exact qualification and full semantic sweep remain open.
+
+### B08d — release evidence tooling complexity correction
+
+- `a0201e6` [release performance run](https://github.com/infocyph/DBLayer/actions/runs/48310026933) failed at PHPStan release-tooling analysis: ReleaseHostWorkload class complexity 81/80. No workload evidence was generated. Validate all normalized concurrency values once at construction, before any dataset mutation, instead of a nested guard in the execution loop. Same input rejection, workload and evidence gate; no threshold changes. All three ordinary analysis lanes passed at a0201e6. Hosted verification pending.

@@ -38,6 +38,9 @@ final class ReleaseHostWorkload
             throw new InvalidArgumentException('Workload durations must be finite and within their declared bounds.');
         }
         $this->concurrencies = array_values(array_unique(array_map('intval', $concurrencies)));
+        if (array_any($this->concurrencies, static fn(int $concurrency): bool => $concurrency < 1)) {
+            throw new InvalidArgumentException('Concurrency values must be positive.');
+        }
     }
 
     /**
@@ -60,10 +63,6 @@ final class ReleaseHostWorkload
         $runs = [];
 
         foreach ($this->concurrencies as $concurrency) {
-            if ($concurrency < 1) {
-                throw new InvalidArgumentException('Concurrency values must be positive.');
-            }
-
             $this->warmUp($concurrency);
 
             for ($trial = 1; $trial <= $this->trials; $trial++) {
