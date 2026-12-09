@@ -155,6 +155,10 @@ it('discards a pooled wrapper released with a live stream and fences the stale i
 
 it('restores native SQLite timeout state before pooled reuse', function (): void {
     $connection = dblayerBatchBConnection();
+    $baseline = $connection->getPdo()->query('pragma busy_timeout');
+    \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $baseline);
+    $baselineValue = dblayerTestInt($baseline->fetchColumn());
+    $baseline->closeCursor();
     $connection->setQueryTimeoutMs(123);
 
     $before = $connection->getPdo()->query('pragma busy_timeout');
@@ -167,7 +171,7 @@ it('restores native SQLite timeout state before pooled reuse', function (): void
 
     $after = $connection->getPdo()->query('pragma busy_timeout');
     \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $after);
-    expect(dblayerTestInt($after->fetchColumn()))->toBe(0);
+    expect(dblayerTestInt($after->fetchColumn()))->toBe($baselineValue);
 });
 
 it('escapes LIKE wildcard and escape characters exactly once', function (): void {

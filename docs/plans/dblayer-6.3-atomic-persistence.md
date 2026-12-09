@@ -60,7 +60,7 @@ B01/B02 must resolve how MySQL/MariaDB identify the exact conflict target with n
 - Model capabilities by operation, not a global RETURNING flag alone: native INSERT/UPSERT/UPDATE/DELETE returning or OUTPUT, driver/version restrictions and emulation. Cache safe capability detection per physical connection/config identity; reconnect invalidates appropriate state; no version probe on every hot-path call; native vs emulated behavior explicit, unsupported paths fail rather than invent results. Do not switch existing fallback behavior silently; prove backward compatibility or defer to separately approved version.
 - Nested savepoints are native transaction-manager responsibility; don't create nested transactions on every successful claim if unnecessary. Where required, release/rollback only owned savepoint; preserve outer writes; verify SQL Server restrictions and rollback failures. Expected duplicate and genuine failure paths must not obscure original error or leave stale connection/cache state.
 
-## 5. Ecosystem integration and ownership (all four consumers)
+## 5. Historical ecosystem inventory (out of scope for this PR)
 
 These are downstream audit targets, not confirmed defects in every repository. Inspect actual current main and published release code, dependency direction, optional dependency isolation and feedback. Produce file/symbol-level inventory of affected or unaffected sites with rationale, old/new contracts, migration/test owner, and publication dependency. DBLayer PR must not edit these repositories.
 
@@ -79,7 +79,7 @@ One logical batch = one commit, including tracker updates and tests. Use Bxxa/b 
 
 | Batch | Deliverable | Acceptance | Status |
 |---|---|---|---|
-| B01 | Full tree/source/test/workflow audit; dependencies first; capture 6.2/main baseline; PHPForge register and consumer inventories; freeze contract and target validation | Verified published tags, source references, all dialect floors and compatibility risks; no unsupported assumptions | Open |
+| B01 | Full DBLayer tree/source/test/workflow audit; dependencies first; capture 6.2/main baseline; PHPForge register; freeze contract and target validation | Verified published tags, source references, all dialect floors and compatibility risks; no unsupported assumptions | Open |
 | B02 | Structured driver failure classification and preservation through existing query/retry/event/transaction pipeline | Safe typed diagnostics, unknown fails closed, no secrets, legacy compatibility; unit plus native driver tests | Open |
 | B03a | QueryBuilder API and existing payload/compiler/Executor path; PostgreSQL | Atomic insert/duplicate, targeted conflict, outer transaction; no second lookup | Open |
 | B03b | SQLite | Native targeted no-op and affected rows; concurrent file database, no ignored CHECK/FK/NOT NULL failures | Open |
@@ -88,10 +88,10 @@ One logical batch = one commit, including tracker updates and tests. Use Bxxa/b 
 | B04 | Transaction ownership, savepoints, cache, retry/cancel, read/write routing and lifecycle | Native nested transaction matrix; prior/later writes, rollback and genuine failures preserved; no ambiguous retry | Open |
 | B05a | Explicit mutation result and legacy compatibility audit | Existing API behavior and fallback semantics verified; additive result changes only if justified | Open |
 | B05b | Version/operation-aware capability detection | Native vs emulated returning documented/tested, cache identity/reconnect; no hot-path discovery | Open |
-| B06 | Cross-engine regression, concurrency, edge cases and consumer handoff | Independent processes, all engines, affected and unaffected consumer call sites, no broad skips | Open |
+| B06 | Cross-engine DBLayer regression, concurrency and edge cases | Independent processes, all eligible engines, no broad skips | Open |
 | B07a–m | Full 13-section PHPForge source sweep; targeted fixes and mandatory QA | Each rule disposition backed by evidence, no blanket compliance; analyzers/security/QA green at final head | Open |
 | B08 | Deferred performance, release qualification, docs/migration notes and cleanup | Unchanged budgets, matched baseline evidence, docs/smoke/native transport, exact-head green; owner approval before merge/tag/release | Open |
-| B09 | Published artifact/consumer handoff (after explicit release authorization) | Actual package installs and downstream migrations, documented independent consumer acceptance | Deferred |
+| B09 | Published artifact/consumer handoff (after explicit release authorization) | Actual DBLayer package installation after authorized publication; external migrations out of scope | Deferred |
 
 B07 covers all PHPForge sections: scope/decision rules, tooling/workflow, performance measurement, compatibility/contracts, types/control flow, structure/abstraction, request/data/serialization, collections/memory, security/identity, database/cache/services, events/observability, dependencies/config/loading, runtime/deployment. Execution checkpoints apply throughout. At B01 copy individual rule IDs into a disposition register with evidence, applicability and priority. A partial inspection is not completion; explicitly justify N/A and deferred cases, preserve all security gates and fail-closed behavior. Prefer less code and fewer indirections over a new parallel abstraction; measure before claiming speedup.
 
@@ -408,3 +408,8 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B01j — hosted complexity and native timeout follow-up
 
 - Intermediate `8fb2b2a` [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/48294001871/job/148268896252): Psalm passed, PHPStan one AbstractSqlCompiler cognitive complexity (81/80). Remove redundant ORDER BY direction fallback; immutable QueryPayload::normalizeOrders already rejects all directions other than case-insensitive ASC/DESC, including with() reconstruction. No scope change or new helper. Existing invalid-order tests remain. Resolve SQLite WeakMap offset nullability raised in review by retaining the checked integer locally. No suppressions. Hosted verification pending.
+
+### B01k — restore native timeout test contract and narrow scope
+
+- `df9ed9b` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48294744564): all analysis lanes passed; all six QA failures stem from the old pooled SQLite timeout test expecting zero instead of the native baseline (60000 in PHP 8.6 stable). New independent-process tests passed. 1167 tests passed, one failed; all other QA tools passed in that lane. Update the old test to capture the actual native baseline before overriding it. Keep the explicit 3000ms regression and worker election coverage.
+- Maintainer direction: DBLayer only. Historical downstream inventory is retained for traceability, but further consumer review, migration and handoff are not acceptance requirements for this PR. Existing hosted checks remain intact; no external repository changes. B09 publication deferred.
