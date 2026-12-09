@@ -632,3 +632,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B07d.1 — remove list conversion and protect limiter diagnostics
 
 - STRUCT-07/11, MEM-01/02/07/09, SEC-01/02, OBS-02: replace legacy repository list-copy helper with native array_values at callers; normalize named cast type once before null and match dispatch. Iterate limiter storage directly during reset (no user callbacks; unset matching entries, preserve exact key/TTL selection). Redact logical rate-limit keys in rejection text and mark the exception factory argument sensitive; retain threshold, TTL, counters and exception type. Add redaction regression, existing exact reset and repository casts/findMany regressions retained. No hash, authentication, storage-key or algorithm changes. Hosted deterministic QA pending.
+
+### B07e.1 — shared exact relation extrema comparison
+
+- TYPE-01, STRUCT-07/08/11, DATA-01, MEM-05: pivot and through-relation aggregate reducers used RepositorySupport::compare, which cast both numeric values to float before deciding MIN/MAX and could collapse distinct BIGINT/DECIMAL extrema. Move the existing exact one-of-many numeric comparison into RepositorySupport, with direct native integer comparison for two ints. Both reducers and one-of-many numeric ordering now share that logic; preserve existing nonnumeric ordering paths, null semantics and SUM/AVG return contracts. Add large integer, decimal and exponent regression; existing one-of-many ordering tests remain. No new class, no API removal. Deterministic QA pending.
