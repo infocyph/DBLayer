@@ -536,3 +536,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 
 - `44fb826` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48313398169), documentation, native transport and installed smoke passed; matched performance still running at inspection. B01u formatting and B03d.6 strict SQL Server session regression have exact-head functional evidence.
 - OBS-01, DATA-03/06: source review disproved the suspected direct listener-exception leak: Events::invokeListener catches Throwable and records bounded diagnostics. Keep current transaction ordering and existing callback failure contract. Add combined beginning/committed observer synthetic retryable PDO error and failing after-commit callback regression asserting one attempt, persisted claim, no native/managed transaction leak and two diagnostic records; document isolation. No production restructuring. Hosted verification pending.
+
+### B04o — native outcome retry classifier regression
+
+- DATA-03, OBS-01: validate both known claim outcomes across ConnectionException, QueryException and TransactionException, even with misleading SQLite lock text. Existing classifier rejects known outcomes before metadata/message heuristics; no change to legacy retry contract. Correct observer regression closure capture so the attempt counter refers to the test's actual variable and assert the claim succeeded. Hosted verification pending.

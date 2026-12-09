@@ -166,3 +166,17 @@ it('preserves structured uniqueness metadata through transaction failure wrappin
     ['sqlite', '23000', 787, false], ['sqlite', '23000', 1299, false],
     ['mssql', '23000', 2601, true], ['mssql', '23000', 2627, true], ['mssql', '23000', 547, false],
 ]);
+
+it('never retries a known atomic claim outcome through query and transaction wrappers', function (bool $inserted): void {
+    $connection = \Infocyph\DBLayer\Exceptions\ConnectionException::atomicClaimPostExecutionFailed($inserted);
+    $query = \Infocyph\DBLayer\Exceptions\QueryException::executionFailed('insert into items values (?)', 'database is locked', failure: $connection);
+    $transaction = \Infocyph\DBLayer\Exceptions\TransactionException::failed($query);
+
+    foreach ([$connection, $query, $transaction] as $failure) {
+        expect($failure->atomicClaimInserted())->toBe($inserted)
+            ->and($failure->nativeSqlState())->toBeNull()
+            ->and($failure->nativeDriverCode())->toBeNull()
+            ->and(DriverProfile::causedByRetryableTransactionError('sqlite', $failure))->toBeFalse()
+            ->and(DriverProfile::causedByDeadlock('sqlite', $failure))->toBeFalse();
+    }
+})->with([true, false]);

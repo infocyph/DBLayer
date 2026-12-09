@@ -481,13 +481,14 @@ it('isolates throwing transaction observers from transaction ownership and callb
     Events::listen('db.transaction.committed', $listener);
     $attempts = 0;
     try {
-        expect(fn(): mixed => $connection->transaction(static function (Connection $active) use (&$attempts): void {
+        $callback = static function (Connection $active) use (&$attempts): void {
             ++$attempts;
-            $active->table('cache_items')->insertIfAbsent(['id' => 2], ['id']);
+            expect($active->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
             $active->afterCommit(static function (): never {
                 throw new RuntimeException('primary callback failure');
             });
-        }, 3))->toThrow(RuntimeException::class, 'primary callback failure');
+        };
+        expect(fn(): mixed => $connection->transaction($callback, 3))->toThrow(RuntimeException::class, 'primary callback failure');
         expect($attempts)->toBe(1)
             ->and($connection->transactionLevel())->toBe(0)
             ->and($connection->getPdo()->inTransaction())->toBeFalse()
