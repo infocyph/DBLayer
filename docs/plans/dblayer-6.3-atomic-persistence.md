@@ -290,3 +290,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B04b — native nested atomic claim acceptance
 
 - Extend real PostgreSQL/SQLite matrix with composite unique target, duplicate inside a caller-owned nested savepoint, inner insert rollback, reuse of rolled-back key, preservation of earlier/later writes and independent tenant key, outer rollback and transaction-level checks. No runtime changes, skips or artificial fallback. This is test coverage only until hosted passes; concurrent-process and trigger suppression cases remain open.
+
+### B01e — hosted follow-up callback contract
+
+- Superseded B01d analysis [PHP 8.5](https://github.com/infocyph/DBLayer/actions/runs/48278384304/job/148214172668) reduced PHPStan to one test-only pretend callback contract error and Psalm to nine security findings (before B07f.1/B07i.1). Align callback to actual Connection argument and void return; type new payload test closure. No changes to production behavior or analyzer settings. Exact-head QA pending.

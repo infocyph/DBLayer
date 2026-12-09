@@ -385,7 +385,9 @@ it('does not replay atomic claims through an opt-in query retry policy', functio
 it('rejects simulated atomic claim outcomes', function (): void {
     $connection = dblayerBatchBPopulatedConnection();
 
-    expect(fn() => $connection->pretend(static fn(): bool => $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id'])))
+    expect(fn(): array => $connection->pretend(static function (Connection $active): void {
+        $active->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']);
+    }))
         ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
     expect($connection->table('items')->count())->toBe(2);
 });
@@ -409,7 +411,7 @@ it('rejects SQL expressions in structured upsert conflict and update identifiers
     $connection = dblayerBatchBPopulatedConnection();
     $query = $connection->table('items');
 
-    expect(fn() => $query->toInsertPayload([['id' => 1, 'value' => 'changed']], mode: 'upsert', uniqueBy: [$target], upsertUpdate: [$update]))
+    expect(fn(): \Infocyph\DBLayer\Query\Core\QueryPayload => $query->toInsertPayload([['id' => 1, 'value' => 'changed']], mode: 'upsert', uniqueBy: [$target], upsertUpdate: [$update]))
         ->toThrow(LogicException::class, 'plain qualified identifier');
     expect($connection->table('items')->count())->toBe(2);
 })->with([
