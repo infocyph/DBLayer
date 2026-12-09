@@ -522,3 +522,8 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B08d — release evidence tooling complexity correction
 
 - `a0201e6` [release performance run](https://github.com/infocyph/DBLayer/actions/runs/48310026933) failed at PHPStan release-tooling analysis: ReleaseHostWorkload class complexity 81/80. No workload evidence was generated. Validate all normalized concurrency values once at construction, before any dataset mutation, instead of a nested guard in the execution loop. Same input rejection, workload and evidence gate; no threshold changes. All three ordinary analysis lanes passed at a0201e6. Hosted verification pending.
+
+### B01u — exact-head formatting and performance checkpoint
+
+- `712a1de` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48310906731): all three analysis and benchmark lanes and clean install passed. All six QA lanes reported the same Pint file finding in Transaction.php; restore required blank line before try. Docs, native transport and installed smoke passed. No detector change. Hosted verification pending.
+- [Matched performance](https://github.com/infocyph/DBLayer/actions/runs/48310906133) failed the unchanged 2% successful-RPS budget at concurrency 2 (10.04% median matched-pair regression); concurrency 1 and 4 passed (-11.53% and -6.40%). Candidate claim workload reached the matched comparison stage; no complete soak acceptance. PERF-01/03/07 remain blocked on actual evidence, not a threshold adjustment.

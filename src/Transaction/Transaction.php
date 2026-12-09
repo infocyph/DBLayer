@@ -105,6 +105,7 @@ final class Transaction
         $this->stats['current_level'] = 0;
         $this->finishTopLevel();
         $callbacks = $this->drainAfterCommitCallbacks();
+
         try {
             $this->runAfterCommitCallbacks($callbacks);
         } finally {
