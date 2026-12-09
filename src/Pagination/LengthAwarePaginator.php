@@ -44,38 +44,6 @@ final class LengthAwarePaginator extends AbstractPaginator
         return intdiv($this->total - 1, $this->perPage) + 1;
     }
 
-    /**
-     * @return array<string, mixed>
-     * @throws \OverflowException
-     */
-    #[\Override]
-    public function meta(): array
-    {
-        return [
-            'current_page' => $this->currentPage(),
-            'per_page' => $this->perPage(),
-            'total' => $this->total(),
-            'last_page' => $this->lastPage(),
-            'from' => $this->firstItem(),
-            'to' => $this->lastItem(),
-            'count' => $this->count(),
-            'has_more' => $this->hasMorePages(),
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     * @throws \OverflowException
-     */
-    #[\Override]
-    public function toArray(): array
-    {
-        return [
-            'data' => $this->items(),
-            'meta' => $this->meta(),
-        ];
-    }
-
     #[\Override]
     public function total(): int
     {

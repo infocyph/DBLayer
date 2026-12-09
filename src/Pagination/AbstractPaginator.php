@@ -52,14 +52,32 @@ abstract class AbstractPaginator implements PaginatorInterface
      * @throws \OverflowException
      */
     #[\Override]
-    abstract public function meta(): array;
+    public function meta(): array
+    {
+        return [
+            'current_page' => $this->currentPage(),
+            'per_page' => $this->perPage(),
+            'total' => $this->total(),
+            'last_page' => $this->lastPage(),
+            'from' => $this->firstItem(),
+            'to' => $this->lastItem(),
+            'count' => $this->count(),
+            'has_more' => $this->hasMorePages(),
+        ];
+    }
 
     /**
      * @return array<string, mixed>
      * @throws \OverflowException
      */
     #[\Override]
-    abstract public function toArray(): array;
+    public function toArray(): array
+    {
+        return [
+            'data' => $this->items(),
+            'meta' => $this->meta(),
+        ];
+    }
 
     #[\Override]
     abstract public function total(): ?int;

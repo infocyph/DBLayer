@@ -274,3 +274,24 @@ it('computes large paginator totals without floating point rounding', function (
     expect($last->firstItem())->toBe(PHP_INT_MAX)
         ->and(fn() => $last->lastItem())->toThrow(OverflowException::class);
 });
+
+it('preserves offset paginator metadata and serialized shape through the shared implementation', function (): void {
+    $items = [['id' => 3], ['id' => 4]];
+    $lengthAware = new \Infocyph\DBLayer\Pagination\LengthAwarePaginator($items, 5, 2, 2);
+    $simple = new \Infocyph\DBLayer\Pagination\SimplePaginator($items, 2, 2, true);
+    $meta = [
+        'current_page' => 2,
+        'per_page' => 2,
+        'total' => 5,
+        'last_page' => 3,
+        'from' => 3,
+        'to' => 4,
+        'count' => 2,
+        'has_more' => true,
+    ];
+    expect($lengthAware->toArray())->toBe(['data' => $items, 'meta' => $meta])
+        ->and($lengthAware->jsonSerialize())->toBe($lengthAware->toArray());
+    $meta['total'] = $meta['last_page'] = null;
+    expect($simple->toArray())->toBe(['data' => $items, 'meta' => $meta])
+        ->and($simple->jsonSerialize())->toBe($simple->toArray());
+});

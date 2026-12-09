@@ -37,38 +37,6 @@ final class SimplePaginator extends AbstractPaginator
         return null;
     }
 
-    /**
-     * @return array<string, mixed>
-     * @throws \OverflowException
-     */
-    #[\Override]
-    public function meta(): array
-    {
-        return [
-            'current_page' => $this->currentPage(),
-            'per_page' => $this->perPage(),
-            'total' => null,
-            'last_page' => null,
-            'from' => $this->firstItem(),
-            'to' => $this->lastItem(),
-            'count' => $this->count(),
-            'has_more' => $this->hasMorePages(),
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     * @throws \OverflowException
-     */
-    #[\Override]
-    public function toArray(): array
-    {
-        return [
-            'data' => $this->items(),
-            'meta' => $this->meta(),
-        ];
-    }
-
     #[\Override]
     public function total(): ?int
     {
