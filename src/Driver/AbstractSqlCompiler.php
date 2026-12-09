@@ -73,7 +73,6 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         throw new LogicException('Atomic claims are not supported by this SQL compiler.');
     }
 
-
     protected function compileCtePrefix(bool $recursive): string
     {
         return $recursive ? 'WITH RECURSIVE' : 'WITH';

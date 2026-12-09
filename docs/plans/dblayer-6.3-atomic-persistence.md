@@ -336,3 +336,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B03d.1 — SQL Server conditional insert native probe
 
 - Test native single-statement INSERT SELECT WHERE NOT EXISTS with UPDLOCK/HOLDLOCK on a real unique key and OUTPUT inserted.id: insertion, duplicate, subsequent write inside caller-owned transaction and unrelated unique violation. This is characterization only, not a production capability enablement. Validate key/index metadata, nullable/collation semantics, trigger/IGNORE_DUP_KEY behavior, XACT_ABORT, and concurrent independent sessions before selecting implementation. Same-handle MySQL diagnostics read fixed to avoid session-local variable lookup on a read replica. Hosted verification pending.
+
+### B01h — clean hosted analysis checkpoint
+
+- `357bd4d` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48288901697): all three analysis lanes passed (PHPStan, Psalm, Composer audit); all six QA lanes failed solely on AbstractSqlCompiler class attribute separation (extra blank line). Skip directive scanner, Pest, PHPCS, Rector and remaining QA checks passed. Docs, downstream and native transport passed. Remove the extra blank line. No detector configuration or suppression change. Exact-head verification pending.
