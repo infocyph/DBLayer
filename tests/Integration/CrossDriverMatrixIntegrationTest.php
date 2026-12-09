@@ -315,9 +315,10 @@ it('proves MySQL-family duplicate metadata does not identify the requested key',
                     ->and(dblayerTestInt($failure->errorInfo[1] ?? null))->toBe(1062);
                 if ($driver === 'mysql') {
                     $pdo->exec('GET DIAGNOSTICS CONDITION 1 @dblayer_claim_constraint = CONSTRAINT_NAME, @dblayer_claim_table = TABLE_NAME');
-                    $diagnostics = $connection->select('select @dblayer_claim_constraint as constraint_name, @dblayer_claim_table as table_name');
-                    expect($diagnostics[0]['constraint_name'] ?? null)->toBe('')
-                        ->and($diagnostics[0]['table_name'] ?? null)->toBe('');
+                    $diagnostics = $pdo->query('select @dblayer_claim_constraint, @dblayer_claim_table');
+                    \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $diagnostics);
+                    expect($diagnostics->fetchAll(PDO::FETCH_NUM))->toBe([['', '']]);
+                    $diagnostics->closeCursor();
                 }
             }
         }
@@ -327,3 +328,35 @@ it('proves MySQL-family duplicate metadata does not identify the requested key',
         $connection->disconnect();
     }
 })->with(['mysql', 'mariadb']);
+
+it('characterizes SQL Server conditional insert outcomes before enabling the claim capability', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'atomic-sqlserver-probe');
+    $pdo = $connection->getPdo();
+    $pdo->exec('drop table if exists dbo.dblayer_claim_probe');
+    $pdo->exec('create table dbo.dblayer_claim_probe (id integer primary key, external_id integer not null unique, value integer not null check (value > 0))');
+
+    try {
+        $statement = $pdo->prepare('insert into dbo.dblayer_claim_probe (id, external_id, value) output inserted.id select ?, ?, ? where not exists (select 1 from dbo.dblayer_claim_probe with (updlock, holdlock) where id = ?)');
+        \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $statement);
+        $pdo->beginTransaction();
+        $statement->execute([1, 10, 1, 1]);
+        expect(array_map(dblayerTestInt(...), $statement->fetchAll(PDO::FETCH_COLUMN)))->toBe([1]);
+        $statement->closeCursor();
+        $statement->execute([1, 11, 2, 1]);
+        expect($statement->fetchAll(PDO::FETCH_COLUMN))->toBe([]);
+        $statement->closeCursor();
+        $statement->execute([2, 12, 3, 2]);
+        expect(array_map(dblayerTestInt(...), $statement->fetchAll(PDO::FETCH_COLUMN)))->toBe([2]);
+        $statement->closeCursor();
+        $pdo->commit();
+        expect(fn(): bool => $statement->execute([3, 10, 4, 3]))->toThrow(PDOException::class);
+        $statement->closeCursor();
+        expect($connection->table('dbo.dblayer_claim_probe')->count())->toBe(2);
+    } finally {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $pdo->exec('drop table if exists dbo.dblayer_claim_probe');
+        $connection->disconnect();
+    }
+});
