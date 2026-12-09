@@ -133,43 +133,37 @@ final class SQLServerDriver extends AbstractPdoDriver
     }
 
     /**
-     * Prove an exact enabled unique key and conversion-safe integer inputs.
+     * Use the same lossless native key conversion in the locked predicate and INSERT projection.
+     * @param array<string,mixed> $target
+     * @throws \LogicException
+     */
+    public function conditionalClaimSql(PDO $pdo, string $physicalTable, array $target, string $sql): ?string
+    {
+        $casts = $this->conditionalClaimKeyCasts($pdo, $physicalTable, $target);
+        if ($casts === null) {
+            return null;
+        }
+
+        $replacements = [];
+        foreach ($casts as $column => $cast) {
+            if ($cast === '') {
+                continue;
+            }
+            $source = 'source.[' . QueryPayload::validatedIdentifier($column) . ']';
+            $replacements[$source] = sprintf($cast, $source);
+        }
+
+        return $replacements === [] ? $sql : strtr($sql, $replacements);
+    }
+
+    /**
+     * Prove an exact enabled unique key and conversion-safe inputs.
      * @param array<string,mixed> $target
      * @throws \LogicException
      */
     public function isConditionalClaimTableEligible(PDO $pdo, string $physicalTable, array $target): bool
     {
-        $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
-        if (count($parts) > 2 || $target === []) {
-            return false;
-        }
-
-        $name = implode('.', array_map(static fn(string $part): string => '[' . $part . ']', $parts));
-        $statement = $pdo->prepare("SELECT i.index_id, c.name,
-            CASE WHEN c.is_nullable = 0 AND c.is_computed = 0 AND c.is_identity = 0 AND c.user_type_id = c.system_type_id THEN c.system_type_id ELSE 0 END
-            FROM sys.tables t
-            JOIN sys.indexes i ON i.object_id = t.object_id
-            JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.key_ordinal > 0
-            JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-            WHERE t.object_id = OBJECT_ID(?, 'U')
-            AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION') = 1
-            AND SESSIONPROPERTY('ANSI_WARNINGS') = 1
-            AND t.is_memory_optimized = 0 AND t.temporal_type = 0
-            AND i.is_unique = 1 AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND i.has_filter = 0 AND i.type IN (1, 2)
-            AND NOT EXISTS (SELECT 1 FROM sys.triggers tr WHERE tr.parent_id = t.object_id)
-            AND NOT EXISTS (SELECT 1 FROM sys.indexes x WHERE x.object_id = t.object_id AND x.is_unique = 1 AND x.ignore_dup_key = 1)
-            AND NOT EXISTS (SELECT 1 FROM sys.check_constraints ck WHERE ck.parent_object_id = t.object_id AND ck.is_disabled = 1)
-            AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys fk WHERE fk.parent_object_id = t.object_id AND fk.is_disabled = 1)
-            AND NOT EXISTS (SELECT 1 FROM sys.security_predicates sp WHERE sp.target_object_id = t.object_id)");
-        if ($statement === false) {
-            return false;
-        }
-
-        try {
-            return $statement->execute([$name]) && self::matchesConditionalClaimIndex($statement->fetchAll(PDO::FETCH_NUM), $target);
-        } finally {
-            $statement->closeCursor();
-        }
+        return $this->conditionalClaimKeyCasts($pdo, $physicalTable, $target) !== null;
     }
 
     #[\Override]
@@ -283,20 +277,80 @@ final class SQLServerDriver extends AbstractPdoDriver
     /**
      * @param array<array-key,mixed> $rows
      * @param array<string,mixed> $target
+     * @return array<string,string>|null
      */
-    private static function matchesConditionalClaimIndex(array $rows, array $target): bool
+    private static function conditionalClaimCasts(array $rows, array $target): ?array
     {
         $indexes = [];
         foreach ($rows as $row) {
-            if (!is_array($row) || !is_numeric($row[0] ?? null) || !is_string($row[1] ?? null) || !is_numeric($row[2] ?? null)) {
-                return false;
+            if (!is_array($row) || !is_numeric($row[0] ?? null) || !is_string($row[1] ?? null)
+                || !is_numeric($row[2] ?? null) || !is_numeric($row[3] ?? null)) {
+                return null;
             }
-            $indexes[(int) $row[0]][$row[1]] = (int) $row[2];
+            $indexes[(int) $row[0]][$row[1]] = [(int) $row[2], (int) $row[3], $row[4] ?? null];
         }
 
-        return array_any($indexes, static fn(array $types): bool => count($types) === count($target)
-            && array_diff_key($target, $types) === []
-            && array_all($target, static fn(mixed $value, string $column): bool => self::isExactClaimInteger($types[$column], $value)));
+        foreach ($indexes as $columns) {
+            if (count($columns) !== count($target) || array_diff_key($target, $columns) !== []) {
+                continue;
+            }
+
+            $casts = [];
+            foreach ($target as $column => $value) {
+                [$type, $length, $collation] = $columns[$column];
+                $cast = self::exactClaimCast($type, $length, $collation, $value);
+                if ($cast === null) {
+                    continue 2;
+                }
+                $casts[$column] = $cast;
+            }
+
+            return $casts;
+        }
+
+        return null;
+    }
+
+    private static function exactClaimCast(int $type, int $length, mixed $collation, #[\SensitiveParameter] mixed $value): ?string
+    {
+        if (self::isExactClaimInteger($type, $value)) {
+            return '';
+        }
+
+        if (!is_string($value)) {
+            return null;
+        }
+
+        if ($type === 36) {
+            return preg_match('/\\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\z/D', $value) === 1
+                ? 'CAST(%s AS uniqueidentifier)'
+                : null;
+        }
+
+        return self::exactTextClaimCast($type, $length, $collation, $value);
+    }
+
+    private static function exactTextClaimCast(int $type, int $length, mixed $collation, #[\SensitiveParameter] string $value): ?string
+    {
+        $name = match ($type) {
+            167 => 'varchar',
+            175 => 'char',
+            231 => 'nvarchar',
+            239 => 'nchar',
+            default => null,
+        };
+        if ($name === null || $length <= 0 || !is_string($collation)
+            || preg_match('/\\A[A-Za-z0-9_]+\\z/D', $collation) !== 1
+            || preg_match('/\\A[\\x20-\\x7e]*\\z/D', $value) !== 1) {
+            return null;
+        }
+
+        $limit = $type === 231 || $type === 239 ? intdiv($length, 2) : $length;
+        if ($limit <= 0 || strlen($value) > $limit) {
+            return null;
+        }
+
+        return 'CAST(%s AS ' . $name . '(' . $limit . ')) COLLATE ' . $collation;
     }
 
     /** @return list<array<string,mixed>> */
@@ -324,6 +378,49 @@ final class SQLServerDriver extends AbstractPdoDriver
     }
 
     /** @param array<string,mixed> $row */
+    /**
+     * @param array<string,mixed> $target
+     * @return array<string,string>|null
+     * @throws \LogicException
+     */
+    private function conditionalClaimKeyCasts(PDO $pdo, string $physicalTable, array $target): ?array
+    {
+        $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
+        if (count($parts) > 2 || $target === []) {
+            return null;
+        }
+
+        $name = implode('.', array_map(static fn(string $part): string => '[' . $part . ']', $parts));
+        $statement = $pdo->prepare("SELECT i.index_id, c.name,
+            CASE WHEN c.is_nullable = 0 AND c.is_computed = 0 AND c.is_identity = 0 AND c.user_type_id = c.system_type_id THEN c.system_type_id ELSE 0 END,
+            c.max_length, c.collation_name
+            FROM sys.tables t
+            JOIN sys.indexes i ON i.object_id = t.object_id
+            JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.key_ordinal > 0
+            JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+            WHERE t.object_id = OBJECT_ID(?, 'U')
+            AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION') = 1
+            AND SESSIONPROPERTY('ANSI_WARNINGS') = 1
+            AND t.is_memory_optimized = 0 AND t.temporal_type = 0
+            AND i.is_unique = 1 AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND i.has_filter = 0 AND i.type IN (1, 2)
+            AND NOT EXISTS (SELECT 1 FROM sys.triggers tr WHERE tr.parent_id = t.object_id)
+            AND NOT EXISTS (SELECT 1 FROM sys.indexes x WHERE x.object_id = t.object_id AND x.is_unique = 1 AND x.ignore_dup_key = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.check_constraints ck WHERE ck.parent_object_id = t.object_id AND ck.is_disabled = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys fk WHERE fk.parent_object_id = t.object_id AND fk.is_disabled = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.security_predicates sp WHERE sp.target_object_id = t.object_id)");
+        if ($statement === false) {
+            return null;
+        }
+
+        try {
+            return $statement->execute([$name])
+                ? self::conditionalClaimCasts($statement->fetchAll(PDO::FETCH_NUM), $target)
+                : null;
+        } finally {
+            $statement->closeCursor();
+        }
+    }
+
     private function containsShowplanXml(array $row): bool
     {
         return array_any($row, static fn(mixed $value): bool => is_string($value) && stripos($value, '<ShowPlanXML') !== false);

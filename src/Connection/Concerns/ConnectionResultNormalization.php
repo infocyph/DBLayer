@@ -246,10 +246,11 @@ trait ConnectionResultNormalization
                     return $this->runStrictAtomicClaim($pdo, $query, $query->claimPhysicalTable, $sql);
                 }
 
-                $eligible = $this->driver instanceof SQLServerDriver
-                    ? $this->driver->isConditionalClaimTableEligible($pdo, $query->claimPhysicalTable, $query->claimTarget)
-                    : DriverProfile::isNativeClaimTableEligible($pdo, $this->getDriverName(), $query->claimPhysicalTable);
-                if (!$eligible) {
+                if ($this->driver instanceof SQLServerDriver) {
+                    return $this->runConditionalAtomicClaim($pdo, $query, $sql);
+                }
+
+                if (!DriverProfile::isNativeClaimTableEligible($pdo, $this->getDriverName(), $query->claimPhysicalTable)) {
                     throw ConnectionException::invalidConfiguration('Atomic claim requires an eligible ordinary table without user triggers or rewrite rules.');
                 }
 
@@ -260,6 +261,25 @@ trait ConnectionResultNormalization
         );
 
         return new DriverResult(null, $affected);
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
+     */
+    private function runConditionalAtomicClaim(PDO $pdo, CompiledQuery $query, string $sql): int
+    {
+        if (!$this->driver instanceof SQLServerDriver || $query->claimPhysicalTable === null) {
+            throw ConnectionException::invalidConfiguration('Conditional claim requires a SQL Server table.');
+        }
+
+        $typedSql = $this->driver->conditionalClaimSql($pdo, $query->claimPhysicalTable, $query->claimTarget, $sql);
+        if ($typedSql === null) {
+            throw ConnectionException::invalidConfiguration('Atomic claim requires an eligible ordinary table and lossless unique key values.');
+        }
+
+        // The actual typed SQL, not the pre-catalog template, owns statement identity.
+        return $this->nativeClaimAffectedRows($this->runStatement($pdo, $typedSql, $query->bindings, true));
     }
 
     /**

@@ -548,3 +548,28 @@ it('attributes MySQL-family multi-key claims to the requested business index', f
         $connection->disconnect();
     }
 })->with(['mysql', 'mariadb']);
+
+it('claims SQL Server text and UUID keys using native stored key conversion', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'atomic-text-uuid');
+    $pdo = $connection->getPdo();
+    $pdo->exec('set xact_abort on');
+    $pdo->exec('create table dbo.dblayer_text_claim (id int identity primary key, token varchar(16) collate Latin1_General_100_CI_AS not null unique, family uniqueidentifier not null unique, value int not null)');
+    try {
+        $connection->transaction(static function (Connection $active): void {
+            $query = $active->table('dbo.dblayer_text_claim');
+            expect($query->insertIfAbsent(['token' => 'Token-A', 'family' => '12345678-1234-1234-1234-123456789abc', 'value' => 1], ['token']))->toBeTrue()
+                ->and($query->insertIfAbsent(['token' => 'token-a', 'family' => '22345678-1234-1234-1234-123456789abc', 'value' => 2], ['token']))->toBeFalse()
+                ->and($query->insertIfAbsent(['token' => 'token-b', 'family' => '12345678-1234-1234-1234-123456789ABC', 'value' => 3], ['family']))->toBeFalse()
+                ->and($query->insertIfAbsent(['token' => 'token-c', 'family' => '32345678-1234-1234-1234-123456789abc', 'value' => 4], ['family']))->toBeTrue()
+                ->and($active->transactionLevel())->toBe(1);
+        });
+        $query = $connection->table('dbo.dblayer_text_claim');
+        expect(fn() => $query->insertIfAbsent(['token' => str_repeat('a', 17), 'family' => '42345678-1234-1234-1234-123456789abc', 'value' => 5], ['token']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['token' => 'token-d', 'family' => '12345678-1234-1234-1234-123456789abc-extra', 'value' => 5], ['family']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['token' => 'token-d', 'family' => '12345678-1234-1234-1234-123456789abc', 'value' => 5], ['token']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(2);
+    } finally {
+        $pdo->exec('drop table if exists dbo.dblayer_text_claim');
+        $connection->disconnect();
+    }
+});

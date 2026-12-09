@@ -136,8 +136,11 @@ failure is a separate transaction-level error.
    unrecognized, quoted or non-ASCII duplicate diagnostic propagates as an error.
    Temporary tables and ambiguous grants fail explicitly. SQL Server uses
    conditional INSERT/OUTPUT with an exact enabled unique B-tree key containing
-   nonnullable, noncomputed, nonidentity integer columns and exact PHP integer
-   values. It rejects triggers, row-level security, IGNORE_DUP_KEY indexes,
+   nonnullable, noncomputed, nonidentity native integer, bounded character or
+   uniqueidentifier columns. Integers require exact PHP integers; character
+   keys currently require printable ASCII within the catalog length, and UUID
+   keys require canonical 36-character hex format. Native casts and catalog
+   collation are shared by the locked comparison and insertion projection. It rejects triggers, row-level security, IGNORE_DUP_KEY indexes,
    disabled CHECK/foreign-key constraints, unsupported table types, incomplete
    metadata visibility and sessions with ANSI_WARNINGS OFF. String and
    nullable keys remain outside this initial contract.
