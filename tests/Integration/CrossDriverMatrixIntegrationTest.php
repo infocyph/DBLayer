@@ -481,6 +481,13 @@ it('executes qualified SQL Server conditional claims with exact integer keys and
         expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => '3', 'external_id' => 13, 'value' => 4], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
         expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 4], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
         expect($query->orderBy('id')->pluck('value'))->toBe([1, 3]);
+        $pdo->exec('set ansi_warnings off');
+        try {
+            expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 4], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+            expect($query->count())->toBe(2);
+        } finally {
+            $pdo->exec('set ansi_warnings on');
+        }
         $pdo->exec('alter table dbo.dblayer_claim_runtime nocheck constraint dblayer_claim_value_positive');
         expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 0], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
         $pdo->exec('alter table dbo.dblayer_claim_runtime with check check constraint dblayer_claim_value_positive');

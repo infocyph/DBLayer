@@ -153,6 +153,7 @@ final class SQLServerDriver extends AbstractPdoDriver
             JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
             WHERE t.object_id = OBJECT_ID(?, 'U')
             AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION') = 1
+            AND SESSIONPROPERTY('ANSI_WARNINGS') = 1
             AND t.is_memory_optimized = 0 AND t.temporal_type = 0
             AND i.is_unique = 1 AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND i.has_filter = 0 AND i.type IN (1, 2)
             AND NOT EXISTS (SELECT 1 FROM sys.triggers tr WHERE tr.parent_id = t.object_id)

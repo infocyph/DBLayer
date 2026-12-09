@@ -527,3 +527,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 
 - `712a1de` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48310906731): all three analysis and benchmark lanes and clean install passed. All six QA lanes reported the same Pint file finding in Transaction.php; restore required blank line before try. Docs, native transport and installed smoke passed. No detector change. Hosted verification pending.
 - [Matched performance](https://github.com/infocyph/DBLayer/actions/runs/48310906133) failed the unchanged 2% successful-RPS budget at concurrency 2 (10.04% median matched-pair regression); concurrency 1 and 4 passed (-11.53% and -6.40%). Candidate claim workload reached the matched comparison stage; no complete soak acceptance. PERF-01/03/07 remain blocked on actual evidence, not a threshold adjustment.
+
+### B03d.6 — enforce strict SQL Server claim session semantics
+
+- DATA-01, SEC-01, COMPAT-02: SQL Server can silently truncate non-key values with ANSI_WARNINGS OFF. Require ANSI_WARNINGS ON in the existing catalog eligibility query, without another round trip or changing legacy inserts. Native integration regression rejects the disabled session without mutation and restores the setting before remaining constraint checks. Document the restriction. Exact-head hosted evidence pending.

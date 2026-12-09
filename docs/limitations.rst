@@ -36,7 +36,8 @@ Atomic Claim Boundaries
 - PostgreSQL and SQLite use targeted conflict clauses; SQLite requires 3.37+.
   MySQL/MariaDB require a trigger-free InnoDB table with exactly the requested
   full-column unique key and provable metadata visibility. SQL Server currently
-  requires an eligible unique index over nonnullable native integer keys.
+  requires an eligible unique index over nonnullable native integer keys and
+  ``ANSI_WARNINGS ON`` to prevent silent truncation.
 - Native catalog preflight requires schema and session changes to be quiescent;
   concurrent DDL, trigger-bearing tables and disabled applicable native integrity
   constraints are outside the contract. See :doc:`query-builder` for details.
