@@ -549,19 +549,22 @@ it('rejects SQLite claims when declared native integrity constraints are disable
 
 it('rejects impossible native claim affected counts before exposing an outcome', function (int $affected): void {
     $connection = dblayerBatchBConnection();
-    $statement = new class($affected) extends PDOStatement {
+    $statement = new /** @extends PDOStatement<array<string,mixed>> */ class($affected) extends PDOStatement {
         public function __construct(private readonly int $affected) {}
 
+        #[\Override]
         public function closeCursor(): bool
         {
             return true;
         }
 
+        #[\Override]
         public function columnCount(): int
         {
             return 0;
         }
 
+        #[\Override]
         public function rowCount(): int
         {
             return $this->affected;

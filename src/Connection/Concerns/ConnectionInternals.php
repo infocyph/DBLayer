@@ -1100,16 +1100,7 @@ trait ConnectionInternals
             }
 
             // Cache work and post-execution accounting must not re-enter the native retry path.
-            try {
-                $this->markExecutionSuccess($start, $isWrite, $sql, $bindings, $atomicClaim && $result === 1 ? $claimCacheTags : []);
-            } catch (Throwable $failure) {
-                if (!$atomicClaim) {
-                    throw $failure;
-                }
-
-                // Do not confuse a cache/recorder failure with native execution.
-                throw ConnectionException::atomicClaimPostExecutionFailed($result === 1);
-            }
+            $this->markExecutionSuccess($start, $isWrite, $sql, $bindings, $claimCacheTags, $atomicClaim ? $result === 1 : null);
             $rowsAffected = $this->resolveRowsAffectedFromExecutionResult($result, $isWrite);
 
             return [$result, $rowsAffected];

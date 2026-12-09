@@ -398,7 +398,7 @@ it('preserves shared cache entries on rolled back and duplicate atomic claims', 
 
 it('retains a proven claim outcome when immediate cache resolution fails after native insertion', function (): void {
     $connection = dblayerSeededQueryCacheConnection();
-    $connection->setQueryCacheResolver(static function (): CacheInterface {
+    $connection->setQueryCacheResolver(static function (): never {
         $failure = new PDOException('private cache duplicate diagnostic');
         $failure->errorInfo = ['23000', 1062, 'private cache duplicate diagnostic'];
 

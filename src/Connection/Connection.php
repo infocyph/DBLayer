@@ -1688,22 +1688,30 @@ final class Connection
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \LogicException
+     * @throws \Throwable
      */
-    private function markExecutionSuccess(float $start, bool $isWrite, string $sql, array $bindings, array $claimCacheTags): void
+    private function markExecutionSuccess(float $start, bool $isWrite, string $sql, array $bindings, array $claimCacheTags, ?bool $claimInserted): void
     {
-        $this->recordQuery($isWrite);
-        if ($claimCacheTags !== []) {
-            $this->invalidateQueryCacheTagsAfterCommit($claimCacheTags);
-        }
+        try {
+            $this->recordQuery($isWrite);
+            if ($claimInserted === true && $claimCacheTags !== []) {
+                $this->invalidateQueryCacheTagsAfterCommit($claimCacheTags);
+            }
 
-        // A synchronous PDO mutation that returned successfully has already
-        // completed. Reporting a cooperative elapsed-time timeout here would
-        // invite callers to retry a mutation that may have committed.
-        if (!$isWrite && $this->queryBudgetActive) {
-            $this->assertWithinQueryBudget($start);
-        }
+            // A completed synchronous write must not become an elapsed timeout.
+            if (!$isWrite && $this->queryBudgetActive) {
+                $this->assertWithinQueryBudget($start);
+            }
 
-        $this->recordPretend($sql, $bindings);
+            $this->recordPretend($sql, $bindings);
+        } catch (Throwable $failure) {
+            if ($claimInserted === null) {
+                throw $failure;
+            }
+
+            // Never confuse an observer failure with native execution.
+            throw ConnectionException::atomicClaimPostExecutionFailed($claimInserted);
+        }
     }
 
     /**
