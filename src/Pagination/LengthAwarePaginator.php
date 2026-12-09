@@ -46,6 +46,7 @@ final class LengthAwarePaginator extends AbstractPaginator
 
     /**
      * @return array<string, mixed>
+     * @throws \OverflowException
      */
     #[\Override]
     public function meta(): array
@@ -64,6 +65,7 @@ final class LengthAwarePaginator extends AbstractPaginator
 
     /**
      * @return array<string, mixed>
+     * @throws \OverflowException
      */
     #[\Override]
     public function toArray(): array

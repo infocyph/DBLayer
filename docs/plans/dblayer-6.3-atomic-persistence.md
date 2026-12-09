@@ -544,3 +544,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B07g.1 — pagination integer boundary sweep
 
 - TYPE-01, DATA-01, REQUEST-02: reviewed offset and lookahead arithmetic in QueryBuilder and both pagination concerns, plus paginator metadata. Reject nonrepresentable offset before count/select, reject overflowing lookahead size, preserve exact integer last-page arithmetic and explicitly report unrepresentable item indexes. Add boundary regressions for all four builder paths and PHP_INT_MAX metadata. Ordinary page semantics unchanged. No new class or dependency; shared offset calculation remains in builder. Hosted verification pending; broader rule dispositions remain open.
+
+### B01v — pagination exception contract analyzer follow-up
+
+- `6702903` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48315232462): all six QA cells, three benchmark jobs and clean install passed; PHPStan passed in inspected PHP 8.6 lane, Psalm reported four MissingThrowsDocblock findings in LengthAwarePaginator and SimplePaginator metadata. Declare the intentional overflow contract through the interface, abstract methods, concrete metadata/array methods and JSON serialization. No exception suppression or assertion changes. Documentation, native transport and installed smoke passed; matched performance pending. TYPE-01, COMPAT-02, FLOW-02; exact-head verification pending.

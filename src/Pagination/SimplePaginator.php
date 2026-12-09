@@ -39,6 +39,7 @@ final class SimplePaginator extends AbstractPaginator
 
     /**
      * @return array<string, mixed>
+     * @throws \OverflowException
      */
     #[\Override]
     public function meta(): array
@@ -57,6 +58,7 @@ final class SimplePaginator extends AbstractPaginator
 
     /**
      * @return array<string, mixed>
+     * @throws \OverflowException
      */
     #[\Override]
     public function toArray(): array

@@ -49,12 +49,14 @@ abstract class AbstractPaginator implements PaginatorInterface
 
     /**
      * @return array<string, mixed>
+     * @throws \OverflowException
      */
     #[\Override]
     abstract public function meta(): array;
 
     /**
      * @return array<string, mixed>
+     * @throws \OverflowException
      */
     #[\Override]
     abstract public function toArray(): array;
@@ -107,6 +109,7 @@ abstract class AbstractPaginator implements PaginatorInterface
         return $this->items;
     }
 
+    /** @throws \OverflowException */
     #[\Override]
     public function jsonSerialize(): mixed
     {

@@ -29,6 +29,7 @@ interface PaginatorInterface extends Countable, IteratorAggregate, JsonSerializa
 
     /**
      * Index (1-based) of the first item in the current page, or null for empty.
+     * @throws \OverflowException If the index exceeds the integer range.
      */
     public function firstItem(): ?int;
 
@@ -54,6 +55,7 @@ interface PaginatorInterface extends Countable, IteratorAggregate, JsonSerializa
 
     /**
      * Index (1-based) of the last item in the current page, or null for empty.
+     * @throws \OverflowException If the index exceeds the integer range.
      */
     public function lastItem(): ?int;
 
@@ -69,6 +71,7 @@ interface PaginatorInterface extends Countable, IteratorAggregate, JsonSerializa
      * Pagination metadata only (no items).
      *
      * @return array<string, mixed>
+     * @throws \OverflowException
      */
     public function meta(): array;
 
@@ -83,6 +86,7 @@ interface PaginatorInterface extends Countable, IteratorAggregate, JsonSerializa
      * The conventional shape contains a data list and pagination metadata.
      *
      * @return array<string, mixed>
+     * @throws \OverflowException
      */
     public function toArray(): array;
 
