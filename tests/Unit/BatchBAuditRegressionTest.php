@@ -511,3 +511,18 @@ it('rejects SQLite suppressing and rewriting triggers before claim execution', f
     $connection->statement('drop trigger rewrite_claim');
     expect($connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))->toBeTrue();
 });
+
+it('refuses atomic claims on PDO handles that can silently report native failures', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $pdo = $connection->getPdo();
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+    try {
+        expect(fn(): bool => $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'PDO exception error mode');
+    } finally {
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    }
+
+    expect($connection->table('items')->count())->toBe(2)
+        ->and($connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))->toBeTrue();
+});

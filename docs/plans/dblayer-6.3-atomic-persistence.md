@@ -457,3 +457,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B07i.4 — rate-limit identity isolation and monotonic expiration
 
 - SEC-01/02/03, MEM-02: focused security/runtime sweep identified RateLimiter::reset matching all descendant colon-delimited keys rather than only the requested logical identity, unintentionally clearing unrelated active limits. Require the final TTL separator at the exact identity boundary, retaining all windows for other keys. Use process-monotonic elapsed seconds for local fixed windows to avoid wall-clock jumps changing expiration; no clock abstraction or dependency for this internal elapsed-time computation. Update deterministic expired-bucket fixture and add nested-key isolation/continued rejection regression. Existing per-worker scope, capacity and check semantics unchanged. Hosted verification pending; full SEC/MEM register remains open.
+
+### B04i — enforce native failure signaling at claim boundary
+
+- DATA-01/SEC-01: the public native PDO handle can be switched to silent/warning error mode even though default connection configuration uses exceptions. A failed execute returning false could otherwise yield zero affected rows and masquerade as an expected duplicate. Reject non-exception mode before claim catalog or mutation execution, including direct compiled claims and user-mutated handles. Add SQLite regression proving no mutation in silent mode and successful claim after restoring exception mode. Legacy nonclaim operations are unchanged. Hosted verification pending.

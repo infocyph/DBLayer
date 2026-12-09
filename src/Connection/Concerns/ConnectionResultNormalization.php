@@ -238,6 +238,10 @@ trait ConnectionResultNormalization
             $query->bindings,
             true,
             function (PDO $pdo) use ($query, $sql): int {
+                if ($pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
+                    throw ConnectionException::invalidConfiguration('Atomic claims require PDO exception error mode.');
+                }
+
                 if ($this->driver instanceof AbstractMySqlFamilyDriver) {
                     return $this->runStrictAtomicClaim($pdo, $query, $query->claimPhysicalTable, $sql);
                 }

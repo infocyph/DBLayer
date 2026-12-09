@@ -107,7 +107,8 @@ transaction retains ownership of commit and rollback.
 
 .. warning::
 
-   This candidate requires schema-level eligibility: a real native conflict
+   Atomic claims require PDO exception error mode on the actual write handle.
+   This candidate also requires schema-level eligibility: a real native conflict
    key, no insert-suppressing or key-rewriting trigger/rule, and native
    constraint/null semantics appropriate to the application. Zero affected rows
    cannot distinguish an expected conflict from an insert-suppressing trigger.
