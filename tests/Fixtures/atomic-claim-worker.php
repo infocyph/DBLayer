@@ -9,16 +9,27 @@ use PHPUnit\Framework\Assert;
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 pcntl_alarm(20);
-$directory = $argv[1] ?? '';
-$table = $argv[2] ?? '';
-$worker = (int) ($argv[3] ?? '-1');
+$worker = match ($argv[1] ?? '') {
+    '0' => 0,
+    '1' => 1,
+    '2' => 2,
+    default => throw new InvalidArgumentException('Invalid claim worker.'),
+};
 
 try {
-    $encoded = file_get_contents($directory . '/config.json');
+    $encoded = file_get_contents('config.json');
     Assert::assertIsString($encoded);
     $config = json_decode($encoded, true, flags: JSON_THROW_ON_ERROR);
     Assert::assertIsArray($config);
-    $connection = new Connection(ConnectionConfig::fromArray($config), 'claim-process');
+    $settings = [];
+    foreach ($config as $key => $value) {
+        if (!is_string($key)) {
+            throw new InvalidArgumentException('Expected a named connection setting.');
+        }
+        $settings[$key] = $value;
+    }
+
+    $connection = new Connection(ConnectionConfig::fromArray($settings), 'claim-process');
     $connection->getPdo();
     $driver = $connection->getDriverName();
     if (in_array($driver, ['mysql', 'mariadb'], true)) {
@@ -30,14 +41,14 @@ try {
         $connection->statement("set statement_timeout = '10s'");
     }
 
-    new ReleaseHostStartBarrier($directory, 3, 10.0)->awaitRelease($worker);
-    $claimed = $connection->table($table)->insertIfAbsent(['id' => 1, 'value' => $worker + 1], ['id']);
+    new ReleaseHostStartBarrier('.', 3, 10.0)->awaitRelease($worker);
+    $claimed = $connection->table('dblayer_process_claim')->insertIfAbsent(['id' => 1, 'value' => $worker + 1], ['id']);
     $connection->disconnect();
-    if (file_put_contents($directory . '/result-' . $worker, json_encode(['claimed' => $claimed], JSON_THROW_ON_ERROR)) === false) {
+    if (file_put_contents('result-' . $worker, json_encode(['claimed' => $claimed], JSON_THROW_ON_ERROR)) === false) {
         throw new RuntimeException('Unable to publish atomic claim outcome.');
     }
 } catch (Throwable $failure) {
-    file_put_contents($directory . '/error-' . $worker, $failure::class . ': ' . $failure->getMessage());
+    file_put_contents('error-' . $worker, $failure::class . ': ' . $failure->getMessage());
     exit(1);
 }
 exit(0);

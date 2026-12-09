@@ -272,7 +272,7 @@ it('elects exactly one atomic claim winner across initialized independent proces
     $config = $driver === 'sqlite'
         ? ['driver' => 'sqlite', 'database' => $directory . '/claims.sqlite', 'options' => [PDO::ATTR_TIMEOUT => 10]]
         : dblayerRequireDriver($driver);
-    $table = dblayerTable('process_claim');
+    $table = 'dblayer_process_claim';
     $connection = new Connection(ConnectionConfig::fromArray($config), 'claim-process');
     $connection->statement(sprintf('create table %s (id integer primary key, value integer not null)', $table));
     $connection->disconnect();
@@ -288,7 +288,10 @@ it('elects exactly one atomic claim winner across initialized independent proces
                 throw new RuntimeException('Unable to fork atomic claim worker.');
             }
             if ($pid === 0) {
-                pcntl_exec(PHP_BINARY, [__DIR__ . '/../Fixtures/atomic-claim-worker.php', $directory, $table, (string) $worker]);
+                if (!chdir($directory)) {
+                    ReleaseHostResources::exitForkedWorker(1);
+                }
+                pcntl_exec(PHP_BINARY, [__DIR__ . '/../Fixtures/atomic-claim-worker.php', (string) $worker]);
                 ReleaseHostResources::exitForkedWorker(1);
             }
             $pids[] = $pid;
