@@ -465,3 +465,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B08a — measure native claim hot paths without weakening existing gates
 
 - Add candidate-only PHPBench subjects for SQLite successful claim, duplicate hot key and ordinary single INSERT on the same dedicated warmed statement-cache connection and schema. Each fresh insert uses a distinct increasing ID, duplicate uses the seeded winner; unexpected outcomes fail the benchmark. No cache, transaction or setup work added to measured loops beyond production calls. Existing matched release-performance baseline/threshold and workloads unchanged. These microbenchmarks quantify local overhead, not network round trips or contention throughput; full host claim workload evidence remains open. Hosted verification pending.
+
+### B01o — strict monotonic time operand typing
+
+- `4e8859d` [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/48302432699/job/148298205677): PHPStan passed, Psalm two InvalidOperand findings for elapsed seconds. Make the monotonic conversion explicitly float in implementation and expired-window fixture; preserve elapsed-time and isolation behavior. No suppressions. Hosted verification pending.

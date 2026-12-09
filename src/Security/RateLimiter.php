@@ -56,7 +56,7 @@ final class RateLimiter
             return;
         }
 
-        $now = hrtime(true) / 1_000_000_000;
+        $now = (float) hrtime(true) / 1_000_000_000.0;
         $storageKey = $this->storageKey($key, $ttlSeconds);
 
         if (isset($this->expiresAt[$storageKey]) && $this->expiresAt[$storageKey] <= $now) {
@@ -106,7 +106,7 @@ final class RateLimiter
         $storageKey = $this->storageKey($key, $ttlSeconds);
         $expiresAt = $this->expiresAt[$storageKey] ?? null;
 
-        if ($expiresAt === null || $expiresAt <= hrtime(true) / 1_000_000_000) {
+        if ($expiresAt === null || $expiresAt <= (float) hrtime(true) / 1_000_000_000.0) {
             unset($this->storage[$storageKey], $this->expiresAt[$storageKey]);
 
             return 0;
@@ -122,7 +122,7 @@ final class RateLimiter
      */
     public function getStats(): array
     {
-        $this->purgeExpired(hrtime(true) / 1_000_000_000);
+        $this->purgeExpired((float) hrtime(true) / 1_000_000_000.0);
 
         return [
             'total_keys' => count($this->storage),
