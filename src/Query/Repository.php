@@ -1505,7 +1505,7 @@ abstract class Repository
             $value = $row[$key] ?? null;
 
             if (is_int($value) || is_string($value)) {
-                $indexed[$this->typedCacheKey($value)] = $row;
+                $indexed[get_debug_type($value) . ':' . $value] = $row;
             }
         }
 
@@ -1516,7 +1516,7 @@ abstract class Repository
                 continue;
             }
 
-            $row = $indexed[$this->typedCacheKey($id)] ?? $this->findDatabaseEquivalentRow($rows, $id, $key);
+            $row = $indexed[get_debug_type($id) . ':' . $id] ?? $this->findDatabaseEquivalentRow($rows, $id, $key);
             if ($row !== null) {
                 $ordered[] = $row;
             }

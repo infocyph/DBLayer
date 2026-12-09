@@ -555,3 +555,17 @@ it('supports soft deletes, optimistic locking, casts, and lifecycle hooks', func
     expect($repository->forceDeleteById($id))->toBe(1);
     expect($repository->withTrashed()->find($id))->toBeNull();
 })->with('dblayer_drivers');
+
+it('preserves exact string keys and repeated requested order in repository findMany', function (): void {
+    setupRepositoryFixture('sqlite');
+    $table = dblayerTable('repository_string_keys');
+    DB::statement(sprintf('create table %s (id text primary key, value text)', $table));
+    DB::table($table)->insert([
+        ['id' => '1', 'value' => 'one'],
+        ['id' => '01', 'value' => 'leading-zero'],
+        ['id' => '1:2', 'value' => 'colon'],
+    ]);
+
+    $rows = DB::repository($table)->findMany(['01', '1:2', '1', '01'])->toArray();
+    expect(array_column($rows, 'value'))->toBe(['leading-zero', 'colon', 'one', 'leading-zero']);
+});
