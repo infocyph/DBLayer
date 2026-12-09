@@ -13,8 +13,9 @@ trait DBQueryTimeMonitors
      */
     private static function evaluateQueryTimeMonitors(QueryExecuted $event): void
     {
-        foreach (static::$queryTimeMonitors as $index => $monitor) {
-            if ($monitor['fired']) {
+        foreach (array_keys(static::$queryTimeMonitors) as $index) {
+            $monitor = static::$queryTimeMonitors[$index] ?? null;
+            if ($monitor === null || $monitor['fired']) {
                 continue;
             }
 

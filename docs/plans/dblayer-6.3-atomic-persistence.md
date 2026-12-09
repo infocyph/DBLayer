@@ -610,3 +610,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B07a.1 — publish monitor state before user callbacks
 
 - TYPE-02, OBS-01, OPS-05: review one-method facade monitor trait and synchronous event dispatch. A threshold callback could execute another query or throw before the fired flag was published, violating one-shot delivery. Publish cumulative/fired state first; no post-callback writeback of the same entry. Regression executes a nested query and throws from the first callback, then verifies only one delivery after a further query. Keep existing exception isolation and threshold contract. No new abstraction; hosted verification pending.
+
+### B07a.2 — read live sibling-monitor state during reentrant dispatch
+
+- TYPE-02, MEM-05, OBS-01: foreach by-value snapshots can retain stale sibling state even after B07a.1. Snapshot registered indexes only and read each entry from live state before accumulating; skip removed/already-fired entries. Nested queries cannot replay an already-fired sibling or overwrite its cumulative state with a stale value. No iteration allocation on the unmonitored hot path; newly registered indexes are not added to the current iteration. Regression covers two monitors and nested query dispatch. Hosted verification pending.

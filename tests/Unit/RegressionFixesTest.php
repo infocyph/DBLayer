@@ -2235,3 +2235,21 @@ it('publishes the query time monitor fired state before reentrant or throwing ca
 
     expect($fired)->toBe(1);
 });
+
+it('does not replay a sibling query time monitor after a nested query fires it', function (): void {
+    $name = 'regression_nested_query_monitors';
+    dblayerAddConnectionForDriver('sqlite', $name);
+    $first = $second = 0;
+    DB::whenQueryingForLongerThan(0.0001, static function () use (&$first, $name): void {
+        ++$first;
+        DB::select('select 1', [], $name);
+    });
+    DB::whenQueryingForLongerThan(0.0001, static function () use (&$second): void {
+        ++$second;
+    });
+
+    DB::select('select 1', [], $name);
+    DB::select('select 1', [], $name);
+
+    expect($first)->toBe(1)->and($second)->toBe(1);
+});
