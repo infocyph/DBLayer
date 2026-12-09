@@ -136,9 +136,16 @@ failure is a separate transaction-level error.
    conditional INSERT/OUTPUT with an exact enabled unique B-tree key containing
    nonnullable, noncomputed, nonidentity integer columns and exact PHP integer
    values. It rejects triggers, row-level security, IGNORE_DUP_KEY indexes,
-   disabled CHECK/foreign-key constraints, unsupported table types and incomplete
-   metadata visibility. String and
+   disabled CHECK/foreign-key constraints, unsupported table types, incomplete
+   metadata visibility and sessions with ANSI_WARNINGS OFF. String and
    nullable keys remain outside this initial contract.
+
+   Each claim requires native metadata preflight: one catalog execution for
+   PostgreSQL, SQLite and SQL Server; MySQL/MariaDB require two. These checks
+   are outside DBLayer logical query counters and add to end-to-end latency.
+   The release workload reports expected PostgreSQL catalog executions
+   separately from the logical counters; these are not server-observed
+   network round-trip measurements.
 
 ``truncate()`` has one conservative cross-driver contract: remove every row,
 preserve the current identity/sequence position, never cascade to dependent

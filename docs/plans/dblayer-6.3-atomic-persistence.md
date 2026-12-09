@@ -80,15 +80,15 @@ One logical batch = one commit, including tracker updates and tests. Use Bxxa/b 
 | Batch | Deliverable | Acceptance | Status |
 |---|---|---|---|
 | B01 | Full DBLayer tree/source/test/workflow audit; dependencies first; capture 6.2/main baseline; PHPForge register; freeze contract and target validation | Verified published tags, source references, all dialect floors and compatibility risks; no unsupported assumptions | Partial — baseline/deps verified; full semantic sweep open |
-| B02 | Structured driver failure classification and preservation through existing query/retry/event/transaction pipeline | Safe typed diagnostics, unknown fails closed, no secrets, legacy compatibility; unit plus native driver tests | Verified at 693cfe5; latest HEAD pending |
-| B03a | QueryBuilder API and existing payload/compiler/Executor path; PostgreSQL | Atomic insert/duplicate, targeted conflict, outer transaction; no second lookup | Native matrix passed at 693cfe5; new integrity guard pending |
-| B03b | SQLite | Native targeted no-op and affected rows; concurrent file database, no ignored CHECK/FK/NOT NULL failures | Native matrix passed at 693cfe5; restricted schema contract |
-| B03c | MySQL/MariaDB | Exact native duplicate classification and strict failure semantics, FOUND_ROWS/SQL mode matrix; no broad ignore/update | Native matrix passed at 693cfe5; restricted sole-key contract |
-| B03d | SQL Server | Verified concurrency-safe target detection, native output and transaction state | Native matrix passed at 693cfe5; new integrity guard pending; restricted integer keys |
-| B04 | Transaction ownership, savepoints, cache, retry/cancel, read/write routing and lifecycle | Native nested transaction matrix; prior/later writes, rollback and genuine failures preserved; no ambiguous retry | Native matrix passed at 693cfe5; lifecycle correction pending |
+| B02 | Structured driver failure classification and preservation through existing query/retry/event/transaction pipeline | Safe typed diagnostics, unknown fails closed, no secrets, legacy compatibility; unit plus native driver tests | Verified at 0023717; final HEAD pending |
+| B03a | QueryBuilder API and existing payload/compiler/Executor path; PostgreSQL | Atomic insert/duplicate, targeted conflict, outer transaction; no second lookup | Native matrix passed at 0023717; final HEAD pending |
+| B03b | SQLite | Native targeted no-op and affected rows; concurrent file database, no ignored CHECK/FK/NOT NULL failures | Native matrix passed at 0023717; restricted schema contract |
+| B03c | MySQL/MariaDB | Exact native duplicate classification and strict failure semantics, FOUND_ROWS/SQL mode matrix; no broad ignore/update | Native matrix passed at 0023717; restricted sole-key contract |
+| B03d | SQL Server | Verified concurrency-safe target detection, native output and transaction state | Native matrix passed at 0023717; final HEAD pending; restricted integer keys |
+| B04 | Transaction ownership, savepoints, cache, retry/cancel, read/write routing and lifecycle | Native nested transaction matrix; prior/later writes, rollback and genuine failures preserved; no ambiguous retry | Lifecycle and native regression QA passed at 0023717; final HEAD pending |
 | B05a | Explicit mutation result and legacy compatibility audit | Existing API behavior and fallback semantics verified; additive result changes only if justified | Verified at 693cfe5; additive outcome contract |
 | B05b | Version/operation-aware capability detection | Native vs emulated returning documented/tested, cache identity/reconnect; no hot-path discovery | Verified at 693cfe5; operation-aware discovery |
-| B06 | Cross-engine DBLayer regression, concurrency and edge cases | Independent processes, all eligible engines, no broad skips | All six QA cells passed at 693cfe5; latest HEAD pending |
+| B06 | Cross-engine DBLayer regression, concurrency and edge cases | Independent processes, all eligible engines, no broad skips | All six QA cells passed at 0023717; final HEAD pending |
 | B07a–m | Full 13-section PHPForge source sweep; targeted fixes and mandatory QA | Each rule disposition backed by evidence, no blanket compliance; analyzers/security/QA green at final head | Partial — individual dispositions below; full source sweep open |
 | B08 | Deferred performance, release qualification, docs/migration notes and cleanup | Unchanged budgets, matched baseline evidence, docs/smoke/native transport, exact-head green; owner approval before merge/tag/release | Partial — matched performance and final exact-head qualification pending |
 | B09 | Published artifact verification (after explicit release authorization) | Actual DBLayer package installation after authorized publication; external migrations out of scope | Deferred |
@@ -153,12 +153,12 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | PERF-02 | Open | Pending source/hosted review |
 | PERF-03 | Failed at 0023717 | Seven matched pairs per concurrency; throughput passed, concurrency 4 p95 failed; candidate claims passed |
 | PERF-04 | Open | Pending source/hosted review |
-| PERF-05 | Partial | B08a SQLite microbenchmarks and B08b PostgreSQL host mixed claim transaction; other engine claim performance not measured |
+| PERF-05 | Partial | B08a SQLite microbenchmarks and B08b PostgreSQL host mixed claim transaction; B08e.2 expected catalog execution accounting; other engine claim performance not measured |
 | PERF-06 | Open | Pending source/hosted review |
 | PERF-07 | Failed at 0023717 | 2% throughput gate passed, p95 gate failed at concurrency 4; 300s soak not reached |
-| COMPAT-01 | Verified at 693cfe5 | PHP 8.4/8.5/8.6 lowest/stable QA; native services and clean install |
+| COMPAT-01 | Verified at 0023717 | PHP 8.4/8.5/8.6 lowest/stable QA; native services and clean install; final HEAD pending |
 | COMPAT-02 | Partial | Additive claim/capability/exception APIs; intentional lifecycle ordering correction B04l requires verification |
-| COMPAT-03 | Verified at 693cfe5 | Pint, PHPCS and syntax passed; current HEAD pending |
+| COMPAT-03 | Verified at 0023717 | Pint, PHPCS and syntax passed; final HEAD pending |
 | COMPAT-04 | Partial | API and guide updates, docs passed at 693cfe5; current docs pending |
 | COMPAT-05 | Open | Pending source/hosted review |
 | TYPE-01 | Partial | B07g.1 integer pagination and B07f.1 identifier boundaries verified at 0023717; wider sweep open |
@@ -182,7 +182,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | STRUCT-17 | Open | Pending source/hosted review |
 | REQUEST-01 | Open | Pending source/hosted review |
 | REQUEST-02 | Open | Pending source/hosted review |
-| REQUEST-03 | Open | Pending source/hosted review |
+| REQUEST-03 | Not applicable | DBLayer is a persistence library, not an HTTP message, server handler or middleware provider; no PSR-7/15/17 boundary introduced |
 | REQUEST-04 | Open | Pending source/hosted review |
 | REQUEST-05 | Open | Pending source/hosted review |
 | MEM-01 | Open | Pending source/hosted review |
@@ -201,7 +201,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | SEC-05 | Open | Pending source/hosted review |
 | SEC-06 | Open | Pending source/hosted review |
 | SEC-07 | Open | Pending source/hosted review |
-| SEC-08 | Open | Pending source/hosted review |
+| SEC-08 | Partial | CursorCodec fixed HMAC-SHA-256 and hash_equals, ConnectionSecurityConfigValidator enforces at least 32-byte key; B07f.3 argument redaction awaiting CI |
 | SEC-09 | Open | Pending source/hosted review |
 | SEC-10 | Open | Pending source/hosted review |
 | DATA-01 | Partial | Native conflict or conditional insert, catalog checks in existing connection path; new metadata cost and broader database sweep open |
@@ -217,20 +217,20 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | OBS-04 | Open | Pending source/hosted review |
 | CONFIG-01 | Verified at 693cfe5 | Composer PSR-4 src and explicit dev classmap, clean install/smoke |
 | CONFIG-02 | Verified at 693cfe5 | Aligned dependency floors, PHP ^8.4, optional host packages, clean install |
-| CONFIG-03 | Open | Pending source/hosted review |
+| CONFIG-03 | Partial | composer requires psr/log interface only, existing independent PSR-3 regression in RegressionFixesTest; broader interoperability audit remains open |
 | CONFIG-04 | Open | Pending source/hosted review |
-| CONFIG-05 | Open | Pending source/hosted review |
+| CONFIG-05 | Partial | ConnectionConfig safe export and B07f.3 sensitive parameter annotations; driver and caller diagnostic review remains open |
 | CONFIG-06 | Open | Pending source/hosted review |
 | OPS-01 | Open | Pending source/hosted review |
 | OPS-02 | Partial | Independent process tests prove database-backed election; bounded local runtime state; soak pending |
-| OPS-03 | Open | Pending source/hosted review |
+| OPS-03 | Not applicable to library | DBLayer connects to configured database endpoints; it does not listen on a service port or manage HTTP health endpoints; hosting remains caller-owned |
 | OPS-04 | Open | Pending source/hosted review |
 | OPS-05 | Open | Pending source/hosted review |
 | OPS-06 | Open | Pending source/hosted review |
 | OPS-07 | Pending | Export exclusions inspected, no release authorized |
 | OPS-08 | Open | Pending source/hosted review |
 | OPS-09 | Open | Pending source/hosted review |
-| OPS-10 | Open | Pending source/hosted review |
+| OPS-10 | Host-owned | Production OPcache capacity and warm-up belong to the application deployment; no DBLayer runtime OPcache mutation proposed; workload environment evidence remains required |
 | OPS-11 | Partial | Hosted native service matrix and matched workload; no application deployment certification |
 | OPS-12 | Open | Pending source/hosted review |
 
@@ -566,3 +566,8 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B07f.3 — sensitive argument redaction boundaries
 
 - SEC-01, CONFIG-05, OBS-02: annotate direct cursor HMAC key and token comparison parameters, credential-bearing ConnectionConfig inputs/validation helpers, security config validation and facade configuration entry points using native SensitiveParameter. Reflection regression verifies public boundaries. No changes to cursor tokens, cryptographic algorithms, public argument names or runtime defaults. This protects stack trace arguments at the annotated frames, not arbitrary object dumps or every downstream driver frame; broader driver/config diagnostic audit remains open. Hosted verification pending.
+
+### B08e.2 — separate claim catalog accounting and reconcile rule dispositions
+
+- DATA-01, PERF-05, OBS-02: the successful PostgreSQL claim workload executes two catalog preflights per completed request (fresh claim and duplicate claim). Add a separate candidate-only evidence JSON derived from successful requests after the existing zero-error validation; label counts expected, not server-observed round trips. Do not change counters, workload, comparison, threshold or soak. Document native preflight statement counts and SQL Server ANSI_WARNINGS restriction.
+- EXEC-02/03: reconcile functional checkpoints to verified 0023717, retain final-head requirements, record narrow evidence and host-owned/not-applicable HTTP/service/OPcache boundaries rather than marking unrelated rules complete. Full source sweep, driver-sensitive argument review, matched p95 and soak still open. Hosted verification pending.
