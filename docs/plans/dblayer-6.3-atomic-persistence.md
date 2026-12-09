@@ -162,20 +162,20 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | COMPAT-04 | Partial | API and guide updates, docs passed at 693cfe5; current docs pending |
 | COMPAT-05 | Partial | PSR-3 logger interface required; no speculative PSR-7/15/18 or container interface added; broader standards review pending |
 | TYPE-01 | Partial | B07g.1 integer pagination and B07f.1 identifier boundaries verified at 0023717; wider sweep open |
-| TYPE-02 | Open | Pending source/hosted review |
-| STRUCT-01 | Open | Pending source/hosted review |
-| STRUCT-02 | Open | Pending source/hosted review |
+| TYPE-02 | Partial | B07a.1/2 explicit monitor state publication and live sibling iteration; other control flow remains reviewable |
+| STRUCT-01 | Partial | 50 small production files reviewed in B07b.1; shared paginator metadata, preserve independently coherent public types |
+| STRUCT-02 | Partial | B07b.1 consolidate two duplicate implementations without public type removal |
 | STRUCT-03 | Reviewed inventory | 169 production paths; five driver/compiler and schema families, repository relation strategies, migration and monitoring contracts; no blanket file-count reduction |
 | STRUCT-04 | Applied within claim scope | No new production type for claims; dedicated test worker required for ODBC process isolation |
-| STRUCT-05 | Open | Pending source/hosted review |
+| STRUCT-05 | Partial | Small-type inventory; paginator duplicate methods removed; internal facade bridge and support consolidation still reviewable |
 | STRUCT-06 | Partial | Retain real driver/dialect boundaries, explicit exception contracts, query payload/result types and host lifecycle policies; broader tiny-type review pending |
-| STRUCT-07 | Open | Pending source/hosted review |
-| STRUCT-08 | Open | Pending source/hosted review |
+| STRUCT-07 | Partial | Reviewed one-method internal monitor trait and ownership guard; paginator behavior consolidated at existing owner |
+| STRUCT-08 | Partial | Share equivalent offset paginator metadata and serialization; retain distinct known/unknown total semantics |
 | STRUCT-09 | Applied within claim scope | Reuse existing DriverResult and DBException metadata rather than parallel result classes |
-| STRUCT-10 | Open | Pending source/hosted review |
-| STRUCT-11 | Open | Pending source/hosted review |
-| STRUCT-12 | Open | Pending source/hosted review |
-| STRUCT-13 | Open | Pending source/hosted review |
+| STRUCT-10 | Partial | No public capability added; offset paginators share base contracts; legacy repository entry points retained |
+| STRUCT-11 | Partial | Two duplicate method implementations removed; existing bridge and driver boundaries retained pending broader review |
+| STRUCT-12 | Reviewed small-type inventory | 50 files below 1800 bytes read; distinct events, exception types, dialects and extension contracts justified; no size-only removal |
+| STRUCT-13 | Reviewed structural trigger | 169 files, 50 below 1800 bytes; audited small types individually; further consolidation justified by ownership and semantic duplication, not size |
 | STRUCT-14 | Partial | DriverRegistry supports custom DriverInterface implementation, distinct dialects/compilers and migration/cast extension contracts; no speculative new interface |
 | STRUCT-15 | Not applicable to claim scope | No container introduced; optional InterMix binding is explicit; broader facade/container review pending |
 | STRUCT-16 | Partial | QueryType, SqlOrigin and SecurityMode represent closed domain sets; no new enum for boolean claim result |
@@ -189,13 +189,13 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | MEM-02 | Partial | Targeted native helper inventory, array_is_list claim validation; avoid 8.5-only helpers on PHP 8.4 floor |
 | MEM-03 | Partial | Native bounded arrays, RingBuffer and weak native PDO caches retained; no speculative SPL replacement |
 | MEM-04 | Partial | Existing keyed maps and bounded ring buffers match inspected operations; no new collection type |
-| MEM-05 | Open | Pending source/hosted review |
+| MEM-05 | Partial | B07a.2 live sibling monitor state protects one-shot ordering; other ordering and eviction contracts still reviewable |
 | MEM-06 | Not triggered by new collection types | No SPL or specialized collection substitution in this batch; representative performance checks retained |
 | MEM-07 | Partial | B07h.1 exact lookup removes hashing from returned-row indexing; no unrelated loop fusion |
 | MEM-08 | Reviewed targeted scan | Nine by-reference loops in repository projection files all immediately unset loop variable; no additional hits in scanned remaining source groups |
 | MEM-09 | Partial | Streaming and bounded result processing retained; no new all-row materialization; full memory sweep pending |
 | SEC-01 | Partial | Native fail-closed claim eligibility, B07f.1 identifier and B07f.2 literal redaction verified at 0023717; wider review open |
-| SEC-02 | Open | Pending source/hosted review |
+| SEC-02 | Applied within reviewed scope | Existing HMAC-SHA256, hash_equals, random_bytes, rate limiting and native eligibility retained; compatible SHA3/xxh128 selection; no security relaxation for RPM |
 | SEC-03 | Partial | B07h.1 single wall-clock read for deadline; local leases and rate limiter use monotonic hrtime; wall-clock compatibility retained |
 | SEC-04 | Applied in reviewed hash scope | B07f.4 SHA3-256 for compatible correctness identities, xxh128 for private telemetry; preserve persistent/protocol identities; hosted benchmark pending |
 | SEC-05 | Partial | xxh128 for observational IDs; exact keys for findMany; existing xxh3 tag and schema contracts retained for compatibility |
@@ -614,3 +614,8 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B07a.2 — read live sibling-monitor state during reentrant dispatch
 
 - TYPE-02, MEM-05, OBS-01: foreach by-value snapshots can retain stale sibling state even after B07a.1. Snapshot registered indexes only and read each entry from live state before accumulating; skip removed/already-fired entries. Nested queries cannot replay an already-fired sibling or overwrite its cumulative state with a stale value. No iteration allocation on the unmonitored hot path; newly registered indexes are not added to the current iteration. Regression covers two monitors and nested query dispatch. Hosted verification pending.
+
+### B07f.5 — native driver credential argument boundaries
+
+- SEC-01/02/06, CONFIG-05: mark credential-bearing configuration arrays/objects and PDO option/value normalization parameters at driver interfaces, base implementations and five concrete engine pathways. Mark public hashSensitiveData input sensitive while retaining its existing default algorithm and explicit algorithm choice. Regression checks actual reflected driver entry points and explicit SHA3-256 digest equivalence. This protects annotated PHP stack frames, not arbitrary dumps, caller frames or every native error message. No native error mode, TLS, signature, entropy, rate-limiting or claim eligibility relaxation.
+- Record all 12 formerly Open rule dispositions based on the small-type review and focused changes. Partial dispositions are not completion; broader semantic and exact-head qualification remain mandatory. Hosted verification pending.

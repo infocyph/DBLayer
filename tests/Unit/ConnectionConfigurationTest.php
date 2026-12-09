@@ -469,3 +469,21 @@ it('compares generated security tokens without accepting a mismatched token', fu
     expect(\Infocyph\DBLayer\Security\Security::validateToken($token, $token))->toBeTrue()
         ->and(\Infocyph\DBLayer\Security\Security::validateToken($token . '0', $token))->toBeFalse();
 });
+
+it('redacts credential-bearing driver configuration and sensitive digest arguments in stack frames', function (): void {
+    foreach ([
+        MySQLDriver::class,
+        \Infocyph\DBLayer\Driver\MariaDB\MariaDBDriver::class,
+        PostgreSQLDriver::class,
+        SQLServerDriver::class,
+        SQLiteDriver::class,
+    ] as $driver) {
+        foreach (['createPdo', 'mergeDefaults', 'validateConfig', 'buildDsn'] as $method) {
+            $parameter = (new ReflectionMethod($driver, $method))->getParameters()[0];
+            expect($parameter->getAttributes(SensitiveParameter::class))->toHaveCount(1);
+        }
+    }
+    $parameter = (new ReflectionMethod(\Infocyph\DBLayer\Security\Security::class, 'hashSensitiveData'))->getParameters()[0];
+    expect($parameter->getAttributes(SensitiveParameter::class))->toHaveCount(1)
+        ->and(\Infocyph\DBLayer\Security\Security::hashSensitiveData('fixture', 'sha3-256'))->toBe(hash('sha3-256', 'fixture'));
+});

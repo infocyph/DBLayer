@@ -89,7 +89,7 @@ final class SQLiteDriver extends AbstractPdoDriver
      * @throws \LogicException
      */
     #[\Override]
-    public function validateConfig(array $config): void
+    public function validateConfig(#[\SensitiveParameter] array $config): void
     {
         $driver = $this->getName();
         $database = $config['database'] ?? null;
@@ -143,7 +143,7 @@ final class SQLiteDriver extends AbstractPdoDriver
      * @param array<string,mixed> $config
      */
     #[\Override]
-    protected function buildDsn(array $config, bool $readOnly): string
+    protected function buildDsn(#[\SensitiveParameter] array $config, bool $readOnly): string
     {
         $database = $this->stringOrDefault($config['database'] ?? null, ':memory:');
 

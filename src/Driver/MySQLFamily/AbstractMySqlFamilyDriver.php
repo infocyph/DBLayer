@@ -86,7 +86,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     #[\Override]
-    public function validateConfig(array $config): void
+    public function validateConfig(#[\SensitiveParameter] array $config): void
     {
         parent::validateConfig($config);
 
@@ -109,7 +109,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
      * @param array<string,mixed> $config
      */
     #[\Override]
-    protected function buildDsn(array $config, bool $readOnly): string
+    protected function buildDsn(#[\SensitiveParameter] array $config, bool $readOnly): string
     {
         unset($readOnly);
 
@@ -139,7 +139,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
      * @return array<int,mixed>
      */
     #[\Override]
-    protected function defaultPdoOptions(array $config): array
+    protected function defaultPdoOptions(#[\SensitiveParameter] array $config): array
     {
         $options = parent::defaultPdoOptions($config);
         if (!class_exists(Mysql::class)) {
@@ -176,14 +176,14 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
 
     /** @param array<string,mixed> $config */
     #[\Override]
-    protected function hasRequiredTlsConfiguration(array $config): bool
+    protected function hasRequiredTlsConfiguration(#[\SensitiveParameter] array $config): bool
     {
         return $this->hasTlsConfiguration($config);
     }
 
     /** @param array<string,mixed> $config */
     #[\Override]
-    protected function isTlsEnforcedForConfig(array $config): bool
+    protected function isTlsEnforcedForConfig(#[\SensitiveParameter] array $config): bool
     {
         if (!empty($config['unix_socket'])) {
             return false;
@@ -219,7 +219,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
     }
 
     /** @param array<string,mixed> $config */
-    private function hasTlsConfiguration(array $config): bool
+    private function hasTlsConfiguration(#[\SensitiveParameter] array $config): bool
     {
         foreach (['ssl_ca', 'ssl_cert', 'ssl_key'] as $key) {
             $value = $config[$key] ?? null;
@@ -231,7 +231,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         return $this->optionsContainSslFlag($config['options'] ?? null);
     }
 
-    private function optionsContainSslFlag(mixed $options): bool
+    private function optionsContainSslFlag(#[\SensitiveParameter] mixed $options): bool
     {
         if (!is_array($options) || !class_exists(Mysql::class)) {
             return false;
@@ -258,7 +258,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
      * @param array<string,mixed> $config
      * @return array<int,mixed>
      */
-    private function sslPdoOptions(array $config): array
+    private function sslPdoOptions(#[\SensitiveParameter] array $config): array
     {
         $options = [];
         $attributes = [

@@ -184,7 +184,7 @@ final class SQLServerDriver extends AbstractPdoDriver
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     #[\Override]
-    public function validateConfig(array $config): void
+    public function validateConfig(#[\SensitiveParameter] array $config): void
     {
         parent::validateConfig($config);
 
@@ -205,7 +205,7 @@ final class SQLServerDriver extends AbstractPdoDriver
     }
 
     #[\Override]
-    protected function applyDerivedOptions(array $options, array $config): array
+    protected function applyDerivedOptions(#[\SensitiveParameter] array $options, #[\SensitiveParameter] array $config): array
     {
         unset($config['timeout']);
 
@@ -214,7 +214,7 @@ final class SQLServerDriver extends AbstractPdoDriver
 
     /** @param array<string,mixed> $config */
     #[\Override]
-    protected function buildDsn(array $config, bool $readOnly): string
+    protected function buildDsn(#[\SensitiveParameter] array $config, bool $readOnly): string
     {
         $host = $this->stringOrDefault($config['host'] ?? null, '127.0.0.1');
         $port = $this->intOrDefault($config['port'] ?? null, 1433);
@@ -240,7 +240,7 @@ final class SQLServerDriver extends AbstractPdoDriver
 
     /** @param array<string,mixed> $config */
     #[\Override]
-    protected function defaultPdoOptions(array $config): array
+    protected function defaultPdoOptions(#[\SensitiveParameter] array $config): array
     {
         $options = parent::defaultPdoOptions($config);
 
@@ -254,13 +254,13 @@ final class SQLServerDriver extends AbstractPdoDriver
     }
 
     #[\Override]
-    protected function hasRequiredTlsConfiguration(array $config): bool
+    protected function hasRequiredTlsConfiguration(#[\SensitiveParameter] array $config): bool
     {
         return (bool) ($config['encrypt'] ?? true);
     }
 
     #[\Override]
-    protected function isTlsEnforcedForConfig(array $config): bool
+    protected function isTlsEnforcedForConfig(#[\SensitiveParameter] array $config): bool
     {
         return $this->isTlsRequired($config);
     }

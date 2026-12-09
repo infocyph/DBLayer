@@ -231,7 +231,7 @@ final class Security
     /**
      * Hash sensitive data.
      */
-    public static function hashSensitiveData(string $data, string $algo = 'sha256'): string
+    public static function hashSensitiveData(#[\SensitiveParameter] string $data, string $algo = 'sha256'): string
     {
         return hash($algo, $data);
     }

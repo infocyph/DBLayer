@@ -113,7 +113,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      *
      * @param array<string,mixed> $config
      */
-    abstract protected function buildDsn(array $config, bool $readOnly): string;
+    abstract protected function buildDsn(#[\SensitiveParameter] array $config, bool $readOnly): string;
 
     #[\Override]
     public function applyReadOnlyTransaction(PDO $pdo): void
@@ -156,7 +156,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * Concrete drivers only need to implement buildDsn().
      */
     #[\Override]
-    final public function createPdo(ConnectionConfig $config, bool $readOnly = false): PDO
+    final public function createPdo(#[\SensitiveParameter] ConnectionConfig $config, bool $readOnly = false): PDO
     {
         $data = $config->toArray();
         $dsn = $this->buildDsn($data, $readOnly);
@@ -235,7 +235,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @return array<string,mixed>
      */
     #[\Override]
-    public function mergeDefaults(array $config): array
+    public function mergeDefaults(#[\SensitiveParameter] array $config): array
     {
         $config['driver'] ??= $this->getName();
 
@@ -258,7 +258,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     #[\Override]
-    public function validateConfig(array $config): void
+    public function validateConfig(#[\SensitiveParameter] array $config): void
     {
         $driver = $this->getName();
 
@@ -291,7 +291,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @param array<string,mixed> $config
      * @return array<int,mixed>
      */
-    protected function applyDerivedOptions(array $options, array $config): array
+    protected function applyDerivedOptions(#[\SensitiveParameter] array $options, #[\SensitiveParameter] array $config): array
     {
         // Connection timeout (seconds) → ATTR_TIMEOUT (if not explicitly set).
         if (isset($config['timeout']) && is_numeric($config['timeout'])) {
@@ -316,7 +316,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @param array<string,mixed> $config
      * @return array<int,mixed>
      */
-    protected function defaultPdoOptions(array $config): array
+    protected function defaultPdoOptions(#[\SensitiveParameter] array $config): array
     {
         unset($config); // reserved for future driver-specific tuning
 
@@ -331,7 +331,7 @@ abstract class AbstractPdoDriver implements DriverInterface
     /**
      * @param array<string,mixed> $config
      */
-    protected function hasRequiredTlsConfiguration(array $config): bool
+    protected function hasRequiredTlsConfiguration(#[\SensitiveParameter] array $config): bool
     {
         unset($config);
 
@@ -359,7 +359,7 @@ abstract class AbstractPdoDriver implements DriverInterface
     /**
      * @param array<string,mixed> $config
      */
-    protected function isTlsEnforcedForConfig(array $config): bool
+    protected function isTlsEnforcedForConfig(#[\SensitiveParameter] array $config): bool
     {
         return $this->isTlsRequired($config);
     }
@@ -369,7 +369,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      *
      * @param array<string,mixed> $config
      */
-    protected function isTlsRequired(array $config): bool
+    protected function isTlsRequired(#[\SensitiveParameter] array $config): bool
     {
         $security = $config['security'] ?? [];
 
@@ -397,7 +397,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @param list<string> $keys
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    protected function rejectUnsupportedSettings(array $config, string $driver, array $keys): void
+    protected function rejectUnsupportedSettings(#[\SensitiveParameter] array $config, string $driver, array $keys): void
     {
         foreach ($keys as $key) {
             $value = $config[$key] ?? null;
@@ -417,7 +417,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @param list<string> $keys
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    protected function requireAnyNonEmptyStringSetting(array $config, array $keys, string $driver): void
+    protected function requireAnyNonEmptyStringSetting(#[\SensitiveParameter] array $config, array $keys, string $driver): void
     {
         foreach ($keys as $key) {
             $value = $config[$key] ?? null;
@@ -450,7 +450,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @param array<string,mixed> $config
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    protected function requireNonEmptyStringSetting(array $config, string $key, string $driver): void
+    protected function requireNonEmptyStringSetting(#[\SensitiveParameter] array $config, string $key, string $driver): void
     {
         $value = $config[$key] ?? null;
 
@@ -463,7 +463,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @param array<string,mixed> $config
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    protected function requireOptionalBooleanSetting(array $config, string $key, string $driver): void
+    protected function requireOptionalBooleanSetting(#[\SensitiveParameter] array $config, string $key, string $driver): void
     {
         if (isset($config[$key]) && !is_bool($config[$key])) {
             $this->throwInvalidConfiguration(
@@ -477,7 +477,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @param array<string,mixed> $config
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    protected function requireOptionalNumericPort(array $config, string $driver): void
+    protected function requireOptionalNumericPort(#[\SensitiveParameter] array $config, string $driver): void
     {
         if (isset($config['port']) && !is_int($config['port']) && !$this->isNumericString($config['port'])) {
             $this->throwInvalidConfiguration($driver);
@@ -488,7 +488,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @param array<string,mixed> $config
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    protected function requireOptionalStringSetting(array $config, string $key, string $driver): void
+    protected function requireOptionalStringSetting(#[\SensitiveParameter] array $config, string $key, string $driver): void
     {
         if (isset($config[$key]) && !is_string($config[$key])) {
             $this->throwInvalidConfiguration($driver);
@@ -500,6 +500,7 @@ abstract class AbstractPdoDriver implements DriverInterface
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     protected function requireOptionalTokenSetting(
+        #[\SensitiveParameter]
         array $config,
         string $key,
         string $driver,
@@ -610,7 +611,7 @@ abstract class AbstractPdoDriver implements DriverInterface
     /**
      * @return array<int,mixed>
      */
-    private function normalizePdoOptions(mixed $options): array
+    private function normalizePdoOptions(#[\SensitiveParameter] mixed $options): array
     {
         if (!is_array($options)) {
             return [];
@@ -633,7 +634,7 @@ abstract class AbstractPdoDriver implements DriverInterface
         return $normalized;
     }
 
-    private function stringValue(mixed $value): string
+    private function stringValue(#[\SensitiveParameter] mixed $value): string
     {
         if (is_string($value)) {
             return $value;
