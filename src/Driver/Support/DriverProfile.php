@@ -85,7 +85,7 @@ final class DriverProfile
         return match ($driver) {
             'pgsql' => $state === '23505',
             'mysql', 'mariadb' => $state === '23000' && $code === 1062,
-            'sqlite' => $state === '23000' && in_array($code, [1555, 2067], true),
+            'sqlite' => $state === '23000' && in_array($code, [1555, 2067, 2579], true),
             'mssql' => $state === '23000' && in_array($code, [2601, 2627], true),
             default => false,
         };

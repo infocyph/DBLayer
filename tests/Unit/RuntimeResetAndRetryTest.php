@@ -146,3 +146,23 @@ it('prefers actual PDO diagnostics to misleading transaction retry messages', fu
         ->and($wrapped->nativeDriverCode())->toBe(1062)
         ->and(DriverProfile::causedByRetryableTransactionError('mysql', $wrapped))->toBeFalse();
 });
+
+it('preserves structured uniqueness metadata through transaction failure wrapping', function (string $driver, string $state, int $code, bool $unique): void {
+    $native = new PDOException('native diagnostic');
+    $native->errorInfo = [$state, $code, 'native diagnostic'];
+    $query = \Infocyph\DBLayer\Exceptions\QueryException::fromThrowable($native);
+    $transaction = \Infocyph\DBLayer\Exceptions\TransactionException::failed($query);
+
+    expect($transaction->nativeSqlState())->toBe($state)
+        ->and($transaction->nativeDriverCode())->toBe($code)
+        ->and($transaction->isNativeUniqueViolation($driver))->toBe($unique)
+        ->and($transaction->getPrevious())->toBe($query);
+})->with([
+    ['pgsql', '23505', 7, true], ['pgsql', '23503', 7, false],
+    ['mysql', '23000', 1062, true], ['mysql', '23000', 1452, false],
+    ['mariadb', '23000', 1062, true], ['mariadb', '23000', 1048, false],
+    ['sqlite', '23000', 1555, true], ['sqlite', '23000', 2067, true],
+    ['sqlite', '23000', 2579, true], ['sqlite', '23000', 19, false],
+    ['sqlite', '23000', 787, false], ['sqlite', '23000', 1299, false],
+    ['mssql', '23000', 2601, true], ['mssql', '23000', 2627, true], ['mssql', '23000', 547, false],
+]);

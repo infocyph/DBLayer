@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Exceptions;
 
+use PDOException;
 use Throwable;
 
 /**
@@ -37,7 +38,7 @@ final class TransactionException extends DBException
         return new self(
             'Transaction failed: ' . $previous->getMessage(),
             previous: $previous,
-        );
+        )->withNativeFailure($previous instanceof PDOException || $previous instanceof DBException ? $previous : null);
     }
 
     public static function isolationLevelError(string $level, string $reason): self
