@@ -493,3 +493,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B01r — hosted complexity and test typing follow-up
 
 - `ad26de1` [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/48305616993/job/148309620346): PHPStan one runRetryableOperation complexity finding (15/12), Psalm five test-only typing findings. Keep post-execution error conversion in the existing markExecutionSuccess owner; pass nullable proven outcome, simplify retry loop and avoid new helpers. Correct never-returning cache resolver, PDOStatement generic type and three override attributes in synthetic boundary test. No gate change, no removed assertions. All three benchmark jobs, docs and native transport passed at that checkpoint; exact-head verification pending.
+
+### B01s — fresh-interpreter native acceptance and remaining style corrections
+
+- `ad26de1` [PHP 8.4 stable QA](https://github.com/infocyph/DBLayer/actions/runs/48305616993/job/148309620480): Pest passed (including the full five-engine process election, SQLite integrity settings and post-execution outcome regression), skip scanner, reference integrity, duplicate/comment checks and Rector passed. Only Pint DBException static/instance method order and PHPCS forbidden CLI exit remained. Reorder methods and reuse existing release-worker termination helper on failure; successful fresh interpreter returns naturally. No gate or test relaxation. Full six-cell exact-head acceptance remains pending.

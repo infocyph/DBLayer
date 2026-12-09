@@ -26,15 +26,6 @@ class DBException extends RuntimeException
     private ?string $nativeSqlState = null;
 
     /**
-     * Known native claim outcome if immediate post-execution work failed.
-     * Null means no proven outcome; true does not guarantee outer commit.
-     */
-    public function atomicClaimInserted(): ?bool
-    {
-        return $this->atomicClaimInserted;
-    }
-
-    /**
      * Wrap a lower-level throwable into a DBLayer exception.
      *
      * @param Throwable $throwable The original error.
@@ -60,6 +51,15 @@ class DBException extends RuntimeException
     public static function invalidConfiguration(string $message): static
     {
         return new static('Invalid configuration: ' . $message);
+    }
+
+    /**
+     * Known native claim outcome if immediate post-execution work failed.
+     * Null means no proven outcome; true does not guarantee outer commit.
+     */
+    public function atomicClaimInserted(): ?bool
+    {
+        return $this->atomicClaimInserted;
     }
 
     /**

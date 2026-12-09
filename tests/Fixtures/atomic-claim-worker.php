@@ -49,6 +49,5 @@ try {
     }
 } catch (Throwable $failure) {
     file_put_contents('error-' . $worker, $failure::class . ': ' . $failure->getMessage());
-    exit(1);
+    ReleaseHostResources::exitForkedWorker(1);
 }
-exit(0);
