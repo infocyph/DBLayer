@@ -35,6 +35,10 @@ Built-in database event names:
 - ``db.transaction.committed``
 - ``db.transaction.rolled_back``
 
+The beginning event observes the published outer managed transaction level.
+The committed event follows after-commit callbacks and is emitted even if one
+fails; native commit has already occurred. See :doc:`transactions`.
+
 ``db.query.failed`` payload fields:
 
 - ``sql``

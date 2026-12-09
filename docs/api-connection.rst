@@ -12,6 +12,7 @@ Construction and Identity
 
 - ``getName()``, ``getConfig()``, ``getDatabaseName()``, ``setDatabaseName()``
 - ``getDriverName()``, ``getDriver()``, ``getCapabilities()``, ``capabilities()``
+- ``supportsReturning()``, ``supportsNativeReturning()``
 - ``getTablePrefix()``, ``setTablePrefix()``
 
 SQL Execution

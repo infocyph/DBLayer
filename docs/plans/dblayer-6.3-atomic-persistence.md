@@ -62,7 +62,7 @@ B01/B02 must resolve how MySQL/MariaDB identify the exact conflict target with n
 
 ## 5. Historical ecosystem inventory (out of scope for this PR)
 
-These are downstream audit targets, not confirmed defects in every repository. Inspect actual current main and published release code, dependency direction, optional dependency isolation and feedback. Produce file/symbol-level inventory of affected or unaffected sites with rationale, old/new contracts, migration/test owner, and publication dependency. DBLayer PR must not edit these repositories.
+Historical context only: maintainer narrowed this PR to DBLayer. No additional consumer audit, handoff, or migration is required here. DBLayer PR must not edit these repositories.
 
 | Consumer | Audit scope | Handoff acceptance |
 |---|---|---|
@@ -71,7 +71,7 @@ These are downstream audit targets, not confirmed defects in every repository. I
 | CacheLayer | Existing SQL-backed atomic cache/state paths, if present | Atomic add semantics including expiry and compare-and-set; preserve TTL and lock ownership; no reverse mandatory dependency (DBLayer already requires CacheLayer). If DBLayer use would create a cycle, keep native implementation or optional caller-side integration and record no-change rationale. |
 | OTP | DB-backed replay/one-time-consumption stores if present, including indirect CacheLayer adapters | Exactly-once claim, expiry window, rollback and failure behavior; maintain atomic cache contract, no new mandatory DBLayer dependency just for hypothetical reuse. |
 
-Track each consumer separately: [ ] Foundation [ ] Omnibus [ ] CacheLayer [ ] OTP. Inventory before release; record actual change/no-change decision and publish-order blockers. Candidate integration via hosted downstream smoke (path repository only where already supported); final verification of actual published artifacts and dependencies after authorized publication. Avoid unpublished dependency floors, circular dependencies, or vendor patches. Consumers migrate in their own authorized PRs after release; release of DBLayer must not be claimed to complete Foundation's overall engineering sweep.
+The focused inventory in B06c is historical evidence. Existing installed-package smoke remains a DBLayer release gate; further external repository work is out of scope.
 
 ## 6. Rolling execution tracker
 
@@ -79,19 +79,19 @@ One logical batch = one commit, including tracker updates and tests. Use Bxxa/b 
 
 | Batch | Deliverable | Acceptance | Status |
 |---|---|---|---|
-| B01 | Full DBLayer tree/source/test/workflow audit; dependencies first; capture 6.2/main baseline; PHPForge register; freeze contract and target validation | Verified published tags, source references, all dialect floors and compatibility risks; no unsupported assumptions | Open |
-| B02 | Structured driver failure classification and preservation through existing query/retry/event/transaction pipeline | Safe typed diagnostics, unknown fails closed, no secrets, legacy compatibility; unit plus native driver tests | Open |
-| B03a | QueryBuilder API and existing payload/compiler/Executor path; PostgreSQL | Atomic insert/duplicate, targeted conflict, outer transaction; no second lookup | Open |
-| B03b | SQLite | Native targeted no-op and affected rows; concurrent file database, no ignored CHECK/FK/NOT NULL failures | Open |
-| B03c | MySQL/MariaDB | Exact native duplicate classification and strict failure semantics, FOUND_ROWS/SQL mode matrix; no broad ignore/update | Open |
-| B03d | SQL Server | Verified concurrency-safe target detection, native output and transaction state | Open |
-| B04 | Transaction ownership, savepoints, cache, retry/cancel, read/write routing and lifecycle | Native nested transaction matrix; prior/later writes, rollback and genuine failures preserved; no ambiguous retry | Open |
-| B05a | Explicit mutation result and legacy compatibility audit | Existing API behavior and fallback semantics verified; additive result changes only if justified | Open |
-| B05b | Version/operation-aware capability detection | Native vs emulated returning documented/tested, cache identity/reconnect; no hot-path discovery | Open |
-| B06 | Cross-engine DBLayer regression, concurrency and edge cases | Independent processes, all eligible engines, no broad skips | Open |
-| B07a–m | Full 13-section PHPForge source sweep; targeted fixes and mandatory QA | Each rule disposition backed by evidence, no blanket compliance; analyzers/security/QA green at final head | Open |
-| B08 | Deferred performance, release qualification, docs/migration notes and cleanup | Unchanged budgets, matched baseline evidence, docs/smoke/native transport, exact-head green; owner approval before merge/tag/release | Open |
-| B09 | Published artifact/consumer handoff (after explicit release authorization) | Actual DBLayer package installation after authorized publication; external migrations out of scope | Deferred |
+| B01 | Full DBLayer tree/source/test/workflow audit; dependencies first; capture 6.2/main baseline; PHPForge register; freeze contract and target validation | Verified published tags, source references, all dialect floors and compatibility risks; no unsupported assumptions | Partial — baseline/deps verified; full semantic sweep open |
+| B02 | Structured driver failure classification and preservation through existing query/retry/event/transaction pipeline | Safe typed diagnostics, unknown fails closed, no secrets, legacy compatibility; unit plus native driver tests | Verified at 693cfe5; latest HEAD pending |
+| B03a | QueryBuilder API and existing payload/compiler/Executor path; PostgreSQL | Atomic insert/duplicate, targeted conflict, outer transaction; no second lookup | Native matrix passed at 693cfe5; new integrity guard pending |
+| B03b | SQLite | Native targeted no-op and affected rows; concurrent file database, no ignored CHECK/FK/NOT NULL failures | Native matrix passed at 693cfe5; restricted schema contract |
+| B03c | MySQL/MariaDB | Exact native duplicate classification and strict failure semantics, FOUND_ROWS/SQL mode matrix; no broad ignore/update | Native matrix passed at 693cfe5; restricted sole-key contract |
+| B03d | SQL Server | Verified concurrency-safe target detection, native output and transaction state | Native matrix passed at 693cfe5; new integrity guard pending; restricted integer keys |
+| B04 | Transaction ownership, savepoints, cache, retry/cancel, read/write routing and lifecycle | Native nested transaction matrix; prior/later writes, rollback and genuine failures preserved; no ambiguous retry | Native matrix passed at 693cfe5; lifecycle correction pending |
+| B05a | Explicit mutation result and legacy compatibility audit | Existing API behavior and fallback semantics verified; additive result changes only if justified | Verified at 693cfe5; additive outcome contract |
+| B05b | Version/operation-aware capability detection | Native vs emulated returning documented/tested, cache identity/reconnect; no hot-path discovery | Verified at 693cfe5; operation-aware discovery |
+| B06 | Cross-engine DBLayer regression, concurrency and edge cases | Independent processes, all eligible engines, no broad skips | All six QA cells passed at 693cfe5; latest HEAD pending |
+| B07a–m | Full 13-section PHPForge source sweep; targeted fixes and mandatory QA | Each rule disposition backed by evidence, no blanket compliance; analyzers/security/QA green at final head | Partial — individual dispositions below; full source sweep open |
+| B08 | Deferred performance, release qualification, docs/migration notes and cleanup | Unchanged budgets, matched baseline evidence, docs/smoke/native transport, exact-head green; owner approval before merge/tag/release | Partial — matched performance and final exact-head qualification pending |
+| B09 | Published artifact verification (after explicit release authorization) | Actual DBLayer package installation after authorized publication; external migrations out of scope | Deferred |
 
 B07 covers all PHPForge sections: scope/decision rules, tooling/workflow, performance measurement, compatibility/contracts, types/control flow, structure/abstraction, request/data/serialization, collections/memory, security/identity, database/cache/services, events/observability, dependencies/config/loading, runtime/deployment. Execution checkpoints apply throughout. At B01 copy individual rule IDs into a disposition register with evidence, applicability and priority. A partial inspection is not completion; explicitly justify N/A and deferred cases, preserve all security gates and fail-closed behavior. Prefer less code and fewer indirections over a new parallel abstraction; measure before claiming speedup.
 
@@ -117,7 +117,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 - [ ] Full exact-head Security & Standards QA/analysis/audit/security, native transport, docs, downstream smoke, release performance/soak green; zero actionable PHPStan/Psalm diagnostics and unresolved review threads; no blanket suppressions, vendor hacks, skipped regressions or weakened gates.
 - [ ] Document public API, constraint and failure semantics, supported dialect/version matrix, compatibility and migration examples; clarify old methods. Update README and existing Sphinx/upgrade docs consistently; no duplicate docs or unnecessary wrappers. Version derived from tag, not hardcoded composer metadata.
 - [ ] Reconcile tracker, retain necessary evidence, remove transient plan/test artifacts only at approved release cleanup; ensure archive/export ignores appropriate development files.
-- [ ] Maintainer approves final version, merge, tag and publication separately. No automatic merge/release. Verify published distribution and hand off each consumer afterward.
+- [ ] Maintainer approves final version, merge, tag and publication separately. No automatic merge/release. Verify published distribution afterward; external consumer work is excluded.
 
 ## 9. Batch log
 
@@ -132,46 +132,46 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 
 | Rule | Disposition | Evidence |
 |---|---|---|
-| EXEC-01 | Open | Pending source/hosted review |
-| EXEC-02 | Open | Pending source/hosted review |
-| EXEC-03 | Open | Pending source/hosted review |
-| CORE-01 | Open | Pending source/hosted review |
-| CORE-02 | Open | Pending source/hosted review |
-| FLOW-01 | Open | Pending source/hosted review |
-| FLOW-02 | Open | Pending source/hosted review |
-| FLOW-03 | Open | Pending source/hosted review |
-| FLOW-04 | Open | Pending source/hosted review |
-| FLOW-05 | Open | Pending source/hosted review |
-| FLOW-06 | Open | Pending source/hosted review |
-| FLOW-07 | Open | Pending source/hosted review |
-| FLOW-08 | Open | Pending source/hosted review |
-| FLOW-09 | Open | Pending source/hosted review |
-| FLOW-10 | Open | Pending source/hosted review |
-| FLOW-11 | Open | Pending source/hosted review |
-| FLOW-12 | Open | Pending source/hosted review |
-| PERF-01 | Open | Pending source/hosted review |
+| EXEC-01 | Documented | B00/B01a plan and pinned principles; scope and preserved contracts explicit |
+| EXEC-02 | Applied | Rolling batch log, scope correction B01k, hosted checkpoint B04l; latest changes pending |
+| EXEC-03 | Pending | Final diff and exact-head verification not complete |
+| CORE-01 | Partial | Existing query pipeline reused; conservative schema eligibility and no unsafe fallback; trade-offs pending acceptance |
+| CORE-02 | Partial | Framework-neutral library, bounded runtime, Runwire optional; matched workload/soak pending |
+| FLOW-01 | Verified at 693cfe5 | Security & Standards all QA/analyzer/benchmark jobs passed; final rerun required |
+| FLOW-02 | Verified at 693cfe5 | B01b–t root-cause remediation, zero-skip scanner and review threads cleared; no gate weakening |
+| FLOW-03 | Applied | GitHub Actions-only iteration, bounded connector inspections; complete semantic review pending |
+| FLOW-04 | Applied | PHPForge CI analyzer/quality tools remain authoritative |
+| FLOW-05 | Applied | Git tree and hosted Composer/QA evidence; no local runs per maintainer |
+| FLOW-06 | Applied | Targeted source/caller inspections in B02–B08; full review still open |
+| FLOW-07 | Applied | Hosted failing job diagnostics with exact IDs and bounded output |
+| FLOW-08 | Applied | Existing DriverResult/DBException/compiler and release harness reused; dedicated CLI worker only for native isolation |
+| FLOW-09 | Applied | Native evidence for dialect capability, concurrency and failure behavior rather than inference |
+| FLOW-10 | Pending final verification | Full hosted matrix passed at 693cfe5; changed HEAD needs rerun |
+| FLOW-11 | Applied | Batch log records scope, evidence, limitations and unresolved work |
+| FLOW-12 | Pending final verification | No weakened checks; incomplete full sweep and performance remain explicit |
+| PERF-01 | Pending | Matched RPS/RPM workload B08 and candidate-only host claims B08b |
 | PERF-02 | Open | Pending source/hosted review |
-| PERF-03 | Open | Pending source/hosted review |
+| PERF-03 | Pending | Seven matched pairs per concurrency and native host candidate evidence; latest run not finished |
 | PERF-04 | Open | Pending source/hosted review |
-| PERF-05 | Open | Pending source/hosted review |
+| PERF-05 | Partial | B08a SQLite microbenchmarks and B08b PostgreSQL host mixed claim transaction; other engine claim performance not measured |
 | PERF-06 | Open | Pending source/hosted review |
-| PERF-07 | Open | Pending source/hosted review |
-| COMPAT-01 | Open | Pending source/hosted review |
-| COMPAT-02 | Open | Pending source/hosted review |
-| COMPAT-03 | Open | Pending source/hosted review |
-| COMPAT-04 | Open | Pending source/hosted review |
+| PERF-07 | Pending | 2% existing matched legacy RPS budget, p95/RSS and 300s soak retained |
+| COMPAT-01 | Verified at 693cfe5 | PHP 8.4/8.5/8.6 lowest/stable QA; native services and clean install |
+| COMPAT-02 | Partial | Additive claim/capability/exception APIs; intentional lifecycle ordering correction B04l requires verification |
+| COMPAT-03 | Verified at 693cfe5 | Pint, PHPCS and syntax passed; current HEAD pending |
+| COMPAT-04 | Partial | API and guide updates, docs passed at 693cfe5; current docs pending |
 | COMPAT-05 | Open | Pending source/hosted review |
 | TYPE-01 | Open | Pending source/hosted review |
 | TYPE-02 | Open | Pending source/hosted review |
 | STRUCT-01 | Open | Pending source/hosted review |
 | STRUCT-02 | Open | Pending source/hosted review |
 | STRUCT-03 | Open | Pending source/hosted review |
-| STRUCT-04 | Open | Pending source/hosted review |
+| STRUCT-04 | Applied within claim scope | No new production type for claims; dedicated test worker required for ODBC process isolation |
 | STRUCT-05 | Open | Pending source/hosted review |
 | STRUCT-06 | Open | Pending source/hosted review |
 | STRUCT-07 | Open | Pending source/hosted review |
 | STRUCT-08 | Open | Pending source/hosted review |
-| STRUCT-09 | Open | Pending source/hosted review |
+| STRUCT-09 | Applied within claim scope | Reuse existing DriverResult and DBException metadata rather than parallel result classes |
 | STRUCT-10 | Open | Pending source/hosted review |
 | STRUCT-11 | Open | Pending source/hosted review |
 | STRUCT-12 | Open | Pending source/hosted review |
@@ -204,34 +204,34 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | SEC-08 | Open | Pending source/hosted review |
 | SEC-09 | Open | Pending source/hosted review |
 | SEC-10 | Open | Pending source/hosted review |
-| DATA-01 | Open | Pending source/hosted review |
-| DATA-02 | Open | Pending source/hosted review |
-| DATA-03 | Open | Pending source/hosted review |
+| DATA-01 | Partial | Native conflict or conditional insert, catalog checks in existing connection path; new metadata cost and broader database sweep open |
+| DATA-02 | Verified at 693cfe5 | Five native drivers and PDO outcomes; latest integrity changes pending |
+| DATA-03 | Partial | Non-replayable compiled claims, bounded native contention and worker tests; final qualification pending |
 | DATA-04 | Open | Pending source/hosted review |
 | DATA-05 | Open | Pending source/hosted review |
-| DATA-06 | Open | Pending source/hosted review |
+| DATA-06 | Partial | Commit-aware invalidation and duplicate/rollback tests passed; B04l observer order pending |
 | DATA-07 | Open | Pending source/hosted review |
-| OBS-01 | Open | Pending source/hosted review |
+| OBS-01 | Partial | Existing lifecycle events reused; B04l state publication correction; broader event boundary review open |
 | OBS-02 | Open | Pending source/hosted review |
 | OBS-03 | Open | Pending source/hosted review |
 | OBS-04 | Open | Pending source/hosted review |
-| CONFIG-01 | Open | Pending source/hosted review |
-| CONFIG-02 | Open | Pending source/hosted review |
+| CONFIG-01 | Verified at 693cfe5 | Composer PSR-4 src and explicit dev classmap, clean install/smoke |
+| CONFIG-02 | Verified at 693cfe5 | Aligned dependency floors, PHP ^8.4, optional host packages, clean install |
 | CONFIG-03 | Open | Pending source/hosted review |
 | CONFIG-04 | Open | Pending source/hosted review |
 | CONFIG-05 | Open | Pending source/hosted review |
 | CONFIG-06 | Open | Pending source/hosted review |
 | OPS-01 | Open | Pending source/hosted review |
-| OPS-02 | Open | Pending source/hosted review |
+| OPS-02 | Partial | Independent process tests prove database-backed election; bounded local runtime state; soak pending |
 | OPS-03 | Open | Pending source/hosted review |
 | OPS-04 | Open | Pending source/hosted review |
 | OPS-05 | Open | Pending source/hosted review |
 | OPS-06 | Open | Pending source/hosted review |
-| OPS-07 | Open | Pending source/hosted review |
+| OPS-07 | Pending | Export exclusions inspected, no release authorized |
 | OPS-08 | Open | Pending source/hosted review |
 | OPS-09 | Open | Pending source/hosted review |
 | OPS-10 | Open | Pending source/hosted review |
-| OPS-11 | Open | Pending source/hosted review |
+| OPS-11 | Partial | Hosted native service matrix and matched workload; no application deployment certification |
 | OPS-12 | Open | Pending source/hosted review |
 
 ### B01b — baseline non-taint diagnostics
@@ -514,3 +514,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B08b — candidate native atomic claim host workload evidence
 
 - Reuse the existing PostgreSQL host controller, synchronized worker initialization, resource sampler and latency aggregation to add a separately identified candidate-only workload. Each transaction performs one fresh worker-owned key claim, a duplicate against the common seeded key, and deletion of its worker-owned row; correctness mismatches count as failures. Three trials per concurrency 1/2/4 report successful RPS, p50/p95/p99, CPU, RSS, logical query counters and errors; workflow requires all nine nonempty trials to have zero errors/process failures. This measures a complete transaction, not separate per-claim network latency or actual same-key winner contention; the five-engine election tests cover that correctness scenario. Native catalog preflight is not included in DBLayer logical query counters. Existing seven matched legacy workload pairs, 2% throughput gate, RSS/p95 budgets and 300-second Runwire soak remain unchanged. Hosted evidence pending; no arbitrary performance threshold added for a new operation without a published baseline.
+
+### B08c — align public contract, tracker and qualification evidence
+
+- Update README, API reference, event ordering notes and limitations without creating another release guide. Reconcile summary status rows to the fully green `693cfe5` checkpoint and current unverified changes. Fill evidenced rule dispositions; unreviewed rules deliberately remain open rather than receiving blanket completion. Existing .gitattributes excludes documentation, automation, tests, benchmarks and plan from package export. Keep tracker until qualification is complete. B09 is publication verification only; no external consumer scope. Current HEAD exact qualification and full semantic sweep remain open.
