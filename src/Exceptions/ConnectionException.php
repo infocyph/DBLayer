@@ -12,6 +12,12 @@ use PDOException;
  */
 final class ConnectionException extends DBException
 {
+    public static function atomicClaimPostExecutionFailed(bool $inserted): self
+    {
+        return new self('Native atomic claim outcome is known, but post-execution processing failed. Inspect the outcome and transaction state before recovery.')
+            ->withAtomicClaimOutcome($inserted);
+    }
+
     public static function authenticationFailed(string $username, string $reason = ''): self
     {
         $message = "Authentication failed for user [{$username}]";

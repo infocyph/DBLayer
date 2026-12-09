@@ -19,9 +19,20 @@ use Throwable;
  */
 class DBException extends RuntimeException
 {
+    private ?bool $atomicClaimInserted = null;
+
     private ?int $nativeDriverCode = null;
 
     private ?string $nativeSqlState = null;
+
+    /**
+     * Known native claim outcome if immediate post-execution work failed.
+     * Null means no proven outcome; true does not guarantee outer commit.
+     */
+    public function atomicClaimInserted(): ?bool
+    {
+        return $this->atomicClaimInserted;
+    }
 
     /**
      * Wrap a lower-level throwable into a DBLayer exception.
@@ -72,12 +83,20 @@ class DBException extends RuntimeException
         return $this->nativeSqlState;
     }
 
+    protected function withAtomicClaimOutcome(bool $inserted): static
+    {
+        $this->atomicClaimInserted = $inserted;
+
+        return $this;
+    }
+
     /**
      * Preserve only structured metadata, not raw driver diagnostics or bound values.
      */
     protected function withNativeFailure(PDOException|self|null $failure): static
     {
         if ($failure instanceof self) {
+            $this->atomicClaimInserted = $failure->atomicClaimInserted;
             $this->nativeSqlState = $failure->nativeSqlState;
             $this->nativeDriverCode = $failure->nativeDriverCode;
 

@@ -167,6 +167,9 @@ final class DriverProfile
     private static function causedByDriverClassifier(string $driver, Throwable $e, callable $messageClassifier, callable $metadataClassifier): bool
     {
         $driver = strtolower($driver);
+        if ($e instanceof DBException && $e->atomicClaimInserted() !== null) {
+            return false;
+        }
         if ($e instanceof DBException && ($e->nativeSqlState() !== null || $e->nativeDriverCode() !== null)) {
             return (bool) $metadataClassifier($driver, $e);
         }

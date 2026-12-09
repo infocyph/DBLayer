@@ -103,7 +103,12 @@ or a no-op update:
 A true result means insertion in the current transaction, not durable commit.
 A duplicate leaves the existing row unchanged. Native unrelated errors and
 contention propagate rather than being treated as duplicates. A managed outer
-transaction retains ownership of commit and rollback.
+transaction retains ownership of commit and rollback. If immediate cache or
+recorder processing fails after the native outcome is known, the exception's
+``atomicClaimInserted()`` is true or false for that outcome; null means no
+proven outcome. Inspect the transaction state and repair cache state before
+recovery rather than retrying the mutation. A deferred after-commit callback
+failure is a separate transaction-level error.
 
 .. warning::
 

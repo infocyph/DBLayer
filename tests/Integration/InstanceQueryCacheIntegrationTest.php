@@ -395,3 +395,25 @@ it('preserves shared cache entries on rolled back and duplicate atomic claims', 
     expect($read->get())->toBe([['id' => 1], ['id' => 2]])
         ->and($connection->getStats()['reads'])->toBe($reads + 1);
 });
+
+it('retains a proven claim outcome when immediate cache resolution fails after native insertion', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCacheResolver(static function (): CacheInterface {
+        $failure = new PDOException('private cache duplicate diagnostic');
+        $failure->errorInfo = ['23000', 1062, 'private cache duplicate diagnostic'];
+
+        throw $failure;
+    });
+    try {
+        $connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']);
+        throw new LogicException('Expected post-execution claim failure.');
+    } catch (\Infocyph\DBLayer\Exceptions\QueryException $failure) {
+        expect($failure->atomicClaimInserted())->toBeTrue()
+            ->and($failure->nativeSqlState())->toBeNull()
+            ->and($failure->nativeDriverCode())->toBeNull()
+            ->and($failure->getMessage())->not->toContain('private cache duplicate diagnostic');
+    }
+    $connection->setQueryCache(null);
+    expect($connection->table('cache_items')->count())->toBe(2)
+        ->and($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeFalse();
+});
