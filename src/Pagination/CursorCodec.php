@@ -27,6 +27,7 @@ final class CursorCodec
         string $cursor,
         array $expectedOrders,
         string $expectedFingerprint,
+        #[\SensitiveParameter]
         ?string $signingKey = null,
     ): array {
         if ($cursor === '' || strlen($cursor) > self::MAX_CURSOR_BYTES) {
@@ -68,6 +69,7 @@ final class CursorCodec
         array $values,
         string $direction,
         string $fingerprint,
+        #[\SensitiveParameter]
         ?string $signingKey = null,
     ): string {
         self::assertDirection($direction);
@@ -288,6 +290,7 @@ final class CursorCodec
     private static function verifySignature(
         string $payload,
         ?string $signature,
+        #[\SensitiveParameter]
         ?string $signingKey,
     ): void {
         if ($signingKey === null) {

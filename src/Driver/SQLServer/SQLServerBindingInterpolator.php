@@ -97,12 +97,22 @@ final class SQLServerBindingInterpolator
 
     private static function consumeBlockComment(string $sql, int &$index): string
     {
-        $end = strpos($sql, '*/', $index + 2);
-        $end = $end === false ? strlen($sql) : $end + 2;
-        $value = substr($sql, $index, $end - $index);
-        $index = $end;
+        $start = $index;
+        $depth = 1;
+        $length = strlen($sql);
+        $index += 2;
 
-        return $value;
+        while ($index < $length && $depth > 0) {
+            $token = substr($sql, $index, 2);
+            $depth += match ($token) {
+                '/*' => 1,
+                '*/' => -1,
+                default => 0,
+            };
+            $index += in_array($token, ['/*', '*/'], true) ? 2 : 1;
+        }
+
+        return substr($sql, $start, $index - $start);
     }
 
     private static function consumeLineComment(string $sql, int &$index): string
@@ -141,6 +151,15 @@ final class SQLServerBindingInterpolator
         return substr($sql, $start, $index - $start);
     }
 
+    private static function isQuotedLiteral(string $quoted): bool
+    {
+        if (str_contains($quoted, "\0")) {
+            return false;
+        }
+
+        return preg_match("/\\A(?:N)?'(?:[^']|'')*'\\z/D", $quoted) === 1;
+    }
+
     /**
      * @param array{positional:list<string>,named:array<string,string>} $values
      * @param array<string,true> $usedNames
@@ -171,6 +190,7 @@ final class SQLServerBindingInterpolator
     }
 
     /**
+     * Only scalar SQL tokens or a verified quoted SQL Server string literal.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private static function quote(PDO $pdo, mixed $value): string
@@ -192,8 +212,8 @@ final class SQLServerBindingInterpolator
         }
 
         $quoted = $pdo->quote($value, PDO::PARAM_STR);
-        if (!is_string($quoted)) {
-            throw QueryException::invalidParameter('bindings', 'SQL Server could not quote an execution-plan binding.');
+        if (!is_string($quoted) || !self::isQuotedLiteral($quoted)) {
+            throw QueryException::invalidParameter('bindings', 'SQL Server could not quote an execution-plan binding as one literal.');
         }
 
         return $quoted;
@@ -218,9 +238,28 @@ final class SQLServerBindingInterpolator
                 continue;
             }
 
-            $named[ltrim($key, ':')] = $quoted;
+            $name = self::validatedBindingName($key);
+            if (isset($named[$name])) {
+                throw QueryException::invalidParameter('bindings', 'Duplicate normalized SQL Server binding name.');
+            }
+
+            $named[$name] = $quoted;
         }
 
         return ['positional' => $positional, 'named' => $named];
+    }
+
+    /**
+     * Names are lookup keys, never SQL fragments.
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
+    private static function validatedBindingName(string $key): string
+    {
+        $name = ltrim($key, ':');
+        if (preg_match('/\\A[A-Za-z_][A-Za-z0-9_]*\\z/D', $name) !== 1) {
+            throw QueryException::invalidParameter('bindings', 'Invalid SQL Server binding name.');
+        }
+
+        return $name;
     }
 }

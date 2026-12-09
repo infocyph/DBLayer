@@ -388,7 +388,8 @@ callback exception.
 Runwire Runtime Composition
 ---------------------------
 
-Runwire 4.0.1 integration is optional and instance-oriented. The host lends its
+Runwire 4.1.1 or later in the 4.x series is optional for instance-oriented
+integration. The host lends its
 already active runtime/request/scope to an exclusively owned connection:
 
 .. code-block:: php

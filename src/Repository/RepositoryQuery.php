@@ -68,38 +68,34 @@ final class RepositoryQuery
      */
     public function __call(string $method, array $arguments): mixed
     {
-        if ($this->isBlockedBuilderMutation($method)) {
-            throw new BadMethodCallException(sprintf(
-                'Mutation %s::%s() has no repository-aware equivalent. Use raw() or builder() for an explicit policy bypass.',
-                self::class,
-                $method,
-            ));
+        $fluent = self::fluentBuilderMethod($method);
+        if ($fluent === null) {
+            if ($this->isBlockedBuilderMutation($method)) {
+                throw new BadMethodCallException(sprintf(
+                    'Mutation %s::%s() has no repository-aware equivalent. Use raw() or builder() for an explicit policy bypass.',
+                    self::class,
+                    $method,
+                ));
+            }
+            if (!method_exists($this->builder, $method)) {
+                throw new BadMethodCallException(sprintf(
+                    'Method %s::%s() does not exist on the underlying query builder.',
+                    self::class,
+                    $method,
+                ));
+            }
+
+            throw new BadMethodCallException(
+                'Only fluent QueryBuilder operations can be forwarded. Use raw() or builder() for an explicit policy bypass.',
+            );
         }
+        $this->builder->$fluent(...$arguments);
+        $this->operations[] = [
+            'method' => $fluent,
+            'arguments' => $arguments,
+        ];
 
-        if (!method_exists($this->builder, $method)) {
-            throw new BadMethodCallException(sprintf(
-                'Method %s::%s() does not exist on the underlying query builder.',
-                self::class,
-                $method,
-            ));
-        }
-
-        $result = $this->builder->$method(...$arguments);
-
-        if ($result === $this->builder) {
-            $this->operations[] = [
-                'method' => $method,
-                'arguments' => $arguments,
-            ];
-
-            return $this;
-        }
-
-        throw new BadMethodCallException(sprintf(
-            'Terminal %s::%s() is not repository-aware. Use raw() or builder() for an explicit policy bypass.',
-            self::class,
-            $method,
-        ));
+        return $this;
     }
 
     /**
@@ -666,6 +662,76 @@ final class RepositoryQuery
     }
 
     /**
+     * Canonical in-place fluent methods, never terminal or constructor calls.
+     * @return literal-string|null
+     */
+    private static function fluentBuilderMethod(string $method): ?string
+    {
+        return match (strtolower($method)) {
+            'addselect' => 'addSelect',
+            'addselectas' => 'addSelectAs',
+            'as' => 'as',
+            'cachefor' => 'cacheFor',
+            'cachekey' => 'cacheKey',
+            'cachetags' => 'cacheTags',
+            'crossjoin' => 'crossJoin',
+            'crossjoinas' => 'crossJoinAs',
+            'distinct' => 'distinct',
+            'forpage' => 'forPage',
+            'from' => 'from',
+            'fromsub' => 'fromSub',
+            'groupby' => 'groupBy',
+            'having' => 'having',
+            'join' => 'join',
+            'joinas' => 'joinAs',
+            'joincomplex' => 'joinComplex',
+            'joincomplexas' => 'joinComplexAs',
+            'joinsub' => 'joinSub',
+            'latest' => 'latest',
+            'leftjoin' => 'leftJoin',
+            'leftjoinas' => 'leftJoinAs',
+            'leftjoinsub' => 'leftJoinSub',
+            'limit' => 'limit',
+            'lockforupdate' => 'lockForUpdate',
+            'offset' => 'offset',
+            'oldest' => 'oldest',
+            'orderby' => 'orderBy',
+            'orderbydesc' => 'orderByDesc',
+            'orwhere' => 'orWhere',
+            'orwherecolumn' => 'orWhereColumn',
+            'rightjoin' => 'rightJoin',
+            'rightjoinas' => 'rightJoinAs',
+            'rightjoinsub' => 'rightJoinSub',
+            'select' => 'select',
+            'selectraw' => 'selectRaw',
+            'selectwindow' => 'selectWindow',
+            'sharedlock' => 'sharedLock',
+            'skip' => 'skip',
+            'table' => 'table',
+            'take' => 'take',
+            'union' => 'union',
+            'unionall' => 'unionAll',
+            'unless' => 'unless',
+            'when' => 'when',
+            'where' => 'where',
+            'wherebetween' => 'whereBetween',
+            'wherecolumn' => 'whereColumn',
+            'whereexists' => 'whereExists',
+            'wherein' => 'whereIn',
+            'wherenested' => 'whereNested',
+            'wherenotbetween' => 'whereNotBetween',
+            'wherenotin' => 'whereNotIn',
+            'wherenotnull' => 'whereNotNull',
+            'wherenull' => 'whereNull',
+            'whereraw' => 'whereRaw',
+            'with' => 'with',
+            'withoutcache' => 'withoutCache',
+            'withrecursive' => 'withRecursive',
+            default => null,
+        };
+    }
+
+    /**
      * @param array<mixed> $values
      * @return list<array<string,mixed>>
      */
@@ -778,7 +844,8 @@ final class RepositoryQuery
         $this->builder = $this->repository->builder();
 
         foreach ($this->operations as $operation) {
-            $this->builder->{$operation['method']}(...$operation['arguments']);
+            $method = self::fluentBuilderMethod($operation['method']) ?? throw new BadMethodCallException('Invalid stored fluent operation.');
+            $this->builder->$method(...$operation['arguments']);
         }
 
         foreach ($this->queryScopes as $scope) {
@@ -808,7 +875,8 @@ final class RepositoryQuery
 
         return static function (QueryBuilder $query) use ($operations, $scopes): void {
             foreach ($operations as $operation) {
-                $query->{$operation['method']}(...$operation['arguments']);
+                $method = self::fluentBuilderMethod($operation['method']) ?? throw new BadMethodCallException('Invalid stored fluent operation.');
+                $query->$method(...$operation['arguments']);
             }
 
             foreach ($scopes as $scope) {

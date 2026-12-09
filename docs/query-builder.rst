@@ -85,6 +85,68 @@ rely on capability-aware fallback. Unsupported insert-ignore or upsert behavior
 raises ``QueryException``; DBLayer never degrades either operation to plain
 ``INSERT``.
 
+Atomic claim (since 6.3)
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+``insertIfAbsent($values, $uniqueBy)`` accepts one associative row and the
+nonempty list of columns of a unique key. On an eligible PostgreSQL or SQLite
+table it uses a targeted native conflict clause rather than a preceding lookup
+or a no-op update:
+
+.. code-block:: php
+
+   $claimed = DB::table('claims')->insertIfAbsent(
+       ['tenant_id' => 7, 'claim_id' => 'request-1'],
+       ['tenant_id', 'claim_id'],
+   );
+
+A true result means insertion in the current transaction, not durable commit.
+A duplicate leaves the existing row unchanged. Native unrelated errors and
+contention propagate rather than being treated as duplicates. A managed outer
+transaction retains ownership of commit and rollback. If immediate cache or
+recorder processing fails after the native outcome is known, the exception's
+``atomicClaimInserted()`` is true or false for that outcome; null means no
+proven outcome. Inspect the transaction state and repair cache state before
+recovery rather than retrying the mutation. A deferred after-commit callback
+failure is a separate transaction-level error.
+
+.. warning::
+
+   Atomic claims require PDO exception error mode on the actual write handle.
+   Claims also require schema-level eligibility: a real native conflict
+   key, no insert-suppressing or key-rewriting trigger/rule, and native
+   constraint/null semantics appropriate to the application. Zero affected rows
+   cannot distinguish an expected conflict from an insert-suppressing trigger.
+   DBLayer checks the native table catalog before executing a claim,
+   rejecting user triggers, rewrite rules and non-ordinary tables. PostgreSQL
+   rejects replication-role sessions and disabled/replica-only internal triggers.
+   SQLite
+   requires 3.37 or later for its table catalog and supports main/TEMP tables;
+   attached schemas are not eligible. CHECK enforcement must be enabled;
+   tables with foreign keys also require native foreign-key enforcement.
+   Schema migrations and session schema
+   changes must be quiescent during claims; the catalog preflight is not a
+   concurrent-DDL synchronization protocol. The integration suite exercises
+   eligible schemas on PostgreSQL, SQLite, MySQL, MariaDB and SQL Server.
+   MySQL/MariaDB use strict INSERT only for a trigger-free InnoDB base table
+   whose sole full-column unique key exactly matches the requested columns.
+   Strict mode and constraint checks must be enabled, and direct schema/table
+   TRIGGER metadata visibility must be provable. Multiple unique keys,
+   temporary tables and ambiguous grants fail explicitly. SQL Server uses
+   conditional INSERT/OUTPUT with an exact enabled unique B-tree key containing
+   nonnullable, noncomputed, nonidentity integer columns and exact PHP integer
+   values. It rejects triggers, row-level security, IGNORE_DUP_KEY indexes,
+   disabled CHECK/foreign-key constraints, unsupported table types, incomplete
+   metadata visibility and sessions with ANSI_WARNINGS OFF. String and
+   nullable keys remain outside this initial contract.
+
+   Each claim requires native metadata preflight: one catalog execution for
+   PostgreSQL, SQLite and SQL Server; MySQL/MariaDB require two. These checks
+   are outside DBLayer logical query counters and add to end-to-end latency.
+   The release workload reports expected PostgreSQL catalog executions
+   separately from the logical counters; these are not server-observed
+   network round-trip measurements.
+
 ``truncate()`` has one conservative cross-driver contract: remove every row,
 preserve the current identity/sequence position, never cascade to dependent
 tables, and invalidate the table cache dependency only after durable commit.

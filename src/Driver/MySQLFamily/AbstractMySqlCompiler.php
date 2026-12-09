@@ -14,6 +14,16 @@ use Infocyph\DBLayer\Driver\AbstractSqlCompiler;
  */
 abstract class AbstractMySqlCompiler extends AbstractSqlCompiler
 {
+    /** @param list<string> $uniqueBy */
+    #[\Override]
+    protected function compileClaim(string $insertSql, array $uniqueBy): string
+    {
+        // Exact-target classification is performed only after native schema proof.
+        unset($uniqueBy);
+
+        return $insertSql;
+    }
+
     #[\Override]
     protected function compileInsertIgnore(string $insertSql): string
     {

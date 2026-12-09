@@ -50,7 +50,7 @@ jobs:
               'options' => [
                   'symlink' => false,
                   // Test the approved release target against the consumer's constraints.
-                  'versions' => ['infocyph/dblayer' => '6.2.0'],
+                  'versions' => ['infocyph/dblayer' => '6.3.0'],
               ],
           ]);
           file_put_contents(

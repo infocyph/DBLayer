@@ -43,6 +43,7 @@ final class QueryException extends DBException
         string $sql,
         string $error,
         ?string $code = null,
+        ?DBException $failure = null,
     ): self {
         $statement = SqlFingerprint::statement($sql);
         $fingerprint = SqlFingerprint::hash($sql);
@@ -54,7 +55,7 @@ final class QueryException extends DBException
             $message .= ' [code: ' . $code . ']';
         }
 
-        return new self($message);
+        return new self($message)->withNativeFailure($failure);
     }
 
     /**

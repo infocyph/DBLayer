@@ -42,7 +42,7 @@ trait QueryBuilderKeysetPagination
         string $uniqueColumn = 'id',
         ?string $direction = null,
     ): CursorPaginator {
-        if ($perPage <= 0) {
+        if ($perPage <= 0 || $perPage === PHP_INT_MAX) {
             throw QueryException::invalidLimit($perPage);
         }
 

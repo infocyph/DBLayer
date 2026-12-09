@@ -9,6 +9,7 @@ use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use PDO;
 use PDOException;
+use WeakMap;
 
 /**
  * SQLite driver.
@@ -27,11 +28,33 @@ final class SQLiteDriver extends AbstractPdoDriver
 
     protected const string DRIVER_NAME = 'sqlite';
 
+    /** @var WeakMap<PDO,int>|null */
+    private ?WeakMap $busyTimeouts = null;
+
     #[\Override]
     public function applyStatementTimeout(PDO $pdo, int $timeoutMs): void
     {
         try {
-            $pdo->exec('pragma busy_timeout = ' . max(0, $timeoutMs));
+            $baselines = $this->busyTimeouts ??= new WeakMap();
+            $baseline = $baselines[$pdo] ?? null;
+            if ($baseline === null) {
+                $statement = $pdo->query('pragma busy_timeout');
+                if ($statement === false) {
+                    return;
+                }
+                $baseline = $statement->fetchColumn();
+                $statement->closeCursor();
+                if (!is_numeric($baseline)) {
+                    return;
+                }
+                $baseline = max(0, (int) $baseline);
+                $baselines[$pdo] = $baseline;
+                if ($timeoutMs <= 0) {
+                    return;
+                }
+            }
+
+            $pdo->exec('pragma busy_timeout = ' . ($timeoutMs > 0 ? $timeoutMs : $baseline));
         } catch (PDOException) {
             // SQLite exposes lock-wait timeout only; DBLayer tracks execution budget.
         }
@@ -66,7 +89,7 @@ final class SQLiteDriver extends AbstractPdoDriver
      * @throws \LogicException
      */
     #[\Override]
-    public function validateConfig(array $config): void
+    public function validateConfig(#[\SensitiveParameter] array $config): void
     {
         $driver = $this->getName();
         $database = $config['database'] ?? null;
@@ -120,7 +143,7 @@ final class SQLiteDriver extends AbstractPdoDriver
      * @param array<string,mixed> $config
      */
     #[\Override]
-    protected function buildDsn(array $config, bool $readOnly): string
+    protected function buildDsn(#[\SensitiveParameter] array $config, bool $readOnly): string
     {
         $database = $this->stringOrDefault($config['database'] ?? null, ':memory:');
 

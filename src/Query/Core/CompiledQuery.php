@@ -13,6 +13,7 @@ final readonly class CompiledQuery
 {
     /**
      * @param list<mixed> $bindings
+     * @param array<string,mixed> $claimTarget
      */
     public function __construct(
         public string $sql,
@@ -20,5 +21,8 @@ final readonly class CompiledQuery
         public QueryType $type,
         public SqlOrigin $origin = SqlOrigin::BUILDER,
         public bool $containsRawFragments = false,
+        public ?string $claimTable = null,
+        public ?string $claimPhysicalTable = null,
+        public array $claimTarget = [],
     ) {}
 }

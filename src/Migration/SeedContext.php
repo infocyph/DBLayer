@@ -10,14 +10,14 @@ use Infocyph\DBLayer\Connection\Connection;
 /**
  * Context shared by a seed tree running inside one transaction boundary.
  */
-final readonly class SeedContext
+final class SeedContext
 {
     /**
-     * @param Closure(iterable<mixed>):int $caller
+     * @param Closure(iterable<mixed>):int|null $caller
      */
     public function __construct(
-        private Connection $connection,
-        private Closure $caller,
+        private readonly Connection $connection,
+        private ?Closure $caller,
     ) {}
 
     /**
@@ -25,10 +25,21 @@ final readonly class SeedContext
      *
      * @param iterable<mixed> $seeders
      * @return int number of executed child seeders
+     * @throws \LogicException
      */
     public function call(iterable $seeders): int
     {
+        if ($this->caller === null) {
+            throw new \LogicException('Seed execution context is not active.');
+        }
+
         return ($this->caller)($seeders);
+    }
+
+    /** @internal End the runner-owned execution scope and release the callback. */
+    public function close(): void
+    {
+        $this->caller = null;
     }
 
     public function connection(): Connection

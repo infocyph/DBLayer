@@ -116,3 +116,49 @@ it('preserves validated qualified schema identifiers and rejects malformed segme
         expect(fn() => (new SchemaGrammar('mssql'))->compileDrop($identifier))->toThrow(\Infocyph\DBLayer\Exceptions\SchemaException::class);
     }
 });
+
+it('declares targeted conflict syntax separately from broad ignore and caches immutable driver metadata', function (string $name, bool $targeted): void {
+    $driver = DriverRegistry::resolve($name);
+    $caps = $driver->getCapabilities();
+    expect($caps->supportsTargetedInsertConflict)->toBe($targeted)
+        ->and($driver->getCapabilities())->toBe($caps)
+        ->and($caps->withReturning()->withUpsert()->withInsertIgnore()->withSavepoints()->withSchemas()->withJson()->withWindowFunctions()->supportsTargetedInsertConflict)->toBe($targeted);
+})->with([
+    ['pgsql', true], ['sqlite', true], ['mysql', false], ['mariadb', false], ['mssql', true],
+]);
+
+it('compiles SQL Server claim candidates as locked conditional inserts without duplicate updates', function (): void {
+    $payload = new QueryPayload(QueryType::INSERT, 'dbo.users', [], [], [], [], [], [], null, null, [], null, null, [], [['tenant_id' => 1, 'id' => 2, 'email' => 'a@example.test']], [], insertMode: 'claim', uniqueBy: ['tenant_id', 'id']);
+    $compiled = (new SQLServerCompiler())->compile($payload);
+
+    expect($compiled->claimTable)->toBe('dbo.users')
+        ->and($compiled->sql)->toStartWith('INSERT INTO [dbo].[users] ([tenant_id], [id], [email]) OUTPUT INSERTED.[tenant_id] SELECT source.[tenant_id], source.[id], source.[email]')
+        ->toContain('FROM (VALUES (?, ?, ?)) AS source ([tenant_id], [id], [email])')
+        ->toContain('AS target WITH (UPDLOCK, HOLDLOCK)')
+        ->toContain('target.[id] = source.[id]')
+        ->not->toContain('MERGE')
+        ->and($compiled->bindings)->toBe([1, 2, 'a@example.test'])
+        ->and((new SQLServerDriver())->getCapabilities()->supportsTargetedInsertConflict)->toBeTrue()
+        ->and($compiled->claimTarget)->toBe(['tenant_id' => 1, 'id' => 2]);
+});
+
+it('rejects invalid directly constructed claim payloads at the compiler boundary', function (): void {
+    $payload = new QueryPayload(QueryType::INSERT, 'users', [], [], [], [], [], [], null, null, [], null, null, [], [['id' => 1, 'email' => 'a@example.test']], [], insertMode: 'claim', uniqueBy: ['id']);
+    foreach ([new SQLServerCompiler(), (new SQLiteDriver())->createCompiler(), (new PostgreSQLDriver())->createCompiler()] as $compiler) {
+        expect(fn() => $compiler->compile($payload->with(['insertRows' => [['id' => 1], ['id' => 2]]])))->toThrow(LogicException::class);
+        expect(fn() => $compiler->compile($payload->with(['uniqueBy' => ['id', 'id']])))->toThrow(LogicException::class);
+        expect(fn() => $compiler->compile($payload->with(['uniqueBy' => ['missing']])))->toThrow(LogicException::class);
+        expect(fn() => $compiler->compile($payload->with(['upsertUpdate' => ['email']])))->toThrow(LogicException::class);
+        expect(fn() => $compiler->compile($payload->with(['returning' => ['id']])))->toThrow(LogicException::class);
+    }
+});
+
+it('distinguishes native insert and upsert returning version support', function (string $driver, string $version, bool $upsert, bool $supported): void {
+    expect(DriverProfile::supportsNativeInsertReturning($driver, $version, $upsert))->toBe($supported);
+})->with([
+    ['sqlite', '3.34.1', false, false], ['sqlite', '3.35.0', true, true],
+    ['mariadb', '10.4.34-MariaDB', false, false], ['mariadb', '5.5.5-10.5.0-MariaDB', true, true],
+    ['pgsql', '9.4.26', true, false], ['pgsql', '9.5.0', true, true], ['pgsql', '8.2.0', false, true],
+    ['mssql', '09.00.5000', true, false], ['mssql', '10.00.1600', true, true],
+    ['mysql', '8.4.0', false, false], ['sqlite', 'unknown', false, false],
+]);

@@ -590,7 +590,9 @@ The returned count includes parent and child seeders. Pass
 Nested ``call()`` operations never open a second transaction and never defer
 execution. ``SeedContext::connection()`` returns the same resolved connection
 when a nested coordinator needs it. Invalid manifest entries fail before their
-level begins.
+level begins. A captured context cannot execute further seeders after the
+active seed execution finishes or fails, including during after-commit callbacks;
+``call()`` then throws ``LogicException``.
 DBLayer has no ORM, so model factories, mass-assignment bypasses, and model-event
 muting remain application or ORM concerns. Production confirmation belongs to
 the Console/Foundation command boundary rather than this execution library.

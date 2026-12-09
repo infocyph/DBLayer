@@ -8,31 +8,13 @@ use BackedEnum;
 use Infocyph\DBLayer\Query\Expression;
 use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Repository\Casts\AttributeCast;
+use Infocyph\DBLayer\Support\ArrayNormalizer;
 use InvalidArgumentException;
 use ReflectionClass;
 use ReflectionParameter;
 
 trait RepositoryInternals
 {
-    /**
-     * @param array<int|string,mixed> $attributes
-     * @return array<string,mixed>
-     */
-    private static function normalizeAttributeArray(array $attributes): array
-    {
-        $normalized = [];
-
-        foreach ($attributes as $key => $value) {
-            if (!is_string($key)) {
-                continue;
-            }
-
-            $normalized[$key] = $value;
-        }
-
-        return $normalized;
-    }
-
     /**
      * Cast a single scalar through configured cast map when column is known.
      * @throws \InvalidArgumentException
@@ -257,16 +239,25 @@ trait RepositoryInternals
                 : $value;
         }
 
-        return is_string($value) ? (json_decode($value, true) ?? $value) : $value;
+        if (!is_string($value)) {
+            return $value;
+        }
+
+        try {
+            return json_decode($value, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return $value;
+        }
     }
 
     private function castNamedValue(mixed $value, string $type, bool $forWrite): mixed
     {
-        if ($value === null && in_array(strtolower($type), ['int', 'integer', 'float', 'double', 'real', 'bool', 'boolean', 'string'], true)) {
+        $type = strtolower($type);
+        if ($value === null && in_array($type, ['int', 'integer', 'float', 'double', 'real', 'bool', 'boolean', 'string'], true)) {
             return null;
         }
 
-        return match (strtolower($type)) {
+        return match ($type) {
             'int', 'integer' => $this->castToInt($value),
             'float', 'double', 'real' => $this->castToFloat($value),
             'bool', 'boolean' => $this->castToBool($value),
@@ -495,14 +486,14 @@ trait RepositoryInternals
     /**
      * Map one row into a DTO class by constructor/property names.
      *
+     * @param ReflectionClass<object> $reflection
      * @param class-string $className
      * @param array<string,mixed> $row
      * @throws \InvalidArgumentException
      * @throws \ReflectionException
      */
-    private function mapRowIntoClass(string $className, array $row): object
+    private function mapRowIntoClass(ReflectionClass $reflection, string $className, array $row): object
     {
-        $reflection = $this->resolveDtoReflection($className);
         $instance = $this->instantiateDto($reflection, $className, $row);
 
         $this->hydratePublicProperties($reflection, $instance, $row);
@@ -524,7 +515,7 @@ trait RepositoryInternals
         $first = reset($values);
 
         if (!is_array($first)) {
-            return $transform(self::normalizeAttributeArray($values));
+            return $transform(ArrayNormalizer::stringKeyArray($values));
         }
 
         $mapped = [];
@@ -534,7 +525,7 @@ trait RepositoryInternals
                 continue;
             }
 
-            $mapped[] = $transform(self::normalizeAttributeArray($value));
+            $mapped[] = $transform(ArrayNormalizer::stringKeyArray($value));
         }
 
         return $mapped;
@@ -724,7 +715,7 @@ trait RepositoryInternals
             }
 
             if (is_array($result)) {
-                $payload = self::normalizeAttributeArray($result);
+                $payload = ArrayNormalizer::stringKeyArray($result);
             }
         }
 
@@ -749,20 +740,5 @@ trait RepositoryInternals
                 $hook($context, $this);
             }
         }
-    }
-
-    /**
-     * @param array<int|string,mixed> $values
-     * @return list<mixed>
-     */
-    private function toList(array $values): array
-    {
-        $list = [];
-
-        foreach ($values as $value) {
-            $list[] = $value;
-        }
-
-        return $list;
     }
 }

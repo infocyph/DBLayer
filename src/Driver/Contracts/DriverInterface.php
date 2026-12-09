@@ -44,7 +44,7 @@ interface DriverInterface
     /**
      * Create a PDO instance for this driver.
      */
-    public function createPdo(ConnectionConfig $config, bool $readOnly = false): PDO;
+    public function createPdo(#[\SensitiveParameter] ConnectionConfig $config, bool $readOnly = false): PDO;
 
     /**
      * Format used when repository helpers serialize date-time values.
@@ -70,7 +70,7 @@ interface DriverInterface
      * @param array<string,mixed> $config
      * @return array<string,mixed>
      */
-    public function mergeDefaults(array $config): array;
+    public function mergeDefaults(#[\SensitiveParameter] array $config): array;
 
     /**
      * Validate driver-specific configuration.
@@ -80,5 +80,5 @@ interface DriverInterface
      *
      * @param array<string,mixed> $config
      */
-    public function validateConfig(array $config): void;
+    public function validateConfig(#[\SensitiveParameter] array $config): void;
 }

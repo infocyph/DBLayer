@@ -230,3 +230,299 @@ it('preserves qualified PostgreSQL scope and native transactions with server-man
         $direct->disconnect();
     }
 });
+
+
+it('claims a unique key atomically without changing existing rows on native conflict-target drivers', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'atomic-claims');
+    $table = 'dblayer_atomic_claims';
+    $connection->statement('drop table if exists dblayer_atomic_claims');
+    $connection->statement('create table dblayer_atomic_claims (id integer primary key, external_id integer not null unique, value integer not null check (value > 0))');
+
+    try {
+        $connection->transaction(static function (Connection $database) use ($table): void {
+            expect($database->table($table)->insertIfAbsent(['id' => 1, 'external_id' => 10, 'value' => 1], ['id']))->toBeTrue()
+                ->and($database->table($table)->insertIfAbsent(['id' => 1, 'external_id' => 11, 'value' => 2], ['id']))->toBeFalse()
+                ->and($database->table($table)->insertIfAbsent(['id' => 2, 'external_id' => 12, 'value' => 3], ['id']))->toBeTrue()
+                ->and(dblayerTestInt($database->table($table)->where('id', '=', 1)->value('value')))->toBe(1);
+        });
+
+        expect($connection->table($table)->count())->toBe(2)
+            ->and($connection->transactionLevel())->toBe(0)
+            ->and(fn() => $connection->table($table)->insertIfAbsent(['id' => 3, 'external_id' => 10, 'value' => 1], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $connection->table($table)->insertIfAbsent(['id' => 3, 'external_id' => 13, 'value' => 0], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $connection->table($table)->insertIfAbsent(['id' => 3, 'external_id' => 13, 'value' => 1], ['value']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $connection->table($table)->insertIfAbsent([], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $connection->table($table)->insertIfAbsent(['id' => 3], ['missing']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($connection->table($table)->count())->toBe(2);
+    } finally {
+        $connection->statement('drop table if exists dblayer_atomic_claims');
+        $connection->disconnect();
+    }
+})->with(['pgsql', 'sqlite']);
+
+it('preserves nested savepoint ownership and composite atomic claim outcomes', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'atomic-nested-claims');
+    $table = 'dblayer_atomic_nested_claims';
+    $connection->statement('drop table if exists dblayer_atomic_nested_claims');
+    $connection->statement('create table dblayer_atomic_nested_claims (tenant_id integer not null, claim_id integer not null, value integer not null, primary key (tenant_id, claim_id))');
+
+    try {
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            $connection->statement("set session sql_mode = 'STRICT_TRANS_TABLES'");
+        }
+
+        $connection->transaction(static function (Connection $database) use ($table): void {
+            $target = ['tenant_id', 'claim_id'];
+            expect($database->table($table)->insertIfAbsent(['tenant_id' => 1, 'claim_id' => 1, 'value' => 10], $target))->toBeTrue();
+            $database->beginTransaction();
+            expect($database->table($table)->insertIfAbsent(['tenant_id' => 1, 'claim_id' => 1, 'value' => 20], $target))->toBeFalse()
+                ->and($database->table($table)->insertIfAbsent(['tenant_id' => 1, 'claim_id' => 2, 'value' => 30], $target))->toBeTrue()
+                ->and($database->transactionLevel())->toBe(2);
+            $database->rollbackTransaction();
+            expect($database->transactionLevel())->toBe(1)
+                ->and($database->table($table)->count())->toBe(1)
+                ->and($database->table($table)->insertIfAbsent(['tenant_id' => 1, 'claim_id' => 2, 'value' => 40], $target))->toBeTrue()
+                ->and($database->table($table)->insertIfAbsent(['tenant_id' => 2, 'claim_id' => 1, 'value' => 50], $target))->toBeTrue();
+        });
+
+        expect($connection->transactionLevel())->toBe(0)
+            ->and($connection->table($table)->orderBy('tenant_id')->orderBy('claim_id')->pluck('value'))->toBe([10, 40, 50]);
+
+        $connection->beginTransaction();
+        expect($connection->table($table)->insertIfAbsent(['tenant_id' => 2, 'claim_id' => 2, 'value' => 60], ['tenant_id', 'claim_id']))->toBeTrue();
+        $connection->rollbackTransaction();
+        expect($connection->table($table)->count())->toBe(3)
+            ->and($connection->transactionLevel())->toBe(0);
+    } finally {
+        while ($connection->transactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+        $connection->statement('drop table if exists dblayer_atomic_nested_claims');
+        $connection->disconnect();
+    }
+})->with('dblayer_drivers');
+
+it('proves MySQL-family duplicate metadata does not identify the requested key', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'atomic-duplicate-metadata');
+    $pdo = $connection->getPdo();
+    $pdo->exec('drop table if exists dblayer_claim_metadata');
+    $pdo->exec('create table dblayer_claim_metadata (id integer primary key, external_id integer not null unique, value integer not null) engine=InnoDB');
+    $pdo->exec('insert into dblayer_claim_metadata (id, external_id, value) values (1, 10, 1)');
+
+    try {
+        foreach (['insert into dblayer_claim_metadata values (1, 11, 2)', 'insert into dblayer_claim_metadata values (2, 10, 2)'] as $sql) {
+            try {
+                $pdo->exec($sql);
+                throw new LogicException('Expected native duplicate-key failure.');
+            } catch (PDOException $failure) {
+                expect($failure->errorInfo[0] ?? null)->toBe('23000')
+                    ->and(dblayerTestInt($failure->errorInfo[1] ?? null))->toBe(1062);
+                if ($driver === 'mysql') {
+                    $pdo->exec('GET DIAGNOSTICS CONDITION 1 @dblayer_claim_constraint = CONSTRAINT_NAME, @dblayer_claim_table = TABLE_NAME');
+                    $diagnostics = $pdo->query('select @dblayer_claim_constraint, @dblayer_claim_table');
+                    \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $diagnostics);
+                    expect($diagnostics->fetchAll(PDO::FETCH_NUM))->toBe([['', '']]);
+                    $diagnostics->closeCursor();
+                }
+            }
+        }
+        expect($connection->table('dblayer_claim_metadata')->count())->toBe(1);
+    } finally {
+        $pdo->exec('drop table if exists dblayer_claim_metadata');
+        $connection->disconnect();
+    }
+})->with(['mysql', 'mariadb']);
+
+it('characterizes SQL Server conditional insert outcomes before enabling the claim capability', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'atomic-sqlserver-probe');
+    $pdo = $connection->getPdo();
+    $pdo->exec('drop table if exists dbo.dblayer_claim_probe');
+    $pdo->exec('create table dbo.dblayer_claim_probe (id integer primary key, external_id integer not null unique, value integer not null check (value > 0))');
+
+    try {
+        $compiled = $connection->getCompiler()->compile(
+            $connection->table('dbo.dblayer_claim_probe')->toInsertPayload(
+                [['id' => 1, 'external_id' => 10, 'value' => 1]],
+                mode: 'claim',
+                uniqueBy: ['id'],
+            ),
+        );
+        $statement = $pdo->prepare($compiled->sql);
+        \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $statement);
+        $pdo->beginTransaction();
+        $statement->execute($compiled->bindings);
+        expect(array_map(dblayerTestInt(...), $statement->fetchAll(PDO::FETCH_COLUMN)))->toBe([1]);
+        $statement->closeCursor();
+        $statement->execute([1, 11, 2]);
+        expect($statement->fetchAll(PDO::FETCH_COLUMN))->toBe([]);
+        $statement->closeCursor();
+        $statement->execute([2, 12, 3]);
+        expect(array_map(dblayerTestInt(...), $statement->fetchAll(PDO::FETCH_COLUMN)))->toBe([2]);
+        $statement->closeCursor();
+        $pdo->commit();
+        expect(fn(): bool => $statement->execute([3, 10, 4]))->toThrow(PDOException::class);
+        $statement->closeCursor();
+        expect($connection->table('dbo.dblayer_claim_probe')->count())->toBe(2);
+    } finally {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $pdo->exec('drop table if exists dbo.dblayer_claim_probe');
+        $connection->disconnect();
+    }
+});
+
+it('preserves configured SQLite busy timeout across query budgets and runtime reuse', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray([
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'options' => [PDO::ATTR_TIMEOUT => 3],
+    ]), 'sqlite-timeout-reset');
+    $pdo = $connection->getPdo();
+    $timeout = static function () use ($pdo): int {
+        $statement = $pdo->query('pragma busy_timeout');
+        \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $statement);
+        $value = dblayerTestInt($statement->fetchColumn());
+        $statement->closeCursor();
+
+        return $value;
+    };
+    expect($timeout())->toBe(3000);
+    $connection->setQueryTimeoutMs(123);
+    expect($timeout())->toBe(123);
+    $connection->setQueryTimeoutMs(null);
+    expect($timeout())->toBe(3000);
+    $connection->setQueryTimeoutMs(50);
+    expect($connection->resetRuntimeStateForReuse())->toBeTrue()
+        ->and($timeout())->toBe(3000);
+    $connection->disconnect();
+});
+
+it('reports operation-aware native returning support without changing declared capability', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'native-returning-capability');
+    $declared = $connection->supportsReturning();
+    $native = $driver !== 'mysql';
+    expect($connection->supportsNativeReturning())->toBe($native)
+        ->and($connection->supportsNativeReturning(upsert: true))->toBe($native)
+        ->and($connection->supportsNativeReturning(\Infocyph\DBLayer\Query\Core\QueryType::UPDATE))->toBeFalse()
+        ->and($connection->supportsNativeReturning(\Infocyph\DBLayer\Query\Core\QueryType::DELETE))->toBeFalse()
+        ->and($connection->supportsReturning())->toBe($declared);
+    $connection->disconnect();
+    expect($connection->supportsNativeReturning())->toBe($native);
+    $connection->disconnect();
+})->with('dblayer_drivers');
+
+it('rejects PostgreSQL user trigger suppression before atomic claim execution', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('pgsql')), 'atomic-trigger-guard');
+    $connection->statement('create table dblayer_trigger_claim (id integer primary key)');
+    $connection->statement('create function dblayer_suppress_claim() returns trigger language plpgsql as $$ begin return null; end; $$');
+    $connection->statement('create trigger suppress_claim before insert on dblayer_trigger_claim for each row execute function dblayer_suppress_claim()');
+    try {
+        expect(fn(): bool => $connection->table('dblayer_trigger_claim')->insertIfAbsent(['id' => 1], ['id']))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'eligible ordinary table');
+        expect($connection->table('dblayer_trigger_claim')->count())->toBe(0);
+        $connection->statement('drop trigger suppress_claim on dblayer_trigger_claim');
+        expect($connection->table('dblayer_trigger_claim')->insertIfAbsent(['id' => 1], ['id']))->toBeTrue();
+    } finally {
+        $connection->statement('drop table if exists dblayer_trigger_claim');
+        $connection->statement('drop function if exists dblayer_suppress_claim()');
+        $connection->disconnect();
+    }
+});
+
+it('claims the sole MySQL-family unique key with strict native INSERT independent of FOUND_ROWS', function (string $driver, bool $foundRows): void {
+    $config = dblayerRequireDriver($driver);
+    $config['options'] = [\Pdo\Mysql::ATTR_FOUND_ROWS => $foundRows];
+    $connection = new Connection(ConnectionConfig::fromArray($config), 'strict-atomic-claim');
+    $pdo = $connection->getPdo();
+    $pdo->exec("set session sql_mode = 'STRICT_TRANS_TABLES'");
+    $pdo->exec('create table dblayer_strict_claim (tenant_id integer not null, id integer not null, value varchar(10) not null check (value <> \'bad\'), primary key (tenant_id, id)) engine=InnoDB');
+    $target = ['tenant_id', 'id'];
+    try {
+        $connection->transaction(static function (Connection $active) use ($target): void {
+            $query = $active->table('dblayer_strict_claim');
+            expect($query->insertIfAbsent(['tenant_id' => 1, 'id' => 1, 'value' => 'one'], $target))->toBeTrue()
+                ->and($query->insertIfAbsent(['tenant_id' => 1, 'id' => 1, 'value' => 'changed'], $target))->toBeFalse()
+                ->and($query->insertIfAbsent(['tenant_id' => 1, 'id' => 2, 'value' => 'two'], $target))->toBeTrue()
+                ->and($active->transactionLevel())->toBe(1);
+        });
+        $query = $connection->table('dblayer_strict_claim');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => null], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'too-long-for-column'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect($query->orderBy('id')->pluck('value'))->toBe(['one', 'two']);
+        $pdo->exec('alter table dblayer_strict_claim add unique (value)');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'one'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'exactly the requested unique key');
+        $pdo->exec('alter table dblayer_strict_claim drop index value');
+        $pdo->exec("set session sql_mode = ''");
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'three'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect($query->count())->toBe(2);
+    } finally {
+        $pdo->exec('drop table if exists dblayer_strict_claim');
+        $connection->disconnect();
+    }
+})->with([['mysql', false], ['mysql', true], ['mariadb', false], ['mariadb', true]]);
+
+it('executes qualified SQL Server conditional claims with exact integer keys and XACT_ABORT', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'atomic-sqlserver-runtime');
+    $pdo = $connection->getPdo();
+    $pdo->exec('set xact_abort on');
+    $pdo->exec('create table dbo.dblayer_claim_runtime (tenant_id int not null, id bigint not null, external_id int not null unique, value int not null constraint dblayer_claim_value_positive check (value > 0), primary key (tenant_id, id))');
+    $target = ['tenant_id', 'id'];
+    try {
+        $connection->transaction(static function (Connection $active) use ($target): void {
+            $query = $active->table('dbo.dblayer_claim_runtime');
+            expect($query->insertIfAbsent(['tenant_id' => 1, 'id' => 1, 'external_id' => 10, 'value' => 1], $target))->toBeTrue()
+                ->and($query->insertIfAbsent(['tenant_id' => 1, 'id' => 1, 'external_id' => 11, 'value' => 2], $target))->toBeFalse()
+                ->and($query->insertIfAbsent(['tenant_id' => 1, 'id' => 2, 'external_id' => 12, 'value' => 3], $target))->toBeTrue()
+                ->and($active->transactionLevel())->toBe(1);
+        });
+        $query = $connection->table('dbo.dblayer_claim_runtime');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 10, 'value' => 4], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => '3', 'external_id' => 13, 'value' => 4], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 4], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect($query->orderBy('id')->pluck('value'))->toBe([1, 3]);
+        $pdo->exec('set ansi_warnings off');
+        try {
+            expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 4], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+            expect($query->count())->toBe(2);
+        } finally {
+            $pdo->exec('set ansi_warnings on');
+        }
+        $pdo->exec('alter table dbo.dblayer_claim_runtime nocheck constraint dblayer_claim_value_positive');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 0], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        $pdo->exec('alter table dbo.dblayer_claim_runtime with check check constraint dblayer_claim_value_positive');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 0], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        $pdo->exec('create unique index dblayer_ignore_dup on dbo.dblayer_claim_runtime (value) with (ignore_dup_key = on)');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 1], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect($query->count())->toBe(2);
+    } finally {
+        $pdo->exec('drop table if exists dbo.dblayer_claim_runtime');
+        $connection->disconnect();
+    }
+});
+
+it('rejects PostgreSQL claim sessions that disable native foreign key checks', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('pgsql')), 'atomic-pg-integrity');
+    $pdo = $connection->getPdo();
+    $pdo->exec('create table dblayer_claim_parent (id integer primary key)');
+    $pdo->exec('create table dblayer_claim_child (id integer primary key, parent_id integer not null references dblayer_claim_parent(id))');
+    try {
+        $pdo->exec('insert into dblayer_claim_parent values (1)');
+        $query = $connection->table('dblayer_claim_child');
+        $pdo->exec('set session_replication_role = replica');
+        expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 2], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        $pdo->exec('set session_replication_role = origin');
+        $pdo->exec('alter table dblayer_claim_child disable trigger all');
+        expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 2], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        $pdo->exec('alter table dblayer_claim_child enable trigger all');
+        expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 2], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect($query->count())->toBe(0)
+            ->and($query->insertIfAbsent(['id' => 1, 'parent_id' => 1], ['id']))->toBeTrue()
+            ->and($query->insertIfAbsent(['id' => 1, 'parent_id' => 1], ['id']))->toBeFalse();
+    } finally {
+        $pdo->exec('set session_replication_role = origin');
+        $pdo->exec('drop table if exists dblayer_claim_child');
+        $pdo->exec('drop table if exists dblayer_claim_parent');
+        $connection->disconnect();
+    }
+});

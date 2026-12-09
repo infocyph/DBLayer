@@ -6,16 +6,21 @@ namespace Infocyph\DBLayer\Connection\Concerns;
 
 use Infocyph\DBLayer\Connection\SqlStatementInspector;
 use Infocyph\DBLayer\Driver\SQLServer\SQLServerDriver;
+use Infocyph\DBLayer\Driver\Support\DriverProfile;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Monitoring\DatabaseMonitor;
 use Infocyph\DBLayer\Query\Core\QueryType;
 use PDO;
+use WeakMap;
 
 /**
  * Explicit on-demand database-system diagnostics and monitoring entry points.
  */
 trait ConnectionMonitoring
 {
+    /** @var WeakMap<PDO,string>|null */
+    private ?WeakMap $nativeServerVersions = null;
+
     /**
      * Inspect the execution plan for a SELECT statement.
      *
@@ -67,11 +72,7 @@ trait ConnectionMonitoring
         $serverVersion = null;
 
         if ($analyze && $this->driver->getName() === 'mysql' && !$this->pretending) {
-            $resolvedVersion = $this->getPdo()->getAttribute(PDO::ATTR_SERVER_VERSION);
-
-            if (is_string($resolvedVersion) || is_int($resolvedVersion)) {
-                $serverVersion = (string) $resolvedVersion;
-            }
+            $serverVersion = $this->nativeServerVersion();
         }
 
         $explainSql = $this->driver->compileExplain(
@@ -95,5 +96,38 @@ trait ConnectionMonitoring
     public function monitor(): DatabaseMonitor
     {
         return new DatabaseMonitor($this);
+    }
+
+    /**
+     * Native projection support for an operation on the current write server.
+     * This does not change legacy supportsReturning() or fallback behavior.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
+    public function supportsNativeReturning(QueryType $operation = QueryType::INSERT, bool $upsert = false): bool
+    {
+        if ($operation !== QueryType::INSERT || $this->pretending || $this->getDriverName() === 'mysql') {
+            return false;
+        }
+
+        return DriverProfile::supportsNativeInsertReturning($this->getDriverName(), $this->nativeServerVersion(), $upsert);
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
+    private function nativeServerVersion(): string
+    {
+        $pdo = $this->getPdo();
+        $versions = $this->nativeServerVersions ??= new WeakMap();
+        $version = $versions[$pdo] ?? null;
+        if ($version !== null) {
+            return $version;
+        }
+
+        $native = $pdo->getAttribute(PDO::ATTR_SERVER_VERSION);
+
+        return $versions[$pdo] = is_string($native) || is_int($native) ? (string) $native : '';
     }
 }

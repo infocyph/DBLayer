@@ -854,7 +854,7 @@ trait ConnectionInternals
 
         $this->syncStatementCachePdoBucket($isWrite, $pdo);
         $stableSql = $cacheFingerprintSql ?? $this->stripLeadingCommentPrefix($sql);
-        $fingerprint = hash('sha256', $stableSql);
+        $fingerprint = hash('sha3-256', $stableSql);
         $bucket = $isWrite ? 'write' : 'read';
         $cached = $this->statementCache[$bucket][$fingerprint] ?? null;
 
@@ -1049,6 +1049,7 @@ trait ConnectionInternals
      * @template TResult
      * @param array<int|string,mixed> $bindings
      * @param callable(PDO):TResult $operation
+     * @param list<string> $claimCacheTags
      * @return array{0:TResult,1:int|null}
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
@@ -1062,6 +1063,8 @@ trait ConnectionInternals
         callable $operation,
         float $start,
         int &$attemptsUsed,
+        bool $atomicClaim,
+        array $claimCacheTags,
     ): array {
         if ($this->queryBudgetActive) {
             $this->assertNotCancelled();
@@ -1082,11 +1085,6 @@ trait ConnectionInternals
 
             try {
                 $result = $operation($pdo);
-
-                $this->markExecutionSuccess($start, $isWrite, $sql, $bindings);
-                $rowsAffected = $this->resolveRowsAffectedFromExecutionResult($result, $isWrite);
-
-                return [$result, $rowsAffected];
             } catch (PDOException $e) {
                 $pdo = $this->recoverFromExecutionFailure(
                     $e,
@@ -1095,8 +1093,17 @@ trait ConnectionInternals
                     $bindings,
                     $pdo,
                     $isWrite,
+                    $atomicClaim,
                 );
+
+                continue;
             }
+
+            // Cache work and post-execution accounting must not re-enter the native retry path.
+            $this->markExecutionSuccess($start, $isWrite, $sql, $bindings, $claimCacheTags, $atomicClaim ? $result === 1 : null);
+            $rowsAffected = $this->resolveRowsAffectedFromExecutionResult($result, $isWrite);
+
+            return [$result, $rowsAffected];
         }
     }
 

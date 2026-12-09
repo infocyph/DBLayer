@@ -13,6 +13,29 @@ use LogicException;
 final class MutationCompiler
 {
     /**
+     * Enforce the single-row claim contract even for directly constructed payloads.
+     * @return list<string>
+     * @throws LogicException
+     */
+    public static function claimTarget(QueryPayload $payload): array
+    {
+        if (count($payload->insertRows) !== 1 || $payload->returning !== [] || $payload->upsertUpdate !== []) {
+            throw new LogicException('Atomic claim requires one row and no explicit update or returning projection.');
+        }
+
+        $columns = array_keys($payload->insertRows[0]);
+        $target = $payload->uniqueBy;
+        if ($target === [] || count(array_unique($target)) !== count($target) || array_diff($target, $columns) !== []) {
+            throw new LogicException('Atomic claim conflict columns must be distinct columns present in the row.');
+        }
+        if (array_any($columns, static fn(string $column): bool => str_contains($column, '.'))) {
+            throw new LogicException('Atomic claim row keys must be unqualified column identifiers.');
+        }
+
+        return $target;
+    }
+
+    /**
      * @param list<array<string,mixed>> $rows
      * @param callable(string):string $wrapIdentifier
      * @return array{0:string,1:list<mixed>}

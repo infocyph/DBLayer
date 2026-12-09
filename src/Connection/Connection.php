@@ -23,8 +23,6 @@ use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Exceptions\SecurityException;
-use Infocyph\DBLayer\Query\Core\CompiledQuery;
-use Infocyph\DBLayer\Query\Core\DriverResult;
 use Infocyph\DBLayer\Query\Core\QueryType;
 use Infocyph\DBLayer\Query\Core\SqlOrigin;
 use Infocyph\DBLayer\Query\Executor;
@@ -1018,85 +1016,6 @@ final class Connection
     }
 
     /**
-     * Run a compiled query (new pipeline: QueryPayload → CompiledQuery → DriverResult).
-     *
-     * Compiled queries use QueryType-aware typed execution so read/write routing
-     * does not rely on SQL string reclassification. This still preserves the
-     * centralized execution path for security checks, retry policy, lifecycle
-     * events, telemetry/performance tracking, and pretend mode behavior.
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
-     * @throws \Infocyph\Runwire\Exception\CancelledException
-     * @throws \LogicException
-     * @throws \Throwable
-     */
-    public function runCompiled(CompiledQuery $query): DriverResult
-    {
-        $binding = $this->runwireOperationBinding();
-        if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): DriverResult => $this->runCompiled($query));
-        }
-
-        $type = $query->type;
-
-        if ($type === QueryType::SELECT) {
-            $rows = $this->fetchAllFromKnownTypeStatement(
-                $query->sql,
-                $query->bindings,
-                QueryType::SELECT,
-                $query->origin,
-            );
-
-            return new DriverResult(array_values($rows), count($rows));
-        }
-
-        if ($type === QueryType::INSERT) {
-            $statement = $this->executeKnownType(
-                $query->sql,
-                $query->bindings,
-                QueryType::INSERT,
-                $query->origin,
-            );
-            $rowCount = $statement->rowCount();
-            $rows = null;
-
-            if ($statement->columnCount() > 0) {
-                /** @var list<array<string,mixed>> $returned */
-                $returned = array_values($this->fetchAllRows($statement, $this->fetchMode));
-                $rows = $returned;
-            }
-
-            return new DriverResult($rows, $rowCount);
-        }
-
-        if ($type === QueryType::UPDATE) {
-            $rowCount = $this->executeKnownType(
-                $query->sql,
-                $query->bindings,
-                QueryType::UPDATE,
-                $query->origin,
-            )->rowCount();
-
-            return new DriverResult(null, $rowCount);
-        }
-
-        if ($type === QueryType::DELETE) {
-            $rowCount = $this->executeKnownType(
-                $query->sql,
-                $query->bindings,
-                QueryType::DELETE,
-                $query->origin,
-            )->rowCount();
-
-            return new DriverResult(null, $rowCount);
-        }
-
-        $this->executeKnownType($query->sql, $query->bindings, $type, $query->origin);
-
-        return new DriverResult(null, 0);
-    }
-
-    /**
      * @return positive-int
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
@@ -1675,6 +1594,7 @@ final class Connection
      * @template TResult
      * @param array<int|string,mixed> $bindings
      * @param callable(PDO):TResult $operation
+     * @param list<string> $claimCacheTags
      * @return TResult
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Throwable
@@ -1684,6 +1604,8 @@ final class Connection
         array $bindings,
         bool $isWrite,
         callable $operation,
+        bool $atomicClaim = false,
+        array $claimCacheTags = [],
     ): mixed {
         if (
             $isWrite
@@ -1711,6 +1633,8 @@ final class Connection
                 $operation,
                 $start,
                 $attempts,
+                $atomicClaim,
+                $claimCacheTags,
             );
             $success = true;
 
@@ -1760,20 +1684,34 @@ final class Connection
 
     /**
      * @param array<int|string,mixed> $bindings
+     * @param list<string> $claimCacheTags
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
+     * @throws \Throwable
      */
-    private function markExecutionSuccess(float $start, bool $isWrite, string $sql, array $bindings): void
+    private function markExecutionSuccess(float $start, bool $isWrite, string $sql, array $bindings, array $claimCacheTags, ?bool $claimInserted): void
     {
-        $this->recordQuery($isWrite);
+        try {
+            $this->recordQuery($isWrite);
+            if ($claimInserted === true && $claimCacheTags !== []) {
+                $this->invalidateQueryCacheTagsAfterCommit($claimCacheTags);
+            }
 
-        // A synchronous PDO mutation that returned successfully has already
-        // completed. Reporting a cooperative elapsed-time timeout here would
-        // invite callers to retry a mutation that may have committed.
-        if (!$isWrite && $this->queryBudgetActive) {
-            $this->assertWithinQueryBudget($start);
+            // A completed synchronous write must not become an elapsed timeout.
+            if (!$isWrite && $this->queryBudgetActive) {
+                $this->assertWithinQueryBudget($start);
+            }
+
+            $this->recordPretend($sql, $bindings);
+        } catch (Throwable $failure) {
+            if ($claimInserted === null) {
+                throw $failure;
+            }
+
+            // Never confuse an observer failure with native execution.
+            throw ConnectionException::atomicClaimPostExecutionFailed($claimInserted);
         }
-
-        $this->recordPretend($sql, $bindings);
     }
 
     /**
@@ -1790,12 +1728,17 @@ final class Connection
         array $bindings,
         PDO $pdo,
         bool $isWrite,
+        bool $atomicClaim,
     ): PDO {
-        if (!$this->shouldRetryQuery($exception, $attempt, $sql, $bindings, $isWrite)) {
+        if ($atomicClaim || !$this->shouldRetryQuery($exception, $attempt, $sql, $bindings, $isWrite)) {
             $this->stats['errors']++;
             $this->recordPretend($sql, $bindings);
 
-            throw ConnectionException::queryFailed($sql, $exception->getMessage());
+            throw ConnectionException::queryFailed(
+                $sql,
+                $atomicClaim ? 'Native atomic claim failed' : $exception->getMessage(),
+                $exception,
+            );
         }
 
         if (!$this->isConnectionError($exception)) {

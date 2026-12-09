@@ -13,6 +13,7 @@ use Infocyph\DBLayer\Pagination\LengthAwarePaginator;
 use Infocyph\DBLayer\Pagination\SimplePaginator;
 use Infocyph\DBLayer\Query\Concerns\RepositoryInternals;
 use Infocyph\DBLayer\Repository\Casts\AttributeCast;
+use Infocyph\DBLayer\Support\ArrayNormalizer;
 use InvalidArgumentException;
 
 /**
@@ -615,8 +616,7 @@ abstract class Repository
         }
 
         $key = $this->normalizeColumnName($this->primaryKey(), 'id');
-        $requestedIds = $this->toList($ids);
-        $uniqueIds = $this->uniqueFindManyIds($requestedIds);
+        $uniqueIds = $this->uniqueFindManyIds($ids);
         $rows = [];
 
         foreach (array_chunk($uniqueIds, $this->findManyBatchSize()) as $batch) {
@@ -631,7 +631,7 @@ abstract class Repository
 
         $rows = $this->applyReadCastsToRows($rows);
         $rows = $this->canOrderFindManyRows($columns, $key)
-            ? $this->orderFindManyRows($rows, $requestedIds, $key)
+            ? $this->orderFindManyRows($rows, $ids, $key)
             : $rows;
 
         return $this->results->process($rows);
@@ -681,7 +681,7 @@ abstract class Repository
             return null;
         }
 
-        return $this->mapRowIntoClass($className, $row);
+        return $this->mapRowIntoClass($this->resolveDtoReflection($className), $className, $row);
     }
 
     /**
@@ -901,11 +901,11 @@ abstract class Repository
         return new Collection(array_map(
             static function (mixed $row) use ($mapper): mixed {
                 if (is_array($row)) {
-                    return $mapper(self::normalizeAttributeArray($row));
+                    return $mapper(ArrayNormalizer::stringKeyArray($row));
                 }
 
                 if (is_object($row)) {
-                    return $mapper(self::normalizeAttributeArray(get_object_vars($row)));
+                    return $mapper(ArrayNormalizer::stringKeyArray(get_object_vars($row)));
                 }
 
                 return $mapper([]);
@@ -930,13 +930,15 @@ abstract class Repository
     public function mapInto(string $className, ?callable $scope = null, array $columns = ['*']): Collection
     {
         $mapped = [];
+        $reflection = null;
 
         foreach ($this->get($scope, $columns) as $row) {
             if (!is_array($row)) {
                 continue;
             }
 
-            $mapped[] = $this->mapRowIntoClass($className, self::normalizeAttributeArray($row));
+            $reflection ??= $this->resolveDtoReflection($className);
+            $mapped[] = $this->mapRowIntoClass($reflection, $className, ArrayNormalizer::stringKeyArray($row));
         }
 
         return new Collection($mapped);
@@ -1450,7 +1452,7 @@ abstract class Repository
                 continue;
             }
 
-            $normalized = self::normalizeAttributeArray($row);
+            $normalized = ArrayNormalizer::stringKeyArray($row);
             yield $this->applyReadCastsToRow($normalized) ?? $normalized;
         }
     }
@@ -1505,7 +1507,7 @@ abstract class Repository
             $value = $row[$key] ?? null;
 
             if (is_int($value) || is_string($value)) {
-                $indexed[$this->typedCacheKey($value)] = $row;
+                $indexed[get_debug_type($value) . ':' . $value] = $row;
             }
         }
 
@@ -1516,7 +1518,7 @@ abstract class Repository
                 continue;
             }
 
-            $row = $indexed[$this->typedCacheKey($id)] ?? $this->findDatabaseEquivalentRow($rows, $id, $key);
+            $row = $indexed[get_debug_type($id) . ':' . $id] ?? $this->findDatabaseEquivalentRow($rows, $id, $key);
             if ($row !== null) {
                 $ordered[] = $row;
             }

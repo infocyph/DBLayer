@@ -252,3 +252,46 @@ it('checks the size of the complete cursor including its signature', function ()
     expect(fn() => CursorCodec::encode($orders, [str_repeat('a', 6_200)], 'next', $fingerprint))
         ->toThrow(QueryException::class, 'exceeds the maximum size');
 });
+
+it('rejects unrepresentable pagination windows before executing a query', function (): void {
+    $fixture = setupKeysetFixture('sqlite');
+    $query = DB::table($fixture['table'], $fixture['connection']);
+    expect(fn() => $query->forPage(PHP_INT_MAX, 2))->toThrow(QueryException::class)
+        ->and(fn() => $query->paginate(2, PHP_INT_MAX))->toThrow(QueryException::class)
+        ->and(fn() => $query->simplePaginate(2, PHP_INT_MAX))->toThrow(QueryException::class)
+        ->and(fn() => $query->simplePaginate(PHP_INT_MAX))->toThrow(QueryException::class)
+        ->and(fn() => $query->cursorPaginate(PHP_INT_MAX))->toThrow(QueryException::class);
+});
+
+it('computes large paginator totals without floating point rounding', function (): void {
+    $paginator = new \Infocyph\DBLayer\Pagination\LengthAwarePaginator([], PHP_INT_MAX, 1);
+    expect($paginator->lastPage())->toBe(PHP_INT_MAX);
+    $paginator = new \Infocyph\DBLayer\Pagination\LengthAwarePaginator([], PHP_INT_MAX, 2);
+    expect($paginator->lastPage())->toBe(intdiv(PHP_INT_MAX, 2) + 1);
+    $first = new \Infocyph\DBLayer\Pagination\SimplePaginator([1], 2, PHP_INT_MAX);
+    expect(fn() => $first->firstItem())->toThrow(OverflowException::class);
+    $last = new \Infocyph\DBLayer\Pagination\SimplePaginator([1, 2], 1, PHP_INT_MAX);
+    expect($last->firstItem())->toBe(PHP_INT_MAX)
+        ->and(fn() => $last->lastItem())->toThrow(OverflowException::class);
+});
+
+it('preserves offset paginator metadata and serialized shape through the shared implementation', function (): void {
+    $items = [['id' => 3], ['id' => 4]];
+    $lengthAware = new \Infocyph\DBLayer\Pagination\LengthAwarePaginator($items, 5, 2, 2);
+    $simple = new \Infocyph\DBLayer\Pagination\SimplePaginator($items, 2, 2, true);
+    $meta = [
+        'current_page' => 2,
+        'per_page' => 2,
+        'total' => 5,
+        'last_page' => 3,
+        'from' => 3,
+        'to' => 4,
+        'count' => 2,
+        'has_more' => true,
+    ];
+    expect($lengthAware->toArray())->toBe(['data' => $items, 'meta' => $meta])
+        ->and($lengthAware->jsonSerialize())->toBe($lengthAware->toArray());
+    $meta['total'] = $meta['last_page'] = null;
+    expect($simple->toArray())->toBe(['data' => $items, 'meta' => $meta])
+        ->and($simple->jsonSerialize())->toBe($simple->toArray());
+});

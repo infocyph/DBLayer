@@ -165,8 +165,8 @@ final readonly class QueryPayload
         $this->insertRows = self::normalizeInsertRows($insertRows);
         $this->updateValues = self::normalizeStringKeyMap($updateValues);
         $this->ctes = self::normalizeCtes($ctes);
-        $this->uniqueBy = self::normalizeStringList($uniqueBy);
-        $this->upsertUpdate = self::normalizeStringList($upsertUpdate);
+        $this->uniqueBy = array_map(self::validatedIdentifier(...), self::normalizeStringList($uniqueBy));
+        $this->upsertUpdate = array_map(self::validatedIdentifier(...), self::normalizeStringList($upsertUpdate));
         $this->returning = self::normalizeStringList($returning);
 
         if ($tableAlias !== null && trim($tableAlias) === '') {
@@ -177,7 +177,7 @@ final readonly class QueryPayload
             throw new LogicException('QueryPayload structured source requires tableAlias.');
         }
 
-        if (!in_array($insertMode, ['insert', 'ignore', 'upsert'], true)) {
+        if (!in_array($insertMode, ['insert', 'ignore', 'upsert', 'claim'], true)) {
             throw new LogicException("Unsupported QueryPayload insert mode [{$insertMode}].");
         }
 
@@ -204,6 +204,7 @@ final readonly class QueryPayload
 
     /**
      * Return a plain qualified identifier, never an executable SQL expression.
+     * Only ASCII identifier characters and component separators survive this boundary.
      *
      * @internal
      * @throws LogicException

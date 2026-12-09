@@ -446,3 +446,44 @@ it('reuses normalized replica descriptors and recomputes derived settings on imm
         ->and($config->hasReadConfig())->toBeTrue()
         ->and($config->statementCacheSize())->toBe(24);
 });
+
+it('marks direct signing keys and credential-bearing configuration entry points sensitive', function (): void {
+    $boundaries = [
+        [\Infocyph\DBLayer\Pagination\CursorCodec::class, 'encode', 4],
+        [\Infocyph\DBLayer\Pagination\CursorCodec::class, 'decode', 3],
+        [\Infocyph\DBLayer\Security\Security::class, 'validateToken', 0],
+        [\Infocyph\DBLayer\Security\Security::class, 'validateToken', 1],
+        [ConnectionConfig::class, '__construct', 0],
+        [ConnectionConfig::class, 'fromArray', 0],
+        [ConnectionConfig::class, 'with', 1],
+        [\Infocyph\DBLayer\DB::class, 'addConnection', 0],
+    ];
+    foreach ($boundaries as [$class, $method, $position]) {
+        $parameters = (new ReflectionMethod($class, $method))->getParameters();
+        expect($parameters[$position]->getAttributes(SensitiveParameter::class))->toHaveCount(1);
+    }
+});
+
+it('compares generated security tokens without accepting a mismatched token', function (): void {
+    $token = \Infocyph\DBLayer\Security\Security::generateToken();
+    expect(\Infocyph\DBLayer\Security\Security::validateToken($token, $token))->toBeTrue()
+        ->and(\Infocyph\DBLayer\Security\Security::validateToken($token . '0', $token))->toBeFalse();
+});
+
+it('redacts credential-bearing driver configuration and sensitive digest arguments in stack frames', function (): void {
+    foreach ([
+        MySQLDriver::class,
+        \Infocyph\DBLayer\Driver\MariaDB\MariaDBDriver::class,
+        PostgreSQLDriver::class,
+        SQLServerDriver::class,
+        SQLiteDriver::class,
+    ] as $driver) {
+        foreach (['createPdo', 'mergeDefaults', 'validateConfig', 'buildDsn'] as $method) {
+            $parameter = (new ReflectionMethod($driver, $method))->getParameters()[0];
+            expect($parameter->getAttributes(SensitiveParameter::class))->toHaveCount(1);
+        }
+    }
+    $parameter = (new ReflectionMethod(\Infocyph\DBLayer\Security\Security::class, 'hashSensitiveData'))->getParameters()[0];
+    expect($parameter->getAttributes(SensitiveParameter::class))->toHaveCount(1)
+        ->and(\Infocyph\DBLayer\Security\Security::hashSensitiveData('fixture', 'sha3-256'))->toBe(hash('sha3-256', 'fixture'));
+});

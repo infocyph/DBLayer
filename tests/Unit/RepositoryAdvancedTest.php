@@ -555,3 +555,43 @@ it('supports soft deletes, optimistic locking, casts, and lifecycle hooks', func
     expect($repository->forceDeleteById($id))->toBe(1);
     expect($repository->withTrashed()->find($id))->toBeNull();
 })->with('dblayer_drivers');
+
+it('preserves exact string keys and repeated requested order in repository findMany', function (): void {
+    setupRepositoryFixture('sqlite');
+    $table = dblayerTable('repository_string_keys');
+    DB::statement(sprintf('create table %s (id text primary key, value text)', $table));
+    DB::table($table)->insert([
+        ['id' => '1', 'value' => 'one'],
+        ['id' => '01', 'value' => 'leading-zero'],
+        ['id' => '1:2', 'value' => 'colon'],
+    ]);
+
+    $rows = DB::repository($table)->findMany(['01', '1:2', '1', '01'])->toArray();
+    expect(array_column($rows, 'value'))->toBe(['leading-zero', 'colon', 'one', 'leading-zero']);
+});
+
+it('keeps DTO mapping validation lazy for empty result sets', function (): void {
+    $table = setupRepositoryFixture('sqlite');
+    $repository = DB::repository($table);
+    expect($repository->mapInto(RepositoryAbstractDto::class)->count())->toBe(0);
+});
+
+it('distinguishes valid JSON null from malformed JSON in legacy repository casts', function (): void {
+    setupRepositoryFixture('sqlite');
+    $table = dblayerTable('repository_json_null_cast');
+    DB::statement(sprintf('create table %s (id integer primary key, payload text)', $table));
+    DB::table($table)->insert([
+        ['id' => 1, 'payload' => 'null'],
+        ['id' => 2, 'payload' => 'false'],
+        ['id' => 3, 'payload' => 'not-json'],
+        ['id' => 4, 'payload' => '[]'],
+    ]);
+    $repository = DB::repository($table)->setCasts(['payload' => 'json']);
+    $row = $repository->find(1);
+    \PHPUnit\Framework\Assert::assertIsArray($row);
+    expect(array_key_exists('payload', $row))->toBeTrue()
+        ->and($row['payload'])->toBeNull()
+        ->and($repository->find(2)['payload'] ?? null)->toBeFalse()
+        ->and($repository->find(3)['payload'] ?? null)->toBe('not-json')
+        ->and($repository->find(4)['payload'] ?? null)->toBe([]);
+});

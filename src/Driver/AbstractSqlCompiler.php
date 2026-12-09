@@ -64,6 +64,15 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         $this->tablePrefix = TablePrefixMapper::validatedPrefix($prefix);
     }
 
+    /**
+     * @param list<string> $uniqueBy
+     * @throws \LogicException
+     */
+    protected function compileClaim(string $insertSql, array $uniqueBy): string
+    {
+        throw new LogicException('Atomic claims are not supported by this SQL compiler.');
+    }
+
     protected function compileCtePrefix(bool $recursive): string
     {
         return $recursive ? 'WITH RECURSIVE' : 'WITH';
@@ -158,6 +167,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             fn(string $identifier): string => $this->wrapIdentifier($identifier),
         );
         $sql = match ($payload->insertMode) {
+            'claim' => $this->compileClaim($sql, MutationCompiler::claimTarget($payload)),
             'insert' => $sql,
             'ignore' => $this->compileInsertIgnore($sql),
             'upsert' => $this->compileUpsert($sql, $payload->uniqueBy, $payload->upsertUpdate),
@@ -205,11 +215,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         }
         $segments = [];
         foreach ($payload->orders as $order) {
-            $direction = strtoupper($order['direction']);
-            if ($direction !== 'ASC' && $direction !== 'DESC') {
-                $direction = 'ASC';
-            }
-            $segments[] = sprintf('%s %s', $this->wrapColumnIdentifier($order['column']), $direction);
+            $segments[] = sprintf('%s %s', $this->wrapColumnIdentifier($order['column']), strtoupper($order['direction']));
         }
 
         return 'ORDER BY ' . implode(', ', $segments);
@@ -385,7 +391,18 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             QueryType::DELETE => [$this->compileDelete($payload), $payload->bindings], QueryType::TRUNCATE => [$this->compileTruncate($payload), []],
         };
 
-        return new CompiledQuery($sql, $bindings, $payload->type, SqlOrigin::BUILDER, $payload->containsRawFragments);
+        $claimTable = $payload->type === QueryType::INSERT && $payload->insertMode === 'claim' ? $this->requireTable($payload) : null;
+
+        return new CompiledQuery(
+            $sql,
+            $bindings,
+            $payload->type,
+            SqlOrigin::BUILDER,
+            $payload->containsRawFragments,
+            claimTable: $claimTable,
+            claimPhysicalTable: $claimTable !== null ? TablePrefixMapper::physicalTable($claimTable, $this->tablePrefix) : null,
+            claimTarget: $claimTable !== null ? array_intersect_key($payload->insertRows[0], array_fill_keys($payload->uniqueBy, true)) : [],
+        );
     }
 
     private function compileSelectColumn(string|Expression|WindowExpression $column): string

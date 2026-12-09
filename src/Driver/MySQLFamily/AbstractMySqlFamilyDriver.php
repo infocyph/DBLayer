@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Driver\MySQLFamily;
 
 use Infocyph\DBLayer\Driver\AbstractPdoDriver;
+use Infocyph\DBLayer\Query\Core\QueryPayload;
 use PDO;
 use Pdo\Mysql;
 use PDOException;
@@ -43,12 +44,49 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
     }
 
     /**
+     * Strict INSERT can identify the requested conflict only if it is the
+     * sole unique key on a visible, trigger-free InnoDB base table.
+     *
+     * @param list<string> $target
+     * @throws \LogicException
+     */
+    public function isStrictClaimTableEligible(PDO $pdo, string $physicalTable, array $target): bool
+    {
+        $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
+        if (count($parts) > 2 || $target === []) {
+            return false;
+        }
+
+        // Unlike INFORMATION_SCHEMA, SHOW CREATE resolves session temporary tables.
+        $quoted = implode('.', array_map(static fn(string $part): string => '`' . $part . '`', $parts));
+        $statement = $pdo->query('SHOW CREATE TABLE ' . $quoted);
+        if ($statement === false) {
+            return false;
+        }
+
+        try {
+            $row = $statement->fetch(PDO::FETCH_NUM);
+            if (!is_array($row) || !is_string($row[1] ?? null) || !str_starts_with($row[1], 'CREATE TABLE ')) {
+                return false;
+            }
+        } finally {
+            $statement->closeCursor();
+        }
+
+        $schema = count($parts) === 2 ? $parts[0] : null;
+        $table = $parts[count($parts) - 1];
+        $rows = $this->strictClaimIndexRows($pdo, $schema, $table);
+
+        return self::matchesSoleUniqueTarget($rows, $target);
+    }
+
+    /**
      * @param array<string,mixed> $config
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     #[\Override]
-    public function validateConfig(array $config): void
+    public function validateConfig(#[\SensitiveParameter] array $config): void
     {
         parent::validateConfig($config);
 
@@ -71,7 +109,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
      * @param array<string,mixed> $config
      */
     #[\Override]
-    protected function buildDsn(array $config, bool $readOnly): string
+    protected function buildDsn(#[\SensitiveParameter] array $config, bool $readOnly): string
     {
         unset($readOnly);
 
@@ -101,7 +139,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
      * @return array<int,mixed>
      */
     #[\Override]
-    protected function defaultPdoOptions(array $config): array
+    protected function defaultPdoOptions(#[\SensitiveParameter] array $config): array
     {
         $options = parent::defaultPdoOptions($config);
         if (!class_exists(Mysql::class)) {
@@ -138,14 +176,14 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
 
     /** @param array<string,mixed> $config */
     #[\Override]
-    protected function hasRequiredTlsConfiguration(array $config): bool
+    protected function hasRequiredTlsConfiguration(#[\SensitiveParameter] array $config): bool
     {
         return $this->hasTlsConfiguration($config);
     }
 
     /** @param array<string,mixed> $config */
     #[\Override]
-    protected function isTlsEnforcedForConfig(array $config): bool
+    protected function isTlsEnforcedForConfig(#[\SensitiveParameter] array $config): bool
     {
         if (!empty($config['unix_socket'])) {
             return false;
@@ -154,8 +192,34 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         return $this->isTlsRequired($config);
     }
 
+    /**
+     * @param array<array-key,mixed> $rows
+     * @param list<string> $target
+     */
+    private static function matchesSoleUniqueTarget(array $rows, array $target): bool
+    {
+        if (count($rows) !== count($target)) {
+            return false;
+        }
+
+        $index = null;
+        $columns = [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || !is_string($row[0] ?? null) || !is_string($row[1] ?? null) || ($row[2] ?? null) !== null) {
+                return false;
+            }
+            $index ??= $row[0];
+            if ($index !== $row[0]) {
+                return false;
+            }
+            $columns[] = $row[1];
+        }
+
+        return count(array_unique($columns)) === count($target) && array_diff($target, $columns) === [];
+    }
+
     /** @param array<string,mixed> $config */
-    private function hasTlsConfiguration(array $config): bool
+    private function hasTlsConfiguration(#[\SensitiveParameter] array $config): bool
     {
         foreach (['ssl_ca', 'ssl_cert', 'ssl_key'] as $key) {
             $value = $config[$key] ?? null;
@@ -167,7 +231,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         return $this->optionsContainSslFlag($config['options'] ?? null);
     }
 
-    private function optionsContainSslFlag(mixed $options): bool
+    private function optionsContainSslFlag(#[\SensitiveParameter] mixed $options): bool
     {
         if (!is_array($options) || !class_exists(Mysql::class)) {
             return false;
@@ -194,7 +258,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
      * @param array<string,mixed> $config
      * @return array<int,mixed>
      */
-    private function sslPdoOptions(array $config): array
+    private function sslPdoOptions(#[\SensitiveParameter] array $config): array
     {
         $options = [];
         $attributes = [
@@ -216,5 +280,46 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         }
 
         return $options;
+    }
+
+    /**
+     * @return array<array-key,mixed>
+     * @throws \LogicException
+     */
+    private function strictClaimIndexRows(PDO $pdo, ?string $schema, string $table): array
+    {
+        // MySQL hides trigger metadata without TRIGGER privilege. Require a
+        // directly visible schema/table grant rather than assume an empty list
+        // proves no trigger. Role-only/global grants are not inferred.
+        $sql = "SELECT s.INDEX_NAME, s.COLUMN_NAME, s.SUB_PART
+            FROM information_schema.TABLES t
+            JOIN information_schema.STATISTICS s ON BINARY s.TABLE_SCHEMA = BINARY t.TABLE_SCHEMA AND BINARY s.TABLE_NAME = BINARY t.TABLE_NAME
+            WHERE BINARY t.TABLE_SCHEMA = BINARY COALESCE(?, DATABASE()) AND BINARY t.TABLE_NAME = BINARY ?
+            AND t.TABLE_TYPE = 'BASE TABLE' AND t.ENGINE = 'InnoDB' AND s.NON_UNIQUE = 0
+            AND (FIND_IN_SET('STRICT_TRANS_TABLES', @@SESSION.sql_mode) OR FIND_IN_SET('STRICT_ALL_TABLES', @@SESSION.sql_mode))
+            AND @@SESSION.unique_checks = 1 AND @@SESSION.foreign_key_checks = 1
+            AND CURRENT_USER() REGEXP '^[A-Za-z0-9_.-]+@[A-Za-z0-9_.:%-]+$'
+            AND (
+                EXISTS (SELECT 1 FROM information_schema.SCHEMA_PRIVILEGES g
+                    WHERE BINARY g.TABLE_SCHEMA = BINARY t.TABLE_SCHEMA AND g.PRIVILEGE_TYPE = 'TRIGGER'
+                    AND BINARY g.GRANTEE = BINARY CONCAT(CHAR(39), SUBSTRING_INDEX(CURRENT_USER(), '@', 1), CHAR(39), '@', CHAR(39), SUBSTRING_INDEX(CURRENT_USER(), '@', -1), CHAR(39)))
+                OR EXISTS (SELECT 1 FROM information_schema.TABLE_PRIVILEGES g
+                    WHERE BINARY g.TABLE_SCHEMA = BINARY t.TABLE_SCHEMA AND BINARY g.TABLE_NAME = BINARY t.TABLE_NAME AND g.PRIVILEGE_TYPE = 'TRIGGER'
+                    AND BINARY g.GRANTEE = BINARY CONCAT(CHAR(39), SUBSTRING_INDEX(CURRENT_USER(), '@', 1), CHAR(39), '@', CHAR(39), SUBSTRING_INDEX(CURRENT_USER(), '@', -1), CHAR(39)))
+            )
+            AND NOT EXISTS (SELECT 1 FROM information_schema.TRIGGERS x WHERE BINARY x.EVENT_OBJECT_SCHEMA = BINARY t.TABLE_SCHEMA AND BINARY x.EVENT_OBJECT_TABLE = BINARY t.TABLE_NAME)";
+        if ($this->getName() === 'mariadb') {
+            $sql .= ' AND @@SESSION.check_constraint_checks = 1';
+        }
+        $statement = $pdo->prepare($sql);
+        if ($statement === false) {
+            return [];
+        }
+
+        try {
+            return $statement->execute([$schema, $table]) ? $statement->fetchAll(PDO::FETCH_NUM) : [];
+        } finally {
+            $statement->closeCursor();
+        }
     }
 }

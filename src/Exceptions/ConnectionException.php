@@ -5,12 +5,19 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Exceptions;
 
 use Infocyph\DBLayer\Support\SqlFingerprint;
+use PDOException;
 
 /**
  * Errors related to establishing or maintaining database connections.
  */
 final class ConnectionException extends DBException
 {
+    public static function atomicClaimPostExecutionFailed(bool $inserted): self
+    {
+        return new self('Native atomic claim outcome is known, but post-execution processing failed. Inspect the outcome and transaction state before recovery.')
+            ->withAtomicClaimOutcome($inserted);
+    }
+
     public static function authenticationFailed(string $username, string $reason = ''): self
     {
         $message = "Authentication failed for user [{$username}]";
@@ -120,14 +127,14 @@ final class ConnectionException extends DBException
     /**
      * Query-level failure wrapper (used by Connection::execute()).
      */
-    public static function queryFailed(string $sql, string $error): self
+    public static function queryFailed(string $sql, string $error, ?PDOException $failure = null): self
     {
         $statement = SqlFingerprint::statement($sql);
         $fingerprint = SqlFingerprint::hash($sql);
 
         return new self(
             "Database query failed: {$error}. Statement: {$statement}. Fingerprint: {$fingerprint}.",
-        );
+        )->withNativeFailure($failure);
     }
 
     public static function queryTimeout(float $seconds): self

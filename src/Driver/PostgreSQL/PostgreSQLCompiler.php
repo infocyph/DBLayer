@@ -13,6 +13,13 @@ use Infocyph\DBLayer\Driver\AbstractSqlCompiler;
  */
 final class PostgreSQLCompiler extends AbstractSqlCompiler
 {
+    /** @param list<string> $uniqueBy */
+    #[\Override]
+    protected function compileClaim(string $insertSql, array $uniqueBy): string
+    {
+        return $this->compileUpsert($insertSql, $uniqueBy, []);
+    }
+
     #[\Override]
     protected function compileLock(string $lock): string
     {

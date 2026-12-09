@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Infocyph\DBLayer\Connection\Connection;
+use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use PHPUnit\Framework\Assert;
@@ -211,3 +212,111 @@ it('allows concurrent SQLite readers with the default deferred transaction mode'
         }
     }
 });
+
+it('does not misclassify atomic write contention and permits claims after commit or rollback', function (string $driver): void {
+    $file = null;
+    $config = dblayerRequireDriver($driver);
+    if ($driver === 'sqlite') {
+        $file = tempnam(sys_get_temp_dir(), 'dblayer-claim-lock-');
+        Assert::assertIsString($file);
+        $config = ['driver' => 'sqlite', 'database' => $file, 'options' => [PDO::ATTR_TIMEOUT => 1]];
+    }
+    DB::addConnection($config, 'claim_owner');
+    DB::addConnection($config, 'claim_contender');
+    $owner = DB::connection('claim_owner');
+    $contender = DB::connection('claim_contender');
+    $table = dblayerTable('claim_contention');
+    $owner->statement(sprintf('create table %s (id integer primary key, value integer not null)', $table));
+
+    try {
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            $owner->statement("set session sql_mode = 'STRICT_TRANS_TABLES'");
+            $contender->statement("set session sql_mode = 'STRICT_TRANS_TABLES'");
+            $contender->statement('set innodb_lock_wait_timeout = 1');
+        } elseif ($driver === 'mssql') {
+            $contender->unprepared('set lock_timeout 250');
+        } elseif ($driver === 'pgsql') {
+            $contender->statement("set lock_timeout = '250ms'");
+        }
+        foreach ([true, false] as $commit) {
+            $id = $commit ? 1 : 2;
+            $owner->beginTransaction();
+            expect($owner->table($table)->insertIfAbsent(['id' => $id, 'value' => 10], ['id']))->toBeTrue();
+            expect(fn(): bool => $contender->table($table)->insertIfAbsent(['id' => $id, 'value' => 20], ['id']))
+                ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+            expect($owner->transactionLevel())->toBe(1)->and($contender->transactionLevel())->toBe(0);
+            if ($commit) {
+                $owner->commit();
+            } else {
+                $owner->rollbackTransaction();
+            }
+            expect($contender->table($table)->insertIfAbsent(['id' => $id, 'value' => 20], ['id']))->toBe(!$commit);
+        }
+        expect($contender->table($table)->orderBy('id')->pluck('value'))->toBe([10, 20]);
+    } finally {
+        if ($owner->transactionLevel() > 0) {
+            $owner->rollbackTransaction();
+        }
+        $owner->statement(sprintf('drop table if exists %s', $table));
+        $owner->disconnect();
+        $contender->disconnect();
+        if ($file !== null && is_file($file)) {
+            unlink($file);
+        }
+    }
+})->with('dblayer_drivers');
+
+it('elects exactly one atomic claim winner across initialized independent processes', function (string $driver): void {
+    $directory = sys_get_temp_dir() . '/dblayer-claim-process-' . bin2hex(random_bytes(6));
+    mkdir($directory, 0700);
+    $config = $driver === 'sqlite'
+        ? ['driver' => 'sqlite', 'database' => $directory . '/claims.sqlite', 'options' => [PDO::ATTR_TIMEOUT => 10]]
+        : dblayerRequireDriver($driver);
+    $table = 'dblayer_process_claim';
+    $connection = new Connection(ConnectionConfig::fromArray($config), 'claim-process');
+    $connection->statement(sprintf('create table %s (id integer primary key, value integer not null)', $table));
+    $connection->disconnect();
+    $barrier = new ReleaseHostStartBarrier($directory, 3, 10.0);
+    $pids = [];
+
+    try {
+        Assert::assertNotFalse(file_put_contents($directory . '/config.json', json_encode($config, JSON_THROW_ON_ERROR)));
+        chmod($directory . '/config.json', 0600);
+        for ($worker = 0; $worker < 3; $worker++) {
+            $pid = pcntl_fork();
+            if ($pid === -1) {
+                throw new RuntimeException('Unable to fork atomic claim worker.');
+            }
+            if ($pid === 0) {
+                if (!chdir($directory)) {
+                    ReleaseHostResources::exitForkedWorker(1);
+                }
+                pcntl_exec(PHP_BINARY, [__DIR__ . '/../Fixtures/atomic-claim-worker.php', (string) $worker]);
+                ReleaseHostResources::exitForkedWorker(1);
+            }
+            $pids[] = $pid;
+        }
+        $resources = ReleaseHostResources::waitForWorkers($pids, $barrier->releaseIfReady(...));
+        $pids = [];
+        $errors = glob($directory . '/error-*');
+        Assert::assertSame(0, $resources['worker_process_failures'], implode("\n", array_map(static fn(string $path): string => (string) file_get_contents($path), $errors === false ? [] : $errors)));
+        $winners = [];
+        for ($worker = 0; $worker < 3; $worker++) {
+            $result = dblayerReadReleaseEvidence($directory . '/result-' . $worker);
+            Assert::assertIsBool($result['claimed']);
+            if ($result['claimed']) {
+                $winners[] = $worker + 1;
+            }
+        }
+        expect($winners)->toHaveCount(1)
+            ->and($connection->table($table)->count())->toBe(1)
+            ->and($connection->table($table)->pluck('value'))->toBe($winners);
+    } finally {
+        if ($pids !== []) {
+            ReleaseHostResources::waitForWorkers($pids, $barrier->releaseIfReady(...));
+        }
+        $connection->statement(sprintf('drop table if exists %s', $table));
+        $connection->disconnect();
+        dblayerRemoveTestPath($directory);
+    }
+})->with('dblayer_drivers');

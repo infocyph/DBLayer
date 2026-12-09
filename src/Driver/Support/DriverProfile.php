@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Driver\Support;
 
 use Infocyph\DBLayer\Exceptions\ConnectionException;
+use Infocyph\DBLayer\Exceptions\DBException;
+use Infocyph\DBLayer\Query\Core\QueryPayload;
+use PDO;
 use PDOException;
 use Throwable;
 
@@ -76,6 +79,58 @@ final class DriverProfile
         return strtolower($driver) === 'mssql' ? 'SAVE TRANSACTION ' . $savepoint : 'SAVEPOINT ' . $savepoint;
     }
 
+    /**
+     * Inspect the actual write-handle catalog. Schema migrations must be quiescent
+     * during claims; these checks are not a concurrent-DDL synchronization protocol.
+     * @throws \LogicException
+     */
+    public static function isNativeClaimTableEligible(PDO $pdo, string $driver, string $physicalTable): bool
+    {
+        $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
+        if (count($parts) > 2) {
+            return false;
+        }
+
+        [$sql, $bindings] = match ($driver) {
+            'pgsql' => [
+                "SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = pg_catalog.to_regclass(?) AND c.relkind = 'r' AND NOT c.relhasrules
+                AND pg_catalog.current_setting('session_replication_role') <> 'replica'
+                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND (NOT t.tgisinternal OR t.tgenabled NOT IN ('O', 'A')))",
+                [implode('.', array_map(static fn(string $part): string => '"' . $part . '"', $parts))],
+            ],
+            'sqlite' => self::sqliteClaimEligibilityQuery($parts),
+            default => ['', []],
+        };
+        if ($sql === '') {
+            return false;
+        }
+
+        $statement = $pdo->prepare($sql);
+        if ($statement === false) {
+            return false;
+        }
+
+        try {
+            return $statement->execute($bindings) && in_array($statement->fetchColumn(), [1, '1'], true);
+        } finally {
+            $statement->closeCursor();
+        }
+    }
+
+    /**
+     * Whether structured metadata proves a unique violation, not its target identity.
+     */
+    public static function isNativeUniqueViolation(string $driver, ?string $state, ?int $code): bool
+    {
+        return match ($driver) {
+            'pgsql' => $state === '23505',
+            'mysql', 'mariadb' => $state === '23000' && $code === 1062,
+            'sqlite' => $state === '23000' && in_array($code, [1555, 2067, 2579], true),
+            'mssql' => $state === '23000' && in_array($code, [2601, 2627], true),
+            default => false,
+        };
+    }
+
     public static function releaseSavepointSql(string $driver, string $savepoint): ?string
     {
         return strtolower($driver) === 'mssql' ? null : 'RELEASE SAVEPOINT ' . $savepoint;
@@ -86,9 +141,45 @@ final class DriverProfile
         return strtolower($driver) === 'mssql' ? 'ROLLBACK TRANSACTION ' . $savepoint : 'ROLLBACK TO SAVEPOINT ' . $savepoint;
     }
 
+    /**
+     * Version-aware support for the currently implemented INSERT and UPSERT projections.
+     */
+    public static function supportsNativeInsertReturning(string $driver, string $serverVersion, bool $upsert = false): bool
+    {
+        $minimum = match ($driver) {
+            'pgsql' => $upsert ? '9.5.0' : '8.2.0',
+            'mssql' => $upsert ? '10.0.0' : '9.0.0',
+            'sqlite' => '3.35.0',
+            'mariadb' => '10.5.0',
+            default => null,
+        };
+        if ($minimum === null) {
+            return false;
+        }
+
+        // MariaDB can prefix its actual server version for older MySQL clients.
+        if ($driver === 'mariadb' && str_starts_with($serverVersion, '5.5.5-')) {
+            $serverVersion = substr($serverVersion, 6);
+        }
+
+        return preg_match('/\\A([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)(?:[^0-9.]|\\z)/D', $serverVersion, $matches) === 1
+            && version_compare($matches[1], $minimum, '>=');
+    }
+
     private static function causedByDriverClassifier(string $driver, Throwable $e, callable $messageClassifier, callable $metadataClassifier): bool
     {
         $driver = strtolower($driver);
+        if ($e instanceof DBException && $e->atomicClaimInserted() !== null) {
+            return false;
+        }
+        if ($e instanceof DBException && ($e->nativeSqlState() !== null || $e->nativeDriverCode() !== null)) {
+            return (bool) $metadataClassifier($driver, $e);
+        }
+
+        if ($e instanceof PDOException && is_array($e->errorInfo) && $e->errorInfo !== []) {
+            return (bool) $metadataClassifier($driver, $e);
+        }
+
         if ($messageClassifier($driver, $e->getMessage())) {
             return true;
         }
@@ -120,8 +211,13 @@ final class DriverProfile
      * @param list<string> $states
      * @param list<string> $codes
      */
-    private static function metadataMatchesStateAndCodeSets(PDOException $e, array $states, array $codes): bool
+    private static function metadataMatchesStateAndCodeSets(PDOException|DBException $e, array $states, array $codes): bool
     {
+        if ($e instanceof DBException) {
+            return self::matchesKnownDeadlockCode($e->nativeSqlState(), $states)
+                || self::matchesKnownDeadlockCode(self::nullableString($e->nativeDriverCode()), $codes);
+        }
+
         $info = $e->errorInfo;
         $state = is_array($info) && isset($info[0]) ? self::nullableString($info[0]) : null;
         $vendor = is_array($info) && isset($info[1]) ? self::nullableString($info[1]) : null;
@@ -129,12 +225,12 @@ final class DriverProfile
         return self::matchesKnownDeadlockCode($state, $states) || self::matchesKnownDeadlockCode($vendor, $codes) || self::matchesKnownDeadlockCode((string) $e->getCode(), $codes);
     }
 
-    private static function metadataSuggestsDeadlock(string $driver, PDOException $e): bool
+    private static function metadataSuggestsDeadlock(string $driver, PDOException|DBException $e): bool
     {
         return self::metadataMatchesStateAndCodeSets($e, self::DEADLOCK_SQLSTATES[$driver] ?? [], self::DEADLOCK_ERROR_CODES[$driver] ?? []);
     }
 
-    private static function metadataSuggestsRetryableTransactionConflict(string $driver, PDOException $e): bool
+    private static function metadataSuggestsRetryableTransactionConflict(string $driver, PDOException|DBException $e): bool
     {
         return self::metadataMatchesStateAndCodeSets($e, self::RETRYABLE_TX_SQLSTATES[$driver] ?? [], self::RETRYABLE_TX_ERROR_CODES[$driver] ?? []);
     }
@@ -142,5 +238,30 @@ final class DriverProfile
     private static function nullableString(mixed $value): ?string
     {
         return is_scalar($value) ? (string) $value : null;
+    }
+
+    /**
+     * @param non-empty-list<string> $parts
+     * @return array{string,list<string|null>}
+     */
+    private static function sqliteClaimEligibilityQuery(array $parts): array
+    {
+        $table = $parts[count($parts) - 1];
+        $schema = count($parts) === 2 ? $parts[0] : null;
+
+        // TEMP objects shadow unqualified main objects. Attached schemas are
+        // deliberately outside this initial eligibility contract.
+        return [
+            "SELECT 1 FROM pragma_table_list AS t
+            WHERE t.name = ? COLLATE NOCASE AND t.type = 'table'
+            AND t.schema = COALESCE(?, (SELECT p.schema FROM pragma_table_list AS p WHERE p.name = ? COLLATE NOCASE ORDER BY CASE p.schema WHEN 'temp' THEN 0 WHEN 'main' THEN 1 ELSE 2 END LIMIT 1)) COLLATE NOCASE
+            AND t.schema IN ('main', 'temp')
+            AND (SELECT ignore_check_constraints FROM pragma_ignore_check_constraints) = 0
+            AND ((SELECT foreign_keys FROM pragma_foreign_keys) = 1
+                OR NOT EXISTS (SELECT 1 FROM pragma_foreign_key_list(t.name, t.schema)))
+            AND NOT EXISTS (SELECT 1 FROM temp.sqlite_master WHERE type = 'trigger' AND tbl_name = ? COLLATE NOCASE)
+            AND (t.schema = 'temp' OR NOT EXISTS (SELECT 1 FROM main.sqlite_master WHERE type = 'trigger' AND tbl_name = ? COLLATE NOCASE))",
+            [$table, $schema, $table, $table, $table],
+        ];
     }
 }

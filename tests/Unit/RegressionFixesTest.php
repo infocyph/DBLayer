@@ -2204,3 +2204,52 @@ it('retains a list result for native upsert returning with keyed PDO fetch modes
         $connection->setFetchMode(PDO::FETCH_ASSOC);
     }
 });
+
+it('redacts SQL literals in injection detection diagnostics', function (): void {
+    $validator = new QueryValidator();
+    try {
+        $validator->detectSqlInjection("select * from users where token = 'private-literal' or 1=1");
+        throw new LogicException('Expected injection detection.');
+    } catch (SecurityException $failure) {
+        expect($failure->getMessage())->toContain('Potential SQL injection detected')
+            ->and($failure->getMessage())->toContain('redacted fragment')
+            ->and($failure->getMessage())->not->toContain('private-literal');
+    }
+});
+
+it('publishes the query time monitor fired state before reentrant or throwing callbacks', function (): void {
+    $name = 'regression_reentrant_query_monitor';
+    dblayerAddConnectionForDriver('sqlite', $name);
+    $fired = 0;
+    DB::whenQueryingForLongerThan(0.0001, static function () use (&$fired, $name): void {
+        ++$fired;
+        if ($fired === 1) {
+            DB::select('select 1', [], $name);
+        }
+
+        throw new RuntimeException('monitor callback failure');
+    });
+
+    DB::select('select 1', [], $name);
+    DB::select('select 1', [], $name);
+
+    expect($fired)->toBe(1);
+});
+
+it('does not replay a sibling query time monitor after a nested query fires it', function (): void {
+    $name = 'regression_nested_query_monitors';
+    dblayerAddConnectionForDriver('sqlite', $name);
+    $first = $second = 0;
+    DB::whenQueryingForLongerThan(0.0001, static function () use (&$first, $name): void {
+        ++$first;
+        DB::select('select 1', [], $name);
+    });
+    DB::whenQueryingForLongerThan(0.0001, static function () use (&$second): void {
+        ++$second;
+    });
+
+    DB::select('select 1', [], $name);
+    DB::select('select 1', [], $name);
+
+    expect($first)->toBe(1)->and($second)->toBe(1);
+});

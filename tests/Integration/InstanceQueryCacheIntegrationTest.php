@@ -372,3 +372,131 @@ it('retries a failed cache resolver and rejects recursive resolution', function 
     $connection->setQueryCacheResolver(static fn(): CacheInterface => $connection->queryCache());
     expect(fn() => $connection->queryCache())->toThrow(LogicException::class, 'Recursive query cache');
 });
+
+it('preserves shared cache entries on rolled back and duplicate atomic claims', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCache(Cache::memory('claim-transaction-cache-' . bin2hex(random_bytes(4))));
+    $read = $connection->table('cache_items')->orderBy('id')->cacheFor(60);
+    expect($read->get())->toBe([['id' => 1]]);
+    $reads = $connection->getStats()['reads'];
+    expect($connection->table('cache_items')->insertIfAbsent(['id' => 1], ['id']))->toBeFalse()
+        ->and($read->get())->toBe([['id' => 1]])
+        ->and($connection->getStats()['reads'])->toBe($reads);
+
+    $connection->beginTransaction();
+    expect($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+    $connection->rollbackTransaction();
+    expect($read->get())->toBe([['id' => 1]])
+        ->and($connection->getStats()['reads'])->toBe($reads);
+
+    $connection->transaction(static function (Connection $active): void {
+        expect($active->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+    });
+    expect($read->get())->toBe([['id' => 1], ['id' => 2]])
+        ->and($connection->getStats()['reads'])->toBe($reads + 1);
+});
+
+it('retains a proven claim outcome when immediate cache resolution fails after native insertion', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCacheResolver(static function (): never {
+        $failure = new PDOException('private cache duplicate diagnostic');
+        $failure->errorInfo = ['23000', 1062, 'private cache duplicate diagnostic'];
+
+        throw $failure;
+    });
+    try {
+        $connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']);
+        throw new LogicException('Expected post-execution claim failure.');
+    } catch (\Infocyph\DBLayer\Exceptions\QueryException $failure) {
+        expect($failure->atomicClaimInserted())->toBeTrue()
+            ->and($failure->nativeSqlState())->toBeNull()
+            ->and($failure->nativeDriverCode())->toBeNull()
+            ->and($failure->getMessage())->not->toContain('private cache duplicate diagnostic');
+    }
+    $connection->setQueryCache(null);
+    expect($connection->table('cache_items')->count())->toBe(2)
+        ->and($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeFalse();
+});
+
+it('publishes managed ownership before beginning observers and invalidates claim caches before committed observers', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCache(Cache::memory('claim-transaction-observers'));
+    $read = $connection->table('cache_items')->orderBy('id')->cacheFor(60);
+    expect($read->get())->toBe([['id' => 1]]);
+    $beginLevel = null;
+    $committedRows = null;
+    $begin = static function () use ($connection, &$beginLevel): void {
+        $beginLevel = $connection->transactionLevel();
+    };
+    $committed = static function () use ($read, &$committedRows): void {
+        $committedRows = $read->get();
+    };
+    Events::listen('db.transaction.beginning', $begin);
+    Events::listen('db.transaction.committed', $committed);
+    try {
+        $connection->beginTransaction();
+        expect($beginLevel)->toBe(1)
+            ->and($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+        $connection->commit();
+        expect($committedRows)->toBe([['id' => 1], ['id' => 2]])
+            ->and($connection->transactionLevel())->toBe(0);
+    } finally {
+        Events::forget('db.transaction.beginning', $begin);
+        Events::forget('db.transaction.committed', $committed);
+    }
+});
+
+it('notifies committed observers even if an after-commit callback fails', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $seen = 0;
+    $listener = static function () use (&$seen): void {
+        ++$seen;
+    };
+    Events::listen('db.transaction.committed', $listener);
+    try {
+        $connection->beginTransaction();
+        $connection->afterCommit(static function (): never {
+            throw new RuntimeException('commit callback failed');
+        });
+        expect($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+        expect(fn(): bool => $connection->commit())->toThrow(RuntimeException::class, 'commit callback failed');
+        expect($seen)->toBe(1)
+            ->and($connection->transactionLevel())->toBe(0)
+            ->and($connection->table('cache_items')->count())->toBe(2);
+    } finally {
+        Events::forget('db.transaction.committed', $listener);
+    }
+});
+
+it('isolates throwing transaction observers from transaction ownership and callback failures', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    Events::resetStats();
+    $listener = static function (): never {
+        $failure = new PDOException('observer is not a native transaction failure');
+        $failure->errorInfo = ['40001', 5, 'observer failure'];
+
+        throw $failure;
+    };
+    Events::listen('db.transaction.beginning', $listener);
+    Events::listen('db.transaction.committed', $listener);
+    $attempts = 0;
+    try {
+        $callback = static function (Connection $active) use (&$attempts): void {
+            ++$attempts;
+            expect($active->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+            $active->afterCommit(static function (): never {
+                throw new RuntimeException('primary callback failure');
+            });
+        };
+        expect(fn(): mixed => $connection->transaction($callback, 3))->toThrow(RuntimeException::class, 'primary callback failure');
+        expect($attempts)->toBe(1)
+            ->and($connection->transactionLevel())->toBe(0)
+            ->and($connection->getPdo()->inTransaction())->toBeFalse()
+            ->and($connection->table('cache_items')->count())->toBe(2)
+            ->and(array_column(Events::getDiagnostics(), 'event'))->toBe(['db.transaction.beginning', 'db.transaction.committed']);
+    } finally {
+        Events::forget('db.transaction.beginning', $listener);
+        Events::forget('db.transaction.committed', $listener);
+        Events::resetStats();
+    }
+});

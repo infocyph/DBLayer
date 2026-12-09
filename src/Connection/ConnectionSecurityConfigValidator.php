@@ -15,7 +15,7 @@ final class ConnectionSecurityConfigValidator
      * @param array<string,mixed> $security
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    public static function validate(array $security): void
+    public static function validate(#[\SensitiveParameter] array $security): void
     {
         self::validateSecurityEnabled($security);
         self::validateSecurityNumericLimits($security);
@@ -40,7 +40,7 @@ final class ConnectionSecurityConfigValidator
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    private static function validateCursorSigningKey(mixed $cursorSigningKey): void
+    private static function validateCursorSigningKey(#[\SensitiveParameter] mixed $cursorSigningKey): void
     {
         if (
             $cursorSigningKey !== null
@@ -57,7 +57,7 @@ final class ConnectionSecurityConfigValidator
      * @param array<string,mixed> $security
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    private static function validateRawSqlPolicy(array $security): void
+    private static function validateRawSqlPolicy(#[\SensitiveParameter] array $security): void
     {
         $rawSqlPolicy = $security['raw_sql_policy'] ?? 'allow';
 
@@ -107,7 +107,7 @@ final class ConnectionSecurityConfigValidator
      * @param array<string,mixed> $security
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    private static function validateSecurityEnabled(array $security): void
+    private static function validateSecurityEnabled(#[\SensitiveParameter] array $security): void
     {
         $enabled = $security['enabled'] ?? true;
         $allowInsecure = (bool) ($security['allow_insecure'] ?? false);
@@ -127,7 +127,7 @@ final class ConnectionSecurityConfigValidator
      * @param array<string,mixed> $security
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    private static function validateSecurityNumericLimits(array $security): void
+    private static function validateSecurityNumericLimits(#[\SensitiveParameter] array $security): void
     {
         foreach (['max_sql_length', 'max_params', 'max_param_bytes', 'queries_per_second', 'queries_per_minute'] as $key) {
             if (!array_key_exists($key, $security)) {
@@ -155,7 +155,7 @@ final class ConnectionSecurityConfigValidator
      * @param array<string,mixed> $security
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    private static function validateSecurityScalarTypes(array $security): void
+    private static function validateSecurityScalarTypes(#[\SensitiveParameter] array $security): void
     {
         if (isset($security['rate_limit_key']) && !is_string($security['rate_limit_key'])) {
             throw ConnectionException::invalidConfiguration("Security config key 'rate_limit_key' must be a string or null.");
@@ -181,7 +181,7 @@ final class ConnectionSecurityConfigValidator
      * @param array<string,mixed> $security
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    private static function validateSecurityTlsPolicy(array $security): void
+    private static function validateSecurityTlsPolicy(#[\SensitiveParameter] array $security): void
     {
         if (($security['require_tls'] ?? null) !== false) {
             return;

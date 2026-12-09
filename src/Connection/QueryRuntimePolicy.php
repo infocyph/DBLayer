@@ -24,10 +24,13 @@ final class QueryRuntimePolicy
      */
     public static function assertWithinDeadline(?float $deadlineAt, float $startedAt): void
     {
-        if ($deadlineAt === null || microtime(true) <= $deadlineAt) {
+        if ($deadlineAt === null) {
             return;
         }
 
-        throw ConnectionException::queryTimeout(microtime(true) - $startedAt);
+        $now = microtime(true);
+        if ($now > $deadlineAt) {
+            throw ConnectionException::queryTimeout($now - $startedAt);
+        }
     }
 }

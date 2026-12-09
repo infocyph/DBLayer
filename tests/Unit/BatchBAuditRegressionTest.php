@@ -155,6 +155,10 @@ it('discards a pooled wrapper released with a live stream and fences the stale i
 
 it('restores native SQLite timeout state before pooled reuse', function (): void {
     $connection = dblayerBatchBConnection();
+    $baseline = $connection->getPdo()->query('pragma busy_timeout');
+    \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $baseline);
+    $baselineValue = dblayerTestInt($baseline->fetchColumn());
+    $baseline->closeCursor();
     $connection->setQueryTimeoutMs(123);
 
     $before = $connection->getPdo()->query('pragma busy_timeout');
@@ -167,7 +171,7 @@ it('restores native SQLite timeout state before pooled reuse', function (): void
 
     $after = $connection->getPdo()->query('pragma busy_timeout');
     \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $after);
-    expect(dblayerTestInt($after->fetchColumn()))->toBe(0);
+    expect(dblayerTestInt($after->fetchColumn()))->toBe($baselineValue);
 });
 
 it('escapes LIKE wildcard and escape characters exactly once', function (): void {
@@ -306,4 +310,256 @@ it('keeps nontransactional reads free of transaction manager allocation', functi
     expect($connection->transaction(static fn(Connection $active): Connection => $active))->toBe($connection)
         ->and($connection->transactionLevel())->toBe(0)
         ->and($connection->transactionStats()['committed'] ?? null)->toBe(1);
+});
+
+
+it('preserves structured native failure metadata through connection and builder wrappers', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+
+    try {
+        $connection->insert('insert into items (id, value) values (?, ?)', [1, 'duplicate']);
+        throw new \LogicException('Expected a native unique constraint failure.');
+    } catch (ConnectionException $failure) {
+        expect($failure->nativeSqlState())->toBe('23000')
+            ->and($failure->nativeDriverCode())->toBeIn([19, 1555]);
+    }
+
+    try {
+        $connection->table('items')->insert(['id' => 1, 'value' => 'duplicate']);
+        throw new \LogicException('Expected a native unique constraint failure.');
+    } catch (\Infocyph\DBLayer\Exceptions\QueryException $failure) {
+        expect($failure->nativeSqlState())->toBe('23000')
+            ->and($failure->nativeDriverCode())->toBeIn([19, 1555]);
+    }
+
+    $unrelated = \Infocyph\DBLayer\Exceptions\QueryException::invalidParameter('id', 'Invalid value.');
+    expect($unrelated->nativeSqlState())->toBeNull()
+        ->and($unrelated->nativeDriverCode())->toBeNull()
+        ->and($connection->table('items')->count())->toBe(2);
+});
+
+
+it('classifies only proven native uniqueness codes and keeps generic integrity errors ambiguous', function (
+    string $driver,
+    string $state,
+    int $code,
+    bool $unique,
+): void {
+    $native = new PDOException('Diagnostic text is not the classifier.');
+    $native->errorInfo = [$state, $code, 'untrusted diagnostic'];
+    $failure = ConnectionException::queryFailed('insert into items (id) values (?)', 'native failure', $native);
+    $wrapped = \Infocyph\DBLayer\Exceptions\QueryException::executionFailed('insert into items (id) values (?)', 'wrapped failure', failure: $failure);
+
+    expect($wrapped->nativeSqlState())->toBe($state)
+        ->and($wrapped->nativeDriverCode())->toBe($code)
+        ->and($wrapped->isNativeUniqueViolation($driver))->toBe($unique)
+        ->and($wrapped->getMessage())->not->toContain('untrusted diagnostic');
+})->with([
+    ['pgsql', '23505', 7, true],
+    ['pgsql', '23503', 7, false],
+    ['mysql', '23000', 1062, true],
+    ['mysql', '23000', 1452, false],
+    ['mariadb', '23000', 1062, true],
+    ['mariadb', '22001', 1406, false],
+    ['sqlite', '23000', 1555, true],
+    ['sqlite', '23000', 2067, true],
+    ['sqlite', '23000', 19, false],
+    ['sqlite', '23000', 787, false],
+    ['mssql', '23000', 2601, true],
+    ['mssql', '23000', 2627, true],
+    ['mssql', '23000', 547, false],
+    ['unknown', '23000', 1062, false],
+]);
+
+it('does not replay atomic claims through an opt-in query retry policy', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $policyCalls = 0;
+    $policy = static function () use (&$policyCalls): bool {
+        $policyCalls++;
+
+        return true;
+    };
+
+    expect(fn(): mixed => $connection->withQueryRetryPolicy($policy, static fn(): bool => $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['value'])))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    expect($policyCalls)->toBe(0)
+        ->and($connection->table('items')->count())->toBe(2);
+});
+
+it('rejects simulated atomic claim outcomes', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+
+    expect(fn(): array => $connection->pretend(static function (Connection $active): void {
+        $active->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']);
+    }))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    expect($connection->table('items')->count())->toBe(2);
+});
+
+it('keeps sensitive native diagnostics out of atomic claim exceptions', function (): void {
+    $connection = dblayerBatchBConnection();
+    $connection->statement('create table items (id integer primary key, value text constraint "private-claim-diagnostic" check (value <> \'three\'))');
+    $connection->table('items')->insert(['id' => 1, 'value' => 'one']);
+    $connection->table('items')->insert(['id' => 2, 'value' => 'two']);
+
+    try {
+        $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']);
+        throw new LogicException('Expected native claim failure.');
+    } catch (\Infocyph\DBLayer\Exceptions\QueryException $failure) {
+        expect($failure->getMessage())->not->toContain('private-claim-diagnostic')
+            ->and($failure->nativeSqlState())->toBe('23000')
+            ->and($failure->nativeDriverCode())->not->toBeNull();
+    }
+    expect($connection->table('items')->count())->toBe(2);
+});
+
+it('rejects SQL expressions in structured upsert conflict and update identifiers', function (string $target, string $update): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $query = $connection->table('items');
+
+    expect(fn(): \Infocyph\DBLayer\Query\Core\QueryPayload => $query->toInsertPayload([['id' => 1, 'value' => 'changed']], mode: 'upsert', uniqueBy: [$target], upsertUpdate: [$update]))
+        ->toThrow(LogicException::class, 'plain qualified identifier');
+    expect($connection->table('items')->count())->toBe(2);
+})->with([
+    ['id DESC', 'value'],
+    ['id', 'value = NULL'],
+    ['id', 'value(foo)'],
+]);
+
+it('overrides unrelated SQLite schema conflict policies only for atomic claims', function (): void {
+    $connection = dblayerBatchBConnection();
+    $connection->statement('create table claim_policy (id integer primary key, external_id integer unique on conflict ignore, value text not null on conflict replace default \'fallback\')');
+    $query = $connection->table('claim_policy');
+    expect($query->insertIfAbsent(['id' => 1, 'external_id' => 10, 'value' => 'original'], ['id']))->toBeTrue()
+        ->and($query->insertIfAbsent(['id' => 1, 'external_id' => 11, 'value' => 'changed'], ['id']))->toBeFalse();
+    expect(fn(): bool => $query->insertIfAbsent(['id' => 2, 'external_id' => 10, 'value' => 'unrelated'], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    expect(fn(): bool => $query->insertIfAbsent(['id' => 2, 'external_id' => 12, 'value' => null], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    expect($query->count())->toBe(1)->and($query->value('value'))->toBe('original');
+});
+
+it('normalizes SQLite count_changes claim outcomes independently of fetch mode', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $connection->getPdo()->exec('pragma count_changes = on');
+    $connection->setFetchMode(PDO::FETCH_COLUMN);
+
+    expect($connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))->toBeTrue()
+        ->and($connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'changed'], ['id']))->toBeFalse();
+    $connection->setFetchMode(PDO::FETCH_ASSOC);
+    expect($connection->table('items')->count())->toBe(3)
+        ->and($connection->table('items')->where('id', '=', 3)->value('value'))->toBe('three');
+});
+
+it('invalidates a successful atomic claim before executed observers can read cached rows', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $connection->setQueryCache(Cache::memory('dblayer-claim-observer'));
+    $read = $connection->table('items')->orderBy('id')->cacheFor(60);
+    expect($read->get())->toHaveCount(2);
+    $seen = null;
+    $listener = static function (\Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted $event) use ($read, &$seen): void {
+        if ($event->rowsAffected === 1) {
+            $seen = count($read->get());
+        }
+    };
+    \Infocyph\DBLayer\Events\Events::listen('db.query.executed', $listener);
+    try {
+        expect($connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))->toBeTrue()
+            ->and($seen)->toBe(3);
+    } finally {
+        \Infocyph\DBLayer\Events\Events::forget('db.query.executed', $listener);
+    }
+});
+
+it('retains non-replayable semantics in directly executed compiled claims', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $compiled = $connection->getCompiler()->compile($connection->table('items')->toInsertPayload(
+        [['id' => 3, 'value' => 'three']], mode: 'claim', uniqueBy: ['value'],
+    ));
+    expect($compiled->claimTable)->toBe('items');
+    $policyCalls = 0;
+    $policy = static function () use (&$policyCalls): bool {
+        $policyCalls++;
+
+        return true;
+    };
+    expect(fn(): mixed => $connection->withQueryRetryPolicy($policy, static fn(): \Infocyph\DBLayer\Query\Core\DriverResult => $connection->runCompiled($compiled)))
+        ->toThrow(ConnectionException::class);
+    expect($policyCalls)->toBe(0)->and($connection->table('items')->count())->toBe(2);
+});
+
+it('invalidates the compiled atomic claim table without a separate builder cache callback', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $connection->setQueryCache(Cache::memory('compiled-claim-cache'));
+    $read = $connection->table('items')->orderBy('id')->cacheFor(60);
+    expect($read->get())->toHaveCount(2);
+    $compiled = $connection->getCompiler()->compile($connection->table('items')->toInsertPayload(
+        [['id' => 3, 'value' => 'three']], mode: 'claim', uniqueBy: ['id'],
+    ));
+    expect($connection->runCompiled($compiled)->rowCount)->toBe(1)
+        ->and($read->get())->toHaveCount(3);
+});
+
+it('rejects SQLite suppressing and rewriting triggers before claim execution', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $connection->statement('create trigger suppress_claim before insert on items begin select raise(ignore); end');
+    expect(fn(): bool => $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'eligible ordinary table');
+    $connection->statement('drop trigger suppress_claim');
+    $connection->statement('create temp trigger rewrite_claim after insert on main.items begin update items set id = id + 10 where id = new.id; end');
+    expect(fn(): bool => $connection->table('main.items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'eligible ordinary table');
+    expect($connection->table('items')->count())->toBe(2);
+    $connection->statement('drop trigger rewrite_claim');
+    expect($connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))->toBeTrue();
+});
+
+it('refuses atomic claims on PDO handles that can silently report native failures', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $pdo = $connection->getPdo();
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+    try {
+        expect(fn(): bool => $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'PDO exception error mode');
+    } finally {
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    }
+
+    expect($connection->table('items')->count())->toBe(2)
+        ->and($connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))->toBeTrue();
+});
+
+it('rejects SQLite claims when declared native integrity constraints are disabled', function (): void {
+    $connection = dblayerBatchBConnection();
+    $pdo = $connection->getPdo();
+    $pdo->exec('pragma foreign_keys = off');
+    $connection->statement('create table claim_parents (id integer primary key)');
+    $connection->statement('create table claim_children (id integer primary key, parent_id integer references claim_parents(id), value integer check (value > 0))');
+    $connection->table('claim_parents')->insert(['id' => 1]);
+    $query = $connection->table('claim_children');
+    expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 2, 'value' => 1], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    $pdo->exec('pragma foreign_keys = on');
+    expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 2, 'value' => 1], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    $pdo->exec('pragma ignore_check_constraints = on');
+    expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 1, 'value' => 0], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    $pdo->exec('pragma ignore_check_constraints = off');
+    expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 1, 'value' => 0], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    expect($query->count())->toBe(0)
+        ->and($query->insertIfAbsent(['id' => 1, 'parent_id' => 1, 'value' => 1], ['id']))->toBeTrue()
+        ->and($query->insertIfAbsent(['id' => 1, 'parent_id' => 1, 'value' => 1], ['id']))->toBeFalse();
+});
+
+it('rejects impossible native claim affected counts before exposing an outcome', function (int $affected): void {
+    $connection = dblayerBatchBConnection();
+    $validate = new ReflectionMethod($connection, 'validateClaimAffectedRows');
+    expect(fn(): mixed => $validate->invoke($connection, $affected))
+        ->toThrow(ConnectionException::class, 'Unexpected native affected row count');
+})->with([-1, 2]);
+
+it('rejects a successful native multirow result in the single-row claim normalization path', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $statement = $connection->getPdo()->prepare('insert into items (id, value) values (?, ?), (?, ?)');
+    \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $statement);
+    $statement->execute([3, 'three', 4, 'four']);
+    $normalize = new ReflectionMethod($connection, 'nativeClaimAffectedRows');
+    expect(fn(): mixed => $normalize->invoke($connection, $statement))
+        ->toThrow(ConnectionException::class, 'Unexpected native affected row count');
 });

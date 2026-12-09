@@ -16,6 +16,7 @@ multi-driver execution, and operational controls without requiring a full ORM.
 
 ### Core Features
 - **Query Builder** - Fluent, Laravel-like API
+- **Atomic persistence** - Single-row `insertIfAbsent()` on eligible schemas across the five native engines, with exact conflict outcomes and transaction ownership
 - **Repository Layer** - Reusable table policies, casts, hooks, tenancy, soft deletes, and optimistic locking
 - **TableRepository** - Static repository and QueryBuilder ergonomics with explicit infrastructure access
 - **Connection Manager** - Tokenized connection pooling, explicit worker warmup, and read replicas
@@ -60,6 +61,10 @@ generator to the normal query path.
 ```bash
 composer require infocyph/dblayer
 ```
+
+For the 6.3 upgrade, see the [atomic claim contract](docs/query-builder.rst), [driver capabilities](docs/api-driver-capabilities.rst), and [transaction lifecycle notes](docs/transactions.rst). Existing `insert()`, `insertIgnore()`, `upsert()` and returning methods retain their legacy contracts. Atomic claims have stricter native schema and connection eligibility; do not treat the capability flag as universal support. Review the corrected transaction event ordering if listeners inspect transaction levels or cached rows.
+
+The 6.3 result-cache identity is versioned and uses SHA3-256; see the [cache upgrade and isolation notes](docs/caching.rst). Quiesce old workers and invalidate old result caches during cutover when sharing a cache across release versions. Persisted schema names, migration lock identities and signed cursor formats remain compatible.
 
 For the 6.2 upgrade from DBLayer 6.1.4, see the [6.2 migration guide](docs/upgrade-production-remediation.rst), especially the stricter SQL/callback validation, transaction recovery, pool ownership and optional Runwire compatibility notes.
 
@@ -469,7 +474,7 @@ Hardening controls:
 - ext-filter, ext-pdo
 - `infocyph/arraykit ^5.4`, `infocyph/cachelayer ^4.2`,
   and `psr/log ^3.0.2`
-- `infocyph/runwire ^4.0.1` is optional for host-runtime integration
+- `infocyph/runwire ^4.1.1` is optional for host-runtime integration
 - `infocyph/intermix ^11.3` is optional for automatic repository parameter binding
 - ext-pdo_mysql (for MySQL and MariaDB)
 - ext-pdo_pgsql (for PostgreSQL)

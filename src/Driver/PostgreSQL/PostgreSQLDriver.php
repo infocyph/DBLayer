@@ -114,7 +114,7 @@ final class PostgreSQLDriver extends AbstractPdoDriver
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     #[\Override]
-    public function validateConfig(array $config): void
+    public function validateConfig(#[\SensitiveParameter] array $config): void
     {
         parent::validateConfig($config);
 
@@ -163,7 +163,7 @@ final class PostgreSQLDriver extends AbstractPdoDriver
      * @return array<int,mixed>
      */
     #[\Override]
-    protected function applyDerivedOptions(array $options, array $config): array
+    protected function applyDerivedOptions(#[\SensitiveParameter] array $options, #[\SensitiveParameter] array $config): array
     {
         unset($config['timeout']);
 
@@ -176,7 +176,7 @@ final class PostgreSQLDriver extends AbstractPdoDriver
      * @param array<string,mixed> $config
      */
     #[\Override]
-    protected function buildDsn(array $config, bool $readOnly): string
+    protected function buildDsn(#[\SensitiveParameter] array $config, bool $readOnly): string
     {
         unset($readOnly); // handled at transaction-level
 
@@ -219,7 +219,7 @@ final class PostgreSQLDriver extends AbstractPdoDriver
      * @param array<string,mixed> $config
      */
     #[\Override]
-    protected function hasRequiredTlsConfiguration(array $config): bool
+    protected function hasRequiredTlsConfiguration(#[\SensitiveParameter] array $config): bool
     {
         return $this->hasTlsConfiguration($config);
     }
@@ -229,7 +229,7 @@ final class PostgreSQLDriver extends AbstractPdoDriver
      *
      * @param array<string,mixed> $config
      */
-    private function hasTlsConfiguration(array $config): bool
+    private function hasTlsConfiguration(#[\SensitiveParameter] array $config): bool
     {
         $sslMode = $config['sslmode'] ?? null;
 

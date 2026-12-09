@@ -501,7 +501,7 @@ class QueryBuilder
 
         $page = \max(1, $page);
 
-        $this->offset(($page - 1) * $perPage);
+        $this->offset($this->paginationOffset($page, $perPage));
         $this->limit($perPage);
 
         return $this;
@@ -751,6 +751,23 @@ class QueryBuilder
         }
 
         throw QueryException::generatedIdUnavailable();
+    }
+
+    /**
+     * Atomically insert one row without updating an existing conflict target.
+     *
+     * @param array<array-key,mixed> $values One associative row.
+     * @param array<array-key,mixed> $uniqueBy Non-empty list of unique-key columns.
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
+    public function insertIfAbsent(array $values, array $uniqueBy): bool
+    {
+        return $this->executor->insertIfAbsent($this, $values, $uniqueBy);
     }
 
     /**
@@ -1194,6 +1211,8 @@ class QueryBuilder
 
         $page = \max(1, $page ?? 1);
 
+        $offset = $this->paginationOffset($page, $perPage);
+
         // Total (ignores LIMIT/OFFSET).
         $total = $this->count();
 
@@ -1201,7 +1220,7 @@ class QueryBuilder
         $clone = $this->cloneBuilder();
         $clone->aggregate = null;
 
-        $clone->offset = ($page - 1) * $perPage;
+        $clone->offset = $offset;
         $clone->limit = $perPage;
 
         $items = $clone->get();
@@ -1988,6 +2007,18 @@ class QueryBuilder
                 break;
             }
         }
+    }
+
+    /**
+     * @throws QueryException
+     */
+    private function paginationOffset(int $page, int $perPage): int
+    {
+        if ($page - 1 > intdiv(PHP_INT_MAX, $perPage)) {
+            throw QueryException::invalidParameter('page', 'Pagination offset exceeds the integer range.');
+        }
+
+        return ($page - 1) * $perPage;
     }
 
     private function resetAggregateWindow(self $builder): void

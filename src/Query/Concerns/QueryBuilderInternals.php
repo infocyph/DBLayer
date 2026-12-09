@@ -411,8 +411,8 @@ trait QueryBuilderInternals
             return;
         }
 
-        if ($allowWildcard && preg_match('/^[a-zA-Z_][a-zA-Z0-9_.]*\.\*$/', $trimmed) === 1) {
-            return;
+        if ($allowWildcard && str_ends_with($trimmed, '.*')) {
+            $trimmed = substr($trimmed, 0, -2);
         }
 
         try {

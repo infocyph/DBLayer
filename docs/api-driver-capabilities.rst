@@ -22,6 +22,7 @@ Fields
 - ``supportsSchemas``
 - ``supportsJson``
 - ``supportsWindowFunctions``
+- ``supportsTargetedInsertConflict`` (native targeted claim syntax; not a guarantee of schema eligibility or server-version support)
 
 Built-in Driver Matrix
 ----------------------
@@ -83,6 +84,13 @@ The public ``Returning`` capability is semantic. PostgreSQL/MariaDB emit
 five canonical built-in pathways are ``mysql``, ``mariadb``, ``pgsql``,
 ``mssql``, and ``sqlite``.
 
+The targeted conflict flag is true for PostgreSQL, SQLite and SQL Server.
+MySQL and MariaDB instead declare ``supportsStrictInsertClaim`` for the
+restricted strict INSERT path. ``Capabilities::supportsAtomicClaim()``
+combines the two strategies. These flags describe an available pathway, not
+universal schema eligibility; see the Query Builder guide for restrictions.
+Custom drivers default to false.
+
 Custom Driver Contract
 ----------------------
 
@@ -97,3 +105,17 @@ portable compiled statement.
 The base ``DriverInterface`` remains compatible with DBLayer 4.0. Managed
 transactions use the native PDO lifecycle, so custom drivers do not need a
 separate transaction-start capability.
+
+Native mutation projections
+---------------------------
+
+``Connection::supportsNativeReturning(QueryType::INSERT, $upsert)`` resolves
+native INSERT or UPSERT projection syntax against the current write server
+version. Version metadata is memoized per native PDO handle. It returns false
+for UPDATE and DELETE because those projections are not implemented by the
+current structured mutation pipeline, even when the database supports them.
+This is an explicit capability query, not a change to the legacy declared
+``supportsReturning()`` flag or existing emulation/fallback contracts.
+SQLite requires 3.35 or later; MariaDB requires 10.5 or later. MySQL remains
+unsupported. Table-specific restrictions such as SQL Server trigger rules
+still apply.

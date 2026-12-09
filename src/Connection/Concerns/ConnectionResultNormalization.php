@@ -4,14 +4,103 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Connection\Concerns;
 
+use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
+use Infocyph\DBLayer\Driver\SQLServer\SQLServerDriver;
+use Infocyph\DBLayer\Driver\Support\DriverProfile;
+use Infocyph\DBLayer\Exceptions\ConnectionException;
+use Infocyph\DBLayer\Query\Core\CompiledQuery;
+use Infocyph\DBLayer\Query\Core\DriverResult;
 use Infocyph\DBLayer\Query\Core\QueryType;
 use PDO;
+use PDOException;
 use PDOStatement;
 use Throwable;
 
-/** Normalize vendor-specific result types without changing textual columns. */
+/** Normalize compiled execution results and vendor-specific result types. */
 trait ConnectionResultNormalization
 {
+    /**
+     * Run a compiled query (new pipeline: QueryPayload → CompiledQuery → DriverResult).
+     *
+     * Compiled queries use QueryType-aware typed execution so read/write routing
+     * does not rely on SQL string reclassification. This still preserves the
+     * centralized execution path for security checks, retry policy, lifecycle
+     * events, telemetry/performance tracking, and pretend mode behavior.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
+    public function runCompiled(CompiledQuery $query): DriverResult
+    {
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            return $this->runWithRunwireBinding($binding, fn(): DriverResult => $this->runCompiled($query));
+        }
+
+        $type = $query->type;
+        if ($query->claimTable !== null) {
+            return $this->runAtomicClaim($query, $query->claimTable);
+        }
+
+        if ($type === QueryType::SELECT) {
+            $rows = $this->fetchAllFromKnownTypeStatement(
+                $query->sql,
+                $query->bindings,
+                QueryType::SELECT,
+                $query->origin,
+            );
+
+            return new DriverResult(array_values($rows), count($rows));
+        }
+
+        if ($type === QueryType::INSERT) {
+            $statement = $this->executeKnownType(
+                $query->sql,
+                $query->bindings,
+                QueryType::INSERT,
+                $query->origin,
+            );
+            $rowCount = $statement->rowCount();
+            $rows = null;
+
+            if ($statement->columnCount() > 0) {
+                /** @var list<array<string,mixed>> $returned */
+                $returned = array_values($this->fetchAllRows($statement, $this->fetchMode));
+                $rows = $returned;
+            }
+
+            return new DriverResult($rows, $rowCount);
+        }
+
+        if ($type === QueryType::UPDATE) {
+            $rowCount = $this->executeKnownType(
+                $query->sql,
+                $query->bindings,
+                QueryType::UPDATE,
+                $query->origin,
+            )->rowCount();
+
+            return new DriverResult(null, $rowCount);
+        }
+
+        if ($type === QueryType::DELETE) {
+            $rowCount = $this->executeKnownType(
+                $query->sql,
+                $query->bindings,
+                QueryType::DELETE,
+                $query->origin,
+            )->rowCount();
+
+            return new DriverResult(null, $rowCount);
+        }
+
+        $this->executeKnownType($query->sql, $query->bindings, $type, $query->origin);
+
+        return new DriverResult(null, 0);
+    }
+
     /**
      * Run a query and return the first column from the first row.
      *
@@ -72,6 +161,33 @@ trait ConnectionResultNormalization
         return array_map(fn(mixed $row): mixed => $this->normalizeSqlServerRow($row, $columns), $rows);
     }
 
+    /**
+     * Consume the native claim outcome before observers can reuse the statement.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
+     */
+    private function nativeClaimAffectedRows(PDOStatement $statement): int
+    {
+        try {
+            $affected = match ($this->getDriverName()) {
+                'mssql' => $this->sqlServerClaimAffectedRows($statement),
+                'sqlite' => $statement->columnCount() === 0 ? $statement->rowCount() : match ($statement->fetchAll(PDO::FETCH_NUM)) {
+                    [[0]], [['0']] => 0,
+                    [[1]], [['1']] => 1,
+                    default => throw ConnectionException::invalidConfiguration('Unexpected SQLite atomic claim count.'),
+                },
+                default => $statement->rowCount(),
+            };
+        } catch (Throwable $failure) {
+            $this->closeFailedStatement($statement);
+
+            throw $failure;
+        }
+        $statement->closeCursor();
+
+        return $this->validateClaimAffectedRows($affected);
+    }
+
     private function normalizeSqlServerBigInt(mixed $value): mixed
     {
         if (!is_string($value) || preg_match('/\A-?(?:0|[1-9][0-9]*)\z/', $value) !== 1) {
@@ -102,6 +218,78 @@ trait ConnectionResultNormalization
         return $row;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
+     */
+    private function runAtomicClaim(CompiledQuery $query, string $claimTable): DriverResult
+    {
+        if ($query->type !== QueryType::INSERT || $query->claimPhysicalTable === null || $this->pretending) {
+            throw ConnectionException::invalidConfiguration('Atomic claims require a real INSERT execution.');
+        }
+
+        if (!$this->getCapabilities()->supportsAtomicClaim()) {
+            throw ConnectionException::invalidConfiguration('Atomic claim execution is not supported by this driver.');
+        }
+
+        $sql = $this->prepareSqlForExecution($query->sql, $query->bindings, $query->origin);
+        $affected = $this->executeWithRetry(
+            $sql,
+            $query->bindings,
+            true,
+            function (PDO $pdo) use ($query, $sql): int {
+                if ($pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
+                    throw ConnectionException::invalidConfiguration('Atomic claims require PDO exception error mode.');
+                }
+
+                if ($this->driver instanceof AbstractMySqlFamilyDriver) {
+                    return $this->runStrictAtomicClaim($pdo, $query, $query->claimPhysicalTable, $sql);
+                }
+
+                $eligible = $this->driver instanceof SQLServerDriver
+                    ? $this->driver->isConditionalClaimTableEligible($pdo, $query->claimPhysicalTable, $query->claimTarget)
+                    : DriverProfile::isNativeClaimTableEligible($pdo, $this->getDriverName(), $query->claimPhysicalTable);
+                if (!$eligible) {
+                    throw ConnectionException::invalidConfiguration('Atomic claim requires an eligible ordinary table without user triggers or rewrite rules.');
+                }
+
+                return $this->nativeClaimAffectedRows($this->runStatement($pdo, $sql, $query->bindings, true, $query->sql));
+            },
+            atomicClaim: true,
+            claimCacheTags: $this->hasQueryCache() ? [$this->cacheTableTag($claimTable)] : [],
+        );
+
+        return new DriverResult(null, $affected);
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
+     */
+    private function runStrictAtomicClaim(PDO $pdo, CompiledQuery $query, string $physicalTable, string $sql): int
+    {
+        // Only an eligible native MySQL-family driver can reach this pathway.
+        if (!$this->driver instanceof AbstractMySqlFamilyDriver || !$this->driver->isStrictClaimTableEligible($pdo, $physicalTable, array_keys($query->claimTarget))) {
+            throw ConnectionException::invalidConfiguration('Strict atomic claim requires a trigger-free InnoDB table with exactly the requested unique key and visible catalog grants.');
+        }
+
+        $statement = $this->prepareStatementForExecution($pdo, $sql, $query->bindings, true, $query->sql);
+
+        try {
+            $statement = $this->executePreparedStatement($statement, $query->bindings);
+        } catch (PDOException $failure) {
+            // Only the native execution failure, not a catalog/observer/cursor
+            // exception, can become an expected duplicate.
+            if (($failure->errorInfo[0] ?? null) === '23000' && in_array($failure->errorInfo[1] ?? null, [1062, '1062'], true)) {
+                return 0;
+            }
+
+            throw $failure;
+        }
+
+        return $this->nativeClaimAffectedRows($statement);
+    }
+
     /** @return array<int,string> */
     private function sqlServerBigIntColumns(PDOStatement $statement): array
     {
@@ -120,11 +308,40 @@ trait ConnectionResultNormalization
         return $columns;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
+    private function sqlServerClaimAffectedRows(PDOStatement $statement): int
+    {
+        if ($statement->columnCount() !== 1) {
+            throw ConnectionException::invalidConfiguration('SQL Server claim requires its native OUTPUT result.');
+        }
+        $rows = $statement->fetchAll(PDO::FETCH_NUM);
+
+        return match (count($rows)) {
+            0 => 0,
+            1 => 1,
+            default => throw ConnectionException::invalidConfiguration('Unexpected SQL Server atomic claim result count.'),
+        };
+    }
+
     /** @param array<array-key,mixed> $metadata */
     private function sqlServerDeclaredType(array $metadata): string
     {
         $declaredType = $metadata['sqlsrv:decl_type'] ?? null;
 
         return is_string($declaredType) ? strtolower($declaredType) : '';
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
+    private function validateClaimAffectedRows(int $affected): int
+    {
+        if ($affected < 0 || $affected > 1 || ($affected === 0 && $this->driver instanceof AbstractMySqlFamilyDriver)) {
+            throw ConnectionException::invalidConfiguration('Unexpected native affected row count for a single-row atomic claim.');
+        }
+
+        return $affected;
     }
 }

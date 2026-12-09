@@ -201,6 +201,47 @@ final class Executor
     }
 
     /**
+     * Single-row conflict-targeted insert using native affected-row semantics.
+     *
+     * @param array<array-key,mixed> $values
+     * @param array<array-key,mixed> $uniqueBy
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
+    public function insertIfAbsent(QueryBuilder $query, array $values, array $uniqueBy): bool
+    {
+        $target = $this->validateClaimTarget($values, $uniqueBy);
+        if (!$this->connection->getCapabilities()->supportsAtomicClaim()) {
+            throw QueryException::unsupportedCapability('insertIfAbsent', $this->connection->getDriverName());
+        }
+
+        // Native conflict target inference validates the unique key. No row
+        // existence pre-read, broad INSERT IGNORE, replacement or no-op update.
+        $compiled = $this->connection->getCompiler()->compile(
+            $query->toInsertPayload([$values], mode: 'claim', uniqueBy: $target),
+        );
+        if ($this->connection->isPretending()) {
+            throw QueryException::invalidParameter('insertIfAbsent', 'Pretend mode cannot establish an atomic claim outcome.');
+        }
+
+        if ($compiled->claimTable === null || $compiled->claimPhysicalTable === null) {
+            throw QueryException::invalidParameter('insertIfAbsent', 'Compiler did not preserve claim metadata.');
+        }
+
+        $affected = $this->runCompiledObserved($compiled)->rowCount;
+
+        return match ($affected) {
+            0 => false,
+            1 => true,
+            default => throw QueryException::invalidParameter('insertIfAbsent', 'Unexpected affected row count for a single-row claim.'),
+        };
+    }
+
+    /**
      * Unsupported drivers fail explicitly; no plain INSERT fallback is used.
      *
      * @param array<int,array<string,mixed>>|array<string,mixed> $values
@@ -320,7 +361,7 @@ final class Executor
                 $this->dispatchEvent('db.query.failed', new QueryFailed($sql, $bindings, $elapsed * 1_000.0, $this->connection, $e, 1));
             }
 
-            throw QueryException::executionFailed($sql, $e->getMessage());
+            throw QueryException::executionFailed($sql, $e->getMessage(), failure: $e instanceof \Infocyph\DBLayer\Exceptions\DBException ? $e : null);
         }
     }
 

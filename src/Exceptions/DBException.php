@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Exceptions;
 
+use Infocyph\DBLayer\Driver\Support\DriverProfile;
+use PDOException;
 use RuntimeException;
 use Throwable;
 
@@ -17,6 +19,12 @@ use Throwable;
  */
 class DBException extends RuntimeException
 {
+    private ?bool $atomicClaimInserted = null;
+
+    private ?int $nativeDriverCode = null;
+
+    private ?string $nativeSqlState = null;
+
     /**
      * Wrap a lower-level throwable into a DBLayer exception.
      *
@@ -33,7 +41,8 @@ class DBException extends RuntimeException
             $message = $prefix . ': ' . $message;
         }
 
-        return new static($message, (int) $throwable->getCode(), $throwable);
+        return new static($message, (int) $throwable->getCode(), $throwable)
+            ->withNativeFailure($throwable instanceof PDOException || $throwable instanceof self ? $throwable : null);
     }
 
     /**
@@ -42,5 +51,77 @@ class DBException extends RuntimeException
     public static function invalidConfiguration(string $message): static
     {
         return new static('Invalid configuration: ' . $message);
+    }
+
+    /**
+     * Known native claim outcome if immediate post-execution work failed.
+     * Null means no proven outcome; true does not guarantee outer commit.
+     */
+    public function atomicClaimInserted(): ?bool
+    {
+        return $this->atomicClaimInserted;
+    }
+
+    /**
+     * Whether the native error proves a uniqueness violation for this driver.
+     * It does not identify which constraint was violated.
+     */
+    public function isNativeUniqueViolation(string $driver): bool
+    {
+        return DriverProfile::isNativeUniqueViolation($driver, $this->nativeSqlState, $this->nativeDriverCode);
+    }
+
+    /** Native vendor error code, if available. */
+    public function nativeDriverCode(): ?int
+    {
+        return $this->nativeDriverCode;
+    }
+
+    /** Native SQLSTATE, if available; never inferred from an error message. */
+    public function nativeSqlState(): ?string
+    {
+        return $this->nativeSqlState;
+    }
+
+    protected function withAtomicClaimOutcome(bool $inserted): static
+    {
+        $this->atomicClaimInserted = $inserted;
+
+        return $this;
+    }
+
+    /**
+     * Preserve only structured metadata, not raw driver diagnostics or bound values.
+     */
+    protected function withNativeFailure(PDOException|self|null $failure): static
+    {
+        if ($failure instanceof self) {
+            $this->atomicClaimInserted = $failure->atomicClaimInserted;
+            $this->nativeSqlState = $failure->nativeSqlState;
+            $this->nativeDriverCode = $failure->nativeDriverCode;
+
+            return $this;
+        }
+
+        if ($failure instanceof PDOException) {
+            $this->nativeSqlState = self::normalizeNativeState($failure->errorInfo[0] ?? $failure->getCode());
+            $this->nativeDriverCode = self::normalizeNativeCode($failure->errorInfo[1] ?? null);
+        }
+
+        return $this;
+    }
+
+    private static function normalizeNativeCode(mixed $code): ?int
+    {
+        if (is_int($code)) {
+            return $code;
+        }
+
+        return is_string($code) && preg_match('/\\A[0-9]{1,9}\\z/', $code) === 1 ? (int) $code : null;
+    }
+
+    private static function normalizeNativeState(mixed $state): ?string
+    {
+        return is_string($state) && preg_match('/\\A[A-Z0-9]{5}\\z/', $state) === 1 ? $state : null;
     }
 }

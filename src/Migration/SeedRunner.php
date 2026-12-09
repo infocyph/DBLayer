@@ -25,48 +25,65 @@ final readonly class SeedRunner
     public function run(iterable $seeders, bool $transactional = true): int
     {
         $resolved = $this->resolve($seeders);
-        $executed = 0;
-
-        /** @var callable(iterable<mixed>):int|null $execute */
-        $execute = null;
-        $context = new SeedContext(
-            $this->connection,
-            static function (iterable $children) use (&$execute): int {
-                if ($execute === null) {
-                    throw new \LogicException('Seed execution context is not initialized.');
-                }
-
-                return $execute($children);
-            },
-        );
-
-        $execute = function (iterable $manifest) use (&$executed, $context): int {
-            $children = $this->resolve($manifest);
-            $before = $executed;
-
-            foreach ($children as $seeder) {
-                if ($seeder instanceof Seeder) {
-                    $seeder->run($this->connection, $context);
-                } else {
-                    $seeder($this->connection, $context);
-                }
-
-                ++$executed;
-            }
-
-            return $executed - $before;
-        };
+        $run = fn(): int => $this->execute($resolved);
 
         if (!$transactional) {
-            return $execute($resolved);
+            return $run();
         }
 
-        $result = $this->connection->transaction(static fn() => $execute($resolved));
+        $result = $this->connection->transaction($run);
         if (!is_int($result)) {
             throw new \LogicException('Transactional seed execution returned an invalid count.');
         }
 
         return $result;
+    }
+
+    /**
+     * @param list<Seeder|callable> $seeders
+     * @throws \Throwable
+     */
+    private function execute(array $seeders): int
+    {
+        $executed = 0;
+        /** @var SeedContext|null $context */
+        $context = null;
+        $context = new SeedContext(
+            $this->connection,
+            function (iterable $children) use (&$context, &$executed): int {
+                if ($context === null) {
+                    throw new \LogicException('Seed execution context is not active.');
+                }
+
+                return $this->executeManifest($this->resolve($children), $context, $executed);
+            },
+        );
+
+        try {
+            return $this->executeManifest($seeders, $context, $executed);
+        } finally {
+            $context->close();
+        }
+    }
+
+    /**
+     * @param list<Seeder|callable> $seeders
+     * @throws \Throwable
+     */
+    private function executeManifest(array $seeders, SeedContext $context, int &$executed): int
+    {
+        $before = $executed;
+        foreach ($seeders as $seeder) {
+            if ($seeder instanceof Seeder) {
+                $seeder->run($this->connection, $context);
+            } else {
+                $seeder($this->connection, $context);
+            }
+
+            ++$executed;
+        }
+
+        return $executed - $before;
     }
 
     /**

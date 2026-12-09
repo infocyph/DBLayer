@@ -153,7 +153,7 @@ trait QueryBuilderCaching
             $encoded[] = $value;
         }
 
-        return hash('sha256', implode("\0", $encoded), true);
+        return hash('sha3-256', implode("\0", $encoded), true);
     }
 
     private function canUseResultCache(): bool
@@ -256,7 +256,7 @@ trait QueryBuilderCaching
      */
     private function resultCacheKey(string $sql, string $bindingFingerprint): string
     {
-        $query = hash('sha256', 'select-assoc-v2:'
+        $query = hash('sha3-256', 'select-assoc-v3:'
             . $this->connection->cacheScopeFingerprint()
             . $bindingFingerprint
             . strlen($sql) . ':' . $sql

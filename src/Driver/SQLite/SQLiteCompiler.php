@@ -13,6 +13,14 @@ use Infocyph\DBLayer\Driver\AbstractSqlCompiler;
  */
 final class SQLiteCompiler extends AbstractSqlCompiler
 {
+    /** @param list<string> $uniqueBy */
+    #[\Override]
+    protected function compileClaim(string $insertSql, array $uniqueBy): string
+    {
+        // Override table-level IGNORE/REPLACE policies for unrelated constraints.
+        return $this->compileUpsert('INSERT OR ABORT ' . substr($insertSql, 7), $uniqueBy, []);
+    }
+
     #[\Override]
     protected function compileInsertIgnore(string $insertSql): string
     {

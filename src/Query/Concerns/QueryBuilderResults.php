@@ -187,7 +187,7 @@ trait QueryBuilderResults
         $results = $this->get();
         $values = [];
         $columnLabel = $this->qualifiedResultLabel($column);
-        $keyLabel = $key === null ? null : $this->qualifiedResultLabel($key);
+        $keyLabel = $key === null ? '' : $this->qualifiedResultLabel($key);
 
         foreach ($results as $row) {
             $value = \array_key_exists($column, $row) ? $row[$column] : ($row[$columnLabel] ?? null);
@@ -198,7 +198,7 @@ trait QueryBuilderResults
                 continue;
             }
 
-            $resolvedKey = \array_key_exists($key, $row) ? $row[$key] : ($row[$keyLabel ?? $key] ?? null);
+            $resolvedKey = \array_key_exists($key, $row) ? $row[$key] : ($row[$keyLabel] ?? null);
             if (!is_int($resolvedKey) && !is_string($resolvedKey)) {
                 continue;
             }
@@ -221,14 +221,14 @@ trait QueryBuilderResults
      */
     public function simplePaginate(int $perPage = 15, ?int $page = null): SimplePaginator
     {
-        if ($perPage <= 0) {
+        if ($perPage <= 0 || $perPage === PHP_INT_MAX) {
             throw QueryException::invalidLimit($perPage);
         }
 
         $page = max(1, $page ?? 1);
         $clone = $this->cloneBuilder();
         $clone->aggregate = null;
-        $clone->offset = ($page - 1) * $perPage;
+        $clone->offset = $this->paginationOffset($page, $perPage);
         $clone->limit = $perPage + 1;
         [$items, $hasMore] = $this->resolvePaginatedItems($clone->get(), $perPage);
 

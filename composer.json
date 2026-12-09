@@ -37,7 +37,7 @@
     "require-dev": {
         "infocyph/intermix": "^11.3",
         "infocyph/phpforge": "dev-main@dev",
-        "infocyph/runwire": "^4.0.1"
+        "infocyph/runwire": "^4.1.1"
     },
     "suggest": {
         "ext-pcntl": "Required for Linux release workload and process-isolation tests, not for database consumers",
@@ -46,7 +46,7 @@
         "ext-pdo_sqlite": "For SQLite database support",
         "ext-pdo_sqlsrv": "For Microsoft SQL Server database support",
         "infocyph/intermix": "Optional parameter-to-model binding through enableAutoBind() (11.3 or later).",
-        "infocyph/runwire": "Optional Runwire 4.0.1 host-runtime cancellation, deadline, coroutine backoff, and lazy-iteration integration through a passed host context."
+        "infocyph/runwire": "Optional Runwire 4.1.1 host-runtime cancellation, deadline, coroutine backoff, and lazy-iteration integration through a passed host context."
     },
     "minimum-stability": "stable",
     "prefer-stable": true,

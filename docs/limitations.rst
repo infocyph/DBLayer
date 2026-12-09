@@ -27,6 +27,23 @@ Scope Boundaries
   settings automatically. Apply evidence-backed maintenance through explicit
   application migrations/deployment procedures.
 
+Atomic Claim Boundaries
+-----------------------
+
+- ``insertIfAbsent()`` is not a bulk insertion, generic distributed lock or
+  guarantee of outer commit. Only a proven conflict with the requested unique
+  target is a false outcome; unsupported or ambiguous schemas fail explicitly.
+- PostgreSQL and SQLite use targeted conflict clauses; SQLite requires 3.37+.
+  MySQL/MariaDB require a trigger-free InnoDB table with exactly the requested
+  full-column unique key and provable metadata visibility. SQL Server currently
+  requires an eligible unique index over nonnullable native integer keys and
+  ``ANSI_WARNINGS ON`` to prevent silent truncation.
+- Native catalog preflight requires schema and session changes to be quiescent;
+  concurrent DDL, trigger-bearing tables and disabled applicable native integrity
+  constraints are outside the contract. See :doc:`query-builder` for details.
+- Claim catalog checks add database round trips. Do not infer the new API's
+  latency from the legacy INSERT benchmark or logical query counters.
+
 Connection and Consistency Notes
 --------------------------------
 

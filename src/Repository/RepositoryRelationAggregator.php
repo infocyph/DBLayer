@@ -277,7 +277,7 @@ final readonly class RepositoryRelationAggregator
             $identity = RepositorySupport::key($parent[$definition->parentKey] ?? null);
             $result[$identity] = match ($function) {
                 'count' => 1,
-                'sum', 'avg' => is_numeric($related[$column] ?? null) ? ($related[$column] + 0) : 0,
+                'sum', 'avg' => is_numeric($related[$column] ?? null) ? (+$related[$column]) : 0,
                 'min', 'max' => $related[$column] ?? null,
                 default => null,
             };

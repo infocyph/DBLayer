@@ -13,6 +13,40 @@ use LogicException;
  */
 final class SQLServerCompiler extends AbstractSqlCompiler
 {
+    /**
+     * Compile conditional INSERT without an UPDATE or broad duplicate handler.
+     * The caller must validate the conflict index and schema before execution.
+     * @param list<string> $uniqueBy
+     * @throws LogicException
+     */
+    #[\Override]
+    protected function compileClaim(string $insertSql, array $uniqueBy): string
+    {
+        if ($uniqueBy === []) {
+            throw new LogicException('SQL Server atomic claim requires a unique key.');
+        }
+
+        [$table, $columnSql, $valuesSql, $columns] = $this->splitInsert($insertSql);
+        $sourceValues = implode(', ', array_map(
+            static fn(string $column): string => 'source.' . $column,
+            $columns,
+        ));
+        $predicate = implode(' AND ', array_map(
+            function (string $column): string {
+                $wrapped = $this->wrapIdentifier($column);
+
+                return 'target.' . $wrapped . ' = source.' . $wrapped;
+            },
+            $uniqueBy,
+        ));
+
+        return 'INSERT INTO ' . $table . ' (' . $columnSql . ') OUTPUT INSERTED.'
+            . $this->wrapIdentifier($uniqueBy[0]) . ' SELECT ' . $sourceValues
+            . ' FROM (VALUES ' . $valuesSql . ') AS source (' . $columnSql . ')'
+            . ' WHERE NOT EXISTS (SELECT 1 FROM ' . $table
+            . ' AS target WITH (UPDLOCK, HOLDLOCK) WHERE ' . $predicate . ')';
+    }
+
     #[\Override]
     protected function compileCtePrefix(bool $recursive): string
     {
@@ -137,14 +171,7 @@ final class SQLServerCompiler extends AbstractSqlCompiler
             throw new LogicException('SQL Server UPSERT requires at least one unique key column.');
         }
 
-        if (preg_match('/\AINSERT INTO (.+?) \((.+)\) VALUES (.+)\z/s', $insertSql, $matches) !== 1) {
-            throw new LogicException('Unable to compile SQL Server MERGE from INSERT payload.');
-        }
-
-        $table = $matches[1];
-        $columnSql = $matches[2];
-        $valuesSql = $matches[3];
-        $columns = array_map(trim(...), explode(',', $columnSql));
+        [$table, $columnSql, $valuesSql, $columns] = $this->splitInsert($insertSql);
 
         $sourceValues = implode(', ', array_map(
             static fn(string $column): string => 'source.' . $column,
@@ -196,5 +223,23 @@ final class SQLServerCompiler extends AbstractSqlCompiler
             static fn(string $part): string => $part === '*' ? '*' : '[' . str_replace(']', ']]', $part) . ']',
             explode('.', $identifier),
         ));
+    }
+
+    /**
+     * @return array{string,string,string,list<string>}
+     * @throws LogicException
+     */
+    private function splitInsert(string $insertSql): array
+    {
+        if (preg_match('/\AINSERT INTO (.+?) \((.+)\) VALUES (.+)\z/s', $insertSql, $matches) !== 1) {
+            throw new LogicException('Unable to compile SQL Server conditional mutation from INSERT payload.');
+        }
+
+        $table = $matches[1];
+        $columnSql = $matches[2];
+        $valuesSql = $matches[3];
+        $columns = array_map(trim(...), explode(',', $columnSql));
+
+        return [$table, $columnSql, $valuesSql, $columns];
     }
 }

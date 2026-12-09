@@ -26,7 +26,7 @@ final class QueryBridgeSupport
     {
         return [
             'query' => $sql,
-            'bindings' => self::normalizeBindings($bindings),
+            'bindings' => array_values($bindings),
             'time' => $time,
             'connection' => array_find_key($connections, fn(Connection $candidate): bool => $candidate === $connection),
         ];
@@ -80,20 +80,5 @@ final class QueryBridgeSupport
         array $listeners,
     ): bool {
         return $loggingQueries || $listeners !== [] || $profilerEnabled || $loggerEnabled;
-    }
-
-    /**
-     * @param array<int|string,mixed> $bindings
-     * @return list<mixed>
-     */
-    private static function normalizeBindings(array $bindings): array
-    {
-        $normalized = [];
-
-        foreach ($bindings as $binding) {
-            $normalized[] = $binding;
-        }
-
-        return $normalized;
     }
 }

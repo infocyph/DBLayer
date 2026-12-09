@@ -30,6 +30,8 @@ final class RuntimeLifecycleBench
 
     private static int $cacheMissSequence = 0;
 
+    private static int $claimSequence = 1;
+
     private static ?ConnectionConfig $config = null;
 
     private static ?Connection $dedicatedConnection = null;
@@ -37,6 +39,26 @@ final class RuntimeLifecycleBench
     private static bool $initialized = false;
 
     private static ?PoolManager $poolManager = null;
+
+    /**
+     * @throws \Throwable
+     */
+    public function benchAtomicClaimDuplicate(): void
+    {
+        if (self::dedicatedConnection()->table('runtime_claims')->insertIfAbsent(['id' => 1, 'value' => 'duplicate'], ['id'])) {
+            throw new \LogicException('Unexpected benchmark mutation outcome.');
+        }
+    }
+
+    /**
+     * @throws \Throwable
+     */
+    public function benchAtomicClaimInsert(): void
+    {
+        if (!self::dedicatedConnection()->table('runtime_claims')->insertIfAbsent(['id' => ++self::$claimSequence, 'value' => 'new'], ['id'])) {
+            throw new \LogicException('Unexpected benchmark mutation outcome.');
+        }
+    }
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -82,6 +104,16 @@ final class RuntimeLifecycleBench
             ->cacheFor(60)
             ->cacheKey('runtime.miss.' . ++self::$cacheMissSequence)
             ->get();
+    }
+
+    /**
+     * @throws \Throwable
+     */
+    public function benchLegacySingleInsert(): void
+    {
+        if (!self::dedicatedConnection()->table('runtime_claims')->insert(['id' => ++self::$claimSequence, 'value' => 'new'])) {
+            throw new \LogicException('Unexpected benchmark mutation outcome.');
+        }
     }
 
     /**
@@ -201,6 +233,8 @@ final class RuntimeLifecycleBench
         ]);
         self::$dedicatedConnection = new Connection(self::config(), 'runtime-dedicated');
         self::$dedicatedConnection->scalar('select ? as value', [42]);
+        self::$dedicatedConnection->statement('create table runtime_claims (id integer primary key, value text not null)');
+        self::$dedicatedConnection->table('runtime_claims')->insert(['id' => 1, 'value' => 'winner']);
 
         $pool = new Pool([
             'min_connections' => 1,

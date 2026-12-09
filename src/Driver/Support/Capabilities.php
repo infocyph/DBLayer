@@ -19,7 +19,14 @@ final readonly class Capabilities
         public bool $supportsSchemas = false,
         public bool $supportsJson = false,
         public bool $supportsWindowFunctions = false,
+        public bool $supportsTargetedInsertConflict = false,
+        public bool $supportsStrictInsertClaim = false,
     ) {}
+
+    public function supportsAtomicClaim(): bool
+    {
+        return $this->supportsTargetedInsertConflict || $this->supportsStrictInsertClaim;
+    }
 
     public function withInsertIgnore(bool $enabled = true): self
     {
@@ -31,6 +38,8 @@ final readonly class Capabilities
             supportsSchemas: $this->supportsSchemas,
             supportsJson: $this->supportsJson,
             supportsWindowFunctions: $this->supportsWindowFunctions,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
+            supportsStrictInsertClaim: $this->supportsStrictInsertClaim,
         );
     }
 
@@ -44,6 +53,8 @@ final readonly class Capabilities
             supportsSchemas: $this->supportsSchemas,
             supportsJson: $enabled,
             supportsWindowFunctions: $this->supportsWindowFunctions,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
+            supportsStrictInsertClaim: $this->supportsStrictInsertClaim,
         );
     }
 
@@ -57,6 +68,8 @@ final readonly class Capabilities
             supportsSchemas: $this->supportsSchemas,
             supportsJson: $this->supportsJson,
             supportsWindowFunctions: $this->supportsWindowFunctions,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
+            supportsStrictInsertClaim: $this->supportsStrictInsertClaim,
         );
     }
 
@@ -70,6 +83,8 @@ final readonly class Capabilities
             supportsSchemas: $this->supportsSchemas,
             supportsJson: $this->supportsJson,
             supportsWindowFunctions: $this->supportsWindowFunctions,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
+            supportsStrictInsertClaim: $this->supportsStrictInsertClaim,
         );
     }
 
@@ -83,6 +98,8 @@ final readonly class Capabilities
             supportsSchemas: $enabled,
             supportsJson: $this->supportsJson,
             supportsWindowFunctions: $this->supportsWindowFunctions,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
+            supportsStrictInsertClaim: $this->supportsStrictInsertClaim,
         );
     }
 
@@ -96,6 +113,8 @@ final readonly class Capabilities
             supportsSchemas: $this->supportsSchemas,
             supportsJson: $this->supportsJson,
             supportsWindowFunctions: $this->supportsWindowFunctions,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
+            supportsStrictInsertClaim: $this->supportsStrictInsertClaim,
         );
     }
 
@@ -109,6 +128,8 @@ final readonly class Capabilities
             supportsSchemas: $this->supportsSchemas,
             supportsJson: $this->supportsJson,
             supportsWindowFunctions: $enabled,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
+            supportsStrictInsertClaim: $this->supportsStrictInsertClaim,
         );
     }
 }

@@ -47,18 +47,6 @@ abstract class AbstractPaginator implements PaginatorInterface
     #[\Override]
     abstract public function lastPage(): ?int;
 
-    /**
-     * @return array<string, mixed>
-     */
-    #[\Override]
-    abstract public function meta(): array;
-
-    /**
-     * @return array<string, mixed>
-     */
-    #[\Override]
-    abstract public function toArray(): array;
-
     #[\Override]
     abstract public function total(): ?int;
 
@@ -74,11 +62,16 @@ abstract class AbstractPaginator implements PaginatorInterface
         return $this->currentPage;
     }
 
+    /** @throws \OverflowException */
     #[\Override]
     public function firstItem(): ?int
     {
         if ($this->items === []) {
             return null;
+        }
+
+        if ($this->currentPage - 1 > intdiv(PHP_INT_MAX - 1, $this->perPage)) {
+            throw new \OverflowException('First item exceeds the integer range.');
         }
 
         return (($this->currentPage - 1) * $this->perPage) + 1;
@@ -102,12 +95,14 @@ abstract class AbstractPaginator implements PaginatorInterface
         return $this->items;
     }
 
+    /** @throws \OverflowException */
     #[\Override]
     public function jsonSerialize(): mixed
     {
         return $this->toArray();
     }
 
+    /** @throws \OverflowException */
     #[\Override]
     public function lastItem(): ?int
     {
@@ -117,12 +112,49 @@ abstract class AbstractPaginator implements PaginatorInterface
 
         $first = $this->firstItem();
 
-        return $first === null ? null : $first + $this->count() - 1;
+        $remaining = $this->count() - 1;
+        if ($first !== null && $first > PHP_INT_MAX - $remaining) {
+            throw new \OverflowException('Last item exceeds the integer range.');
+        }
+
+        return $first === null ? null : $first + $remaining;
+    }
+
+    /**
+     * @return array<string, mixed>
+     * @throws \OverflowException
+     */
+    #[\Override]
+    public function meta(): array
+    {
+        return [
+            'current_page' => $this->currentPage(),
+            'per_page' => $this->perPage(),
+            'total' => $this->total(),
+            'last_page' => $this->lastPage(),
+            'from' => $this->firstItem(),
+            'to' => $this->lastItem(),
+            'count' => $this->count(),
+            'has_more' => $this->hasMorePages(),
+        ];
     }
 
     #[\Override]
     public function perPage(): int
     {
         return $this->perPage;
+    }
+
+    /**
+     * @return array<string, mixed>
+     * @throws \OverflowException
+     */
+    #[\Override]
+    public function toArray(): array
+    {
+        return [
+            'data' => $this->items(),
+            'meta' => $this->meta(),
+        ];
     }
 }
