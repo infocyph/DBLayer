@@ -86,7 +86,7 @@ function claimCatalogSummary(array $samples): array
 
     return [
         'median_ms' => $samples[(int) floor($count / 2)],
-        'p95_ms' => $samples[(int) ceil($count * 0.95) - 1],
+        'p95_ms' => $samples[(int) ceil((float) $count * 0.95) - 1],
         'min_ms' => $samples[0],
         'max_ms' => $samples[$count - 1],
     ];
@@ -109,15 +109,15 @@ function claimCatalogMeasure(Connection $connection, string $table): array
     for ($sample = 0; $sample < 120; ++$sample) {
         $started = hrtime(true);
         claimCatalogPreflight($connection, $pdo, $compiled, $table);
-        $catalogMs = (hrtime(true) - $started) / 1_000_000.0;
+        $catalogMs = (float) (hrtime(true) - $started) / 1_000_000.0;
 
         $started = hrtime(true);
         $inserted = $connection->table($table)->insertIfAbsent(['id' => 1, 'token' => 'shared-token', 'value' => 1], ['token']);
-        $freshMs = (hrtime(true) - $started) / 1_000_000.0;
+        $freshMs = (float) (hrtime(true) - $started) / 1_000_000.0;
 
         $started = hrtime(true);
         $repeated = $connection->table($table)->insertIfAbsent(['id' => 2, 'token' => 'shared-token', 'value' => 2], ['token']);
-        $duplicateMs = (hrtime(true) - $started) / 1_000_000.0;
+        $duplicateMs = (float) (hrtime(true) - $started) / 1_000_000.0;
 
         if (!$inserted || $repeated || $connection->table($table)->where('id', 1)->delete() !== 1) {
             throw new RuntimeException('Native claim qualification outcome mismatch.');
@@ -162,7 +162,7 @@ try {
         $evidence['backend'] = $backend;
         $evidence['php'] = PHP_VERSION;
         $evidence['server'] = $pdo->getAttribute(PDO::ATTR_SERVER_VERSION);
-        echo json_encode($evidence, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR), PHP_EOL;
+        fwrite(STDOUT, json_encode($evidence, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . PHP_EOL);
     } finally {
         $connection->statement('DROP TABLE ' . $table);
     }

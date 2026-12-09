@@ -89,7 +89,7 @@ Atomic claim (since 6.3)
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``insertIfAbsent($values, $uniqueBy)`` accepts one associative row and either a
-nonempty list of columns of a unique key or omitted/null target (any unique
+nonempty list of columns of a unique key or, since 6.4, an omitted/null target (any unique
 conflict on all five engines within their native eligibility contracts).
 An explicit empty list is invalid. SQL Server targetless claims use strict
 INSERT/OUTPUT and native duplicate codes. Implicit transactions must be off;
@@ -136,7 +136,8 @@ failure is a separate transaction-level error.
    concurrent-DDL synchronization protocol. The integration suite exercises
    eligible schemas on PostgreSQL, SQLite, MySQL, MariaDB and SQL Server.
    MySQL/MariaDB use strict INSERT only for a trigger-free InnoDB base table
-   with a full-column unique key exactly matching the requested columns.
+   with a full-column unique key exactly matching the requested columns for
+   targeted claims. Targetless claims do not need key-name attribution.
    Strict mode and constraint checks must be enabled, and direct schema/table
    TRIGGER metadata visibility must be provable. Multiple unique keys require simple index/table identifiers, an English native
    diagnostic and exact catalog-verified key-name attribution. An ambiguous,
@@ -149,8 +150,8 @@ failure is a separate transaction-level error.
    keys require canonical 36-character hex format. Native casts and catalog
    collation are shared by the locked comparison and insertion projection. It rejects triggers, row-level security, IGNORE_DUP_KEY indexes,
    disabled CHECK/foreign-key constraints, unsupported table types, incomplete
-   metadata visibility and sessions with ANSI_WARNINGS OFF. String and
-   nullable keys remain outside this initial contract.
+   metadata visibility and sessions with ANSI_WARNINGS OFF. Nullable keys and
+   other unqualified native types remain outside the targeted claim contract.
 
    Each claim requires native metadata preflight: one catalog execution for
    PostgreSQL, SQLite and SQL Server; MySQL/MariaDB require two. These checks

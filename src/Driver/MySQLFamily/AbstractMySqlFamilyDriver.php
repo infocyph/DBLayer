@@ -44,17 +44,6 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
     }
 
     /**
-     * Whether a strict claim can be attempted with the current catalog proof.
-     *
-     * @param list<string> $target
-     * @throws \LogicException
-     */
-    public function isStrictClaimTableEligible(PDO $pdo, string $physicalTable, array $target): bool
-    {
-        return $target !== [] && $this->strictClaimTarget($pdo, $physicalTable, $target) !== null;
-    }
-
-    /**
      * Classify the actual native execution failure, never a catalog or observer error.
      * @param array{sole:bool,keys:list<string>} $target
      */
@@ -76,6 +65,17 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         return is_string($message) && strlen($message) < 400
             && preg_match("/\\ADuplicate entry '[\\x20-\\x26\\x28-\\x7e]*' for key '([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)?)'\\z/D", $message, $matches) === 1
             && in_array($matches[1], $target['keys'], true);
+    }
+
+    /**
+     * Whether a strict claim can be attempted with the current catalog proof.
+     *
+     * @param list<string> $target
+     * @throws \LogicException
+     */
+    public function isStrictClaimTableEligible(PDO $pdo, string $physicalTable, array $target): bool
+    {
+        return $target !== [] && $this->strictClaimTarget($pdo, $physicalTable, $target) !== null;
     }
 
     /**

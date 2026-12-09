@@ -32,12 +32,14 @@ Atomic Claim Boundaries
 
 - ``insertIfAbsent()`` is not a bulk insertion, generic distributed lock or
   guarantee of outer commit. Only a proven conflict with the requested unique
-  target is a false outcome; unsupported or ambiguous schemas fail explicitly.
-- PostgreSQL and SQLite use targeted conflict clauses; SQLite requires 3.37+.
-  MySQL/MariaDB require a trigger-free InnoDB table with exactly the requested
-  full-column unique key and provable metadata visibility. SQL Server currently
-  requires an eligible unique index over nonnullable native integer keys and
-  ``ANSI_WARNINGS ON`` to prevent silent truncation.
+  target, or any native unique conflict when the target is omitted/null (6.4),
+  is a false outcome; unsupported or ambiguous schemas fail explicitly.
+- PostgreSQL and SQLite use native conflict clauses; SQLite requires 3.37+.
+  MySQL/MariaDB support eligible multi-key InnoDB schemas; targeted claims
+  require provable native key attribution. SQL Server targeted claims support
+  eligible integer, bounded printable ASCII character and canonical UUID keys,
+  with ``ANSI_WARNINGS ON``. Targetless SQL Server claims require implicit
+  transactions OFF and XACT_ABORT OFF inside caller transactions.
 - Native catalog preflight requires schema and session changes to be quiescent;
   concurrent DDL, trigger-bearing tables and disabled applicable native integrity
   constraints are outside the contract. See :doc:`query-builder` for details.
