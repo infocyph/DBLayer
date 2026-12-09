@@ -25,7 +25,8 @@ final class MutationCompiler
 
         $columns = array_keys($payload->insertRows[0]);
         $target = $payload->uniqueBy;
-        if ($target === [] || count(array_unique($target)) !== count($target) || array_diff($target, $columns) !== []) {
+        $any = $payload->insertMode === 'claim-any';
+        if (($any && $target !== []) || (!$any && $target === []) || count(array_unique($target)) !== count($target) || array_diff($target, $columns) !== []) {
             throw new LogicException('Atomic claim conflict columns must be distinct columns present in the row.');
         }
         if (array_any($columns, static fn(string $column): bool => str_contains($column, '.'))) {

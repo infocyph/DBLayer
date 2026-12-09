@@ -17,7 +17,7 @@ final class PostgreSQLCompiler extends AbstractSqlCompiler
     #[\Override]
     protected function compileClaim(string $insertSql, array $uniqueBy): string
     {
-        return $this->compileUpsert($insertSql, $uniqueBy, []);
+        return $uniqueBy === [] ? $insertSql . ' ON CONFLICT DO NOTHING' : $this->compileUpsert($insertSql, $uniqueBy, []);
     }
 
     #[\Override]

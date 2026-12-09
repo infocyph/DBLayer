@@ -573,3 +573,39 @@ it('claims SQL Server text and UUID keys using native stored key conversion', fu
         $connection->disconnect();
     }
 });
+
+it('supports explicitly targetless native claims without relaxing targeted error semantics', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'any-unique-claim');
+    $table = 'dblayer_any_claim';
+    if (in_array($driver, ['mysql', 'mariadb'], true)) {
+        $connection->statement("set session sql_mode = 'STRICT_TRANS_TABLES'");
+    }
+    $connection->statement('create table dblayer_any_claim (id integer primary key, external_id integer not null unique, value integer not null check (value > 0))');
+    try {
+        $connection->transaction(static function (Connection $active) use ($table): void {
+            $query = $active->table($table);
+            expect($query->insertIfAbsent(['id' => 1, 'external_id' => 10, 'value' => 1]))->toBeTrue()
+                ->and($query->insertIfAbsent(['id' => 1, 'external_id' => 11, 'value' => 2]))->toBeFalse()
+                ->and($query->insertIfAbsent(['id' => 2, 'external_id' => 10, 'value' => 3], null))->toBeFalse()
+                ->and($query->insertIfAbsent(['id' => 2, 'external_id' => 12, 'value' => 4]))->toBeTrue()
+                ->and($active->transactionLevel())->toBe(1);
+        });
+        $query = $connection->table($table);
+        expect(fn() => $query->insertIfAbsent(['id' => 3, 'external_id' => 13, 'value' => 0]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['id' => 3, 'external_id' => 13, 'value' => 1], []))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(2);
+    } finally {
+        $connection->statement('drop table if exists dblayer_any_claim');
+        $connection->disconnect();
+    }
+})->with(['pgsql', 'sqlite', 'mysql', 'mariadb']);
+
+it('rejects targetless SQL Server claims before executing an ambiguous mutation', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'any-unique-unsupported');
+    try {
+        expect(fn() => $connection->table('never_claimed')->insertIfAbsent(['id' => 1]))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    } finally {
+        $connection->disconnect();
+    }
+});

@@ -86,7 +86,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
     public function strictClaimTarget(PDO $pdo, string $physicalTable, array $target): ?array
     {
         $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
-        if (count($parts) > 2 || $target === []) {
+        if (count($parts) > 2) {
             return null;
         }
 
@@ -109,6 +109,10 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         $schema = count($parts) === 2 ? $parts[0] : null;
         $table = $parts[count($parts) - 1];
         $rows = $this->strictClaimIndexRows($pdo, $schema, $table);
+
+        if ($target === [] && $rows !== []) {
+            return ['sole' => true, 'keys' => []];
+        }
 
         if (self::matchesSoleUniqueTarget($rows, $target)) {
             return ['sole' => true, 'keys' => []];

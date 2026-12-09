@@ -539,13 +539,13 @@ trait ExecutorInternals
 
     /**
      * @param array<array-key,mixed> $values
-     * @param array<array-key,mixed> $uniqueBy
+     * @param array<array-key,mixed>|null $uniqueBy
      * @return list<string>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
-    private function validateClaimTarget(array $values, array $uniqueBy): array
+    private function validateClaimTarget(array $values, ?array $uniqueBy): array
     {
-        if ($values === [] || $uniqueBy === [] || !array_is_list($uniqueBy)) {
+        if ($values === [] || ($uniqueBy !== null && ($uniqueBy === [] || !array_is_list($uniqueBy)))) {
             throw QueryException::invalidParameter('insertIfAbsent', 'One row and a non-empty list of unique columns are required.');
         }
 
@@ -556,7 +556,7 @@ trait ExecutorInternals
         }
 
         $target = [];
-        foreach ($uniqueBy as $column) {
+        foreach ($uniqueBy ?? [] as $column) {
             if (!is_string($column) || !array_key_exists($column, $values) || in_array($column, $target, true)) {
                 throw QueryException::invalidParameter('insertIfAbsent', 'Conflict columns must be distinct columns present in the row.');
             }

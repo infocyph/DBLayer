@@ -177,7 +177,7 @@ final readonly class QueryPayload
             throw new LogicException('QueryPayload structured source requires tableAlias.');
         }
 
-        if (!in_array($insertMode, ['insert', 'ignore', 'upsert', 'claim'], true)) {
+        if (!in_array($insertMode, ['insert', 'ignore', 'upsert', 'claim', 'claim-any'], true)) {
             throw new LogicException("Unsupported QueryPayload insert mode [{$insertMode}].");
         }
 

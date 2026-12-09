@@ -18,7 +18,9 @@ final class SQLiteCompiler extends AbstractSqlCompiler
     protected function compileClaim(string $insertSql, array $uniqueBy): string
     {
         // Override table-level IGNORE/REPLACE policies for unrelated constraints.
-        return $this->compileUpsert('INSERT OR ABORT ' . substr($insertSql, 7), $uniqueBy, []);
+        $insertSql = 'INSERT OR ABORT ' . substr($insertSql, 7);
+
+        return $uniqueBy === [] ? $insertSql . ' ON CONFLICT DO NOTHING' : $this->compileUpsert($insertSql, $uniqueBy, []);
     }
 
     #[\Override]
