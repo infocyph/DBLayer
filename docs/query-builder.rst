@@ -115,7 +115,9 @@ transaction retains ownership of commit and rollback.
    The candidate checks the native table catalog before executing a claim,
    rejecting user triggers, rewrite rules and non-ordinary tables. SQLite
    requires 3.37 or later for its table catalog and supports main/TEMP tables;
-   attached schemas are not eligible. Schema migrations and session schema
+   attached schemas are not eligible. CHECK enforcement must be enabled;
+   tables with foreign keys also require native foreign-key enforcement.
+   Schema migrations and session schema
    changes must be quiescent during claims; the catalog preflight is not a
    concurrent-DDL synchronization protocol. Full cross-driver acceptance is
    unfinished.

@@ -251,6 +251,9 @@ final class DriverProfile
             WHERE t.name = ? COLLATE NOCASE AND t.type = 'table'
             AND t.schema = COALESCE(?, (SELECT p.schema FROM pragma_table_list AS p WHERE p.name = ? COLLATE NOCASE ORDER BY CASE p.schema WHEN 'temp' THEN 0 WHEN 'main' THEN 1 ELSE 2 END LIMIT 1)) COLLATE NOCASE
             AND t.schema IN ('main', 'temp')
+            AND (SELECT ignore_check_constraints FROM pragma_ignore_check_constraints) = 0
+            AND ((SELECT foreign_keys FROM pragma_foreign_keys) = 1
+                OR NOT EXISTS (SELECT 1 FROM pragma_foreign_key_list(t.name, t.schema)))
             AND NOT EXISTS (SELECT 1 FROM temp.sqlite_master WHERE type = 'trigger' AND tbl_name = ? COLLATE NOCASE)
             AND (t.schema = 'temp' OR NOT EXISTS (SELECT 1 FROM main.sqlite_master WHERE type = 'trigger' AND tbl_name = ? COLLATE NOCASE))",
             [$table, $schema, $table, $table, $table],

@@ -526,3 +526,23 @@ it('refuses atomic claims on PDO handles that can silently report native failure
     expect($connection->table('items')->count())->toBe(2)
         ->and($connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))->toBeTrue();
 });
+
+it('rejects SQLite claims when declared native integrity constraints are disabled', function (): void {
+    $connection = dblayerBatchBConnection();
+    $pdo = $connection->getPdo();
+    $pdo->exec('pragma foreign_keys = off');
+    $connection->statement('create table claim_parents (id integer primary key)');
+    $connection->statement('create table claim_children (id integer primary key, parent_id integer references claim_parents(id), value integer check (value > 0))');
+    $connection->table('claim_parents')->insert(['id' => 1]);
+    $query = $connection->table('claim_children');
+    expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 2, 'value' => 1], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    $pdo->exec('pragma foreign_keys = on');
+    expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 2, 'value' => 1], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    $pdo->exec('pragma ignore_check_constraints = on');
+    expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 1, 'value' => 0], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    $pdo->exec('pragma ignore_check_constraints = off');
+    expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 1, 'value' => 0], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    expect($query->count())->toBe(0)
+        ->and($query->insertIfAbsent(['id' => 1, 'parent_id' => 1, 'value' => 1], ['id']))->toBeTrue()
+        ->and($query->insertIfAbsent(['id' => 1, 'parent_id' => 1, 'value' => 1], ['id']))->toBeFalse();
+});
