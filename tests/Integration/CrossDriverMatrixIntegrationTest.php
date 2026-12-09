@@ -259,3 +259,41 @@ it('claims a unique key atomically without changing existing rows on native conf
         $connection->disconnect();
     }
 })->with(['pgsql', 'sqlite']);
+
+it('preserves nested savepoint ownership and composite atomic claim outcomes', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'atomic-nested-claims');
+    $table = 'dblayer_atomic_nested_claims';
+    $connection->statement('drop table if exists dblayer_atomic_nested_claims');
+    $connection->statement('create table dblayer_atomic_nested_claims (tenant_id integer not null, claim_id integer not null, value integer not null, primary key (tenant_id, claim_id))');
+
+    try {
+        $connection->transaction(static function (Connection $database) use ($table): void {
+            $target = ['tenant_id', 'claim_id'];
+            expect($database->table($table)->insertIfAbsent(['tenant_id' => 1, 'claim_id' => 1, 'value' => 10], $target))->toBeTrue();
+            $database->beginTransaction();
+            expect($database->table($table)->insertIfAbsent(['tenant_id' => 1, 'claim_id' => 1, 'value' => 20], $target))->toBeFalse()
+                ->and($database->table($table)->insertIfAbsent(['tenant_id' => 1, 'claim_id' => 2, 'value' => 30], $target))->toBeTrue()
+                ->and($database->transactionLevel())->toBe(2);
+            $database->rollbackTransaction();
+            expect($database->transactionLevel())->toBe(1)
+                ->and($database->table($table)->count())->toBe(1)
+                ->and($database->table($table)->insertIfAbsent(['tenant_id' => 1, 'claim_id' => 2, 'value' => 40], $target))->toBeTrue()
+                ->and($database->table($table)->insertIfAbsent(['tenant_id' => 2, 'claim_id' => 1, 'value' => 50], $target))->toBeTrue();
+        });
+
+        expect($connection->transactionLevel())->toBe(0)
+            ->and($connection->table($table)->orderBy('tenant_id')->orderBy('claim_id')->pluck('value'))->toBe([10, 40, 50]);
+
+        $connection->beginTransaction();
+        expect($connection->table($table)->insertIfAbsent(['tenant_id' => 2, 'claim_id' => 2, 'value' => 60], ['tenant_id', 'claim_id']))->toBeTrue();
+        $connection->rollbackTransaction();
+        expect($connection->table($table)->count())->toBe(3)
+            ->and($connection->transactionLevel())->toBe(0);
+    } finally {
+        while ($connection->transactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+        $connection->statement('drop table if exists dblayer_atomic_nested_claims');
+        $connection->disconnect();
+    }
+})->with(['pgsql', 'sqlite']);

@@ -286,3 +286,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B07i.1 — structured mutation identifier boundary
 
 - Reviewed SQL taint trace from database-derived repository keys through upsertUpdate and MariaDB compiler into nested SQL. QueryPayload previously normalized uniqueBy/upsertUpdate as merely nonempty strings; dialect identifier wrappers can pass expression-like strings through. Validate both lists as canonical plain qualified identifiers during existing normalization, before compilation across all dialects. No extra query or second validation pass. Explicit raw SQL remains separate; no new taint escape. Regression rejects expression/operator fragments in either field. Hosted verification pending; other SQL paths remain open.
+
+### B04b — native nested atomic claim acceptance
+
+- Extend real PostgreSQL/SQLite matrix with composite unique target, duplicate inside a caller-owned nested savepoint, inner insert rollback, reuse of rolled-back key, preservation of earlier/later writes and independent tenant key, outer rollback and transaction-level checks. No runtime changes, skips or artificial fallback. This is test coverage only until hosted passes; concurrent-process and trigger suppression cases remain open.
