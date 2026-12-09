@@ -1,0 +1,124 @@
+# DBLayer 6.3 — atomic persistence and mutation contracts
+
+**Status:** plan only, implementation not started. **Proposed target:** 6.3.0 (additive public API; reassess version with maintainer if a breaking contract is unavoidable). Base: main at f722867d9a680ab72fe4fc3ccd4c098fa5a6ceb2; latest published release: 6.2. No release authorization.
+
+## 1. Motivation and evidence
+
+Foundation PR [#24](https://github.com/infocyph/Foundation/pull/24), batches [EP07q](https://github.com/infocyph/Foundation/commit/4699c3fe3f95a2de485a7b33d04471bf93a43b40) and [EP08j](https://github.com/infocyph/Foundation/commit/6ffa6551bfe2d4cb17ac079fa43db0e25b8cbf3e), exposed a cross-driver atomic insert-if-absent gap. PostgreSQL duplicate inserts can abort the owning transaction before a follow-up SELECT; catching all failures and querying for the ID can also misclassify unrelated errors. Foundation's candidate uses PostgreSQL-specific native upsertReturning for four OAuth stores; this is not yet cross-driver acceptance. Refresh-token create/rotation and other dialects remain open. DBLayer should own the portable mechanism, not OAuth or other application policy.
+
+Read before implementation:
+- [Existing 6.2 tracker](dblayer-production-remediation.md), existing migration/release docs and all current source/tests/workflows.
+- [Production feedback](https://github.com/infocyph/infbyte-app-experiment/tree/main/feedbacks), especially dblayer, foundation, omnibus, cachelayer, otp. Audit every relevant feedback against latest published dependencies; do not assume old reports still reproduce.
+- [PHPForge engineering principles](https://github.com/infocyph/PHPForge/blob/main/resources/engineering-principles.md), inspected blob c1f68be02b22a4d3377b7be91f563b12e7f68955; recheck at implementation start and pin the reviewed revision.
+
+Confirmed source observations at base:
+- QueryBuilder::insert() is a successful-execution API, not a conflict claim API.
+- Executor::insertIgnore() uses affected rows, but MySQL-family INSERT IGNORE and SQLite INSERT OR IGNORE suppress more than the requested unique conflict. PostgreSQL advertises no insertIgnore support.
+- Executor::upsert() reports successful execution even with no changed rows. upsertReturning() may return native changed rows or fetch existing rows by unique keys after fallback; neither contract universally proves insertion.
+- PostgreSQL/SQLite compiler supports conflict-targeted DO NOTHING. SQLite currently advertises supportsReturning=false; do not mistake static capability for all supported SQLite versions.
+- MySQL-family compiler requires nonempty update list; no-op update affected rows may depend on client FOUND_ROWS. SQL Server compiler currently uses MERGE WITH (HOLDLOCK); verify actual output and isolation behavior rather than infer correctness.
+- ConnectionException::queryFailed and QueryException::executionFailed flatten driver failure details. Executor wrapping can lose native structured cause; inspect full retry/event/cache lifecycle before changing exception contracts.
+
+## 2. Scope and invariants
+
+P1: portable atomic insert-if-absent; structured constraint classification; expected conflict must leave caller-owned transactions usable.
+P2: consistent explicit mutation outcome semantics and version-aware native RETURNING capability detection. Preserve documented legacy method contracts; clarify rather than silently change semantics. No new ORM, generic distributed lock service, application schema, consumer feature implementation, or redundant query pipeline.
+
+Proposed additive API on existing QueryBuilder:
+
+~~~php
+public function insertIfAbsent(array $values, array $uniqueBy): bool;
+~~~
+
+PHPDoc: array<string,mixed> single row; nonempty list<string> uniqueBy. Exactly one candidate row; empty/bulk input, invalid identifiers, missing conflict columns or unsupported target rejected explicitly before execution. Normalize values through existing pipeline; bind all data; validate identifiers using existing canonical mechanisms. Target must resolve to an actual unique key (primary or unique constraint/index), with documented support for composite keys, collation, NULL, quoted/schema-qualified identifiers and engine-specific partial/expression/filtered indexes. Reject ambiguous/unsupported targets rather than guessing. Determine precise target matching strategy in B01 (column order, equivalent indexes, constraints vs index names).
+
+- true iff the candidate row was inserted in the current transaction; not a promise that an outer transaction will commit.
+- false iff the specified unique conflict is the reason insertion did not occur; existing row and its timestamps/metadata remain unchanged. No no-op UPDATE, replacement, or hidden write to existing row.
+- Propagate unrelated errors (other unique constraint, FK, NOT NULL, CHECK, length/type/data truncation, permission, connection, timeout, cancellation, deadlock/serialization, invalid schema/configuration). Do not infer duplicate from SQLSTATE class 23 alone, generic SQLSTATE 23000, arbitrary error text, or row presence after unrelated error. Define/test simultaneous multiple violations according to native semantics; if target cannot be classified reliably, fail closed, never claim successful insertion or duplicate.
+- Atomic against independent connections/processes. Unique constraint is final arbiter. No select-then-insert race, global/advisory lock as default, broad ignore, or found-rows dependence. No extra normal-path round trips without demonstrated need.
+- Expected conflict does not abort or commit caller-owned transaction; preserve nesting, savepoint ownership, rollback, read/write routing, connection pinning and state. Never silently retry transaction ownership, reconnect mid-transaction or replay an ambiguous write. No promise of usability after fatal engine-level abort (e.g. deadlock/connection loss); propagate it and document recovery.
+- Maintain cache invalidation after actual writes and transaction-aware commit policy, telemetry, events, security validation, cancellation/deadline and optional Runwire integration. Expected conflict is an ordinary outcome, not a swallowed genuine failure. No secrets or bound values added to diagnostic output.
+- Keep architecture lightweight: use QueryBuilder, Executor, compiler/payload, existing DriverResult, Connection and transaction manager. Add only indispensable types; consolidate shared dialect logic. No new wrappers for each consumer.
+
+## 3. Dialect strategy and acceptance
+
+| Engine | Candidate implementation | Mandatory proof |
+|---|---|---|
+| PostgreSQL | Targeted ON CONFLICT (columns) DO NOTHING, native RETURNING or verified affected rows | Exact target; duplicate inside outer/nested transaction; unrelated failure propagation and no post-error SELECT |
+| SQLite | Targeted ON CONFLICT (columns) DO NOTHING with reliable affected count; optional RETURNING only after capability verification | Existing supported SQLite version floor, foreign-key enforcement, row-count behavior, no OR IGNORE; real concurrent file-backed writers |
+| MySQL | Strict INSERT with native duplicate code and reliable target identity; savepoint only where required | Neither INSERT IGNORE nor ON DUPLICATE KEY UPDATE self-assignment; FOUND_ROWS on/off identical; multiple unique keys and strict/non-strict SQL modes tested; reject or explicitly handle configurations that can silently coerce invalid data |
+| MariaDB | Same strict strategy, sharing only verified MySQL-family logic | Separate native engine/version matrix; no assumption that MariaDB RETURNING or constraint metadata matches MySQL |
+| SQL Server | Concurrency-safe conditional insert with validated target and native inserted-row detection; evaluate existing HOLDLOCK MERGE vs INSERT under suitable range locks | Native output/row count, unique index, concurrency and locking, trigger behavior, XACT_ABORT and transaction ownership; no reliance on generic SQLSTATE or unsafe check-then-insert |
+
+B01/B02 must resolve how MySQL/MariaDB identify the exact conflict target with native code 1062 and trusted metadata; native codes alone cannot distinguish all unique constraints. If server/driver cannot provide a reliable mapping, reject that configuration/target or propagate the ambiguity. Do not use localized message parsing as sole truth. Validate SQL Server duplicate codes 2601/2627 and transaction state; PostgreSQL 23505; SQLite extended constraint codes and PDO variability. These codes are starting points, not universal classifiers. No supported-driver claim until real integration proves it. If some supported combinations cannot meet the contract, report blocker and seek approval for explicit capability restriction, API design revision, or version change.
+
+## 4. Structured failures and mutation contracts
+
+- Audit QueryException, ConnectionException, DBException, native PDO errorInfo, previous exception chaining, Executor::runCompiledObserved, ConnectionInternals retry/recovery, Transaction and TransactionManager. Preserve existing public exception compatibility; prefer a typed classification/reason plus safe native SQLSTATE, vendor code, constraint identifier when known, retryability and original cause as appropriate. Do not expose raw native detail in logs/serialized output; review redaction of exception chains and existing fingerprint behavior.
+- Distinguish unique violation, other integrity violation, invalid data, retryable serialization/deadlock, transport, timeout/cancellation and unknown. Unknown is not duplicate; do not broaden taint escapes or suppress analysis. Never classify application observer/cancellation errors as SQL duplicates.
+- Preserve legacy insert(), insertIgnore(), upsert(), insertReturning(), upsertReturning() behavior and signatures; document success vs affected vs returned rows and fallback read semantics. If an explicit mutation outcome is required, reuse/extend DriverResult or narrowly add an additive API with proven semantics; no class proliferation or speculative API. Specify empty/no-op/bulk behavior and transaction boundaries. Review cache invalidation and event result shape.
+- Model capabilities by operation, not a global RETURNING flag alone: native INSERT/UPSERT/UPDATE/DELETE returning or OUTPUT, driver/version restrictions and emulation. Cache safe capability detection per physical connection/config identity; reconnect invalidates appropriate state; no version probe on every hot-path call; native vs emulated behavior explicit, unsupported paths fail rather than invent results. Do not switch existing fallback behavior silently; prove backward compatibility or defer to separately approved version.
+- Nested savepoints are native transaction-manager responsibility; don't create nested transactions on every successful claim if unnecessary. Where required, release/rollback only owned savepoint; preserve outer writes; verify SQL Server restrictions and rollback failures. Expected duplicate and genuine failure paths must not obscure original error or leave stale connection/cache state.
+
+## 5. Ecosystem integration and ownership (all four consumers)
+
+These are downstream audit targets, not confirmed defects in every repository. Inspect actual current main and published release code, dependency direction, optional dependency isolation and feedback. Produce file/symbol-level inventory of affected or unaffected sites with rationale, old/new contracts, migration/test owner, and publication dependency. DBLayer PR must not edit these repositories.
+
+| Consumer | Audit scope | Handoff acceptance |
+|---|---|---|
+| Foundation | Epicrypt access status, JWT replay, authorization code, OAuth authorization, refresh-token issuance/rotation, PAT, role/permission assignments, other insert-then-catch/check patterns | Replace EP08j driver branches with native claim where compatible; preserve persisted SHA-256 keys, identity and revocation semantics, subject serialization and rotation atomicity; no removal of policy locks needed for multi-row invariants; prove PostgreSQL/MySQL/SQLite and all advertised support. Coordinate with PR #24. |
+| Omnibus | Durable messaging, inbox/outbox, idempotency, deduplication, delivery claims and retries if DBLayer-backed | Preserve delivery, acknowledgement, fencing, leases and crash/rollback semantics; distinguish expected duplicate from backend failure. Do not replace richer transaction protocols with a one-row claim. |
+| CacheLayer | Existing SQL-backed atomic cache/state paths, if present | Atomic add semantics including expiry and compare-and-set; preserve TTL and lock ownership; no reverse mandatory dependency (DBLayer already requires CacheLayer). If DBLayer use would create a cycle, keep native implementation or optional caller-side integration and record no-change rationale. |
+| OTP | DB-backed replay/one-time-consumption stores if present, including indirect CacheLayer adapters | Exactly-once claim, expiry window, rollback and failure behavior; maintain atomic cache contract, no new mandatory DBLayer dependency just for hypothetical reuse. |
+
+Track each consumer separately: [ ] Foundation [ ] Omnibus [ ] CacheLayer [ ] OTP. Inventory before release; record actual change/no-change decision and publish-order blockers. Candidate integration via hosted downstream smoke (path repository only where already supported); final verification of actual published artifacts and dependencies after authorized publication. Avoid unpublished dependency floors, circular dependencies, or vendor patches. Consumers migrate in their own authorized PRs after release; release of DBLayer must not be claimed to complete Foundation's overall engineering sweep.
+
+## 6. Rolling execution tracker
+
+One logical batch = one commit, including tracker updates and tests. Use Bxxa/b subdivisions for independent sets; no empty or artificial batches. For analyzer queues target 50+ findings per batch where available, 50–100 files/items for broad inventory sweeps when coherent. Fix all applicable issues in touched files; record smaller batches when correctness requires. Continue through actionable work without stopping after each commit, but investigate new failures before piling on incompatible changes. Record commit/run/job references, baseline, changes, rule IDs, open counts, and acceptance state. No false green or completed claims from superseded CI.
+
+| Batch | Deliverable | Acceptance | Status |
+|---|---|---|---|
+| B01 | Full tree/source/test/workflow audit; dependencies first; capture 6.2/main baseline; PHPForge register and consumer inventories; freeze contract and target validation | Verified published tags, source references, all dialect floors and compatibility risks; no unsupported assumptions | Open |
+| B02 | Structured driver failure classification and preservation through existing query/retry/event/transaction pipeline | Safe typed diagnostics, unknown fails closed, no secrets, legacy compatibility; unit plus native driver tests | Open |
+| B03a | QueryBuilder API and existing payload/compiler/Executor path; PostgreSQL | Atomic insert/duplicate, targeted conflict, outer transaction; no second lookup | Open |
+| B03b | SQLite | Native targeted no-op and affected rows; concurrent file database, no ignored CHECK/FK/NOT NULL failures | Open |
+| B03c | MySQL/MariaDB | Exact native duplicate classification and strict failure semantics, FOUND_ROWS/SQL mode matrix; no broad ignore/update | Open |
+| B03d | SQL Server | Verified concurrency-safe target detection, native output and transaction state | Open |
+| B04 | Transaction ownership, savepoints, cache, retry/cancel, read/write routing and lifecycle | Native nested transaction matrix; prior/later writes, rollback and genuine failures preserved; no ambiguous retry | Open |
+| B05a | Explicit mutation result and legacy compatibility audit | Existing API behavior and fallback semantics verified; additive result changes only if justified | Open |
+| B05b | Version/operation-aware capability detection | Native vs emulated returning documented/tested, cache identity/reconnect; no hot-path discovery | Open |
+| B06 | Cross-engine regression, concurrency, edge cases and consumer handoff | Independent processes, all engines, affected and unaffected consumer call sites, no broad skips | Open |
+| B07a–m | Full 13-section PHPForge source sweep; targeted fixes and mandatory QA | Each rule disposition backed by evidence, no blanket compliance; analyzers/security/QA green at final head | Open |
+| B08 | Deferred performance, release qualification, docs/migration notes and cleanup | Unchanged budgets, matched baseline evidence, docs/smoke/native transport, exact-head green; owner approval before merge/tag/release | Open |
+| B09 | Published artifact/consumer handoff (after explicit release authorization) | Actual package installs and downstream migrations, documented independent consumer acceptance | Deferred |
+
+B07 covers all PHPForge sections: scope/decision rules, tooling/workflow, performance measurement, compatibility/contracts, types/control flow, structure/abstraction, request/data/serialization, collections/memory, security/identity, database/cache/services, events/observability, dependencies/config/loading, runtime/deployment. Execution checkpoints apply throughout. At B01 copy individual rule IDs into a disposition register with evidence, applicability and priority. A partial inspection is not completion; explicitly justify N/A and deferred cases, preserve all security gates and fail-closed behavior. Prefer less code and fewer indirections over a new parallel abstraction; measure before claiming speedup.
+
+## 7. Test and acceptance matrix
+
+All execution via GitHub Actions on ubuntu-latest; PHP 8.4, 8.5, 8.6 (including lowest/stable where configured). Use native services already wired into Security & Standards: MySQL, MariaDB, PostgreSQL, SQL Server, SQLite; existing service topology and native transport tests retained. Verify workflow matrix/trigger and concurrency cancellation; avoid redundant push+PR jobs and don't re-add redundant php_versions input. If infrastructure prevents a mandatory cell, record the failure and resolve it; no silent skips. During source sweep defer expensive benchmark/soak/extended qualification if appropriate, keep QA, analysis, essential native regression, audit/security active. Re-enable full release qualification after sweep closure. Do not change workflows in this plan-only commit.
+
+Required tests:
+- First/duplicate claim with same and different payload, exact existing row unchanged, composite and alternate unique keys, quoted identifiers, ambiguous/missing target, null/collation semantics, malformed/empty/bulk input.
+- Independent concurrent clients claiming same key: one true, others false, one stored row; unrelated keys not unnecessarily serialized; concurrent rollback permits later claim; bounded barriers/timeouts and deterministic assertions, no sleep-based proof alone.
+- Outer transaction with writes before/after duplicate, commit and rollback; nested savepoint ownership; caller transaction cannot be implicitly committed; expected conflict leaves it usable on supported configuration. Unrelated failures, genuine abort, rollback failure and cancellation remain visible.
+- Other unique constraint, FK, CHECK, NOT NULL, truncation/type, permissions, trigger side-effects/raised errors; connection/timeout/deadlock/serialization and unknown/native code absence. No broad ignore or false duplicate result.
+- FOUND_ROWS true/false, strict/non-strict MySQL-family configs, native driver versions, SQL Server XACT_ABORT and SQLite extended error variations. Test actual connection options, not only SQL strings.
+- Native vs fallback returning and old contracts: affected counts, no-op update, returning row shapes, empty/bulk and grouped fetch, auto-generated IDs, rollback cache invalidation, observer semantics, telemetry, replicas and Runwire cancellation.
+- Native output must not be trusted solely from mock tests; compiler unit tests + real engines mandatory. No vendor modifications or disabling checks.
+
+Release qualification: compare against published 6.2 under matched PHP/dependency profile, hardware/runner, dataset, concurrency, warmup and workloads. Retain existing release-performance thresholds and evidence protocol; inspect current config (prior 6.2 tracker used 2% RPS regression gate, existing p95/RSS/soak budgets, seven paired runs). Add targeted claim benchmarks: uncontended inserts, duplicate hot path, contended key, ordinary legacy mutations (throughput, p50/p95/p99, round trips, allocations/RSS, error rates and lock contention). Report regressions with evidence; no threshold relaxation or asymmetric dependency installation to claim pass.
+
+## 8. Release gates and cleanup
+
+- [ ] All B01–B08 applicable work completed with evidence; no unresolved P1 or accepted-but-untracked P2. Any outstanding supported-driver gap explicitly dispositioned with maintainer.
+- [ ] Dependencies aligned with latest compatible published releases (including Runwire 4.1.1 or newer verified at start); optional host integrations remain optional. No unapproved PHP floor increase; Composer lowest and stable clean install; lockfile policy retained.
+- [ ] Full exact-head Security & Standards QA/analysis/audit/security, native transport, docs, downstream smoke, release performance/soak green; zero actionable PHPStan/Psalm diagnostics and unresolved review threads; no blanket suppressions, vendor hacks, skipped regressions or weakened gates.
+- [ ] Document public API, constraint and failure semantics, supported dialect/version matrix, compatibility and migration examples; clarify old methods. Update README and existing Sphinx/upgrade docs consistently; no duplicate docs or unnecessary wrappers. Version derived from tag, not hardcoded composer metadata.
+- [ ] Reconcile tracker, retain necessary evidence, remove transient plan/test artifacts only at approved release cleanup; ensure archive/export ignores appropriate development files.
+- [ ] Maintainer approves final version, merge, tag and publication separately. No automatic merge/release. Verify published distribution and hand off each consumer afterward.
+
+## 9. Batch log
+
+- B00 (this commit): confirmed main/release, inspected mutation paths, compiler capabilities and prior 6.2 tracker/workflow configuration; created proposed plan and draft branch. No implementation, dependency update, workflow edit, test execution, or consumer repository change. All implementation and acceptance checkboxes remain open. Source observations are not a completed full-code audit or reproduced native-engine failure. Proposed API/6.3 target subject to B01 compatibility and exact-target feasibility.
