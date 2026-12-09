@@ -1686,6 +1686,8 @@ final class Connection
      * @param array<int|string,mixed> $bindings
      * @param list<string> $claimCacheTags
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \LogicException
      */
     private function markExecutionSuccess(float $start, bool $isWrite, string $sql, array $bindings, array $claimCacheTags): void
     {

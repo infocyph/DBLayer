@@ -262,6 +262,8 @@ it('does not misclassify atomic write contention and permits claims after commit
 
 /**
  * @param array<string,mixed> $config
+ * @throws \InvalidArgumentException
+ * @throws \RuntimeException
  */
 function dblayerRunAtomicClaimWorker(array $config, string $table, string $directory, ReleaseHostStartBarrier $barrier, int $worker): never
 {
@@ -278,7 +280,8 @@ function dblayerRunAtomicClaimWorker(array $config, string $table, string $direc
         if (file_put_contents($directory . '/result-' . $worker, json_encode(['claimed' => $claimed], JSON_THROW_ON_ERROR)) === false) {
             throw new RuntimeException('Unable to publish atomic claim outcome.');
         }
-    } catch (Throwable) {
+    } catch (Throwable $failure) {
+        file_put_contents($directory . '/error-' . $worker, $failure::class . ': ' . $failure->getMessage());
         ReleaseHostResources::exitForkedWorker(1);
     }
     ReleaseHostResources::exitForkedWorker(0);
@@ -310,7 +313,8 @@ it('elects exactly one atomic claim winner across initialized independent proces
         }
         $resources = ReleaseHostResources::waitForWorkers($pids, $barrier->releaseIfReady(...));
         $pids = [];
-        expect($resources['worker_process_failures'])->toBe(0);
+        $errors = glob($directory . '/error-*');
+        Assert::assertSame(0, $resources['worker_process_failures'], implode("\n", array_map(static fn(string $path): string => (string) file_get_contents($path), $errors === false ? [] : $errors)));
         $winners = [];
         for ($worker = 0; $worker < 3; $worker++) {
             $result = dblayerReadReleaseEvidence($directory . '/result-' . $worker);

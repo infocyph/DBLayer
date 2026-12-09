@@ -372,3 +372,8 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B05a.2 — document candidate mutation and capability boundaries
 
 - Update public query builder and capability documentation to distinguish an inserted row in the current transaction from durable commit, a duplicate from native failure, and native targeted syntax from actual schema/engine eligibility. Explicitly mark trigger ambiguity and unsupported engines; candidate is not production-migration-ready. No claim of full B05 completion. Hosted docs verification pending.
+
+### B01i — hosted failures and worker diagnostics
+
+- `1696b55` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48291605972): PHPStan passed, Psalm six MissingThrowsDocblock findings, QA failed on new SQLite process contention test (2 of 3 children failed, 1164 tests passed in PHP 8.6 stable). PostgreSQL process election, bounded contention, compiled SQL Server probe, cache regression and all other QA tools passed in that cell. Docs/transport/downstream passed; performance was in progress at inspection.
+- Correct exception documentation at actual escaping boundaries and preserve child exception diagnostics in test-owned files for failed process assertions. Do not relax winner count or retry the test. SQLite connection startup currently resets busy_timeout to zero despite PDO ATTR_TIMEOUT; correct that in B04f. Hosted verification pending.
