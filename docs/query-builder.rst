@@ -85,8 +85,8 @@ rely on capability-aware fallback. Unsupported insert-ignore or upsert behavior
 raises ``QueryException``; DBLayer never degrades either operation to plain
 ``INSERT``.
 
-Atomic claim (6.3 candidate)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Atomic claim (since 6.3)
+~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``insertIfAbsent($values, $uniqueBy)`` accepts one associative row and the
 nonempty list of columns of a unique key. On an eligible PostgreSQL or SQLite
@@ -113,11 +113,11 @@ failure is a separate transaction-level error.
 .. warning::
 
    Atomic claims require PDO exception error mode on the actual write handle.
-   This candidate also requires schema-level eligibility: a real native conflict
+   Claims also require schema-level eligibility: a real native conflict
    key, no insert-suppressing or key-rewriting trigger/rule, and native
    constraint/null semantics appropriate to the application. Zero affected rows
    cannot distinguish an expected conflict from an insert-suppressing trigger.
-   The candidate checks the native table catalog before executing a claim,
+   DBLayer checks the native table catalog before executing a claim,
    rejecting user triggers, rewrite rules and non-ordinary tables. PostgreSQL
    rejects replication-role sessions and disabled/replica-only internal triggers.
    SQLite
@@ -126,8 +126,8 @@ failure is a separate transaction-level error.
    tables with foreign keys also require native foreign-key enforcement.
    Schema migrations and session schema
    changes must be quiescent during claims; the catalog preflight is not a
-   concurrent-DDL synchronization protocol. Full cross-driver acceptance is
-   unfinished.
+   concurrent-DDL synchronization protocol. The integration suite exercises
+   eligible schemas on PostgreSQL, SQLite, MySQL, MariaDB and SQL Server.
    MySQL/MariaDB use strict INSERT only for a trigger-free InnoDB base table
    whose sole full-column unique key exactly matches the requested columns.
    Strict mode and constraint checks must be enabled, and direct schema/table

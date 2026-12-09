@@ -214,7 +214,7 @@ final class RepositorySupport
     private static function numericParts(string $value): ?array
     {
         if (preg_match(
-            '/^([+-]?)(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/D',
+            '/^([+-]?)(?=\d|\.\d)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/D',
             trim($value),
             $matches,
         ) !== 1) {
@@ -241,6 +241,6 @@ final class RepositorySupport
     /** @param int|float|numeric-string $value */
     private static function numericString(int|float|string $value): string
     {
-        return is_float($value) ? sprintf('%.17g', $value) : (string) $value;
+        return is_float($value) ? sprintf('%.17H', $value) : (string) $value;
     }
 }

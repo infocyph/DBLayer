@@ -65,7 +65,7 @@ interleaved workers and never retain bare references beyond release.
 See :doc:`api-pooling`.
 
 In 6.2, prepared statement caching uses bounded LRU ordering and SHA-256
-statement identity. The 6.3 candidate uses SHA3-256 instead. Active streaming cursors remain protected. No cache migration is
+statement identity. From 6.3, it uses SHA3-256. Active streaming cursors remain protected. No cache migration is
 required for this private statement map.
 
 For a PostgreSQL pooler rejecting startup search path options, use

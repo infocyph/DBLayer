@@ -474,7 +474,7 @@ Hardening controls:
 - ext-filter, ext-pdo
 - `infocyph/arraykit ^5.4`, `infocyph/cachelayer ^4.2`,
   and `psr/log ^3.0.2`
-- `infocyph/runwire ^4.0.1` is optional for host-runtime integration
+- `infocyph/runwire ^4.1.1` is optional for host-runtime integration
 - `infocyph/intermix ^11.3` is optional for automatic repository parameter binding
 - ext-pdo_mysql (for MySQL and MariaDB)
 - ext-pdo_pgsql (for PostgreSQL)
