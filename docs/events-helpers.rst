@@ -38,6 +38,9 @@ Built-in database event names:
 The beginning event observes the published outer managed transaction level.
 The committed event follows after-commit callbacks and is emitted even if one
 fails; native commit has already occurred. See :doc:`transactions`.
+Listener exceptions are isolated by the dispatcher and recorded in its bounded
+diagnostics; they do not replace an after-commit callback failure or trigger a
+transaction retry.
 
 ``db.query.failed`` payload fields:
 

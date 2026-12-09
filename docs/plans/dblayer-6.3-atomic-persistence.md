@@ -531,3 +531,8 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B03d.6 — enforce strict SQL Server claim session semantics
 
 - DATA-01, SEC-01, COMPAT-02: SQL Server can silently truncate non-key values with ANSI_WARNINGS OFF. Require ANSI_WARNINGS ON in the existing catalog eligibility query, without another round trip or changing legacy inserts. Native integration regression rejects the disabled session without mutation and restores the setting before remaining constraint checks. Document the restriction. Exact-head hosted evidence pending.
+
+### B04m/n — verify transaction observer failure isolation
+
+- `44fb826` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48313398169), documentation, native transport and installed smoke passed; matched performance still running at inspection. B01u formatting and B03d.6 strict SQL Server session regression have exact-head functional evidence.
+- OBS-01, DATA-03/06: source review disproved the suspected direct listener-exception leak: Events::invokeListener catches Throwable and records bounded diagnostics. Keep current transaction ordering and existing callback failure contract. Add combined beginning/committed observer synthetic retryable PDO error and failing after-commit callback regression asserting one attempt, persisted claim, no native/managed transaction leak and two diagnostic records; document isolation. No production restructuring. Hosted verification pending.

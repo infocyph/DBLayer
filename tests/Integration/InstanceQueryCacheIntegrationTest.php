@@ -467,3 +467,35 @@ it('notifies committed observers even if an after-commit callback fails', functi
         Events::forget('db.transaction.committed', $listener);
     }
 });
+
+it('isolates throwing transaction observers from transaction ownership and callback failures', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    Events::resetStats();
+    $listener = static function (): never {
+        $failure = new PDOException('observer is not a native transaction failure');
+        $failure->errorInfo = ['40001', 5, 'observer failure'];
+
+        throw $failure;
+    };
+    Events::listen('db.transaction.beginning', $listener);
+    Events::listen('db.transaction.committed', $listener);
+    $attempts = 0;
+    try {
+        expect(fn(): mixed => $connection->transaction(static function (Connection $active) use (&$attempts): void {
+            ++$attempts;
+            $active->table('cache_items')->insertIfAbsent(['id' => 2], ['id']);
+            $active->afterCommit(static function (): never {
+                throw new RuntimeException('primary callback failure');
+            });
+        }, 3))->toThrow(RuntimeException::class, 'primary callback failure');
+        expect($attempts)->toBe(1)
+            ->and($connection->transactionLevel())->toBe(0)
+            ->and($connection->getPdo()->inTransaction())->toBeFalse()
+            ->and($connection->table('cache_items')->count())->toBe(2)
+            ->and(array_column(Events::getDiagnostics(), 'event'))->toBe(['db.transaction.beginning', 'db.transaction.committed']);
+    } finally {
+        Events::forget('db.transaction.beginning', $listener);
+        Events::forget('db.transaction.committed', $listener);
+        Events::resetStats();
+    }
+});
