@@ -427,3 +427,15 @@ it('treats strings as raw SQL rather than callback names in subqueries and CTEs'
         $query->where('id', 1);
     })->count())->toBe(1);
 });
+
+it('rejects malformed qualified identifiers and oversized wildcard qualifiers', function (): void {
+    $connection = dblayerBatchAConnection();
+    $query = $connection->table('items');
+    foreach (['items.', 'items..id', "items\n"] as $identifier) {
+        expect(fn() => \Infocyph\DBLayer\Security\Security::validateColumnName($identifier))->toThrow(\Infocyph\DBLayer\Exceptions\SecurityException::class)
+            ->and(fn() => \Infocyph\DBLayer\Security\Security::validateTableName($identifier))->toThrow(\Infocyph\DBLayer\Exceptions\SecurityException::class);
+    }
+    expect(fn() => $query->select('items..*'))->toThrow(QueryException::class)
+        ->and(fn() => $query->select(str_repeat('a', 65) . '.*'))->toThrow(QueryException::class)
+        ->and($query->select('items.*')->toSql())->toContain('*');
+});

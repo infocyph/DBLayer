@@ -40,7 +40,7 @@ final class SecurityValidator
     public static function validateColumnName(string $column): void
     {
         // First char must be letter or underscore; rest can include dots.
-        if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_.]*$/', $column)) {
+        if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)*$/D', $column)) {
             throw SecurityException::invalidConfiguration(
                 "Invalid column name [{$column}].",
             );
@@ -92,7 +92,7 @@ final class SecurityValidator
      */
     public static function validateTableName(string $table): void
     {
-        if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_.]*$/', $table)) {
+        if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)*$/D', $table)) {
             throw SecurityException::invalidConfiguration(
                 "Invalid table name [{$table}].",
             );
