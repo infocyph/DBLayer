@@ -360,3 +360,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B04e — preserve native write accounting before cache work
 
 - Record native query/write statistics and sticky-primary state before registering or performing successful claim cache invalidation, while retaining invalidation before the recorder/executed observer and outside the retry catch. This preserves write-routing state if a cache callback fails after actual insertion; no extra cache work for duplicates or disabled caching. Add warm shared-cache regression for duplicate, rollback and commit. A failed cache invalidation can still leave cache entries stale and must be surfaced; recovery contract remains open. Hosted verification pending.
+
+### B02e — native metadata precedence at generic wrapping boundaries
+
+- Apply structured metadata precedence to raw PDOException with populated errorInfo as well as DBLayer wrappers; misleading diagnostic text cannot promote native integrity failures to retryable transactions. Generic DBException::fromThrowable now preserves already-supported safe state/vendor metadata for PDO or DBLayer exception inputs while maintaining its legacy previous-exception/message contract. Add synthetic native duplicate containing a deadlock string and generic wrapping regression. Legacy unstructured message hints remain for compatibility; global diagnostic redaction and observer provenance remain open. Hosted verification pending.

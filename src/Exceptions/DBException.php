@@ -39,7 +39,8 @@ class DBException extends RuntimeException
             $message = $prefix . ': ' . $message;
         }
 
-        return new static($message, (int) $throwable->getCode(), $throwable);
+        return new static($message, (int) $throwable->getCode(), $throwable)
+            ->withNativeFailure($throwable instanceof PDOException || $throwable instanceof self ? $throwable : null);
     }
 
     /**

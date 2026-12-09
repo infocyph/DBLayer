@@ -133,3 +133,16 @@ it('uses wrapped native metadata before transaction message hints', function ():
     $failure = \Infocyph\DBLayer\Exceptions\ConnectionException::queryFailed('insert into items values (?)', 'deadlock', $native);
     expect(DriverProfile::causedByRetryableTransactionError('pgsql', $failure))->toBeFalse();
 });
+
+it('prefers actual PDO diagnostics to misleading transaction retry messages', function (): void {
+    $native = new PDOException('deadlock in duplicate value');
+    $native->errorInfo = ['23000', 1062, 'deadlock in duplicate value'];
+    $wrapped = \Infocyph\DBLayer\Exceptions\ConnectionException::fromThrowable($native);
+
+    expect(DriverProfile::causedByDeadlock('mysql', $native))->toBeFalse()
+        ->and(DriverProfile::causedByRetryableTransactionError('mysql', $native))->toBeFalse()
+        ->and($wrapped->isNativeUniqueViolation('mysql'))->toBeTrue()
+        ->and($wrapped->nativeSqlState())->toBe('23000')
+        ->and($wrapped->nativeDriverCode())->toBe(1062)
+        ->and(DriverProfile::causedByRetryableTransactionError('mysql', $wrapped))->toBeFalse();
+});

@@ -108,6 +108,10 @@ final class DriverProfile
             return (bool) $metadataClassifier($driver, $e);
         }
 
+        if ($e instanceof PDOException && is_array($e->errorInfo) && $e->errorInfo !== []) {
+            return (bool) $metadataClassifier($driver, $e);
+        }
+
         if ($messageClassifier($driver, $e->getMessage())) {
             return true;
         }
