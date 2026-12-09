@@ -221,14 +221,14 @@ trait QueryBuilderResults
      */
     public function simplePaginate(int $perPage = 15, ?int $page = null): SimplePaginator
     {
-        if ($perPage <= 0) {
+        if ($perPage <= 0 || $perPage === PHP_INT_MAX) {
             throw QueryException::invalidLimit($perPage);
         }
 
         $page = max(1, $page ?? 1);
         $clone = $this->cloneBuilder();
         $clone->aggregate = null;
-        $clone->offset = ($page - 1) * $perPage;
+        $clone->offset = $this->paginationOffset($page, $perPage);
         $clone->limit = $perPage + 1;
         [$items, $hasMore] = $this->resolvePaginatedItems($clone->get(), $perPage);
 

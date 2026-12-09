@@ -74,11 +74,16 @@ abstract class AbstractPaginator implements PaginatorInterface
         return $this->currentPage;
     }
 
+    /** @throws \OverflowException */
     #[\Override]
     public function firstItem(): ?int
     {
         if ($this->items === []) {
             return null;
+        }
+
+        if ($this->currentPage - 1 > intdiv(PHP_INT_MAX - 1, $this->perPage)) {
+            throw new \OverflowException('First item exceeds the integer range.');
         }
 
         return (($this->currentPage - 1) * $this->perPage) + 1;
@@ -108,6 +113,7 @@ abstract class AbstractPaginator implements PaginatorInterface
         return $this->toArray();
     }
 
+    /** @throws \OverflowException */
     #[\Override]
     public function lastItem(): ?int
     {
@@ -117,7 +123,12 @@ abstract class AbstractPaginator implements PaginatorInterface
 
         $first = $this->firstItem();
 
-        return $first === null ? null : $first + $this->count() - 1;
+        $remaining = $this->count() - 1;
+        if ($first !== null && $first > PHP_INT_MAX - $remaining) {
+            throw new \OverflowException('Last item exceeds the integer range.');
+        }
+
+        return $first === null ? null : $first + $remaining;
     }
 
     #[\Override]

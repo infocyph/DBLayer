@@ -41,7 +41,7 @@ final class LengthAwarePaginator extends AbstractPaginator
             return 1;
         }
 
-        return (int) \ceil($this->total / $this->perPage);
+        return intdiv($this->total - 1, $this->perPage) + 1;
     }
 
     /**

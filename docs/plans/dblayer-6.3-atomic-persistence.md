@@ -540,3 +540,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B04o — native outcome retry classifier regression
 
 - DATA-03, OBS-01: validate both known claim outcomes across ConnectionException, QueryException and TransactionException, even with misleading SQLite lock text. Existing classifier rejects known outcomes before metadata/message heuristics; no change to legacy retry contract. Correct observer regression closure capture so the attempt counter refers to the test's actual variable and assert the claim succeeded. Hosted verification pending.
+
+### B07g.1 — pagination integer boundary sweep
+
+- TYPE-01, DATA-01, REQUEST-02: reviewed offset and lookahead arithmetic in QueryBuilder and both pagination concerns, plus paginator metadata. Reject nonrepresentable offset before count/select, reject overflowing lookahead size, preserve exact integer last-page arithmetic and explicitly report unrepresentable item indexes. Add boundary regressions for all four builder paths and PHP_INT_MAX metadata. Ordinary page semantics unchanged. No new class or dependency; shared offset calculation remains in builder. Hosted verification pending; broader rule dispositions remain open.

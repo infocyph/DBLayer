@@ -252,3 +252,25 @@ it('checks the size of the complete cursor including its signature', function ()
     expect(fn() => CursorCodec::encode($orders, [str_repeat('a', 6_200)], 'next', $fingerprint))
         ->toThrow(QueryException::class, 'exceeds the maximum size');
 });
+
+it('rejects unrepresentable pagination windows before executing a query', function (): void {
+    $fixture = setupKeysetFixture('sqlite');
+    $query = DB::table($fixture['table'], $fixture['connection']);
+    expect(fn() => $query->forPage(PHP_INT_MAX, 2))->toThrow(QueryException::class)
+        ->and(fn() => $query->paginate(2, PHP_INT_MAX))->toThrow(QueryException::class)
+        ->and(fn() => $query->simplePaginate(2, PHP_INT_MAX))->toThrow(QueryException::class)
+        ->and(fn() => $query->simplePaginate(PHP_INT_MAX))->toThrow(QueryException::class)
+        ->and(fn() => $query->cursorPaginate(PHP_INT_MAX))->toThrow(QueryException::class);
+});
+
+it('computes large paginator totals without floating point rounding', function (): void {
+    $paginator = new \Infocyph\DBLayer\Pagination\LengthAwarePaginator([], PHP_INT_MAX, 1);
+    expect($paginator->lastPage())->toBe(PHP_INT_MAX);
+    $paginator = new \Infocyph\DBLayer\Pagination\LengthAwarePaginator([], PHP_INT_MAX, 2);
+    expect($paginator->lastPage())->toBe(intdiv(PHP_INT_MAX, 2) + 1);
+    $first = new \Infocyph\DBLayer\Pagination\SimplePaginator([1], 2, PHP_INT_MAX);
+    expect(fn() => $first->firstItem())->toThrow(OverflowException::class);
+    $last = new \Infocyph\DBLayer\Pagination\SimplePaginator([1, 2], 1, PHP_INT_MAX);
+    expect($last->firstItem())->toBe(PHP_INT_MAX)
+        ->and(fn() => $last->lastItem())->toThrow(OverflowException::class);
+});
