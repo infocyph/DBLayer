@@ -372,3 +372,26 @@ it('retries a failed cache resolver and rejects recursive resolution', function 
     $connection->setQueryCacheResolver(static fn(): CacheInterface => $connection->queryCache());
     expect(fn() => $connection->queryCache())->toThrow(LogicException::class, 'Recursive query cache');
 });
+
+it('preserves shared cache entries on rolled back and duplicate atomic claims', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCache(Cache::memory('claim-transaction-cache-' . bin2hex(random_bytes(4))));
+    $read = $connection->table('cache_items')->orderBy('id')->cacheFor(60);
+    expect($read->get())->toBe([['id' => 1]]);
+    $reads = $connection->getStats()['reads'];
+    expect($connection->table('cache_items')->insertIfAbsent(['id' => 1], ['id']))->toBeFalse()
+        ->and($read->get())->toBe([['id' => 1]])
+        ->and($connection->getStats()['reads'])->toBe($reads);
+
+    $connection->beginTransaction();
+    expect($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+    $connection->rollbackTransaction();
+    expect($read->get())->toBe([['id' => 1]])
+        ->and($connection->getStats()['reads'])->toBe($reads);
+
+    $connection->transaction(static function (Connection $active): void {
+        expect($active->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+    });
+    expect($read->get())->toBe([['id' => 1], ['id' => 2]])
+        ->and($connection->getStats()['reads'])->toBe($reads + 1);
+});

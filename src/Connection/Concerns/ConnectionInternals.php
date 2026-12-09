@@ -1100,10 +1100,7 @@ trait ConnectionInternals
             }
 
             // Cache work and post-execution accounting must not re-enter the native retry path.
-            if ($atomicClaim && $result === 1 && $claimCacheTags !== []) {
-                $this->invalidateQueryCacheTagsAfterCommit($claimCacheTags);
-            }
-            $this->markExecutionSuccess($start, $isWrite, $sql, $bindings);
+            $this->markExecutionSuccess($start, $isWrite, $sql, $bindings, $atomicClaim && $result === 1 ? $claimCacheTags : []);
             $rowsAffected = $this->resolveRowsAffectedFromExecutionResult($result, $isWrite);
 
             return [$result, $rowsAffected];

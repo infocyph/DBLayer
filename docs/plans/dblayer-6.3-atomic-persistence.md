@@ -356,3 +356,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B03d.3 — qualify generated SQL Server conditional INSERT
 
 - Replace the handwritten B03d.1 SQL in the existing native integration probe with the B03d.2 compiler output, retaining all insertion, no-update conflict, caller transaction continuation and unrelated duplicate assertions. Execute the generated binding order directly on the primary PDO until production eligibility/outcome handling is implemented. This checks the real candidate SQL without prematurely enabling the capability. Hosted verification pending.
+
+### B04e — preserve native write accounting before cache work
+
+- Record native query/write statistics and sticky-primary state before registering or performing successful claim cache invalidation, while retaining invalidation before the recorder/executed observer and outside the retry catch. This preserves write-routing state if a cache callback fails after actual insertion; no extra cache work for duplicates or disabled caching. Add warm shared-cache regression for duplicate, rollback and commit. A failed cache invalidation can still leave cache entries stale and must be surfaced; recovery contract remains open. Hosted verification pending.

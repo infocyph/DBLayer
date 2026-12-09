@@ -1684,11 +1684,15 @@ final class Connection
 
     /**
      * @param array<int|string,mixed> $bindings
+     * @param list<string> $claimCacheTags
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    private function markExecutionSuccess(float $start, bool $isWrite, string $sql, array $bindings): void
+    private function markExecutionSuccess(float $start, bool $isWrite, string $sql, array $bindings, array $claimCacheTags): void
     {
         $this->recordQuery($isWrite);
+        if ($claimCacheTags !== []) {
+            $this->invalidateQueryCacheTagsAfterCommit($claimCacheTags);
+        }
 
         // A synchronous PDO mutation that returned successfully has already
         // completed. Reporting a cooperative elapsed-time timeout here would
