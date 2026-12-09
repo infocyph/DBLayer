@@ -215,7 +215,7 @@ final class Executor
     public function insertIfAbsent(QueryBuilder $query, array $values, array $uniqueBy): bool
     {
         $target = $this->validateClaimTarget($values, $uniqueBy);
-        if (!$this->connection->getCapabilities()->supportsTargetedInsertConflict) {
+        if (!$this->connection->getCapabilities()->supportsAtomicClaim()) {
             throw QueryException::unsupportedCapability('insertIfAbsent', $this->connection->getDriverName());
         }
 

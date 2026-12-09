@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Connection\Concerns;
 
+use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
 use Infocyph\DBLayer\Driver\Support\DriverProfile;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
 use Infocyph\DBLayer\Query\Core\DriverResult;
 use Infocyph\DBLayer\Query\Core\QueryType;
 use PDO;
+use PDOException;
 use PDOStatement;
 use Throwable;
 
@@ -221,7 +223,7 @@ trait ConnectionResultNormalization
             throw ConnectionException::invalidConfiguration('Atomic claims require a real INSERT execution.');
         }
 
-        if (!$this->getCapabilities()->supportsTargetedInsertConflict) {
+        if (!$this->getCapabilities()->supportsAtomicClaim()) {
             throw ConnectionException::invalidConfiguration('Atomic claim execution is not supported by this driver.');
         }
 
@@ -231,6 +233,10 @@ trait ConnectionResultNormalization
             $query->bindings,
             true,
             function (PDO $pdo) use ($query, $sql): int {
+                if ($this->driver instanceof AbstractMySqlFamilyDriver) {
+                    return $this->runStrictAtomicClaim($pdo, $query, $query->claimPhysicalTable, $sql);
+                }
+
                 if (!DriverProfile::isNativeClaimTableEligible($pdo, $this->getDriverName(), $query->claimPhysicalTable)) {
                     throw ConnectionException::invalidConfiguration('Atomic claim requires an eligible ordinary table without user triggers or rewrite rules.');
                 }
@@ -242,6 +248,33 @@ trait ConnectionResultNormalization
         );
 
         return new DriverResult(null, $affected);
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
+     */
+    private function runStrictAtomicClaim(PDO $pdo, CompiledQuery $query, string $physicalTable, string $sql): int
+    {
+        // Only an eligible native MySQL-family driver can reach this pathway.
+        if (!$this->driver instanceof AbstractMySqlFamilyDriver || !$this->driver->isStrictClaimTableEligible($pdo, $physicalTable, $query->claimTarget)) {
+            throw ConnectionException::invalidConfiguration('Strict atomic claim requires a trigger-free InnoDB table with exactly the requested unique key and visible catalog grants.');
+        }
+
+        $statement = $this->prepareStatementForExecution($pdo, $sql, $query->bindings, true, $query->sql);
+        try {
+            $statement = $this->executePreparedStatement($statement, $query->bindings);
+        } catch (PDOException $failure) {
+            // Only the native execution failure, not a catalog/observer/cursor
+            // exception, can become an expected duplicate.
+            if (($failure->errorInfo[0] ?? null) === '23000' && in_array($failure->errorInfo[1] ?? null, [1062, '1062'], true)) {
+                return 0;
+            }
+
+            throw $failure;
+        }
+
+        return $this->nativeClaimAffectedRows($statement);
     }
 
     /** @return array<int,string> */

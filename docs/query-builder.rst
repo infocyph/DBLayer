@@ -118,7 +118,12 @@ transaction retains ownership of commit and rollback.
    changes must be quiescent during claims; the catalog preflight is not a
    concurrent-DDL synchronization protocol. Full cross-driver acceptance is
    unfinished.
-   MySQL, MariaDB and SQL Server claims currently fail explicitly.
+   MySQL/MariaDB use strict INSERT only for a trigger-free InnoDB base table
+   whose sole full-column unique key exactly matches the requested columns.
+   Strict mode and constraint checks must be enabled, and direct schema/table
+   TRIGGER metadata visibility must be provable. Multiple unique keys,
+   temporary tables and ambiguous grants fail explicitly. SQL Server remains
+   disabled pending native eligibility integration.
 
 ``truncate()`` has one conservative cross-driver contract: remove every row,
 preserve the current identity/sequence position, never cascade to dependent

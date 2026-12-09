@@ -30,7 +30,8 @@ abstract class AbstractPdoDriver implements DriverInterface
      *   supportsSchemas:bool,
      *   supportsJson:bool,
      *   supportsWindowFunctions:bool,
-     *   supportsTargetedInsertConflict?:bool
+     *   supportsTargetedInsertConflict?:bool,
+     *   supportsStrictInsertClaim?:bool
      * }
      */
     protected const array CAPABILITIES = [
@@ -51,6 +52,7 @@ abstract class AbstractPdoDriver implements DriverInterface
         'supportsSchemas' => true,
         'supportsJson' => true,
         'supportsWindowFunctions' => true,
+        'supportsStrictInsertClaim' => true,
     ];
 
     protected const array CAPABILITIES_POSTGRES = [
@@ -195,6 +197,7 @@ abstract class AbstractPdoDriver implements DriverInterface
             supportsJson: $capabilities['supportsJson'],
             supportsWindowFunctions: $capabilities['supportsWindowFunctions'],
             supportsTargetedInsertConflict: $capabilities['supportsTargetedInsertConflict'] ?? false,
+            supportsStrictInsertClaim: $capabilities['supportsStrictInsertClaim'] ?? false,
         );
     }
 

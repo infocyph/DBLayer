@@ -425,3 +425,35 @@ it('rejects PostgreSQL user trigger suppression before atomic claim execution', 
         $connection->disconnect();
     }
 });
+
+it('claims the sole MySQL-family unique key with strict native INSERT independent of FOUND_ROWS', function (string $driver, bool $foundRows): void {
+    $config = dblayerRequireDriver($driver);
+    $config['options'] = [\Pdo\Mysql::ATTR_FOUND_ROWS => $foundRows];
+    $connection = new Connection(ConnectionConfig::fromArray($config), 'strict-atomic-claim');
+    $pdo = $connection->getPdo();
+    $pdo->exec("set session sql_mode = 'STRICT_TRANS_TABLES'");
+    $pdo->exec('create table dblayer_strict_claim (tenant_id integer not null, id integer not null, value varchar(10) not null check (value <> \'bad\'), primary key (tenant_id, id)) engine=InnoDB');
+    $target = ['tenant_id', 'id'];
+    try {
+        $connection->transaction(static function (Connection $active) use ($target): void {
+            $query = $active->table('dblayer_strict_claim');
+            expect($query->insertIfAbsent(['tenant_id' => 1, 'id' => 1, 'value' => 'one'], $target))->toBeTrue()
+                ->and($query->insertIfAbsent(['tenant_id' => 1, 'id' => 1, 'value' => 'changed'], $target))->toBeFalse()
+                ->and($query->insertIfAbsent(['tenant_id' => 1, 'id' => 2, 'value' => 'two'], $target))->toBeTrue()
+                ->and($active->transactionLevel())->toBe(1);
+        });
+        $query = $connection->table('dblayer_strict_claim');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => null], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'too-long-for-column'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect($query->orderBy('id')->pluck('value'))->toBe(['one', 'two']);
+        $pdo->exec('alter table dblayer_strict_claim add unique (value)');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'one'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'exactly the requested unique key');
+        $pdo->exec('alter table dblayer_strict_claim drop index value');
+        $pdo->exec("set session sql_mode = ''");
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'three'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect($query->count())->toBe(2);
+    } finally {
+        $pdo->exec('drop table if exists dblayer_strict_claim');
+        $connection->disconnect();
+    }
+})->with([['mysql', false], ['mysql', true], ['mariadb', false], ['mariadb', true]]);

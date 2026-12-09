@@ -22,6 +22,7 @@ final class MariaDBDriver extends AbstractMySqlFamilyDriver
         'supportsSchemas' => true,
         'supportsJson' => true,
         'supportsWindowFunctions' => true,
+        'supportsStrictInsertClaim' => true,
     ];
 
     protected const string COMPILER_CLASS = MariaDBCompiler::class;
