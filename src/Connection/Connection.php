@@ -1030,11 +1030,11 @@ final class Connection
      * @throws \LogicException
      * @throws \Throwable
      */
-    public function runCompiled(CompiledQuery $query): DriverResult
+    public function runCompiled(CompiledQuery $query, bool $allowRetry = true): DriverResult
     {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): DriverResult => $this->runCompiled($query));
+            return $this->runWithRunwireBinding($binding, fn(): DriverResult => $this->runCompiled($query, $allowRetry));
         }
 
         $type = $query->type;
@@ -1056,6 +1056,7 @@ final class Connection
                 $query->bindings,
                 QueryType::INSERT,
                 $query->origin,
+                $allowRetry,
             );
             $rowCount = $statement->rowCount();
             $rows = null;
@@ -1631,8 +1632,9 @@ final class Connection
         array $bindings,
         QueryType $type,
         SqlOrigin $origin = SqlOrigin::RAW,
+        bool $allowRetry = true,
     ): PDOStatement {
-        return $this->executeTypedStatement($sql, $bindings, $type !== QueryType::SELECT, $origin);
+        return $this->executeTypedStatement($sql, $bindings, $type !== QueryType::SELECT, $origin, $allowRetry);
     }
 
     /**
@@ -1648,10 +1650,11 @@ final class Connection
         array $bindings,
         bool $isWrite,
         SqlOrigin $origin = SqlOrigin::RAW,
+        bool $allowRetry = true,
     ): PDOStatement {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin));
+            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin, $allowRetry));
         }
 
         $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
@@ -1666,6 +1669,7 @@ final class Connection
             $bindings,
             $isWrite,
             fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite, $sql),
+            $allowRetry,
         );
     }
 
@@ -1684,6 +1688,7 @@ final class Connection
         array $bindings,
         bool $isWrite,
         callable $operation,
+        bool $allowRetry = true,
     ): mixed {
         if (
             $isWrite
@@ -1711,6 +1716,7 @@ final class Connection
                 $operation,
                 $start,
                 $attempts,
+                $allowRetry,
             );
             $success = true;
 
@@ -1790,8 +1796,9 @@ final class Connection
         array $bindings,
         PDO $pdo,
         bool $isWrite,
+        bool $allowRetry,
     ): PDO {
-        if (!$this->shouldRetryQuery($exception, $attempt, $sql, $bindings, $isWrite)) {
+        if (!$allowRetry || !$this->shouldRetryQuery($exception, $attempt, $sql, $bindings, $isWrite)) {
             $this->stats['errors']++;
             $this->recordPretend($sql, $bindings);
 

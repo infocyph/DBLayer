@@ -366,3 +366,26 @@ it('classifies only proven native uniqueness codes and keeps generic integrity e
     ['mssql', '23000', 547, false],
     ['unknown', '23000', 1062, false],
 ]);
+
+it('does not replay atomic claims through an opt-in query retry policy', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $policyCalls = 0;
+    $policy = static function () use (&$policyCalls): bool {
+        $policyCalls++;
+
+        return true;
+    };
+
+    expect(fn() => $connection->withQueryRetryPolicy($policy, static fn() => $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['value'])))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    expect($policyCalls)->toBe(0)
+        ->and($connection->table('items')->count())->toBe(2);
+});
+
+it('rejects simulated atomic claim outcomes', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+
+    expect(fn() => $connection->pretend(static fn() => $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id'])))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    expect($connection->table('items')->count())->toBe(2);
+});

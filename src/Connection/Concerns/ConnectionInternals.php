@@ -1062,6 +1062,7 @@ trait ConnectionInternals
         callable $operation,
         float $start,
         int &$attemptsUsed,
+        bool $allowRetry,
     ): array {
         if ($this->queryBudgetActive) {
             $this->assertNotCancelled();
@@ -1090,6 +1091,7 @@ trait ConnectionInternals
                     $bindings,
                     $pdo,
                     $isWrite,
+                    $allowRetry,
                 );
 
                 continue;

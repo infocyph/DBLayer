@@ -256,3 +256,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 
 - Prior head `169aba1` hosted [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48274322325): all six QA cells, clean install and benchmarks passed; all three analysis lanes failed. PHP 8.6 Psalm 10 errors (five type findings and remaining taint findings), 455 informational issues. Preserve gates and address remaining taint flows separately.
 - Make pluck's unused unkeyed label non-null; annotate deliberately mixed native metadata before runtime narrowing; validate claim row keys without copying mixed values. No analyzer suppressions. Hosted verification pending. B01 semantic inventory remains open.
+
+### B04a — non-replayable atomic claim execution
+
+- Thread an execution-local retry permission through the existing compiled INSERT, Runwire binding and native recovery pipeline. Claims bypass custom retry policies even outside transactions; legacy query behavior remains unchanged. No mutable per-connection retry override or extra query. Reject pretend claims rather than produce a simulated duplicate. Add SQLite regression for custom-policy bypass and pretend mode. Acknowledgement-loss, observer/cache handling and native transaction matrix remain open; hosted verification pending. PERF/COMPAT/DB/OPS partial.

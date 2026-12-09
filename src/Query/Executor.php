@@ -242,7 +242,11 @@ final class Executor
         $compiled = $this->connection->getCompiler()->compile(
             $query->toInsertPayload([$values], mode: 'upsert', uniqueBy: $target, upsertUpdate: []),
         );
-        $affected = $this->runCompiledObserved($compiled)->rowCount;
+        if ($this->connection->isPretending()) {
+            throw QueryException::invalidParameter('insertIfAbsent', 'Pretend mode cannot establish an atomic claim outcome.');
+        }
+
+        $affected = $this->runCompiledObserved($compiled, allowRetry: false)->rowCount;
 
         return match ($affected) {
             0 => false,

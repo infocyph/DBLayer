@@ -420,10 +420,10 @@ trait ExecutorInternals
      * @throws \LogicException
      * @throws \Throwable
      */
-    private function runCompiledObserved(CompiledQuery $compiled): DriverResult
+    private function runCompiledObserved(CompiledQuery $compiled, bool $allowRetry = true): DriverResult
     {
         try {
-            return $this->connection->runCompiled($compiled);
+            return $this->connection->runCompiled($compiled, $allowRetry);
         } catch (ConnectionException $exception) {
             throw QueryException::executionFailed($compiled->sql, $exception->getMessage(), failure: $exception);
         }
