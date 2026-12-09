@@ -243,9 +243,11 @@ trait RepositoryInternals
             return $value;
         }
 
-        $decoded = json_decode($value, true);
-
-        return json_last_error() === JSON_ERROR_NONE ? $decoded : $value;
+        try {
+            return json_decode($value, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return $value;
+        }
     }
 
     private function castNamedValue(mixed $value, string $type, bool $forWrite): mixed

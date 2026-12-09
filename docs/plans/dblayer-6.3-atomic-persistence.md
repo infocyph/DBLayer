@@ -656,3 +656,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B07g.2 — distinguish JSON null from a failed decode
 
 - TYPE-01, REQUEST-04, DATA-01: legacy repository JSON cast conflated a valid JSON null with malformed JSON via null coalescing. Decode once, use json_last_error to retain the historical malformed-string fallback, and return valid decoded null. Regression covers explicit null presence, false, malformed text and empty array. No validation-before-decode pass, no additional dependencies or metadata discovery. Deterministic verification pending.
+
+### B01aa — single-pass JSON decoding without an untyped intermediate
+
+- Resolve review finding [10047](https://github.com/infocyph/DBLayer/security/code-scanning/10047) (Psalm MixedAssignment). Return the decoded value directly, catch JsonException only to preserve the historical malformed-string fallback; valid JSON null stays null. Retain B07g.2 regression and the default depth 512. No suppression or pre-validation pass. The three analysis jobs at 4fe9fc7 passed, with docs, native transport, installed smoke and regular benchmarks passing; QA still running and one job had a failed suite step without accessible completed logs at inspection. Final exact-head evidence required.
