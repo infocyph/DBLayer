@@ -53,6 +53,7 @@ Writes
 ------
 
 - ``insert()``, ``insertGetId()``, ``insertIgnore()``, ``insertReturning()``
+- ``insertIfAbsent($values, $uniqueBy)`` (6.3 candidate; see eligibility restrictions in the Query Builder guide)
 - ``update()``, ``delete()``, ``truncate()``
 - ``upsert()``, ``upsertReturning()``
 

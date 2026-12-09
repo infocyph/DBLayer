@@ -22,6 +22,7 @@ Fields
 - ``supportsSchemas``
 - ``supportsJson``
 - ``supportsWindowFunctions``
+- ``supportsTargetedInsertConflict`` (native targeted claim syntax; not a guarantee of schema eligibility or server-version support)
 
 Built-in Driver Matrix
 ----------------------
@@ -82,6 +83,12 @@ The public ``Returning`` capability is semantic. PostgreSQL/MariaDB emit
 ``RETURNING`` while SQL Server emits its native ``OUTPUT INSERTED`` form. The
 five canonical built-in pathways are ``mysql``, ``mariadb``, ``pgsql``,
 ``mssql``, and ``sqlite``.
+
+The candidate targeted conflict flag is true for PostgreSQL and SQLite, false
+for MySQL, MariaDB and SQL Server. SQL Server conditional claim compilation is
+under qualification and does not enable its runtime capability. The flag is
+independent of broad insert-ignore or upsert support. Custom drivers default
+to false.
 
 Custom Driver Contract
 ----------------------

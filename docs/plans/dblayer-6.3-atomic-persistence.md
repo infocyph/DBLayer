@@ -368,3 +368,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B05a.1 — validate low-level claim payload shape
 
 - Enforce single row, nonempty distinct present conflict columns, unqualified row keys and absence of update/returning overrides in the existing shared MutationCompiler boundary. Direct QueryPayload/driver compiler users can no longer bypass the new claim shape contract. Existing legacy mutation modes unchanged. Add three-dialect direct-payload regressions. This validates shape, not actual native unique index identity. Hosted verification pending.
+
+### B05a.2 — document candidate mutation and capability boundaries
+
+- Update public query builder and capability documentation to distinguish an inserted row in the current transaction from durable commit, a duplicate from native failure, and native targeted syntax from actual schema/engine eligibility. Explicitly mark trigger ambiguity and unsupported engines; candidate is not production-migration-ready. No claim of full B05 completion. Hosted docs verification pending.

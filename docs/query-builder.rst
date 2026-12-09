@@ -85,6 +85,36 @@ rely on capability-aware fallback. Unsupported insert-ignore or upsert behavior
 raises ``QueryException``; DBLayer never degrades either operation to plain
 ``INSERT``.
 
+Atomic claim (6.3 candidate)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``insertIfAbsent($values, $uniqueBy)`` accepts one associative row and the
+nonempty list of columns of a unique key. On an eligible PostgreSQL or SQLite
+table it uses a targeted native conflict clause rather than a preceding lookup
+or a no-op update:
+
+.. code-block:: php
+
+   $claimed = DB::table('claims')->insertIfAbsent(
+       ['tenant_id' => 7, 'claim_id' => 'request-1'],
+       ['tenant_id', 'claim_id'],
+   );
+
+A true result means insertion in the current transaction, not durable commit.
+A duplicate leaves the existing row unchanged. Native unrelated errors and
+contention propagate rather than being treated as duplicates. A managed outer
+transaction retains ownership of commit and rollback.
+
+.. warning::
+
+   This candidate requires schema-level eligibility: a real native conflict
+   key, no insert-suppressing or key-rewriting trigger/rule, and native
+   constraint/null semantics appropriate to the application. Zero affected rows
+   cannot distinguish an expected conflict from an insert-suppressing trigger.
+   Runtime schema eligibility enforcement and full cross-driver acceptance are
+   unfinished. Do not migrate production callers to this candidate yet.
+   MySQL, MariaDB and SQL Server claims currently fail explicitly.
+
 ``truncate()`` has one conservative cross-driver contract: remove every row,
 preserve the current identity/sequence position, never cascade to dependent
 tables, and invalidate the table cache dependency only after durable commit.
