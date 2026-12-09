@@ -264,3 +264,8 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B02c — centralize structured native classifiers
 
 - Move unique-violation code mapping to existing DriverProfile; retain DBException public accessor. Consume structured wrapped metadata before legacy transaction message hints, so a known uniqueness error with misleading text cannot become a retryable transaction conflict. Preserve legacy unstructured fallback; observer provenance and sanitization still require separate acceptance. Add wrapped serialization and misleading unique-message regressions. Hosted verification pending; B02 remains open.
+
+### B03e — repository policy boundary
+
+- Audit discovered RepositoryQuery::__call executes the underlying builder method before rejecting a non-fluent return. Explicitly block new insertIfAbsent before execution; make existing blocked mutation names case-insensitive to match PHP method dispatch. Add no-write regression including case variant with a foreign tenant. Consumers wanting raw atomic claims must use an explicit builder boundary; repository-aware claims are out of scope until policy semantics are proven. Hosted verification pending.
+- Hosted B01c (`b9672bf`) [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/48276095800/job/148206230607): PHPStan PASS, Psalm 9 security findings (7 SQL, 2 callable); 451 other informational issues. No reported type errors remain at that checkpoint. Trace review ongoing; no source/sink suppression. Superseded CI is not qualification.

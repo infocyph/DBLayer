@@ -272,3 +272,12 @@ it('does not construct bound objects during ordinary static queries', function (
     $class::fromBoundValue($row['id']);
     expect($class::$constructions)->toBe(1);
 });
+
+it('blocks atomic claims through repository policy before executing SQL', function (string $method): void {
+    setupTableRepositoryFixture('sqlite');
+    $query = TableRepositoryUser::query();
+    $row = ['tenant_id' => 20, 'email' => 'bypass@example.test', 'name' => 'Bypass'];
+
+    expect(fn() => $query->__call($method, [$row, ['email']]))->toThrow(\BadMethodCallException::class, 'no repository-aware equivalent');
+    expect(DB::table('users', 'table_repository_conn')->count())->toBe(0);
+})->with(['insertIfAbsent', 'INSERTIFABSENT']);

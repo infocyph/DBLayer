@@ -345,11 +345,12 @@ trait RepositoryQueryMutations
 
     private function isBlockedBuilderMutation(string $method): bool
     {
-        return in_array($method, [
-            'insertIgnore',
-            'insertReturning',
+        return in_array(strtolower($method), [
+            'insertifabsent',
+            'insertignore',
+            'insertreturning',
             'truncate',
-            'upsertReturning',
+            'upsertreturning',
         ], true);
     }
 
