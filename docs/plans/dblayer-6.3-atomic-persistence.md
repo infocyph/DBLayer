@@ -251,3 +251,8 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 
 - Add DBException::isNativeUniqueViolation(driver) for proven native state/code combinations: PostgreSQL 23505; MySQL/MariaDB 23000/1062; SQLite 23000/1555 or 2067; SQL Server 23000/2601 or 2627. Generic SQLite 19, generic class 23, nonunique constraints and unknown engines are not classified as unique. This identifies violation category, never exact constraint target; no diagnostic-string parsing. Synthetic metadata matrix tests across five engines, unknown and unrelated failures. Native per-engine tests and target identity are still required.
 - Move successful-operation accounting and affected-row normalization outside native PDO retry catch, so post-execution failure cannot trigger query replay via custom policy. Genuine native query retry path unchanged. Review remaining observer/transaction failure paths in B04. No suppression or gate change; hosted verification pending.
+
+### B01c — resolve first analyzer regression batch
+
+- Prior head `169aba1` hosted [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48274322325): all six QA cells, clean install and benchmarks passed; all three analysis lanes failed. PHP 8.6 Psalm 10 errors (five type findings and remaining taint findings), 455 informational issues. Preserve gates and address remaining taint flows separately.
+- Make pluck's unused unkeyed label non-null; annotate deliberately mixed native metadata before runtime narrowing; validate claim row keys without copying mixed values. No analyzer suppressions. Hosted verification pending. B01 semantic inventory remains open.

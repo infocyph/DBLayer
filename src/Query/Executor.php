@@ -218,17 +218,15 @@ final class Executor
             throw QueryException::invalidParameter('insertIfAbsent', 'One row and a non-empty list of unique columns are required.');
         }
 
-        $row = [];
-        foreach ($values as $column => $value) {
+        foreach (array_keys($values) as $column) {
             if (!is_string($column) || preg_match('/^[A-Za-z0-9_]+$/D', $column) !== 1) {
                 throw QueryException::invalidParameter('insertIfAbsent', 'Row keys must be plain column identifiers.');
             }
-            $row[$column] = $value;
         }
 
         $target = [];
         foreach ($uniqueBy as $column) {
-            if (!is_string($column) || !array_key_exists($column, $row) || in_array($column, $target, true)) {
+            if (!is_string($column) || !array_key_exists($column, $values) || in_array($column, $target, true)) {
                 throw QueryException::invalidParameter('insertIfAbsent', 'Conflict columns must be distinct columns present in the row.');
             }
             $target[] = $column;
@@ -242,7 +240,7 @@ final class Executor
         // Native conflict target inference validates the unique key. No pre-read,
         // broad INSERT IGNORE, replacement, or update of the existing row.
         $compiled = $this->connection->getCompiler()->compile(
-            $query->toInsertPayload([$row], mode: 'upsert', uniqueBy: $target, upsertUpdate: []),
+            $query->toInsertPayload([$values], mode: 'upsert', uniqueBy: $target, upsertUpdate: []),
         );
         $affected = $this->runCompiledObserved($compiled)->rowCount;
 

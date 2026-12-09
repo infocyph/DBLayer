@@ -187,7 +187,7 @@ trait QueryBuilderResults
         $results = $this->get();
         $values = [];
         $columnLabel = $this->qualifiedResultLabel($column);
-        $keyLabel = $key === null ? null : $this->qualifiedResultLabel($key);
+        $keyLabel = $key === null ? '' : $this->qualifiedResultLabel($key);
 
         foreach ($results as $row) {
             $value = \array_key_exists($column, $row) ? $row[$column] : ($row[$columnLabel] ?? null);

@@ -89,11 +89,13 @@ class DBException extends RuntimeException
         }
 
         if ($failure instanceof PDOException) {
+            /** @var mixed $state */
             $state = $failure->errorInfo[0] ?? $failure->getCode();
             if (is_string($state) && preg_match('/\A[A-Z0-9]{5}\z/', $state) === 1) {
                 $this->nativeSqlState = $state;
             }
 
+            /** @var mixed $code */
             $code = $failure->errorInfo[1] ?? null;
             if (is_int($code)) {
                 $this->nativeDriverCode = $code;
