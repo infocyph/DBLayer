@@ -320,7 +320,7 @@ final class Executor
                 $this->dispatchEvent('db.query.failed', new QueryFailed($sql, $bindings, $elapsed * 1_000.0, $this->connection, $e, 1));
             }
 
-            throw QueryException::executionFailed($sql, $e->getMessage());
+            throw QueryException::executionFailed($sql, $e->getMessage(), failure: $e instanceof \Infocyph\DBLayer\Exceptions\DBException ? $e : null);
         }
     }
 

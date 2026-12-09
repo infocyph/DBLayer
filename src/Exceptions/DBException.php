@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Exceptions;
 
+use PDOException;
 use RuntimeException;
 use Throwable;
 
@@ -17,6 +18,10 @@ use Throwable;
  */
 class DBException extends RuntimeException
 {
+    private ?string $nativeSqlState = null;
+
+    private ?int $nativeDriverCode = null;
+
     /**
      * Wrap a lower-level throwable into a DBLayer exception.
      *
@@ -42,5 +47,46 @@ class DBException extends RuntimeException
     public static function invalidConfiguration(string $message): static
     {
         return new static('Invalid configuration: ' . $message);
+    }
+
+    /** Native SQLSTATE, if available; never inferred from an error message. */
+    public function nativeSqlState(): ?string
+    {
+        return $this->nativeSqlState;
+    }
+
+    /** Native vendor error code, if available. */
+    public function nativeDriverCode(): ?int
+    {
+        return $this->nativeDriverCode;
+    }
+
+    /**
+     * Preserve only structured metadata, not raw driver diagnostics or bound values.
+     */
+    protected function withNativeFailure(PDOException|self|null $failure): static
+    {
+        if ($failure instanceof self) {
+            $this->nativeSqlState = $failure->nativeSqlState;
+            $this->nativeDriverCode = $failure->nativeDriverCode;
+
+            return $this;
+        }
+
+        if ($failure instanceof PDOException) {
+            $state = $failure->errorInfo[0] ?? $failure->getCode();
+            if (is_string($state) && preg_match('/\A[A-Z0-9]{5}\z/', $state) === 1) {
+                $this->nativeSqlState = $state;
+            }
+
+            $code = $failure->errorInfo[1] ?? null;
+            if (is_int($code)) {
+                $this->nativeDriverCode = $code;
+            } elseif (is_string($code) && preg_match('/\A[0-9]{1,9}\z/', $code) === 1) {
+                $this->nativeDriverCode = (int) $code;
+            }
+        }
+
+        return $this;
     }
 }

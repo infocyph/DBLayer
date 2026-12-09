@@ -307,3 +307,29 @@ it('keeps nontransactional reads free of transaction manager allocation', functi
         ->and($connection->transactionLevel())->toBe(0)
         ->and($connection->transactionStats()['committed'] ?? null)->toBe(1);
 });
+
+
+it('preserves structured native failure metadata through connection and builder wrappers', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+
+    try {
+        $connection->insert('insert into items (id, value) values (?, ?)', [1, 'duplicate']);
+        throw new \LogicException('Expected a native unique constraint failure.');
+    } catch (ConnectionException $failure) {
+        expect($failure->nativeSqlState())->toBe('23000')
+            ->and($failure->nativeDriverCode())->toBeIn([19, 1555]);
+    }
+
+    try {
+        $connection->table('items')->insert(['id' => 1, 'value' => 'duplicate']);
+        throw new \LogicException('Expected a native unique constraint failure.');
+    } catch (\Infocyph\DBLayer\Exceptions\QueryException $failure) {
+        expect($failure->nativeSqlState())->toBe('23000')
+            ->and($failure->nativeDriverCode())->toBeIn([19, 1555]);
+    }
+
+    $unrelated = \Infocyph\DBLayer\Exceptions\QueryException::invalidParameter('id', 'Invalid value.');
+    expect($unrelated->nativeSqlState())->toBeNull()
+        ->and($unrelated->nativeDriverCode())->toBeNull()
+        ->and($connection->table('items')->count())->toBe(2);
+});

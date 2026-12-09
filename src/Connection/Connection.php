@@ -1795,7 +1795,7 @@ final class Connection
             $this->stats['errors']++;
             $this->recordPretend($sql, $bindings);
 
-            throw ConnectionException::queryFailed($sql, $exception->getMessage());
+            throw ConnectionException::queryFailed($sql, $exception->getMessage(), $exception);
         }
 
         if (!$this->isConnectionError($exception)) {

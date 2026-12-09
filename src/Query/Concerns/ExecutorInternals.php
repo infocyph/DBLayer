@@ -148,7 +148,7 @@ trait ExecutorInternals
             $this->logQuery($sql, $bindings, $elapsed, $e->getMessage());
             $this->emitFailedEvent($sql, $bindings, $elapsed, $e);
 
-            throw QueryException::executionFailed($sql, $e->getMessage());
+            throw QueryException::executionFailed($sql, $e->getMessage(), failure: $e instanceof \Infocyph\DBLayer\Exceptions\DBException ? $e : null);
         }
     }
 
@@ -425,7 +425,7 @@ trait ExecutorInternals
         try {
             return $this->connection->runCompiled($compiled);
         } catch (ConnectionException $exception) {
-            throw QueryException::executionFailed($compiled->sql, $exception->getMessage());
+            throw QueryException::executionFailed($compiled->sql, $exception->getMessage(), failure: $exception);
         }
     }
 
