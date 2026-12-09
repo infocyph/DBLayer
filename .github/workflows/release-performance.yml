@@ -53,7 +53,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.6"
-          extensions: "pdo_pgsql, pcntl, mbstring"
+          extensions: "pdo_pgsql, pdo_sqlite, pcntl, mbstring"
           coverage: none
           tools: composer:v2
 
@@ -110,6 +110,13 @@ jobs:
           for target in baseline candidate; do
             php -r 'require $argv[1]; echo json_encode(["heap_bytes" => memory_get_usage(true), "peak_rss_kib" => getrusage()["ru_maxrss"], "included_files" => count(get_included_files())], JSON_THROW_ON_ERROR), PHP_EOL;' "$target/vendor/autoload.php" | tee "release-evidence/${target}-autoload-production.json"
           done
+
+      - name: Measure PostgreSQL and SQLite catalog and complete text claims
+        run: |
+          for backend in pgsql sqlite; do
+            DBLAYER_CATALOG_DRIVER="$backend" php -d auto_prepend_file=candidate/vendor/autoload.php candidate/.automation/scripts/ci/release-claim-catalog.php > "release-evidence/claim-catalog-$backend.json"
+          done
+          jq -e '.samples == 100 and .catalog_path.p95_ms >= 0 and .complete_fresh_claim.p95_ms >= 0 and .complete_duplicate_claim.p95_ms >= 0' release-evidence/claim-catalog-{pgsql,sqlite}.json
 
       - name: Measure candidate native atomic claim workload
         run: |
