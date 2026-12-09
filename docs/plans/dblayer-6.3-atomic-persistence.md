@@ -1,6 +1,6 @@
 # DBLayer 6.3 — atomic persistence and mutation contracts
 
-**Status:** plan only, implementation not started. **Proposed target:** 6.3.0 (additive public API; reassess version with maintainer if a breaking contract is unavoidable). Base: main at f722867d9a680ab72fe4fc3ccd4c098fa5a6ceb2; latest published release: 6.2. No release authorization.
+**Status:** B01 baseline and dependency alignment in progress. **Proposed target:** 6.3.0 (additive public API; reassess version with maintainer if a breaking contract is unavoidable). Base: main at f722867d9a680ab72fe4fc3ccd4c098fa5a6ceb2; latest published release: 6.2. No release authorization.
 
 ## 1. Motivation and evidence
 
@@ -122,3 +122,114 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ## 9. Batch log
 
 - B00 (this commit): confirmed main/release, inspected mutation paths, compiler capabilities and prior 6.2 tracker/workflow configuration; created proposed plan and draft branch. No implementation, dependency update, workflow edit, test execution, or consumer repository change. All implementation and acceptance checkboxes remain open. Source observations are not a completed full-code audit or reproduced native-engine failure. Proposed API/6.3 target subject to B01 compatibility and exact-target feasibility.
+
+### B01a — published dependency baseline and engineering inventory
+
+- Latest release tags verified 2026-12-09: ArrayKit 5.4.0, CacheLayer 4.2, InterMix 11.3, Runwire 4.1.1. Raise optional/dev Runwire floor to ^4.1.1 and synchronize suggestion; other floors already aligned. PHP ^8.4 unchanged. PHPForge dev-main remains intentional.
+- Complete recursive repository tree inventoried, not truncated: 349 blobs; 169 source files; 72 test files. Source distribution: src/Repository 26, src/Driver 24, src/Query 22, src/Connection 19, src/Schema 15, src/Support 12, src/Exceptions 11, src/Events 8, src/Migration 8, src/Monitoring 8, src/Pagination 6, src/Security 5, src/Concerns 2, src/Transaction 2, src/DB.php 1. Per-file semantic audit not yet complete.
+- B00 hosted baseline: Security & Standards 48271909222: six QA, clean install, preparation and three benchmarks passed, three analysis lanes failed (PHPStan 1 on pluck; Psalm taint and other diagnostics); release/security report conditionally skipped. Native transport 48271908754, docs 48271908670 and downstream smoke 48271908776 passed. Release performance 48271908832 failed at evidence tooling analysis (six PHPStan mixed diagnostics, no workload evidence). Do not attribute baseline failures to new feature or weaken gates.
+- B01b will address baseline diagnostics, B01c will inspect mutation/transaction contracts, consumer inventory and native target feasibility. Full rule register below tracks individual review status; all unverified pending evidence.
+
+| Rule | Disposition | Evidence |
+|---|---|---|
+| EXEC-01 | Open | Pending source/hosted review |
+| EXEC-02 | Open | Pending source/hosted review |
+| EXEC-03 | Open | Pending source/hosted review |
+| CORE-01 | Open | Pending source/hosted review |
+| CORE-02 | Open | Pending source/hosted review |
+| FLOW-01 | Open | Pending source/hosted review |
+| FLOW-02 | Open | Pending source/hosted review |
+| FLOW-03 | Open | Pending source/hosted review |
+| FLOW-04 | Open | Pending source/hosted review |
+| FLOW-05 | Open | Pending source/hosted review |
+| FLOW-06 | Open | Pending source/hosted review |
+| FLOW-07 | Open | Pending source/hosted review |
+| FLOW-08 | Open | Pending source/hosted review |
+| FLOW-09 | Open | Pending source/hosted review |
+| FLOW-10 | Open | Pending source/hosted review |
+| FLOW-11 | Open | Pending source/hosted review |
+| FLOW-12 | Open | Pending source/hosted review |
+| PERF-01 | Open | Pending source/hosted review |
+| PERF-02 | Open | Pending source/hosted review |
+| PERF-03 | Open | Pending source/hosted review |
+| PERF-04 | Open | Pending source/hosted review |
+| PERF-05 | Open | Pending source/hosted review |
+| PERF-06 | Open | Pending source/hosted review |
+| PERF-07 | Open | Pending source/hosted review |
+| COMPAT-01 | Open | Pending source/hosted review |
+| COMPAT-02 | Open | Pending source/hosted review |
+| COMPAT-03 | Open | Pending source/hosted review |
+| COMPAT-04 | Open | Pending source/hosted review |
+| COMPAT-05 | Open | Pending source/hosted review |
+| TYPE-01 | Open | Pending source/hosted review |
+| TYPE-02 | Open | Pending source/hosted review |
+| STRUCT-01 | Open | Pending source/hosted review |
+| STRUCT-02 | Open | Pending source/hosted review |
+| STRUCT-03 | Open | Pending source/hosted review |
+| STRUCT-04 | Open | Pending source/hosted review |
+| STRUCT-05 | Open | Pending source/hosted review |
+| STRUCT-06 | Open | Pending source/hosted review |
+| STRUCT-07 | Open | Pending source/hosted review |
+| STRUCT-08 | Open | Pending source/hosted review |
+| STRUCT-09 | Open | Pending source/hosted review |
+| STRUCT-10 | Open | Pending source/hosted review |
+| STRUCT-11 | Open | Pending source/hosted review |
+| STRUCT-12 | Open | Pending source/hosted review |
+| STRUCT-13 | Open | Pending source/hosted review |
+| STRUCT-14 | Open | Pending source/hosted review |
+| STRUCT-15 | Open | Pending source/hosted review |
+| STRUCT-16 | Open | Pending source/hosted review |
+| STRUCT-17 | Open | Pending source/hosted review |
+| REQUEST-01 | Open | Pending source/hosted review |
+| REQUEST-02 | Open | Pending source/hosted review |
+| REQUEST-03 | Open | Pending source/hosted review |
+| REQUEST-04 | Open | Pending source/hosted review |
+| REQUEST-05 | Open | Pending source/hosted review |
+| MEM-01 | Open | Pending source/hosted review |
+| MEM-02 | Open | Pending source/hosted review |
+| MEM-03 | Open | Pending source/hosted review |
+| MEM-04 | Open | Pending source/hosted review |
+| MEM-05 | Open | Pending source/hosted review |
+| MEM-06 | Open | Pending source/hosted review |
+| MEM-07 | Open | Pending source/hosted review |
+| MEM-08 | Open | Pending source/hosted review |
+| MEM-09 | Open | Pending source/hosted review |
+| SEC-01 | Open | Pending source/hosted review |
+| SEC-02 | Open | Pending source/hosted review |
+| SEC-03 | Open | Pending source/hosted review |
+| SEC-04 | Open | Pending source/hosted review |
+| SEC-05 | Open | Pending source/hosted review |
+| SEC-06 | Open | Pending source/hosted review |
+| SEC-07 | Open | Pending source/hosted review |
+| SEC-08 | Open | Pending source/hosted review |
+| SEC-09 | Open | Pending source/hosted review |
+| SEC-10 | Open | Pending source/hosted review |
+| DATA-01 | Open | Pending source/hosted review |
+| DATA-02 | Open | Pending source/hosted review |
+| DATA-03 | Open | Pending source/hosted review |
+| DATA-04 | Open | Pending source/hosted review |
+| DATA-05 | Open | Pending source/hosted review |
+| DATA-06 | Open | Pending source/hosted review |
+| DATA-07 | Open | Pending source/hosted review |
+| OBS-01 | Open | Pending source/hosted review |
+| OBS-02 | Open | Pending source/hosted review |
+| OBS-03 | Open | Pending source/hosted review |
+| OBS-04 | Open | Pending source/hosted review |
+| CONFIG-01 | Open | Pending source/hosted review |
+| CONFIG-02 | Open | Pending source/hosted review |
+| CONFIG-03 | Open | Pending source/hosted review |
+| CONFIG-04 | Open | Pending source/hosted review |
+| CONFIG-05 | Open | Pending source/hosted review |
+| CONFIG-06 | Open | Pending source/hosted review |
+| OPS-01 | Open | Pending source/hosted review |
+| OPS-02 | Open | Pending source/hosted review |
+| OPS-03 | Open | Pending source/hosted review |
+| OPS-04 | Open | Pending source/hosted review |
+| OPS-05 | Open | Pending source/hosted review |
+| OPS-06 | Open | Pending source/hosted review |
+| OPS-07 | Open | Pending source/hosted review |
+| OPS-08 | Open | Pending source/hosted review |
+| OPS-09 | Open | Pending source/hosted review |
+| OPS-10 | Open | Pending source/hosted review |
+| OPS-11 | Open | Pending source/hosted review |
+| OPS-12 | Open | Pending source/hosted review |
