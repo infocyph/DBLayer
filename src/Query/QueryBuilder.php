@@ -754,6 +754,28 @@ class QueryBuilder
     }
 
     /**
+     * Atomically insert one row without updating an existing conflict target.
+     *
+     * @param array<array-key,mixed> $values One associative row.
+     * @param array<array-key,mixed> $uniqueBy Non-empty list of unique-key columns.
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
+    public function insertIfAbsent(array $values, array $uniqueBy): bool
+    {
+        $inserted = $this->executor->insertIfAbsent($this, $values, $uniqueBy);
+        if ($inserted) {
+            $this->invalidateCachedTables();
+        }
+
+        return $inserted;
+    }
+
+    /**
      * Insert ignoring duplicate-key errors when the driver supports it.
      *
      * Throws when the active driver does not declare native support.

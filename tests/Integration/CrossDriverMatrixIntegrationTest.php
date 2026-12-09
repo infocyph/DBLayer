@@ -230,3 +230,32 @@ it('preserves qualified PostgreSQL scope and native transactions with server-man
         $direct->disconnect();
     }
 });
+
+
+it('claims a unique key atomically without changing existing rows on native conflict-target drivers', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'atomic-claims');
+    $table = 'dblayer_atomic_claims';
+    $connection->statement('drop table if exists dblayer_atomic_claims');
+    $connection->statement('create table dblayer_atomic_claims (id integer primary key, external_id integer not null unique, value integer not null check (value > 0))');
+
+    try {
+        $connection->transaction(static function (Connection $database) use ($table): void {
+            expect($database->table($table)->insertIfAbsent(['id' => 1, 'external_id' => 10, 'value' => 1], ['id']))->toBeTrue()
+                ->and($database->table($table)->insertIfAbsent(['id' => 1, 'external_id' => 11, 'value' => 2], ['id']))->toBeFalse()
+                ->and($database->table($table)->insertIfAbsent(['id' => 2, 'external_id' => 12, 'value' => 3], ['id']))->toBeTrue()
+                ->and(dblayerTestInt($database->table($table)->where('id', '=', 1)->value('value')))->toBe(1);
+        });
+
+        expect($connection->table($table)->count())->toBe(2)
+            ->and($connection->transactionLevel())->toBe(0)
+            ->and(fn() => $connection->table($table)->insertIfAbsent(['id' => 3, 'external_id' => 10, 'value' => 1], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $connection->table($table)->insertIfAbsent(['id' => 3, 'external_id' => 13, 'value' => 0], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $connection->table($table)->insertIfAbsent(['id' => 3, 'external_id' => 13, 'value' => 1], ['value']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $connection->table($table)->insertIfAbsent([], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $connection->table($table)->insertIfAbsent(['id' => 3], ['missing']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($connection->table($table)->count())->toBe(2);
+    } finally {
+        $connection->statement('drop table if exists dblayer_atomic_claims');
+        $connection->disconnect();
+    }
+})->with(['pgsql', 'sqlite']);

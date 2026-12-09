@@ -201,6 +201,59 @@ final class Executor
     }
 
     /**
+     * Single-row conflict-targeted insert using native affected-row semantics.
+     *
+     * @param array<array-key,mixed> $values
+     * @param array<array-key,mixed> $uniqueBy
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
+    public function insertIfAbsent(QueryBuilder $query, array $values, array $uniqueBy): bool
+    {
+        if ($values === [] || $uniqueBy === [] || !array_is_list($uniqueBy)) {
+            throw QueryException::invalidParameter('insertIfAbsent', 'One row and a non-empty list of unique columns are required.');
+        }
+
+        $row = [];
+        foreach ($values as $column => $value) {
+            if (!is_string($column) || preg_match('/^[A-Za-z0-9_]+$/D', $column) !== 1) {
+                throw QueryException::invalidParameter('insertIfAbsent', 'Row keys must be plain column identifiers.');
+            }
+            $row[$column] = $value;
+        }
+
+        $target = [];
+        foreach ($uniqueBy as $column) {
+            if (!is_string($column) || !array_key_exists($column, $row) || in_array($column, $target, true)) {
+                throw QueryException::invalidParameter('insertIfAbsent', 'Conflict columns must be distinct columns present in the row.');
+            }
+            $target[] = $column;
+        }
+
+        $driver = $this->connection->getDriverName();
+        if (!in_array($driver, ['pgsql', 'sqlite'], true)) {
+            throw QueryException::unsupportedCapability('insertIfAbsent', $driver);
+        }
+
+        // Native conflict target inference validates the unique key. No pre-read,
+        // broad INSERT IGNORE, replacement, or update of the existing row.
+        $compiled = $this->connection->getCompiler()->compile(
+            $query->toInsertPayload([$row], mode: 'upsert', uniqueBy: $target, upsertUpdate: []),
+        );
+        $affected = $this->runCompiledObserved($compiled)->rowCount;
+
+        return match ($affected) {
+            0 => false,
+            1 => true,
+            default => throw QueryException::invalidParameter('insertIfAbsent', 'Unexpected affected row count for a single-row claim.'),
+        };
+    }
+
+    /**
      * Unsupported drivers fail explicitly; no plain INSERT fallback is used.
      *
      * @param array<int,array<string,mixed>>|array<string,mixed> $values
