@@ -466,7 +466,7 @@ it('executes qualified SQL Server conditional claims with exact integer keys and
     $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'atomic-sqlserver-runtime');
     $pdo = $connection->getPdo();
     $pdo->exec('set xact_abort on');
-    $pdo->exec('create table dbo.dblayer_claim_runtime (tenant_id int not null, id bigint not null, external_id int not null unique, value int not null check (value > 0), primary key (tenant_id, id))');
+    $pdo->exec('create table dbo.dblayer_claim_runtime (tenant_id int not null, id bigint not null, external_id int not null unique, value int not null constraint dblayer_claim_value_positive check (value > 0), primary key (tenant_id, id))');
     $target = ['tenant_id', 'id'];
     try {
         $connection->transaction(static function (Connection $active) use ($target): void {
@@ -481,11 +481,41 @@ it('executes qualified SQL Server conditional claims with exact integer keys and
         expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => '3', 'external_id' => 13, 'value' => 4], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
         expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 4], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
         expect($query->orderBy('id')->pluck('value'))->toBe([1, 3]);
+        $pdo->exec('alter table dbo.dblayer_claim_runtime nocheck constraint dblayer_claim_value_positive');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 0], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        $pdo->exec('alter table dbo.dblayer_claim_runtime with check check constraint dblayer_claim_value_positive');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 0], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
         $pdo->exec('create unique index dblayer_ignore_dup on dbo.dblayer_claim_runtime (value) with (ignore_dup_key = on)');
         expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 1], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
         expect($query->count())->toBe(2);
     } finally {
         $pdo->exec('drop table if exists dbo.dblayer_claim_runtime');
+        $connection->disconnect();
+    }
+});
+
+it('rejects PostgreSQL claim sessions that disable native foreign key checks', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('pgsql')), 'atomic-pg-integrity');
+    $pdo = $connection->getPdo();
+    $pdo->exec('create table dblayer_claim_parent (id integer primary key)');
+    $pdo->exec('create table dblayer_claim_child (id integer primary key, parent_id integer not null references dblayer_claim_parent(id))');
+    try {
+        $pdo->exec('insert into dblayer_claim_parent values (1)');
+        $query = $connection->table('dblayer_claim_child');
+        $pdo->exec('set session_replication_role = replica');
+        expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 2], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        $pdo->exec('set session_replication_role = origin');
+        $pdo->exec('alter table dblayer_claim_child disable trigger all');
+        expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 2], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        $pdo->exec('alter table dblayer_claim_child enable trigger all');
+        expect(fn(): bool => $query->insertIfAbsent(['id' => 1, 'parent_id' => 2], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect($query->count())->toBe(0)
+            ->and($query->insertIfAbsent(['id' => 1, 'parent_id' => 1], ['id']))->toBeTrue()
+            ->and($query->insertIfAbsent(['id' => 1, 'parent_id' => 1], ['id']))->toBeFalse();
+    } finally {
+        $pdo->exec('set session_replication_role = origin');
+        $pdo->exec('drop table if exists dblayer_claim_child');
+        $pdo->exec('drop table if exists dblayer_claim_parent');
         $connection->disconnect();
     }
 });

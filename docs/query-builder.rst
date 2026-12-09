@@ -118,7 +118,9 @@ failure is a separate transaction-level error.
    constraint/null semantics appropriate to the application. Zero affected rows
    cannot distinguish an expected conflict from an insert-suppressing trigger.
    The candidate checks the native table catalog before executing a claim,
-   rejecting user triggers, rewrite rules and non-ordinary tables. SQLite
+   rejecting user triggers, rewrite rules and non-ordinary tables. PostgreSQL
+   rejects replication-role sessions and disabled/replica-only internal triggers.
+   SQLite
    requires 3.37 or later for its table catalog and supports main/TEMP tables;
    attached schemas are not eligible. CHECK enforcement must be enabled;
    tables with foreign keys also require native foreign-key enforcement.
@@ -134,7 +136,8 @@ failure is a separate transaction-level error.
    conditional INSERT/OUTPUT with an exact enabled unique B-tree key containing
    nonnullable, noncomputed, nonidentity integer columns and exact PHP integer
    values. It rejects triggers, row-level security, IGNORE_DUP_KEY indexes,
-   unsupported table types and incomplete metadata visibility. String and
+   disabled CHECK/foreign-key constraints, unsupported table types and incomplete
+   metadata visibility. String and
    nullable keys remain outside this initial contract.
 
 ``truncate()`` has one conservative cross-driver contract: remove every row,

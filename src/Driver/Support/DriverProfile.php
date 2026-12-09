@@ -93,7 +93,9 @@ final class DriverProfile
 
         [$sql, $bindings] = match ($driver) {
             'pgsql' => [
-                "SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = pg_catalog.to_regclass(?) AND c.relkind = 'r' AND NOT c.relhasrules AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND NOT t.tgisinternal)",
+                "SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = pg_catalog.to_regclass(?) AND c.relkind = 'r' AND NOT c.relhasrules
+                AND pg_catalog.current_setting('session_replication_role') <> 'replica'
+                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND (NOT t.tgisinternal OR t.tgenabled NOT IN ('O', 'A')))",
                 [implode('.', array_map(static fn(string $part): string => '"' . $part . '"', $parts))],
             ],
             'sqlite' => self::sqliteClaimEligibilityQuery($parts),
