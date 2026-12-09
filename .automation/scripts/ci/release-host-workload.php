@@ -333,10 +333,10 @@ final class ReleaseHostWorkload
             );
             $connection->statement('create index release_perf_tenant_score on release_perf_items (tenant_id, score)');
 
-            for ($start = 1; $start <= 2_000; $start += 100) {
+            foreach (range(1, 2_000, 100) as $start) {
                 $rows = [];
 
-                for ($id = $start; $id < $start + 100 && $id <= 2_000; $id++) {
+                foreach (range($start, min($start + 99, 2_000)) as $id) {
                     $rows[] = [
                         'id' => $id,
                         'tenant_id' => ($id % 16) + 1,

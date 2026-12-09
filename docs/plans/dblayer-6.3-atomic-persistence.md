@@ -233,3 +233,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | OPS-10 | Open | Pending source/hosted review |
 | OPS-11 | Open | Pending source/hosted review |
 | OPS-12 | Open | Pending source/hosted review |
+
+### B01b — baseline non-taint diagnostics
+
+- PHP 8.6 baseline analysis job 148191734497: PHPStan 1; Psalm 10 blocking (7 TaintedSql, 2 TaintedCallable, 1 InvalidOperand), 451 other issues. Remove redundant pluck key fallback (key non-null at that branch); use unary numeric conversion for single-related-row aggregate, retaining integer/float and numeric-string arithmetic semantics. Fix release evidence seeding loop type inference with bounded ranges; same 2,000 rows, same 100-row batches, no measured workload or thresholds changed. Release tooling job 148191633950 had six mixed diagnostics at nested loop lines 339–348. No suppressions. Taint findings remain open for source/sink-specific investigation (not presumed exploitable or false positive); exact-head hosted results pending. TYPE-01/02, FLOW-02 partial.

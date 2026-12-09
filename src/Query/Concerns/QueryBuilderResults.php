@@ -198,7 +198,7 @@ trait QueryBuilderResults
                 continue;
             }
 
-            $resolvedKey = \array_key_exists($key, $row) ? $row[$key] : ($row[$keyLabel ?? $key] ?? null);
+            $resolvedKey = \array_key_exists($key, $row) ? $row[$key] : ($row[$keyLabel] ?? null);
             if (!is_int($resolvedKey) && !is_string($resolvedKey)) {
                 continue;
             }
