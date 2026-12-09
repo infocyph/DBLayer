@@ -151,11 +151,11 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | FLOW-12 | Pending final verification | No weakened checks; incomplete full sweep and performance remain explicit |
 | PERF-01 | Pending | Matched RPS/RPM workload B08 and candidate-only host claims B08b |
 | PERF-02 | Open | Pending source/hosted review |
-| PERF-03 | Failed at 0023717 | Seven matched pairs per concurrency; throughput passed, concurrency 4 p95 failed; candidate claims passed |
+| PERF-03 | Failed at bfdfd0d | All three concurrency throughput budgets failed; high paired variability; candidate claims passed; CPU attribution pending |
 | PERF-04 | Open | Pending source/hosted review |
 | PERF-05 | Partial | B08a SQLite microbenchmarks and B08b PostgreSQL host mixed claim transaction; B08e.2 expected catalog execution accounting; other engine claim performance not measured |
 | PERF-06 | Open | Pending source/hosted review |
-| PERF-07 | Failed at 0023717 | 2% throughput gate passed, p95 gate failed at concurrency 4; 300s soak not reached |
+| PERF-07 | Failed at bfdfd0d | 2% throughput budget failed at all concurrencies, p95 at concurrency 1; independent 300s soak pending |
 | COMPAT-01 | Verified at 0023717 | PHP 8.4/8.5/8.6 lowest/stable QA; native services and clean install; final HEAD pending |
 | COMPAT-02 | Partial | Additive claim/capability/exception APIs; intentional lifecycle ordering correction B04l requires verification |
 | COMPAT-03 | Verified at 0023717 | Pint, PHPCS and syntax passed; final HEAD pending |
@@ -576,3 +576,8 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 
 - `bfdfd0d` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48322460243): all three analysis lanes, three benchmarks and clean install passed; all six QA lanes failed the same Pint method_argument_space rule in CursorCodec, with Pest passing. Use standalone multiline parameter attributes as required by the formatter. Add direct positive and negative token comparison test for the public validateToken helper, addressing the reported possibly-unused method without suppression or removal. Native transport, documentation and installed smoke passed.
 - [Performance](https://github.com/infocyph/DBLayer/actions/runs/48322458736): median paired successful-RPS regressions 14.97%, 7.21%, 10.07% at concurrency 1/2/4; concurrency 1 p95 8.064ms exceeds 6.488ms. Claim validation/accounting reached matched comparison; soak not reached. Repeated failure requires investigation; no threshold change. FLOW-02, SEC-01/08, COMPAT-03, PERF-07; hosted verification pending.
+
+### B08e.3 — independent soak evidence and matched CPU attribution
+
+- Latest failed run has unchanged production ArrayKit 5.4.0 and CacheLayer 4.2 versions on both sides and virtually identical legacy logical queries/request (~8.09). Individual pair throughput varies substantially (concurrency 2: -72.79% to +17.19% regression). This is evidence of high variability, not proof of runner noise or absence of a code regression. Retain all seven pairs and unchanged gates.
+- PERF-03/07, OPS-02: report per-trial successful RPS, p95 and PHP worker CPU milliseconds per success using already collected metrics. This does not measure database CPU or network wait. Run existing 300-second soak even when completed matched workloads fail comparison, provided matched workload and dependency restoration succeeded and the run was not canceled. A failed comparison still fails the workflow; no continue-on-error, retry-until-green or acceptance relaxation. This avoids losing independent soak evidence on every throughput failure. Hosted verification pending.
