@@ -269,8 +269,13 @@ trait ConnectionResultNormalization
     private function runStrictAtomicClaim(PDO $pdo, CompiledQuery $query, string $physicalTable, string $sql): int
     {
         // Only an eligible native MySQL-family driver can reach this pathway.
-        if (!$this->driver instanceof AbstractMySqlFamilyDriver || !$this->driver->isStrictClaimTableEligible($pdo, $physicalTable, array_keys($query->claimTarget))) {
-            throw ConnectionException::invalidConfiguration('Strict atomic claim requires a trigger-free InnoDB table with exactly the requested unique key and visible catalog grants.');
+        if (!$this->driver instanceof AbstractMySqlFamilyDriver) {
+            throw ConnectionException::invalidConfiguration('Strict atomic claim requires a MySQL-family driver.');
+        }
+
+        $target = $this->driver->strictClaimTarget($pdo, $physicalTable, array_keys($query->claimTarget));
+        if ($target === null) {
+            throw ConnectionException::invalidConfiguration('Strict atomic claim requires a trigger-free InnoDB table with a provable requested unique key and visible catalog grants.');
         }
 
         $statement = $this->prepareStatementForExecution($pdo, $sql, $query->bindings, true, $query->sql);
@@ -280,7 +285,7 @@ trait ConnectionResultNormalization
         } catch (PDOException $failure) {
             // Only the native execution failure, not a catalog/observer/cursor
             // exception, can become an expected duplicate.
-            if (($failure->errorInfo[0] ?? null) === '23000' && in_array($failure->errorInfo[1] ?? null, [1062, '1062'], true)) {
+            if ($this->driver->isStrictClaimDuplicate($failure, $target)) {
                 return 0;
             }
 

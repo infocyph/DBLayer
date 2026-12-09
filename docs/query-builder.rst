@@ -129,10 +129,12 @@ failure is a separate transaction-level error.
    concurrent-DDL synchronization protocol. The integration suite exercises
    eligible schemas on PostgreSQL, SQLite, MySQL, MariaDB and SQL Server.
    MySQL/MariaDB use strict INSERT only for a trigger-free InnoDB base table
-   whose sole full-column unique key exactly matches the requested columns.
+   with a full-column unique key exactly matching the requested columns.
    Strict mode and constraint checks must be enabled, and direct schema/table
-   TRIGGER metadata visibility must be provable. Multiple unique keys,
-   temporary tables and ambiguous grants fail explicitly. SQL Server uses
+   TRIGGER metadata visibility must be provable. Multiple unique keys require simple index/table identifiers, an English native
+   diagnostic and exact catalog-verified key-name attribution. An ambiguous,
+   unrecognized, quoted or non-ASCII duplicate diagnostic propagates as an error.
+   Temporary tables and ambiguous grants fail explicitly. SQL Server uses
    conditional INSERT/OUTPUT with an exact enabled unique B-tree key containing
    nonnullable, noncomputed, nonidentity integer columns and exact PHP integer
    values. It rejects triggers, row-level security, IGNORE_DUP_KEY indexes,

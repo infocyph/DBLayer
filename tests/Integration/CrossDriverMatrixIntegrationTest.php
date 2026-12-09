@@ -451,7 +451,7 @@ it('claims the sole MySQL-family unique key with strict native INSERT independen
         expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'too-long-for-column'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
         expect($query->orderBy('id')->pluck('value'))->toBe(['one', 'two']);
         $pdo->exec('alter table dblayer_strict_claim add unique (value)');
-        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'one'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'exactly the requested unique key');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'one'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
         $pdo->exec('alter table dblayer_strict_claim drop index value');
         $pdo->exec("set session sql_mode = ''");
         expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'three'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
@@ -526,3 +526,25 @@ it('rejects PostgreSQL claim sessions that disable native foreign key checks', f
         $connection->disconnect();
     }
 });
+
+it('attributes MySQL-family multi-key claims to the requested business index', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'atomic-multi-key');
+    $pdo = $connection->getPdo();
+    $pdo->exec("set session sql_mode = 'STRICT_TRANS_TABLES'");
+    $pdo->exec("set session lc_messages = 'en_US'");
+    $pdo->exec('create table dblayer_multi_claim (id integer auto_increment primary key, token varchar(128) not null, family varchar(128) not null, constraint uq_token unique (token), constraint uq_family unique (family)) engine=InnoDB');
+    try {
+        $connection->transaction(static function (Connection $active): void {
+            $query = $active->table('dblayer_multi_claim');
+            expect($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-a'], ['token']))->toBeTrue()
+                ->and($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-b'], ['token']))->toBeFalse()
+                ->and(fn() => $query->insertIfAbsent(['token' => 'token-b', 'family' => 'family-a'], ['token']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+                ->and($query->insertIfAbsent(['token' => 'token-c', 'family' => 'family-c'], ['token']))->toBeTrue()
+                ->and($active->transactionLevel())->toBe(1);
+        });
+        expect($connection->table('dblayer_multi_claim')->count())->toBe(2);
+    } finally {
+        $pdo->exec('drop table if exists dblayer_multi_claim');
+        $connection->disconnect();
+    }
+})->with(['mysql', 'mariadb']);
