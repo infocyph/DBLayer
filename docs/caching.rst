@@ -129,7 +129,8 @@ name, driver, database, table prefix, effective schema, database username/role
 identity, optional ``cache_scope``, the dependency fingerprint (including
 ``cache_dependency_scope``), result mode, the exact compiled SQL, and
 normalized scalar bindings. They do not contain passwords, TLS material, or
-physical replica indexes. The v4 result scope intentionally rotates older
+physical replica indexes. Result-scope, binding and query digests use SHA3-256.
+The v4 result scope intentionally rotates older
 result keys so entries tagged with a different deployment identity are not reused.
 
 Use ``cache_scope`` when result visibility depends on application/session state

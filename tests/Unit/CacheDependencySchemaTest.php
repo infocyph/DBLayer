@@ -100,3 +100,14 @@ it('isolates shared cached rows across distinct dependency scopes with otherwise
         $second->disconnect();
     }
 });
+
+it('uses the versioned SHA3 result scope while preserving the dependency digest contract', function (): void {
+    $connection = dblayerSchemaCacheConnection('tenant_a', 'deployment-a');
+    $dependency = substr(hash('sha256', implode("\0", [
+        'v2', 'shared', 'pgsql', 'shared', '', 'deployment-a',
+    ])), 0, 32);
+    expect($connection->cacheDependencyFingerprint())->toBe($dependency)
+        ->and($connection->cacheScopeFingerprint())->toBe(substr(hash('sha3-256', implode("\0", [
+            'v4', $dependency, 'shared', 'pgsql', 'shared', '', 'tenant_a', 'test', '',
+        ])), 0, 32));
+});

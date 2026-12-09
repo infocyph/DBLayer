@@ -537,7 +537,7 @@ final class Telemetry
      */
     private static function hexHash(string $input, int $length): string
     {
-        return substr(hash('sha256', $input), 0, $length);
+        return substr(hash('xxh128', $input), 0, $length);
     }
 
     private static function initializeListeners(): void

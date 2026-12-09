@@ -854,7 +854,7 @@ trait ConnectionInternals
 
         $this->syncStatementCachePdoBucket($isWrite, $pdo);
         $stableSql = $cacheFingerprintSql ?? $this->stripLeadingCommentPrefix($sql);
-        $fingerprint = hash('sha256', $stableSql);
+        $fingerprint = hash('sha3-256', $stableSql);
         $bucket = $isWrite ? 'write' : 'read';
         $cached = $this->statementCache[$bucket][$fingerprint] ?? null;
 
