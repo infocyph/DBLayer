@@ -419,3 +419,14 @@ it('rejects SQL expressions in structured upsert conflict and update identifiers
     ['id', 'value = NULL'],
     ['id', 'value(foo)'],
 ]);
+
+it('overrides unrelated SQLite schema conflict policies only for atomic claims', function (): void {
+    $connection = dblayerBatchBConnection();
+    $connection->statement('create table claim_policy (id integer primary key, external_id integer unique on conflict ignore, value text not null on conflict replace default \'fallback\')');
+    $query = $connection->table('claim_policy');
+    expect($query->insertIfAbsent(['id' => 1, 'external_id' => 10, 'value' => 'original'], ['id']))->toBeTrue()
+        ->and($query->insertIfAbsent(['id' => 1, 'external_id' => 11, 'value' => 'changed'], ['id']))->toBeFalse();
+    expect(fn(): bool => $query->insertIfAbsent(['id' => 2, 'external_id' => 10, 'value' => 'unrelated'], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    expect(fn(): bool => $query->insertIfAbsent(['id' => 2, 'external_id' => 12, 'value' => null], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+    expect($query->count())->toBe(1)->and($query->value('value'))->toBe('original');
+});

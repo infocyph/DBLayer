@@ -223,7 +223,7 @@ final class Executor
         // Native conflict target inference validates the unique key. No pre-read,
         // broad INSERT IGNORE, replacement, or update of the existing row.
         $compiled = $this->connection->getCompiler()->compile(
-            $query->toInsertPayload([$values], mode: 'upsert', uniqueBy: $target, upsertUpdate: []),
+            $query->toInsertPayload([$values], mode: 'claim', uniqueBy: $target),
         );
         if ($this->connection->isPretending()) {
             throw QueryException::invalidParameter('insertIfAbsent', 'Pretend mode cannot establish an atomic claim outcome.');

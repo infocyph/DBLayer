@@ -147,6 +147,15 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
     }
 
     /**
+     * @param list<string> $uniqueBy
+     * @throws \LogicException
+     */
+    protected function compileClaim(string $insertSql, array $uniqueBy): string
+    {
+        throw new LogicException('Atomic claims are not supported by this SQL compiler.');
+    }
+
+    /**
      * @return array{0:string,1:list<mixed>}
      * @throws \LogicException
      */
@@ -158,6 +167,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             fn(string $identifier): string => $this->wrapIdentifier($identifier),
         );
         $sql = match ($payload->insertMode) {
+            'claim' => $this->compileClaim($sql, $payload->uniqueBy),
             'insert' => $sql,
             'ignore' => $this->compileInsertIgnore($sql),
             'upsert' => $this->compileUpsert($sql, $payload->uniqueBy, $payload->upsertUpdate),
