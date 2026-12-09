@@ -122,8 +122,12 @@ transaction retains ownership of commit and rollback.
    whose sole full-column unique key exactly matches the requested columns.
    Strict mode and constraint checks must be enabled, and direct schema/table
    TRIGGER metadata visibility must be provable. Multiple unique keys,
-   temporary tables and ambiguous grants fail explicitly. SQL Server remains
-   disabled pending native eligibility integration.
+   temporary tables and ambiguous grants fail explicitly. SQL Server uses
+   conditional INSERT/OUTPUT with an exact enabled unique B-tree key containing
+   nonnullable, noncomputed, nonidentity integer columns and exact PHP integer
+   values. It rejects triggers, row-level security, IGNORE_DUP_KEY indexes,
+   unsupported table types and incomplete metadata visibility. String and
+   nullable keys remain outside this initial contract.
 
 ``truncate()`` has one conservative cross-driver contract: remove every row,
 preserve the current identity/sequence position, never cascade to dependent

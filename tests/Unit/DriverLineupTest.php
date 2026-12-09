@@ -124,7 +124,7 @@ it('declares targeted conflict syntax separately from broad ignore and caches im
         ->and($driver->getCapabilities())->toBe($caps)
         ->and($caps->withReturning()->withUpsert()->withInsertIgnore()->withSavepoints()->withSchemas()->withJson()->withWindowFunctions()->supportsTargetedInsertConflict)->toBe($targeted);
 })->with([
-    ['pgsql', true], ['sqlite', true], ['mysql', false], ['mariadb', false], ['mssql', false],
+    ['pgsql', true], ['sqlite', true], ['mysql', false], ['mariadb', false], ['mssql', true],
 ]);
 
 it('compiles SQL Server claim candidates as locked conditional inserts without duplicate updates', function (): void {
@@ -135,10 +135,11 @@ it('compiles SQL Server claim candidates as locked conditional inserts without d
         ->and($compiled->sql)->toStartWith('INSERT INTO [dbo].[users] ([tenant_id], [id], [email]) OUTPUT INSERTED.[tenant_id] SELECT source.[tenant_id], source.[id], source.[email]')
         ->toContain('FROM (VALUES (?, ?, ?)) AS source ([tenant_id], [id], [email])')
         ->toContain('AS target WITH (UPDLOCK, HOLDLOCK)')
-        ->toContain('target.[id] IS NULL AND source.[id] IS NULL')
+        ->toContain('target.[id] = source.[id]')
         ->not->toContain('MERGE')
         ->and($compiled->bindings)->toBe([1, 2, 'a@example.test'])
-        ->and((new SQLServerDriver())->getCapabilities()->supportsTargetedInsertConflict)->toBeFalse();
+        ->and((new SQLServerDriver())->getCapabilities()->supportsTargetedInsertConflict)->toBeTrue()
+        ->and($compiled->claimTarget)->toBe(['tenant_id' => 1, 'id' => 2]);
 });
 
 it('rejects invalid directly constructed claim payloads at the compiler boundary', function (): void {

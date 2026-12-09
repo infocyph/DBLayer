@@ -401,7 +401,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             $payload->containsRawFragments,
             claimTable: $claimTable,
             claimPhysicalTable: $claimTable !== null ? TablePrefixMapper::physicalTable($claimTable, $this->tablePrefix) : null,
-            claimTarget: $payload->uniqueBy,
+            claimTarget: $claimTable !== null ? array_intersect_key($payload->insertRows[0], array_fill_keys($payload->uniqueBy, true)) : [],
         );
     }
 

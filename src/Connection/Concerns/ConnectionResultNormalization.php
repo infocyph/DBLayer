@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Connection\Concerns;
 
 use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
+use Infocyph\DBLayer\Driver\SQLServer\SQLServerDriver;
 use Infocyph\DBLayer\Driver\Support\DriverProfile;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
@@ -167,20 +168,24 @@ trait ConnectionResultNormalization
      */
     private function nativeClaimAffectedRows(PDOStatement $statement): int
     {
-        if ($statement->columnCount() === 0) {
-            return $statement->rowCount();
-        }
+        try {
+            $affected = match ($this->getDriverName()) {
+                'mssql' => $this->sqlServerClaimAffectedRows($statement),
+                'sqlite' => $statement->columnCount() === 0 ? $statement->rowCount() : match ($statement->fetchAll(PDO::FETCH_NUM)) {
+                    [[0]], [['0']] => 0,
+                    [[1]], [['1']] => 1,
+                    default => throw ConnectionException::invalidConfiguration('Unexpected SQLite atomic claim count.'),
+                },
+                default => $statement->rowCount(),
+            };
+        } catch (Throwable $failure) {
+            $this->closeFailedStatement($statement);
 
-        // SQLite count_changes returns a single inserted-row count result set.
-        if ($this->getDriverName() !== 'sqlite') {
-            throw ConnectionException::invalidConfiguration('Unexpected atomic claim result set.');
+            throw $failure;
         }
+        $statement->closeCursor();
 
-        return match ($statement->fetchAll(PDO::FETCH_NUM)) {
-            [[0]], [['0']] => 0,
-            [[1]], [['1']] => 1,
-            default => throw ConnectionException::invalidConfiguration('Unexpected SQLite atomic claim count.'),
-        };
+        return $affected;
     }
 
     private function normalizeSqlServerBigInt(mixed $value): mixed
@@ -237,7 +242,10 @@ trait ConnectionResultNormalization
                     return $this->runStrictAtomicClaim($pdo, $query, $query->claimPhysicalTable, $sql);
                 }
 
-                if (!DriverProfile::isNativeClaimTableEligible($pdo, $this->getDriverName(), $query->claimPhysicalTable)) {
+                $eligible = $this->driver instanceof SQLServerDriver
+                    ? $this->driver->isConditionalClaimTableEligible($pdo, $query->claimPhysicalTable, $query->claimTarget)
+                    : DriverProfile::isNativeClaimTableEligible($pdo, $this->getDriverName(), $query->claimPhysicalTable);
+                if (!$eligible) {
                     throw ConnectionException::invalidConfiguration('Atomic claim requires an eligible ordinary table without user triggers or rewrite rules.');
                 }
 
@@ -257,7 +265,7 @@ trait ConnectionResultNormalization
     private function runStrictAtomicClaim(PDO $pdo, CompiledQuery $query, string $physicalTable, string $sql): int
     {
         // Only an eligible native MySQL-family driver can reach this pathway.
-        if (!$this->driver instanceof AbstractMySqlFamilyDriver || !$this->driver->isStrictClaimTableEligible($pdo, $physicalTable, $query->claimTarget)) {
+        if (!$this->driver instanceof AbstractMySqlFamilyDriver || !$this->driver->isStrictClaimTableEligible($pdo, $physicalTable, array_keys($query->claimTarget))) {
             throw ConnectionException::invalidConfiguration('Strict atomic claim requires a trigger-free InnoDB table with exactly the requested unique key and visible catalog grants.');
         }
 
@@ -294,6 +302,23 @@ trait ConnectionResultNormalization
         }
 
         return $columns;
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
+    private function sqlServerClaimAffectedRows(PDOStatement $statement): int
+    {
+        if ($statement->columnCount() !== 1) {
+            throw ConnectionException::invalidConfiguration('SQL Server claim requires its native OUTPUT result.');
+        }
+        $rows = $statement->fetchAll(PDO::FETCH_NUM);
+
+        return match (count($rows)) {
+            0 => 0,
+            1 => 1,
+            default => throw ConnectionException::invalidConfiguration('Unexpected SQL Server atomic claim result count.'),
+        };
     }
 
     /** @param array<array-key,mixed> $metadata */

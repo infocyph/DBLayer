@@ -7,6 +7,7 @@ namespace Infocyph\DBLayer\Driver\SQLServer;
 use Infocyph\DBLayer\Driver\AbstractPdoDriver;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
+use Infocyph\DBLayer\Query\Core\QueryPayload;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -23,6 +24,7 @@ final class SQLServerDriver extends AbstractPdoDriver
         'supportsSchemas' => true,
         'supportsJson' => true,
         'supportsWindowFunctions' => true,
+        'supportsTargetedInsertConflict' => true,
     ];
 
     protected const string COMPILER_CLASS = SQLServerCompiler::class;
@@ -130,6 +132,43 @@ final class SQLServerDriver extends AbstractPdoDriver
         }
     }
 
+    /**
+     * Prove an exact enabled unique key and conversion-safe integer inputs.
+     * @param array<string,mixed> $target
+     * @throws \LogicException
+     */
+    public function isConditionalClaimTableEligible(PDO $pdo, string $physicalTable, array $target): bool
+    {
+        $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
+        if (count($parts) > 2 || $target === []) {
+            return false;
+        }
+
+        $name = implode('.', array_map(static fn(string $part): string => '[' . $part . ']', $parts));
+        $statement = $pdo->prepare("SELECT i.index_id, c.name,
+            CASE WHEN c.is_nullable = 0 AND c.is_computed = 0 AND c.is_identity = 0 AND c.user_type_id = c.system_type_id THEN c.system_type_id ELSE 0 END
+            FROM sys.tables t
+            JOIN sys.indexes i ON i.object_id = t.object_id
+            JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.key_ordinal > 0
+            JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+            WHERE t.object_id = OBJECT_ID(?, 'U')
+            AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION') = 1
+            AND t.is_memory_optimized = 0 AND t.temporal_type = 0
+            AND i.is_unique = 1 AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND i.has_filter = 0 AND i.type IN (1, 2)
+            AND NOT EXISTS (SELECT 1 FROM sys.triggers tr WHERE tr.parent_id = t.object_id)
+            AND NOT EXISTS (SELECT 1 FROM sys.indexes x WHERE x.object_id = t.object_id AND x.is_unique = 1 AND x.ignore_dup_key = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.security_predicates sp WHERE sp.target_object_id = t.object_id)");
+        if ($statement === false) {
+            return false;
+        }
+
+        try {
+            return $statement->execute([$name]) && self::matchesConditionalClaimIndex($statement->fetchAll(PDO::FETCH_NUM), $target);
+        } finally {
+            $statement->closeCursor();
+        }
+    }
+
     #[\Override]
     public function maxBindParameters(): int
     {
@@ -221,6 +260,45 @@ final class SQLServerDriver extends AbstractPdoDriver
     protected function isTlsEnforcedForConfig(array $config): bool
     {
         return $this->isTlsRequired($config);
+    }
+
+    private static function isExactClaimInteger(int $type, mixed $value): bool
+    {
+        if (!is_int($value)) {
+            return false;
+        }
+
+        return match ($type) {
+            48 => $value >= 0 && $value <= 255,
+            52 => $value >= -32768 && $value <= 32767,
+            56 => $value >= -2147483648 && $value <= 2147483647,
+            127 => true,
+            default => false,
+        };
+    }
+
+    /**
+     * @param array<array-key,mixed> $rows
+     * @param array<string,mixed> $target
+     */
+    private static function matchesConditionalClaimIndex(array $rows, array $target): bool
+    {
+        $indexes = [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || !is_numeric($row[0] ?? null) || !is_string($row[1] ?? null) || !is_numeric($row[2] ?? null)) {
+                return false;
+            }
+            $indexes[(int) $row[0]][$row[1]] = (int) $row[2];
+        }
+
+        foreach ($indexes as $types) {
+            if (count($types) === count($target) && array_diff_key($target, $types) === []
+                && array_all($target, static fn(mixed $value, string $column): bool => self::isExactClaimInteger($types[$column], $value))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return list<array<string,mixed>> */

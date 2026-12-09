@@ -457,3 +457,31 @@ it('claims the sole MySQL-family unique key with strict native INSERT independen
         $connection->disconnect();
     }
 })->with([['mysql', false], ['mysql', true], ['mariadb', false], ['mariadb', true]]);
+
+it('executes qualified SQL Server conditional claims with exact integer keys and XACT_ABORT', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'atomic-sqlserver-runtime');
+    $pdo = $connection->getPdo();
+    $pdo->exec('set xact_abort on');
+    $pdo->exec('create table dbo.dblayer_claim_runtime (tenant_id int not null, id bigint not null, external_id int not null unique, value int not null check (value > 0), primary key (tenant_id, id))');
+    $target = ['tenant_id', 'id'];
+    try {
+        $connection->transaction(static function (Connection $active) use ($target): void {
+            $query = $active->table('dbo.dblayer_claim_runtime');
+            expect($query->insertIfAbsent(['tenant_id' => 1, 'id' => 1, 'external_id' => 10, 'value' => 1], $target))->toBeTrue()
+                ->and($query->insertIfAbsent(['tenant_id' => 1, 'id' => 1, 'external_id' => 11, 'value' => 2], $target))->toBeFalse()
+                ->and($query->insertIfAbsent(['tenant_id' => 1, 'id' => 2, 'external_id' => 12, 'value' => 3], $target))->toBeTrue()
+                ->and($active->transactionLevel())->toBe(1);
+        });
+        $query = $connection->table('dbo.dblayer_claim_runtime');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 10, 'value' => 4], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => '3', 'external_id' => 13, 'value' => 4], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 4], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect($query->orderBy('id')->pluck('value'))->toBe([1, 3]);
+        $pdo->exec('create unique index dblayer_ignore_dup on dbo.dblayer_claim_runtime (value) with (ignore_dup_key = on)');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'external_id' => 13, 'value' => 1], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect($query->count())->toBe(2);
+    } finally {
+        $pdo->exec('drop table if exists dbo.dblayer_claim_runtime');
+        $connection->disconnect();
+    }
+});

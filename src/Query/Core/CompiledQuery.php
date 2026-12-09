@@ -13,7 +13,7 @@ final readonly class CompiledQuery
 {
     /**
      * @param list<mixed> $bindings
-     * @param list<string> $claimTarget
+     * @param array<string,mixed> $claimTarget
      */
     public function __construct(
         public string $sql,

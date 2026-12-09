@@ -35,8 +35,7 @@ final class SQLServerCompiler extends AbstractSqlCompiler
             function (string $column): string {
                 $wrapped = $this->wrapIdentifier($column);
 
-                return '(target.' . $wrapped . ' = source.' . $wrapped
-                    . ' OR (target.' . $wrapped . ' IS NULL AND source.' . $wrapped . ' IS NULL))';
+                return 'target.' . $wrapped . ' = source.' . $wrapped;
             },
             $uniqueBy,
         ));

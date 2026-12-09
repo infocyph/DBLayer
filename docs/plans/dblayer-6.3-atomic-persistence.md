@@ -440,3 +440,8 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B01m — strict claim hosted QA follow-up
 
 - `920a368` [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/48299229468/job/148287219868) PHPStan passed, Psalm one missing LogicException declaration in strictClaimIndexRows. [PHP 8.6 stable QA](https://github.com/infocyph/DBLayer/actions/runs/48299229468/job/148287220020) Pest passed, Pint reported two style issues (blank line before statement and class element order). Correct declarations and formatting; update capability docs for distinct strict INSERT strategy. No gate relaxation. Exact-head hosted verification pending.
+
+### B03d.4 — restricted SQL Server conditional claim runtime
+
+- Enable the locked conditional INSERT/OUTPUT path for an exact enabled unfiltered unique B-tree key with nonnullable, noncomputed, nonidentity native integer columns and exact in-range PHP integer values. Validate all index key columns; reject triggers, RLS, temporal/memory-optimized tables, IGNORE_DUP_KEY, and missing database VIEW DEFINITION visibility. No unrelated duplicate-code conversion. Simplify predicate to nonnullable equality; consume native OUTPUT count and close claim cursors before observers. Compiled claim target retains key values for conversion checks. Native composite key/XACT_ABORT/invalid target and IGNORE_DUP_KEY tests added.
+- Deliberate initial restriction: string, nullable, generated/identity keys and ambiguous metadata fail closed. Broader conversion/collation semantics and concurrent native acceptance remain open. All engines require quiescent schema/session DDL. Hosted verification pending; no new source files or dependencies.
