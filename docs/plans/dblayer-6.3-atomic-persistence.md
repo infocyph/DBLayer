@@ -648,3 +648,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B07m.2 — enforce seed scope before commit callbacks
 
 - Follow up B07m.1 at the precise transaction boundary: transaction() executes after-commit callbacks before returning to SeedRunner, so outer-finally cleanup alone leaves an escaped context live during those callbacks. Create and clear the recursive execution closure inside the actual synchronous seed operation, before COMMIT callbacks or rollback cleanup. The top-level manifest is validated once, children validated at each explicit nested call, no global state. Add after-commit regression. Default one-attempt transaction contract remains unchanged. Hosted verification pending.
+
+### B01z — typed seed context lifetime
+
+- At `ae4439e`, analysis reports callable typing, cognitive complexity 13/12, by-reference unused assignment and nullable regression-test access. Extract typed manifest execution, move lifetime ownership to SeedContext::close() (internal), release the actual retained callback before commit/rollback callbacks, and assert test context type via PHPUnit. The context's connection remains readonly; the callback is nullable solely to express lifecycle. Existing public constructor parameter names and nested seed counting remain. No suppression or threshold adjustment. Hosted verification pending.

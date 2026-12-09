@@ -172,7 +172,7 @@ it('rejects escaped seed contexts after successful or failed execution', functio
         expect($runner->run([$seeder]))->toBe(1);
     }
 
-    expect($captured)->toBeInstanceOf(SeedContext::class);
+    \PHPUnit\Framework\Assert::assertInstanceOf(SeedContext::class, $captured);
     expect(fn() => $captured->call([
         static fn(Connection $db) => $db->table('seed_items')->insert(['name' => 'escaped']),
     ]))->toThrow(LogicException::class, 'not active')
