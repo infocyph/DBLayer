@@ -313,3 +313,8 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 
 - Route atomic compiled INSERT through existing execution lifecycle with an integer outcome captured directly from its native statement before query recorder/executed observers, and no retry. Existing native error wrapping, budget/security, write routing and transaction/cache guard remain shared. Legacy typed execution no longer carries the claim flag through unrelated calls.
 - SQLite count_changes result sets are consumed using fixed numeric fetch mode and strict single-row count shape; no extra SQL, and telemetry receives normalized affected count. Unexpected result sets fail explicitly. Add SQLite count_changes test with nondefault fetch mode. This does not resolve deliberate trigger suppression or observer exceptions after a committed mutation; hosted verification pending.
+
+### B07i.3 — SQL Server SHOWPLAN binding boundary
+
+- Intermediate hosted analysis on `9fe5892`: PHPStan zero; Psalm two SQL taint findings, both through SQL Server SHOWPLAN interpolator (production direct-query sink and PDO test double). [Analysis](https://github.com/infocyph/DBLayer/actions/runs/48282770678/job/148229701168).
+- Validate normalized named binding keys and reject duplicates; verify PDO quote output is exactly one quoted SQL literal (including optional Unicode prefix, doubled quotes, no NUL). Model these actual runtime validation boundaries with SQL-only taint escape annotations, not blanket interpolation or sink suppressions. Preserve nested T-SQL block comments so placeholders within comments cannot be interpreted as executable substitutions. Add nested-comment, duplicate/invalid key and unsafe quote-output tests. Full raw SQL remains tainted. Hosted verification pending.

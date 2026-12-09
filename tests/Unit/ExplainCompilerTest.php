@@ -87,3 +87,29 @@ it('safely inlines SQL Server plan bindings without replacing quoted or commente
         "select '?' as literal, [question?] as identifier -- ?\nwhere id = 7 and name = 'O''Reilly' /* ? */",
     );
 });
+
+
+it('preserves nested SQL Server comments and validates named plan bindings', function (): void {
+    $pdo = new PDO('sqlite::memory:');
+    $sql = 'select /* outer /* inner ? */ :ignored */ :name';
+
+    expect(SQLServerBindingInterpolator::interpolate($pdo, $sql, ['name' => "a' */ --"]))->toBe(
+        "select /* outer /* inner ? */ :ignored */ 'a'' */ --'",
+    );
+    expect(fn(): string => SQLServerBindingInterpolator::interpolate($pdo, 'select :name', ['name' => 1, ':name' => 2]))
+        ->toThrow(QueryException::class);
+    expect(fn(): string => SQLServerBindingInterpolator::interpolate($pdo, 'select :name', ['bad key' => 1]))
+        ->toThrow(QueryException::class);
+});
+
+it('rejects unsafe SQL Server plan literal output from a PDO implementation', function (): void {
+    $pdo = new class('sqlite::memory:') extends PDO {
+        #[\Override]
+        public function quote(string $string, int $type = PDO::PARAM_STR): string|false
+        {
+            return "'value'; select 1 --";
+        }
+    };
+    expect(fn(): string => SQLServerBindingInterpolator::interpolate($pdo, 'select ?', ['value']))
+        ->toThrow(QueryException::class, 'one literal');
+});
