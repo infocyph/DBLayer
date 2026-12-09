@@ -546,3 +546,28 @@ it('rejects SQLite claims when declared native integrity constraints are disable
         ->and($query->insertIfAbsent(['id' => 1, 'parent_id' => 1, 'value' => 1], ['id']))->toBeTrue()
         ->and($query->insertIfAbsent(['id' => 1, 'parent_id' => 1, 'value' => 1], ['id']))->toBeFalse();
 });
+
+it('rejects impossible native claim affected counts before exposing an outcome', function (int $affected): void {
+    $connection = dblayerBatchBConnection();
+    $statement = new class($affected) extends PDOStatement {
+        public function __construct(private readonly int $affected) {}
+
+        public function closeCursor(): bool
+        {
+            return true;
+        }
+
+        public function columnCount(): int
+        {
+            return 0;
+        }
+
+        public function rowCount(): int
+        {
+            return $this->affected;
+        }
+    };
+    $normalize = new ReflectionMethod($connection, 'nativeClaimAffectedRows');
+    expect(fn(): mixed => $normalize->invoke($connection, $statement))
+        ->toThrow(ConnectionException::class, 'Unexpected native affected row count');
+})->with([-1, 2]);

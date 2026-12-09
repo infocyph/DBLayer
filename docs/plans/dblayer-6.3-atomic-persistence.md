@@ -481,3 +481,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B01q — remove untrusted worker input from SQL and file paths
 
 - `96ff625` [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/48304234353/job/148304366811): PHPStan one config key type finding and Psalm 14 findings (tainted argv file/SQL paths and related flows). Parent child branch changes working directory to the private test-owned path before exec. Worker uses fixed relative config/barrier/result names, fixed dedicated test table, and finite three-value worker identity. Normalize decoded config to a string-key map with explicit rejection of invalid keys. No user-supplied path or SQL identifier reaches a sink; no analyzer annotations, skips or exemptions. Shared native CI databases use a dedicated process-claim test table only once per driver per job. Hosted verification pending.
+
+### B04j — reject impossible native claim outcomes at the connection boundary
+
+- Validate the consumed native count before successful lifecycle accounting or any boolean conversion. All native claim paths require 0/1; MySQL-family successful strict INSERT must return one, since only the separately proven native duplicate exception may return zero. Unexpected successful zero or out-of-range count raises an explicit configuration/contract failure, including direct compiled callers. Existing native real-engine outcome tests retained; add synthetic out-of-range PDO result-boundary cases. No new public type or query. Hosted verification pending.
