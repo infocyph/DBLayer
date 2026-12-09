@@ -367,3 +367,29 @@ it('characterizes SQL Server conditional insert outcomes before enabling the cla
         $connection->disconnect();
     }
 });
+
+it('preserves configured SQLite busy timeout across query budgets and runtime reuse', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray([
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'options' => [PDO::ATTR_TIMEOUT => 3],
+    ]), 'sqlite-timeout-reset');
+    $pdo = $connection->getPdo();
+    $timeout = static function () use ($pdo): int {
+        $statement = $pdo->query('pragma busy_timeout');
+        \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $statement);
+        $value = dblayerTestInt($statement->fetchColumn());
+        $statement->closeCursor();
+
+        return $value;
+    };
+    expect($timeout())->toBe(3000);
+    $connection->setQueryTimeoutMs(123);
+    expect($timeout())->toBe(123);
+    $connection->setQueryTimeoutMs(null);
+    expect($timeout())->toBe(3000);
+    $connection->setQueryTimeoutMs(50);
+    expect($connection->resetRuntimeStateForReuse())->toBeTrue()
+        ->and($timeout())->toBe(3000);
+    $connection->disconnect();
+});

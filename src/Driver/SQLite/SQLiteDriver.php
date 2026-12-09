@@ -9,6 +9,7 @@ use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use PDO;
 use PDOException;
+use WeakMap;
 
 /**
  * SQLite driver.
@@ -27,11 +28,31 @@ final class SQLiteDriver extends AbstractPdoDriver
 
     protected const string DRIVER_NAME = 'sqlite';
 
+    /** @var WeakMap<PDO,int>|null */
+    private ?WeakMap $busyTimeouts = null;
+
     #[\Override]
     public function applyStatementTimeout(PDO $pdo, int $timeoutMs): void
     {
         try {
-            $pdo->exec('pragma busy_timeout = ' . max(0, $timeoutMs));
+            $baselines = $this->busyTimeouts ??= new WeakMap();
+            if (!isset($baselines[$pdo])) {
+                $statement = $pdo->query('pragma busy_timeout');
+                if ($statement === false) {
+                    return;
+                }
+                $baseline = $statement->fetchColumn();
+                $statement->closeCursor();
+                if (!is_numeric($baseline)) {
+                    return;
+                }
+                $baselines[$pdo] = max(0, (int) $baseline);
+                if ($timeoutMs <= 0) {
+                    return;
+                }
+            }
+
+            $pdo->exec('pragma busy_timeout = ' . ($timeoutMs > 0 ? $timeoutMs : $baselines[$pdo]));
         } catch (PDOException) {
             // SQLite exposes lock-wait timeout only; DBLayer tracks execution budget.
         }
