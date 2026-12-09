@@ -229,7 +229,7 @@ final class Executor
             throw QueryException::invalidParameter('insertIfAbsent', 'Pretend mode cannot establish an atomic claim outcome.');
         }
 
-        $affected = $this->runCompiledObserved($compiled, atomicClaim: true, claimCacheTags: $cacheTags)->rowCount;
+        $affected = $this->runCompiledObserved($compiled, claimCacheTags: $cacheTags)->rowCount;
 
         return match ($affected) {
             0 => false,

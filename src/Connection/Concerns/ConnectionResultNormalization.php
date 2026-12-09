@@ -29,15 +29,15 @@ trait ConnectionResultNormalization
      * @throws \LogicException
      * @throws \Throwable
      */
-    public function runCompiled(CompiledQuery $query, bool $atomicClaim = false, array $claimCacheTags = []): DriverResult
+    public function runCompiled(CompiledQuery $query, array $claimCacheTags = []): DriverResult
     {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): DriverResult => $this->runCompiled($query, $atomicClaim, $claimCacheTags));
+            return $this->runWithRunwireBinding($binding, fn(): DriverResult => $this->runCompiled($query, $claimCacheTags));
         }
 
         $type = $query->type;
-        if ($atomicClaim) {
+        if ($query->atomicClaim) {
             return $this->runAtomicClaim($query, $claimCacheTags);
         }
 
@@ -220,6 +220,10 @@ trait ConnectionResultNormalization
     {
         if ($query->type !== QueryType::INSERT || $this->pretending) {
             throw ConnectionException::invalidConfiguration('Atomic claims require a real INSERT execution.');
+        }
+
+        if (!$this->getCapabilities()->supportsTargetedInsertConflict) {
+            throw ConnectionException::invalidConfiguration('Atomic claim execution is not supported by this driver.');
         }
 
         $sql = $this->prepareSqlForExecution($query->sql, $query->bindings, $query->origin);

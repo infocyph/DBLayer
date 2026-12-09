@@ -395,7 +395,14 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             QueryType::DELETE => [$this->compileDelete($payload), $payload->bindings], QueryType::TRUNCATE => [$this->compileTruncate($payload), []],
         };
 
-        return new CompiledQuery($sql, $bindings, $payload->type, SqlOrigin::BUILDER, $payload->containsRawFragments);
+        return new CompiledQuery(
+            $sql,
+            $bindings,
+            $payload->type,
+            SqlOrigin::BUILDER,
+            $payload->containsRawFragments,
+            atomicClaim: $payload->type === QueryType::INSERT && $payload->insertMode === 'claim',
+        );
     }
 
     private function compileSelectColumn(string|Expression|WindowExpression $column): string

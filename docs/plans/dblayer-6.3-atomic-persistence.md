@@ -381,3 +381,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B04f — preserve SQLite native lock-wait baseline
 
 - SQLiteDriver previously overwrote PDO's configured busy_timeout with zero on every new handle and on request reset when no query timeout was active. Preserve the native initial value per PDO via WeakMap, apply an explicit query budget when set, and restore the initial value when cleared/reset. Weak keys do not retain closed handles; baseline read occurs once per native handle, not per query. Add native test for explicit PDO timeout, override, clear and runtime reuse. No changes to other drivers or claim retry behavior. Expected to resolve B06b SQLite child contention failures; verify through hosted tests with diagnostics, not assumption. B04 remains open.
+
+### B04g — carry claim provenance in immutable compiled queries
+
+- Preserve atomic claim mode on CompiledQuery itself rather than relying on a separate caller-supplied retry flag across public runCompiled, Executor and Runwire binding. Built-in compiler sets it only for claim INSERT payload; legacy constructors default false. Direct compiled execution now retains no-replay and pretend restrictions, and rejects disabled driver capability (including the SQL Server candidate). Low-level raw SQL remains an explicit separate API. Add direct compiled custom retry policy regression and compiler metadata assertion. No new source type. Hosted verification pending.

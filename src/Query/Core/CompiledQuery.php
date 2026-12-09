@@ -20,5 +20,6 @@ final readonly class CompiledQuery
         public QueryType $type,
         public SqlOrigin $origin = SqlOrigin::BUILDER,
         public bool $containsRawFragments = false,
+        public bool $atomicClaim = false,
     ) {}
 }

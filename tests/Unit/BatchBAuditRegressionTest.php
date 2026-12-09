@@ -462,3 +462,20 @@ it('invalidates a successful atomic claim before executed observers can read cac
         \Infocyph\DBLayer\Events\Events::forget('db.query.executed', $listener);
     }
 });
+
+it('retains non-replayable semantics in directly executed compiled claims', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $compiled = $connection->getCompiler()->compile($connection->table('items')->toInsertPayload(
+        [['id' => 3, 'value' => 'three']], mode: 'claim', uniqueBy: ['value'],
+    ));
+    expect($compiled->atomicClaim)->toBeTrue();
+    $policyCalls = 0;
+    $policy = static function () use (&$policyCalls): bool {
+        $policyCalls++;
+
+        return true;
+    };
+    expect(fn(): mixed => $connection->withQueryRetryPolicy($policy, static fn(): \Infocyph\DBLayer\Query\Core\DriverResult => $connection->runCompiled($compiled)))
+        ->toThrow(ConnectionException::class);
+    expect($policyCalls)->toBe(0)->and($connection->table('items')->count())->toBe(2);
+});
