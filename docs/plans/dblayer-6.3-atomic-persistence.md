@@ -636,3 +636,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B07e.1 — shared exact relation extrema comparison
 
 - TYPE-01, STRUCT-07/08/11, DATA-01, MEM-05: pivot and through-relation aggregate reducers used RepositorySupport::compare, which cast both numeric values to float before deciding MIN/MAX and could collapse distinct BIGINT/DECIMAL extrema. Move the existing exact one-of-many numeric comparison into RepositorySupport, with direct native integer comparison for two ints. Both reducers and one-of-many numeric ordering now share that logic; preserve existing nonnumeric ordering paths, null semantics and SUM/AVG return contracts. Add large integer, decimal and exponent regression; existing one-of-many ordering tests remain. No new class, no API removal. Deterministic QA pending.
+
+### B01y — eliminate redundant list conversion
+
+- PHPStan arrayValues.list ([finding 10037](https://github.com/infocyph/DBLayer/security/code-scanning/10037)): findMany already accepts a documented list and its private iteration helpers do not require copying or reindexing it. Use the original input directly for deduplication and final order reconstruction. Existing ordering and duplicate-request tests remain. No analyzer suppression. Deterministic verification pending.

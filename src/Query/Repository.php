@@ -616,8 +616,7 @@ abstract class Repository
         }
 
         $key = $this->normalizeColumnName($this->primaryKey(), 'id');
-        $requestedIds = array_values($ids);
-        $uniqueIds = $this->uniqueFindManyIds($requestedIds);
+        $uniqueIds = $this->uniqueFindManyIds($ids);
         $rows = [];
 
         foreach (array_chunk($uniqueIds, $this->findManyBatchSize()) as $batch) {
@@ -632,7 +631,7 @@ abstract class Repository
 
         $rows = $this->applyReadCastsToRows($rows);
         $rows = $this->canOrderFindManyRows($columns, $key)
-            ? $this->orderFindManyRows($rows, $requestedIds, $key)
+            ? $this->orderFindManyRows($rows, $ids, $key)
             : $rows;
 
         return $this->results->process($rows);
