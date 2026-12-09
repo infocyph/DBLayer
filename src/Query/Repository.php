@@ -13,6 +13,7 @@ use Infocyph\DBLayer\Pagination\LengthAwarePaginator;
 use Infocyph\DBLayer\Pagination\SimplePaginator;
 use Infocyph\DBLayer\Query\Concerns\RepositoryInternals;
 use Infocyph\DBLayer\Repository\Casts\AttributeCast;
+use Infocyph\DBLayer\Support\ArrayNormalizer;
 use InvalidArgumentException;
 
 /**
@@ -681,7 +682,7 @@ abstract class Repository
             return null;
         }
 
-        return $this->mapRowIntoClass($className, $row);
+        return $this->mapRowIntoClass($this->resolveDtoReflection($className), $className, $row);
     }
 
     /**
@@ -901,11 +902,11 @@ abstract class Repository
         return new Collection(array_map(
             static function (mixed $row) use ($mapper): mixed {
                 if (is_array($row)) {
-                    return $mapper(self::normalizeAttributeArray($row));
+                    return $mapper(ArrayNormalizer::stringKeyArray($row));
                 }
 
                 if (is_object($row)) {
-                    return $mapper(self::normalizeAttributeArray(get_object_vars($row)));
+                    return $mapper(ArrayNormalizer::stringKeyArray(get_object_vars($row)));
                 }
 
                 return $mapper([]);
@@ -930,13 +931,15 @@ abstract class Repository
     public function mapInto(string $className, ?callable $scope = null, array $columns = ['*']): Collection
     {
         $mapped = [];
+        $reflection = null;
 
         foreach ($this->get($scope, $columns) as $row) {
             if (!is_array($row)) {
                 continue;
             }
 
-            $mapped[] = $this->mapRowIntoClass($className, self::normalizeAttributeArray($row));
+            $reflection ??= $this->resolveDtoReflection($className);
+            $mapped[] = $this->mapRowIntoClass($reflection, $className, ArrayNormalizer::stringKeyArray($row));
         }
 
         return new Collection($mapped);
@@ -1450,7 +1453,7 @@ abstract class Repository
                 continue;
             }
 
-            $normalized = self::normalizeAttributeArray($row);
+            $normalized = ArrayNormalizer::stringKeyArray($row);
             yield $this->applyReadCastsToRow($normalized) ?? $normalized;
         }
     }

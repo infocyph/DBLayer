@@ -65,13 +65,13 @@ final class ConnectionConfig
         /** @var array<string,mixed> $config */
         $config = array_replace(self::DEFAULTS, $config);
         $config['read_strategy'] = $this->normalizeReadStrategy($config['read_strategy'] ?? 'random');
-        $config['security'] = array_replace(self::SECURITY_DEFAULT, $this->normalizeStringKeyArray($config['security'] ?? []));
+        $config['security'] = array_replace(self::SECURITY_DEFAULT, ArrayNormalizer::stringKeyArray($config['security'] ?? []));
 
         ArrayShape::require($config, [
             'driver' => 'string', 'database' => 'string', 'options' => 'array', 'write' => 'array',
             'read' => 'array', 'security' => 'array',
         ]);
-        $this->validateSecurityConfig($this->normalizeStringKeyArray($config['security']));
+        $this->validateSecurityConfig(ArrayNormalizer::stringKeyArray($config['security']));
 
         $driver = $this->resolveDriver($config['driver'] ?? null);
         if ($driver instanceof DriverInterface) {
@@ -96,7 +96,7 @@ final class ConnectionConfig
         $this->validateConfig($config);
         $driver?->validateConfig($config);
         $this->config = $config;
-        $this->effectiveSecurityConfig = array_replace(self::SECURITY_DEFAULT, $this->normalizeStringKeyArray($config['security'] ?? []));
+        $this->effectiveSecurityConfig = array_replace(self::SECURITY_DEFAULT, ArrayNormalizer::stringKeyArray($config['security'] ?? []));
         $this->replicaConfigs = $replicaConfigs;
         $cacheSize = $config['statement_cache_size'] ?? 64;
         $this->statementCacheSize = (!is_int($cacheSize) && !is_numeric($cacheSize)) ? 64 : max(0, (int) $cacheSize);
@@ -147,7 +147,7 @@ final class ConnectionConfig
     /** @return array<string,mixed> */
     public function getQueryCommentContext(): array
     {
-        return $this->normalizeStringKeyArray($this->config['query_comment_context'] ?? []);
+        return ArrayNormalizer::stringKeyArray($this->config['query_comment_context'] ?? []);
     }
 
     public function getQueryCommentMaxLength(): int
@@ -351,19 +351,13 @@ final class ConnectionConfig
                 if (!is_array($replica) || $replica === []) {
                     throw ConnectionException::invalidConfiguration('Replica lists must contain non-empty configuration arrays.');
                 }
-                $normalized[] = $this->normalizeStringKeyArray($replica);
+                $normalized[] = ArrayNormalizer::stringKeyArray($replica);
             }
 
             return $normalized;
         }
 
-        return [$this->normalizeStringKeyArray($replicas)];
-    }
-
-    /** @return array<string,mixed> */
-    private function normalizeStringKeyArray(#[\SensitiveParameter] mixed $value): array
-    {
-        return ArrayNormalizer::stringKeyArray($value);
+        return [ArrayNormalizer::stringKeyArray($replicas)];
     }
 
     /**

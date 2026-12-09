@@ -569,3 +569,9 @@ it('preserves exact string keys and repeated requested order in repository findM
     $rows = DB::repository($table)->findMany(['01', '1:2', '1', '01'])->toArray();
     expect(array_column($rows, 'value'))->toBe(['leading-zero', 'colon', 'one', 'leading-zero']);
 });
+
+it('keeps DTO mapping validation lazy for empty result sets', function (): void {
+    $table = setupRepositoryFixture('sqlite');
+    $repository = DB::repository($table);
+    expect($repository->mapInto(RepositoryAbstractDto::class)->count())->toBe(0);
+});

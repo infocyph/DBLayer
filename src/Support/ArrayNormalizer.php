@@ -11,7 +11,7 @@ final class ArrayNormalizer
     /**
      * @return array<string,mixed>
      */
-    public static function stringKeyArray(mixed $value): array
+    public static function stringKeyArray(#[\SensitiveParameter] mixed $value): array
     {
         if (!is_array($value)) {
             return [];

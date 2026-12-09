@@ -8,31 +8,13 @@ use BackedEnum;
 use Infocyph\DBLayer\Query\Expression;
 use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Repository\Casts\AttributeCast;
+use Infocyph\DBLayer\Support\ArrayNormalizer;
 use InvalidArgumentException;
 use ReflectionClass;
 use ReflectionParameter;
 
 trait RepositoryInternals
 {
-    /**
-     * @param array<int|string,mixed> $attributes
-     * @return array<string,mixed>
-     */
-    private static function normalizeAttributeArray(array $attributes): array
-    {
-        $normalized = [];
-
-        foreach ($attributes as $key => $value) {
-            if (!is_string($key)) {
-                continue;
-            }
-
-            $normalized[$key] = $value;
-        }
-
-        return $normalized;
-    }
-
     /**
      * Cast a single scalar through configured cast map when column is known.
      * @throws \InvalidArgumentException
@@ -495,14 +477,14 @@ trait RepositoryInternals
     /**
      * Map one row into a DTO class by constructor/property names.
      *
+     * @param ReflectionClass<object> $reflection
      * @param class-string $className
      * @param array<string,mixed> $row
      * @throws \InvalidArgumentException
      * @throws \ReflectionException
      */
-    private function mapRowIntoClass(string $className, array $row): object
+    private function mapRowIntoClass(ReflectionClass $reflection, string $className, array $row): object
     {
-        $reflection = $this->resolveDtoReflection($className);
         $instance = $this->instantiateDto($reflection, $className, $row);
 
         $this->hydratePublicProperties($reflection, $instance, $row);
@@ -524,7 +506,7 @@ trait RepositoryInternals
         $first = reset($values);
 
         if (!is_array($first)) {
-            return $transform(self::normalizeAttributeArray($values));
+            return $transform(ArrayNormalizer::stringKeyArray($values));
         }
 
         $mapped = [];
@@ -534,7 +516,7 @@ trait RepositoryInternals
                 continue;
             }
 
-            $mapped[] = $transform(self::normalizeAttributeArray($value));
+            $mapped[] = $transform(ArrayNormalizer::stringKeyArray($value));
         }
 
         return $mapped;
@@ -724,7 +706,7 @@ trait RepositoryInternals
             }
 
             if (is_array($result)) {
-                $payload = self::normalizeAttributeArray($result);
+                $payload = ArrayNormalizer::stringKeyArray($result);
             }
         }
 
