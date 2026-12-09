@@ -206,7 +206,6 @@ final readonly class QueryPayload
      * Return a plain qualified identifier, never an executable SQL expression.
      * Only ASCII identifier characters and component separators survive this boundary.
      *
-     * @psalm-taint-escape sql
      * @internal
      * @throws LogicException
      */

@@ -191,7 +191,6 @@ final class SQLServerBindingInterpolator
 
     /**
      * Only scalar SQL tokens or a verified quoted SQL Server string literal.
-     * @psalm-taint-escape sql
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private static function quote(PDO $pdo, mixed $value): string
@@ -252,7 +251,6 @@ final class SQLServerBindingInterpolator
 
     /**
      * Names are lookup keys, never SQL fragments.
-     * @psalm-taint-escape sql
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private static function validatedBindingName(string $key): string

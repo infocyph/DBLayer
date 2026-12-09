@@ -64,6 +64,16 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         $this->tablePrefix = TablePrefixMapper::validatedPrefix($prefix);
     }
 
+    /**
+     * @param list<string> $uniqueBy
+     * @throws \LogicException
+     */
+    protected function compileClaim(string $insertSql, array $uniqueBy): string
+    {
+        throw new LogicException('Atomic claims are not supported by this SQL compiler.');
+    }
+
+
     protected function compileCtePrefix(bool $recursive): string
     {
         return $recursive ? 'WITH RECURSIVE' : 'WITH';
@@ -144,15 +154,6 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         }
 
         return implode(' ', $segments);
-    }
-
-    /**
-     * @param list<string> $uniqueBy
-     * @throws \LogicException
-     */
-    protected function compileClaim(string $insertSql, array $uniqueBy): string
-    {
-        throw new LogicException('Atomic claims are not supported by this SQL compiler.');
     }
 
     /**

@@ -105,8 +105,10 @@ it('preserves nested SQL Server comments and validates named plan bindings', fun
 it('rejects unsafe SQL Server plan literal output from a PDO implementation', function (): void {
     $pdo = new class('sqlite::memory:') extends PDO {
         #[\Override]
-        public function quote(string $string, int $type = PDO::PARAM_STR): string|false
+        public function quote(string $string, int $type = PDO::PARAM_STR): string
         {
+            unset($string, $type);
+
             return "'value'; select 1 --";
         }
     };
