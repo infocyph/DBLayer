@@ -153,7 +153,7 @@ class DB
     /**
      * Cumulative query-time monitors (Laravel-like threshold callbacks).
      *
-     * @var list<array{
+     * @var array<int,array{
      *   threshold_ms:float,
      *   cumulative_ms:float,
      *   fired:bool,

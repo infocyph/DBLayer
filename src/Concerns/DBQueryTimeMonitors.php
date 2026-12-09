@@ -14,18 +14,23 @@ trait DBQueryTimeMonitors
     private static function evaluateQueryTimeMonitors(QueryExecuted $event): void
     {
         foreach (array_keys(static::$queryTimeMonitors) as $index) {
-            $monitor = static::$queryTimeMonitors[$index] ?? null;
-            if ($monitor === null || $monitor['fired']) {
-                continue;
-            }
+            self::evaluateQueryTimeMonitor($index, $event);
+        }
+    }
 
-            $monitor['cumulative_ms'] += $event->time;
-            $monitor['fired'] = $monitor['cumulative_ms'] >= $monitor['threshold_ms'];
-            static::$queryTimeMonitors[$index] = $monitor;
+    private static function evaluateQueryTimeMonitor(int $index, QueryExecuted $event): void
+    {
+        $monitor = static::$queryTimeMonitors[$index] ?? null;
+        if ($monitor === null || $monitor['fired']) {
+            return;
+        }
 
-            if ($monitor['fired']) {
-                self::invokeQueryTimeMonitor($monitor['callback'], $event);
-            }
+        $monitor['cumulative_ms'] += $event->time;
+        $monitor['fired'] = $monitor['cumulative_ms'] >= $monitor['threshold_ms'];
+        static::$queryTimeMonitors[$index] = $monitor;
+
+        if ($monitor['fired']) {
+            self::invokeQueryTimeMonitor($monitor['callback'], $event);
         }
     }
 }
