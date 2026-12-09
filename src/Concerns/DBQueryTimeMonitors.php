@@ -19,12 +19,12 @@ trait DBQueryTimeMonitors
             }
 
             $monitor['cumulative_ms'] += $event->time;
-            if ($monitor['cumulative_ms'] >= $monitor['threshold_ms']) {
-                $monitor['fired'] = true;
+            $monitor['fired'] = $monitor['cumulative_ms'] >= $monitor['threshold_ms'];
+            static::$queryTimeMonitors[$index] = $monitor;
+
+            if ($monitor['fired']) {
                 self::invokeQueryTimeMonitor($monitor['callback'], $event);
             }
-
-            static::$queryTimeMonitors[$index] = $monitor;
         }
     }
 }

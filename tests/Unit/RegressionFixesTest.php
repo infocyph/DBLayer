@@ -2216,3 +2216,22 @@ it('redacts SQL literals in injection detection diagnostics', function (): void 
             ->and($failure->getMessage())->not->toContain('private-literal');
     }
 });
+
+it('publishes the query time monitor fired state before reentrant or throwing callbacks', function (): void {
+    $name = 'regression_reentrant_query_monitor';
+    dblayerAddConnectionForDriver('sqlite', $name);
+    $fired = 0;
+    DB::whenQueryingForLongerThan(0.0001, static function () use (&$fired, $name): void {
+        ++$fired;
+        if ($fired === 1) {
+            DB::select('select 1', [], $name);
+        }
+
+        throw new RuntimeException('monitor callback failure');
+    });
+
+    DB::select('select 1', [], $name);
+    DB::select('select 1', [], $name);
+
+    expect($fired)->toBe(1);
+});
