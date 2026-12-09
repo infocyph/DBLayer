@@ -461,3 +461,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B04i — enforce native failure signaling at claim boundary
 
 - DATA-01/SEC-01: the public native PDO handle can be switched to silent/warning error mode even though default connection configuration uses exceptions. A failed execute returning false could otherwise yield zero affected rows and masquerade as an expected duplicate. Reject non-exception mode before claim catalog or mutation execution, including direct compiled claims and user-mutated handles. Add SQLite regression proving no mutation in silent mode and successful claim after restoring exception mode. Legacy nonclaim operations are unchanged. Hosted verification pending.
+
+### B08a — measure native claim hot paths without weakening existing gates
+
+- Add candidate-only PHPBench subjects for SQLite successful claim, duplicate hot key and ordinary single INSERT on the same dedicated warmed statement-cache connection and schema. Each fresh insert uses a distinct increasing ID, duplicate uses the seeded winner; unexpected outcomes fail the benchmark. No cache, transaction or setup work added to measured loops beyond production calls. Existing matched release-performance baseline/threshold and workloads unchanged. These microbenchmarks quantify local overhead, not network round trips or contention throughput; full host claim workload evidence remains open. Hosted verification pending.
