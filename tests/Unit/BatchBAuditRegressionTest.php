@@ -389,3 +389,18 @@ it('rejects simulated atomic claim outcomes', function (): void {
         ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
     expect($connection->table('items')->count())->toBe(2);
 });
+
+it('keeps sensitive native diagnostics out of atomic claim exceptions', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $connection->statement("create trigger deny_claim before insert on items begin select raise(abort, 'private-claim-diagnostic'); end");
+
+    try {
+        $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']);
+        throw new LogicException('Expected native claim failure.');
+    } catch (\Infocyph\DBLayer\Exceptions\QueryException $failure) {
+        expect($failure->getMessage())->not->toContain('private-claim-diagnostic')
+            ->and($failure->nativeSqlState())->toBe('23000')
+            ->and($failure->nativeDriverCode())->not->toBeNull();
+    }
+    expect($connection->table('items')->count())->toBe(2);
+});

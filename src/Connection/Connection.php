@@ -1030,14 +1030,17 @@ final class Connection
      * @throws \LogicException
      * @throws \Throwable
      */
-    public function runCompiled(CompiledQuery $query, bool $allowRetry = true): DriverResult
+    public function runCompiled(CompiledQuery $query, bool $atomicClaim = false): DriverResult
     {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): DriverResult => $this->runCompiled($query, $allowRetry));
+            return $this->runWithRunwireBinding($binding, fn(): DriverResult => $this->runCompiled($query, $atomicClaim));
         }
 
         $type = $query->type;
+        if ($atomicClaim && $type !== QueryType::INSERT) {
+            throw ConnectionException::invalidConfiguration('Atomic claim execution requires an INSERT query.');
+        }
 
         if ($type === QueryType::SELECT) {
             $rows = $this->fetchAllFromKnownTypeStatement(
@@ -1056,7 +1059,7 @@ final class Connection
                 $query->bindings,
                 QueryType::INSERT,
                 $query->origin,
-                $allowRetry,
+                $atomicClaim,
             );
             $rowCount = $statement->rowCount();
             $rows = null;
@@ -1632,9 +1635,9 @@ final class Connection
         array $bindings,
         QueryType $type,
         SqlOrigin $origin = SqlOrigin::RAW,
-        bool $allowRetry = true,
+        bool $atomicClaim = false,
     ): PDOStatement {
-        return $this->executeTypedStatement($sql, $bindings, $type !== QueryType::SELECT, $origin, $allowRetry);
+        return $this->executeTypedStatement($sql, $bindings, $type !== QueryType::SELECT, $origin, $atomicClaim);
     }
 
     /**
@@ -1650,11 +1653,11 @@ final class Connection
         array $bindings,
         bool $isWrite,
         SqlOrigin $origin = SqlOrigin::RAW,
-        bool $allowRetry = true,
+        bool $atomicClaim = false,
     ): PDOStatement {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin, $allowRetry));
+            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin, $atomicClaim));
         }
 
         $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
@@ -1669,7 +1672,7 @@ final class Connection
             $bindings,
             $isWrite,
             fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite, $sql),
-            $allowRetry,
+            $atomicClaim,
         );
     }
 
@@ -1688,7 +1691,7 @@ final class Connection
         array $bindings,
         bool $isWrite,
         callable $operation,
-        bool $allowRetry = true,
+        bool $atomicClaim = false,
     ): mixed {
         if (
             $isWrite
@@ -1716,7 +1719,7 @@ final class Connection
                 $operation,
                 $start,
                 $attempts,
-                $allowRetry,
+                $atomicClaim,
             );
             $success = true;
 
@@ -1796,13 +1799,17 @@ final class Connection
         array $bindings,
         PDO $pdo,
         bool $isWrite,
-        bool $allowRetry,
+        bool $atomicClaim,
     ): PDO {
-        if (!$allowRetry || !$this->shouldRetryQuery($exception, $attempt, $sql, $bindings, $isWrite)) {
+        if ($atomicClaim || !$this->shouldRetryQuery($exception, $attempt, $sql, $bindings, $isWrite)) {
             $this->stats['errors']++;
             $this->recordPretend($sql, $bindings);
 
-            throw ConnectionException::queryFailed($sql, $exception->getMessage(), $exception);
+            throw ConnectionException::queryFailed(
+                $sql,
+                $atomicClaim ? 'Native atomic claim failed' : $exception->getMessage(),
+                $exception,
+            );
         }
 
         if (!$this->isConnectionError($exception)) {
