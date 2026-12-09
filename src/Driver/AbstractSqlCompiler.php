@@ -167,7 +167,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             fn(string $identifier): string => $this->wrapIdentifier($identifier),
         );
         $sql = match ($payload->insertMode) {
-            'claim' => $this->compileClaim($sql, $payload->uniqueBy),
+            'claim' => $this->compileClaim($sql, MutationCompiler::claimTarget($payload)),
             'insert' => $sql,
             'ignore' => $this->compileInsertIgnore($sql),
             'upsert' => $this->compileUpsert($sql, $payload->uniqueBy, $payload->upsertUpdate),

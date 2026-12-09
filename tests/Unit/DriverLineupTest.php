@@ -139,3 +139,14 @@ it('compiles SQL Server claim candidates as locked conditional inserts without d
         ->and($compiled->bindings)->toBe([1, 2, 'a@example.test'])
         ->and((new SQLServerDriver())->getCapabilities()->supportsTargetedInsertConflict)->toBeFalse();
 });
+
+it('rejects invalid directly constructed claim payloads at the compiler boundary', function (): void {
+    $payload = new QueryPayload(QueryType::INSERT, 'users', [], [], [], [], [], [], null, null, [], null, null, [], [['id' => 1, 'email' => 'a@example.test']], [], insertMode: 'claim', uniqueBy: ['id']);
+    foreach ([new SQLServerCompiler(), (new SQLiteDriver())->createCompiler(), (new PostgreSQLDriver())->createCompiler()] as $compiler) {
+        expect(fn() => $compiler->compile($payload->with(['insertRows' => [['id' => 1], ['id' => 2]]])))->toThrow(LogicException::class);
+        expect(fn() => $compiler->compile($payload->with(['uniqueBy' => ['id', 'id']])))->toThrow(LogicException::class);
+        expect(fn() => $compiler->compile($payload->with(['uniqueBy' => ['missing']])))->toThrow(LogicException::class);
+        expect(fn() => $compiler->compile($payload->with(['upsertUpdate' => ['email']])))->toThrow(LogicException::class);
+        expect(fn() => $compiler->compile($payload->with(['returning' => ['id']])))->toThrow(LogicException::class);
+    }
+});

@@ -364,3 +364,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B02e — native metadata precedence at generic wrapping boundaries
 
 - Apply structured metadata precedence to raw PDOException with populated errorInfo as well as DBLayer wrappers; misleading diagnostic text cannot promote native integrity failures to retryable transactions. Generic DBException::fromThrowable now preserves already-supported safe state/vendor metadata for PDO or DBLayer exception inputs while maintaining its legacy previous-exception/message contract. Add synthetic native duplicate containing a deadlock string and generic wrapping regression. Legacy unstructured message hints remain for compatibility; global diagnostic redaction and observer provenance remain open. Hosted verification pending.
+
+### B05a.1 — validate low-level claim payload shape
+
+- Enforce single row, nonempty distinct present conflict columns, unqualified row keys and absence of update/returning overrides in the existing shared MutationCompiler boundary. Direct QueryPayload/driver compiler users can no longer bypass the new claim shape contract. Existing legacy mutation modes unchanged. Add three-dialect direct-payload regressions. This validates shape, not actual native unique index identity. Hosted verification pending.
