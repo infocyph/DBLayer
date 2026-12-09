@@ -219,10 +219,6 @@ final class Executor
             throw QueryException::unsupportedCapability('insertIfAbsent', $this->connection->getDriverName());
         }
 
-        if ($uniqueBy === null && $this->connection->getDriverName() === 'mssql') {
-            throw QueryException::unsupportedCapability('insertIfAbsent(any unique key)', 'mssql');
-        }
-
         // Explicit targets retain exact semantics; null opts into any unique conflict.
         $compiled = $this->connection->getCompiler()->compile(
             $query->toInsertPayload([$values], mode: $uniqueBy === null ? 'claim-any' : 'claim', uniqueBy: $target),

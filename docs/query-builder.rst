@@ -90,9 +90,13 @@ Atomic claim (since 6.3)
 
 ``insertIfAbsent($values, $uniqueBy)`` accepts one associative row and either a
 nonempty list of columns of a unique key or omitted/null target (any unique
-conflict on PostgreSQL, SQLite, MySQL and MariaDB). An explicit empty list is
-invalid. SQL Server still requires an explicit target to preserve its locking
-and transaction-ownership contract. On an eligible PostgreSQL or SQLite
+conflict on all five engines within their native eligibility contracts).
+An explicit empty list is invalid. SQL Server targetless claims use strict
+INSERT/OUTPUT and native duplicate codes. Implicit transactions must be off;
+inside an active transaction XACT_ABORT must be off and the native transaction
+must remain committable with the same nesting count after a duplicate. With
+XACT_ABORT on inside a caller transaction, use an explicit target; no session
+setting is changed by DBLayer. On an eligible PostgreSQL or SQLite
 table it uses a targeted native conflict clause rather than a preceding lookup
 or a no-op update:
 

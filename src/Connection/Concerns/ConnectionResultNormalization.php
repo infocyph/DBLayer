@@ -273,6 +273,10 @@ trait ConnectionResultNormalization
             throw ConnectionException::invalidConfiguration('Conditional claim requires a SQL Server table.');
         }
 
+        if ($query->claimTarget === []) {
+            return $this->runSqlServerAnyClaim($pdo, $query, $sql);
+        }
+
         $typedSql = $this->driver->conditionalClaimSql($pdo, $query->claimPhysicalTable, $query->claimTarget, $sql);
         if ($typedSql === null) {
             throw ConnectionException::invalidConfiguration('Atomic claim requires an eligible ordinary table and lossless unique key values.');
@@ -280,6 +284,37 @@ trait ConnectionResultNormalization
 
         // The actual typed SQL, not the pre-catalog template, owns statement identity.
         return $this->nativeClaimAffectedRows($this->runStatement($pdo, $typedSql, $query->bindings, true));
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
+     */
+    private function runSqlServerAnyClaim(PDO $pdo, CompiledQuery $query, string $sql): int
+    {
+        if (!$this->driver instanceof SQLServerDriver || $query->claimPhysicalTable === null) {
+            throw ConnectionException::invalidConfiguration('Targetless claim requires a SQL Server table.');
+        }
+
+        $count = $this->driver->anyClaimTransactionCount($pdo, $query->claimPhysicalTable);
+        if ($count === null) {
+            throw ConnectionException::invalidConfiguration('SQL Server targetless claim requires an eligible table, implicit transactions off, and XACT_ABORT off inside caller transactions.');
+        }
+
+        $statement = $this->prepareStatementForExecution($pdo, $sql, $query->bindings, true, $query->sql);
+        try {
+            $statement = $this->executePreparedStatement($statement, $query->bindings);
+        } catch (PDOException $failure) {
+            if (($failure->errorInfo[0] ?? null) === '23000'
+                && in_array($failure->errorInfo[1] ?? null, [2601, 2627, '2601', '2627'], true)
+                && $this->driver->hasPreservedClaimTransaction($pdo, $count)) {
+                return 0;
+            }
+
+            throw $failure;
+        }
+
+        return $this->nativeClaimAffectedRows($statement);
     }
 
     /**

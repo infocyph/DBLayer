@@ -22,11 +22,12 @@ final class SQLServerCompiler extends AbstractSqlCompiler
     #[\Override]
     protected function compileClaim(string $insertSql, array $uniqueBy): string
     {
-        if ($uniqueBy === []) {
-            throw new LogicException('SQL Server atomic claim requires a unique key.');
-        }
-
         [$table, $columnSql, $valuesSql, $columns] = $this->splitInsert($insertSql);
+        if ($uniqueBy === []) {
+            // A targetless strict INSERT must establish a safe native session
+            // and transaction contract at execution, before reaching the server.
+            return 'INSERT INTO ' . $table . ' (' . $columnSql . ') OUTPUT 1 VALUES ' . $valuesSql;
+        }
         $sourceValues = implode(', ', array_map(
             static fn(string $column): string => 'source.' . $column,
             $columns,

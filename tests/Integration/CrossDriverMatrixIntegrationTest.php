@@ -609,12 +609,36 @@ it('supports explicitly targetless native claims without relaxing targeted error
     }
 })->with(['pgsql', 'sqlite', 'mysql', 'mariadb']);
 
-it('rejects targetless SQL Server claims before executing an ambiguous mutation', function (): void {
-    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'any-unique-unsupported');
+it('supports SQL Server targetless strict claims without altering caller XACT_ABORT or ownership', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'any-unique-sqlserver');
+    $pdo = $connection->getPdo();
+    $pdo->exec('set implicit_transactions off');
+    $pdo->exec('set xact_abort on');
+    $pdo->exec('create table dbo.dblayer_any_sqlserver (id int identity primary key, token varchar(64) not null unique, family varchar(64) not null unique, value int not null check (value > 0))');
     try {
-        expect(fn() => $connection->table('never_claimed')->insertIfAbsent(['id' => 1]))
-            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        $query = $connection->table('dbo.dblayer_any_sqlserver');
+        expect($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-a', 'value' => 1]))->toBeTrue()
+            ->and($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-b', 'value' => 2]))->toBeFalse()
+            ->and($query->insertIfAbsent(['token' => 'token-b', 'family' => 'family-a', 'value' => 3]))->toBeFalse();
+        $connection->transaction(static function (Connection $active): void {
+            expect(fn() => $active->table('dbo.dblayer_any_sqlserver')->insertIfAbsent(['token' => 'token-c', 'family' => 'family-c', 'value' => 4]))
+                ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+                ->and($active->transactionLevel())->toBe(1)
+                ->and($active->table('dbo.dblayer_any_sqlserver')->insertIfAbsent(['token' => 'token-c', 'family' => 'family-c', 'value' => 4], ['token']))->toBeTrue();
+        });
+        expect($query->count())->toBe(2);
+        $pdo->exec('set xact_abort off');
+        $connection->transaction(static function (Connection $active): void {
+            $query = $active->table('dbo.dblayer_any_sqlserver');
+            expect($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-d', 'value' => 5]))->toBeFalse()
+                ->and($query->insertIfAbsent(['token' => 'token-d', 'family' => 'family-d', 'value' => 6]))->toBeTrue()
+                ->and($active->transactionLevel())->toBe(1);
+        });
+        expect(fn() => $query->insertIfAbsent(['token' => 'token-e', 'family' => 'family-e', 'value' => 0]))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(3);
     } finally {
+        $pdo->exec('drop table if exists dbo.dblayer_any_sqlserver');
         $connection->disconnect();
     }
 });

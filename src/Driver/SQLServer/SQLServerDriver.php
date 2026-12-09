@@ -133,6 +133,51 @@ final class SQLServerDriver extends AbstractPdoDriver
     }
 
     /**
+     * Return native transaction count only when strict any-key INSERT is safe.
+     * XACT_ABORT ON can doom a caller transaction on a duplicate.
+     * @throws \LogicException
+     */
+    public function anyClaimTransactionCount(PDO $pdo, string $physicalTable): ?int
+    {
+        $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
+        if (count($parts) > 2) {
+            return null;
+        }
+
+        $name = implode('.', array_map(static fn(string $part): string => '[' . $part . ']', $parts));
+        $statement = $pdo->prepare("SELECT @@TRANCOUNT
+            FROM sys.tables t
+            WHERE t.object_id = OBJECT_ID(?, 'U')
+            AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION') = 1
+            AND SESSIONPROPERTY('ANSI_WARNINGS') = 1
+            AND (@@OPTIONS & 2) = 0
+            AND ((@@TRANCOUNT = 0 AND XACT_STATE() = 0)
+                OR ((@@OPTIONS & 16384) = 0 AND @@TRANCOUNT > 0 AND XACT_STATE() = 1))
+            AND t.is_memory_optimized = 0 AND t.temporal_type = 0
+            AND EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = t.object_id AND i.is_unique = 1 AND i.is_disabled = 0 AND i.is_hypothetical = 0)
+            AND NOT EXISTS (SELECT 1 FROM sys.triggers tr WHERE tr.parent_id = t.object_id)
+            AND NOT EXISTS (SELECT 1 FROM sys.indexes x WHERE x.object_id = t.object_id AND x.is_unique = 1 AND x.ignore_dup_key = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.check_constraints ck WHERE ck.parent_object_id = t.object_id AND ck.is_disabled = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys fk WHERE fk.parent_object_id = t.object_id AND fk.is_disabled = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.security_predicates sp WHERE sp.target_object_id = t.object_id)");
+        if ($statement === false) {
+            return null;
+        }
+
+        try {
+            if (!$statement->execute([$name])) {
+                return null;
+            }
+            /** @var mixed $count */
+            $count = $statement->fetchColumn();
+
+            return is_int($count) || (is_string($count) && ctype_digit($count)) ? (int) $count : null;
+        } finally {
+            $statement->closeCursor();
+        }
+    }
+
+    /**
      * Use the same lossless native key conversion in the locked predicate and INSERT projection.
      * @param array<string,mixed> $target
      * @throws \LogicException
@@ -154,6 +199,30 @@ final class SQLServerDriver extends AbstractPdoDriver
         }
 
         return $replacements === [] ? $sql : strtr($sql, $replacements);
+    }
+
+    /**
+     * Verify that an expected duplicate did not invalidate caller ownership.
+     */
+    public function hasPreservedClaimTransaction(PDO $pdo, int $count): bool
+    {
+        if ($count === 0) {
+            return true;
+        }
+
+        $statement = $pdo->query('SELECT XACT_STATE(), @@TRANCOUNT');
+        if ($statement === false) {
+            return false;
+        }
+
+        try {
+            $row = $statement->fetch(PDO::FETCH_NUM);
+
+            return is_array($row) && in_array($row[0] ?? null, [1, '1'], true)
+                && in_array($row[1] ?? null, [$count, (string) $count], true);
+        } finally {
+            $statement->closeCursor();
+        }
     }
 
     /**
