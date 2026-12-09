@@ -348,3 +348,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B03d.2 — compile SQL Server conditional claim candidate
 
 - Following the passing B03d.1 native probe, add conditional INSERT SELECT from the canonical one-row VALUES payload, OUTPUT inserted key, and UPDLOCK/HOLDLOCK target predicate. Reuse parsed INSERT shape with existing MERGE compiler; each input binds once, composite key and nullable equality expressed explicitly. Add compiler regression for SQL, bindings and disabled capability. This is deliberately not enabled at runtime: actual unique index identity, conversion/collation parity, filtered/disabled/IGNORE_DUP_KEY indexes, trigger effects, native output consumption, XACT_ABORT and concurrent acceptance remain prerequisites. No change to legacy MERGE semantics. Hosted verification pending.
+
+### B06b — barrier-synchronized independent process acceptance
+
+- Reuse existing Linux release harness readiness barrier and worker-reaping utilities (no new process subsystem/dependency). Three forked workers initialize independent PostgreSQL or file-backed SQLite handles before a common release, each claims the same key with a distinct value. Assert one true, two false, one persisted row and winning value. Native statement/lock and process alarm bound execution, with child exit and test-owned path cleanup. No sleep-based scheduling assumption or skips; hosted acceptance pending. B06 remains open for other engines and further fault cases.

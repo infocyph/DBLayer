@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Infocyph\DBLayer\Connection\Connection;
+use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use PHPUnit\Framework\Assert;
@@ -256,5 +257,77 @@ it('does not misclassify atomic write contention and permits claims after commit
         if ($file !== null && is_file($file)) {
             unlink($file);
         }
+    }
+})->with(['pgsql', 'sqlite']);
+
+/**
+ * @param array<string,mixed> $config
+ */
+function dblayerRunAtomicClaimWorker(array $config, string $table, string $directory, ReleaseHostStartBarrier $barrier, int $worker): never
+{
+    pcntl_alarm(20);
+    try {
+        $connection = new Connection(ConnectionConfig::fromArray($config), 'claim-process');
+        $connection->getPdo();
+        if ($connection->getDriverName() === 'pgsql') {
+            $connection->statement("set statement_timeout = '10s'");
+        }
+        $barrier->awaitRelease($worker);
+        $claimed = $connection->table($table)->insertIfAbsent(['id' => 1, 'value' => $worker + 1], ['id']);
+        $connection->disconnect();
+        if (file_put_contents($directory . '/result-' . $worker, json_encode(['claimed' => $claimed], JSON_THROW_ON_ERROR)) === false) {
+            throw new RuntimeException('Unable to publish atomic claim outcome.');
+        }
+    } catch (Throwable) {
+        ReleaseHostResources::exitForkedWorker(1);
+    }
+    ReleaseHostResources::exitForkedWorker(0);
+}
+
+it('elects exactly one atomic claim winner across initialized independent processes', function (string $driver): void {
+    $directory = sys_get_temp_dir() . '/dblayer-claim-process-' . bin2hex(random_bytes(6));
+    mkdir($directory, 0700);
+    $config = $driver === 'sqlite'
+        ? ['driver' => 'sqlite', 'database' => $directory . '/claims.sqlite', 'options' => [PDO::ATTR_TIMEOUT => 10]]
+        : dblayerRequireDriver($driver);
+    $table = dblayerTable('process_claim');
+    $connection = new Connection(ConnectionConfig::fromArray($config), 'claim-process');
+    $connection->statement(sprintf('create table %s (id integer primary key, value integer not null)', $table));
+    $connection->disconnect();
+    $barrier = new ReleaseHostStartBarrier($directory, 3, 10.0);
+    $pids = [];
+
+    try {
+        for ($worker = 0; $worker < 3; $worker++) {
+            $pid = pcntl_fork();
+            if ($pid === -1) {
+                throw new RuntimeException('Unable to fork atomic claim worker.');
+            }
+            if ($pid === 0) {
+                dblayerRunAtomicClaimWorker($config, $table, $directory, $barrier, $worker);
+            }
+            $pids[] = $pid;
+        }
+        $resources = ReleaseHostResources::waitForWorkers($pids, $barrier->releaseIfReady(...));
+        $pids = [];
+        expect($resources['worker_process_failures'])->toBe(0);
+        $winners = [];
+        for ($worker = 0; $worker < 3; $worker++) {
+            $result = dblayerReadReleaseEvidence($directory . '/result-' . $worker);
+            Assert::assertIsBool($result['claimed']);
+            if ($result['claimed']) {
+                $winners[] = $worker + 1;
+            }
+        }
+        expect($winners)->toHaveCount(1)
+            ->and($connection->table($table)->count())->toBe(1)
+            ->and($connection->table($table)->pluck('value'))->toBe($winners);
+    } finally {
+        if ($pids !== []) {
+            ReleaseHostResources::waitForWorkers($pids, $barrier->releaseIfReady(...));
+        }
+        $connection->statement(sprintf('drop table if exists %s', $table));
+        $connection->disconnect();
+        dblayerRemoveTestPath($directory);
     }
 })->with(['pgsql', 'sqlite']);
