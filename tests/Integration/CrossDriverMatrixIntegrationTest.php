@@ -297,3 +297,33 @@ it('preserves nested savepoint ownership and composite atomic claim outcomes', f
         $connection->disconnect();
     }
 })->with(['pgsql', 'sqlite']);
+
+it('proves MySQL-family duplicate metadata does not identify the requested key', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'atomic-duplicate-metadata');
+    $pdo = $connection->getPdo();
+    $pdo->exec('drop table if exists dblayer_claim_metadata');
+    $pdo->exec('create table dblayer_claim_metadata (id integer primary key, external_id integer not null unique, value integer not null) engine=InnoDB');
+    $pdo->exec('insert into dblayer_claim_metadata (id, external_id, value) values (1, 10, 1)');
+
+    try {
+        foreach (['insert into dblayer_claim_metadata values (1, 11, 2)', 'insert into dblayer_claim_metadata values (2, 10, 2)'] as $sql) {
+            try {
+                $pdo->exec($sql);
+                throw new LogicException('Expected native duplicate-key failure.');
+            } catch (PDOException $failure) {
+                expect($failure->errorInfo[0] ?? null)->toBe('23000')
+                    ->and(dblayerTestInt($failure->errorInfo[1] ?? null))->toBe(1062);
+                if ($driver === 'mysql') {
+                    $pdo->exec('GET DIAGNOSTICS CONDITION 1 @dblayer_claim_constraint = CONSTRAINT_NAME, @dblayer_claim_table = TABLE_NAME');
+                    $diagnostics = $connection->select('select @dblayer_claim_constraint as constraint_name, @dblayer_claim_table as table_name');
+                    expect($diagnostics[0]['constraint_name'] ?? null)->toBe('')
+                        ->and($diagnostics[0]['table_name'] ?? null)->toBe('');
+                }
+            }
+        }
+        expect($connection->table('dblayer_claim_metadata')->count())->toBe(1);
+    } finally {
+        $pdo->exec('drop table if exists dblayer_claim_metadata');
+        $connection->disconnect();
+    }
+})->with(['mysql', 'mariadb']);
