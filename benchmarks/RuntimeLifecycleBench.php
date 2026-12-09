@@ -26,11 +26,11 @@ use PhpBench\Attributes as Bench;
 #[RequiresSqlite]
 final class RuntimeLifecycleBench
 {
-    private static int $claimSequence = 1;
-
     private static ?Connection $cachedConnection = null;
 
     private static int $cacheMissSequence = 0;
+
+    private static int $claimSequence = 1;
 
     private static ?ConnectionConfig $config = null;
 

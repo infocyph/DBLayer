@@ -469,3 +469,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B01o — strict monotonic time operand typing
 
 - `4e8859d` [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/48302432699/job/148298205677): PHPStan passed, Psalm two InvalidOperand findings for elapsed seconds. Make the monotonic conversion explicitly float in implementation and expired-window fixture; preserve elapsed-time and isolation behavior. No suppressions. Hosted verification pending.
+
+### B01p / B06e — isolate native worker interpreters and benchmark order
+
+- `5f1462f` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48302865778): all three analysis and benchmark lanes, clean install, docs and native transport passed. PHP 8.6 stable Pest 1216 passed/one failed: SQL Server forked workers reported ODBC TCP 08S01 during SET setup, before readiness/claim. Other QA failure: benchmark property ordering. Reorder benchmark property; replace inherited PHP worker state with exec of a fresh CLI interpreter for all engines, preserving the same readiness barrier, independent connections, deadline and exact winner assertions. Pass test config through private 0700 directory/0600 file, not command arguments; parent cleans up. No driver/test skip, retry, or widened gate. Native worker process-state hypothesis requires hosted confirmation.

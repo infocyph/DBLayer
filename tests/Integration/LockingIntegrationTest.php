@@ -266,38 +266,6 @@ it('does not misclassify atomic write contention and permits claims after commit
     }
 })->with('dblayer_drivers');
 
-/**
- * @param array<string,mixed> $config
- * @throws \InvalidArgumentException
- * @throws \RuntimeException
- */
-function dblayerRunAtomicClaimWorker(array $config, string $table, string $directory, ReleaseHostStartBarrier $barrier, int $worker): never
-{
-    pcntl_alarm(20);
-    try {
-        $connection = new Connection(ConnectionConfig::fromArray($config), 'claim-process');
-        $connection->getPdo();
-        if (in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
-            $connection->statement("set session sql_mode = 'STRICT_TRANS_TABLES'");
-            $connection->statement('set innodb_lock_wait_timeout = 10');
-        } elseif ($connection->getDriverName() === 'mssql') {
-            $connection->unprepared('set lock_timeout 10000');
-        } elseif ($connection->getDriverName() === 'pgsql') {
-            $connection->statement("set statement_timeout = '10s'");
-        }
-        $barrier->awaitRelease($worker);
-        $claimed = $connection->table($table)->insertIfAbsent(['id' => 1, 'value' => $worker + 1], ['id']);
-        $connection->disconnect();
-        if (file_put_contents($directory . '/result-' . $worker, json_encode(['claimed' => $claimed], JSON_THROW_ON_ERROR)) === false) {
-            throw new RuntimeException('Unable to publish atomic claim outcome.');
-        }
-    } catch (Throwable $failure) {
-        file_put_contents($directory . '/error-' . $worker, $failure::class . ': ' . $failure->getMessage());
-        ReleaseHostResources::exitForkedWorker(1);
-    }
-    ReleaseHostResources::exitForkedWorker(0);
-}
-
 it('elects exactly one atomic claim winner across initialized independent processes', function (string $driver): void {
     $directory = sys_get_temp_dir() . '/dblayer-claim-process-' . bin2hex(random_bytes(6));
     mkdir($directory, 0700);
@@ -312,13 +280,16 @@ it('elects exactly one atomic claim winner across initialized independent proces
     $pids = [];
 
     try {
+        Assert::assertNotFalse(file_put_contents($directory . '/config.json', json_encode($config, JSON_THROW_ON_ERROR)));
+        chmod($directory . '/config.json', 0600);
         for ($worker = 0; $worker < 3; $worker++) {
             $pid = pcntl_fork();
             if ($pid === -1) {
                 throw new RuntimeException('Unable to fork atomic claim worker.');
             }
             if ($pid === 0) {
-                dblayerRunAtomicClaimWorker($config, $table, $directory, $barrier, $worker);
+                pcntl_exec(PHP_BINARY, [__DIR__ . '/../Fixtures/atomic-claim-worker.php', $directory, $table, (string) $worker]);
+                ReleaseHostResources::exitForkedWorker(1);
             }
             $pids[] = $pid;
         }
