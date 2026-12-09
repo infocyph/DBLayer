@@ -487,7 +487,7 @@ final class Security
     /**
      * Validate token equality in constant time.
      */
-    public static function validateToken(string $token, string $expected): bool
+    public static function validateToken(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $expected): bool
     {
         return hash_equals($expected, $token);
     }

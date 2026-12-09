@@ -446,3 +446,20 @@ it('reuses normalized replica descriptors and recomputes derived settings on imm
         ->and($config->hasReadConfig())->toBeTrue()
         ->and($config->statementCacheSize())->toBe(24);
 });
+
+it('marks direct signing keys and credential-bearing configuration entry points sensitive', function (): void {
+    $boundaries = [
+        [\Infocyph\DBLayer\Pagination\CursorCodec::class, 'encode', 4],
+        [\Infocyph\DBLayer\Pagination\CursorCodec::class, 'decode', 3],
+        [\Infocyph\DBLayer\Security\Security::class, 'validateToken', 0],
+        [\Infocyph\DBLayer\Security\Security::class, 'validateToken', 1],
+        [ConnectionConfig::class, '__construct', 0],
+        [ConnectionConfig::class, 'fromArray', 0],
+        [ConnectionConfig::class, 'with', 1],
+        [\Infocyph\DBLayer\DB::class, 'addConnection', 0],
+    ];
+    foreach ($boundaries as [$class, $method, $position]) {
+        $parameters = (new ReflectionMethod($class, $method))->getParameters();
+        expect($parameters[$position]->getAttributes(SensitiveParameter::class))->toHaveCount(1);
+    }
+});

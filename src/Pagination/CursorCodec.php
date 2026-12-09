@@ -27,7 +27,7 @@ final class CursorCodec
         string $cursor,
         array $expectedOrders,
         string $expectedFingerprint,
-        ?string $signingKey = null,
+        #[\SensitiveParameter] ?string $signingKey = null,
     ): array {
         if ($cursor === '' || strlen($cursor) > self::MAX_CURSOR_BYTES) {
             throw QueryException::invalidParameter('cursor', 'Cursor is empty or exceeds the maximum size.');
@@ -68,7 +68,7 @@ final class CursorCodec
         array $values,
         string $direction,
         string $fingerprint,
-        ?string $signingKey = null,
+        #[\SensitiveParameter] ?string $signingKey = null,
     ): string {
         self::assertDirection($direction);
         self::assertOrders($orders);
@@ -288,7 +288,7 @@ final class CursorCodec
     private static function verifySignature(
         string $payload,
         ?string $signature,
-        ?string $signingKey,
+        #[\SensitiveParameter] ?string $signingKey,
     ): void {
         if ($signingKey === null) {
             if ($signature !== null) {

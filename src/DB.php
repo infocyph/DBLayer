@@ -196,7 +196,7 @@ class DB
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      */
-    public static function addConnection(array|ConnectionConfig $config, string $name = 'default'): Connection
+    public static function addConnection(#[\SensitiveParameter] array|ConnectionConfig $config, string $name = 'default'): Connection
     {
         $configObject = static::normalizeConfig($config);
 
@@ -561,7 +561,7 @@ class DB
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      */
-    public static function hardenProduction(array $securityOverrides = [], bool $refreshExisting = true): void
+    public static function hardenProduction(#[\SensitiveParameter] array $securityOverrides = [], bool $refreshExisting = true): void
     {
         $defaults = [
             'enabled' => true,
@@ -1090,7 +1090,7 @@ class DB
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      */
-    public static function setSecurityDefaults(array $security, bool $refreshExisting = true): void
+    public static function setSecurityDefaults(#[\SensitiveParameter] array $security, bool $refreshExisting = true): void
     {
         ConnectionSecurityConfigValidator::validate($security);
 
@@ -1496,7 +1496,7 @@ class DB
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      */
-    protected static function normalizeConfig(array|ConnectionConfig $config): ConnectionConfig
+    protected static function normalizeConfig(#[\SensitiveParameter] array|ConnectionConfig $config): ConnectionConfig
     {
         if ($config instanceof ConnectionConfig) {
             if (static::$securityDefaults === null) {
@@ -1698,7 +1698,7 @@ class DB
      * @param array<string,mixed> $security
      * @return array<string,mixed>
      */
-    private static function mergeSecurityDefaults(array $security, ?string $driver = null): array
+    private static function mergeSecurityDefaults(#[\SensitiveParameter] array $security, ?string $driver = null): array
     {
         if (static::$securityDefaults === null) {
             return $security;
