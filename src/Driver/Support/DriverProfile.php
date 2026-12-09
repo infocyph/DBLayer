@@ -72,7 +72,14 @@ final class DriverProfile
         return self::causedByDriverClassifier($driver, $e, self::messageSuggestsRetryableTransactionConflict(...), self::metadataSuggestsRetryableTransactionConflict(...));
     }
 
-    /** Whether structured metadata proves a unique violation, not its target identity. */
+    public static function createSavepointSql(string $driver, string $savepoint): string
+    {
+        return strtolower($driver) === 'mssql' ? 'SAVE TRANSACTION ' . $savepoint : 'SAVEPOINT ' . $savepoint;
+    }
+
+    /**
+     * Whether structured metadata proves a unique violation, not its target identity.
+     */
     public static function isNativeUniqueViolation(string $driver, ?string $state, ?int $code): bool
     {
         return match ($driver) {
@@ -82,11 +89,6 @@ final class DriverProfile
             'mssql' => $state === '23000' && in_array($code, [2601, 2627], true),
             default => false,
         };
-    }
-
-    public static function createSavepointSql(string $driver, string $savepoint): string
-    {
-        return strtolower($driver) === 'mssql' ? 'SAVE TRANSACTION ' . $savepoint : 'SAVEPOINT ' . $savepoint;
     }
 
     public static function releaseSavepointSql(string $driver, string $savepoint): ?string
@@ -103,7 +105,7 @@ final class DriverProfile
     {
         $driver = strtolower($driver);
         if ($e instanceof DBException && ($e->nativeSqlState() !== null || $e->nativeDriverCode() !== null)) {
-            return $metadataClassifier($driver, $e);
+            return (bool) $metadataClassifier($driver, $e);
         }
 
         if ($messageClassifier($driver, $e->getMessage())) {

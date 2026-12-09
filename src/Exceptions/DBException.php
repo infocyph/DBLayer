@@ -84,21 +84,24 @@ class DBException extends RuntimeException
         }
 
         if ($failure instanceof PDOException) {
-            /** @var mixed $state */
-            $state = $failure->errorInfo[0] ?? $failure->getCode();
-            if (is_string($state) && preg_match('/\A[A-Z0-9]{5}\z/', $state) === 1) {
-                $this->nativeSqlState = $state;
-            }
-
-            /** @var mixed $code */
-            $code = $failure->errorInfo[1] ?? null;
-            if (is_int($code)) {
-                $this->nativeDriverCode = $code;
-            } elseif (is_string($code) && preg_match('/\A[0-9]{1,9}\z/', $code) === 1) {
-                $this->nativeDriverCode = (int) $code;
-            }
+            $this->nativeSqlState = self::normalizeNativeState($failure->errorInfo[0] ?? $failure->getCode());
+            $this->nativeDriverCode = self::normalizeNativeCode($failure->errorInfo[1] ?? null);
         }
 
         return $this;
+    }
+
+    private static function normalizeNativeCode(mixed $code): ?int
+    {
+        if (is_int($code)) {
+            return $code;
+        }
+
+        return is_string($code) && preg_match('/\\A[0-9]{1,9}\\z/', $code) === 1 ? (int) $code : null;
+    }
+
+    private static function normalizeNativeState(mixed $state): ?string
+    {
+        return is_string($state) && preg_match('/\\A[A-Z0-9]{5}\\z/', $state) === 1 ? $state : null;
     }
 }

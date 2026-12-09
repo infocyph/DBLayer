@@ -278,6 +278,6 @@ it('blocks atomic claims through repository policy before executing SQL', functi
     $query = TableRepositoryUser::query();
     $row = ['tenant_id' => 20, 'email' => 'bypass@example.test', 'name' => 'Bypass'];
 
-    expect(fn() => $query->__call($method, [$row, ['email']]))->toThrow(\BadMethodCallException::class, 'no repository-aware equivalent');
+    expect(fn(): mixed => $query->__call($method, [$row, ['email']]))->toThrow(\BadMethodCallException::class, 'no repository-aware equivalent');
     expect(DB::table('users', 'table_repository_conn')->count())->toBe(0);
 })->with(['insertIfAbsent', 'INSERTIFABSENT']);

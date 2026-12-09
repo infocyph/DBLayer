@@ -273,3 +273,8 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B02d — atomic claim diagnostic boundary
 
 - Make the new execution-local flag explicitly identify atomic INSERT claims (unreleased API), reject misuse on other query types, and redact native failure text at the connection wrapping boundary while retaining SQLSTATE/vendor code and fingerprint. Legacy native error messages remain unchanged pending compatibility/security review. Add a SQLite trigger-generated secret diagnostic regression. This does not claim global log/event payload redaction or observer provenance completion. Hosted verification pending.
+
+### B01d — hosted QA and type/complexity regressions
+
+- `6d4ae58` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48277341780): six QA lanes failed Pint only (Pest passed), three analysis lanes failed. PHP 8.6 PHPStan 3 (Connection class complexity, claim function complexity, classifier return type); Psalm 11 (9 taint, 2 closure return types). Docs, native transport, downstream smoke and clean install passed.
+- Move compiled result normalization into existing ConnectionResultNormalization concern; isolate claim input validation in existing ExecutorInternals; order classifier methods and normalize mixed native metadata at typed boundaries rather than redundant annotations. Correct regression closure return types. No new files, no behavior/gate changes; hosted verification pending. Remaining nine taint flows still open.

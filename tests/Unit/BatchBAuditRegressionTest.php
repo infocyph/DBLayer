@@ -376,7 +376,7 @@ it('does not replay atomic claims through an opt-in query retry policy', functio
         return true;
     };
 
-    expect(fn() => $connection->withQueryRetryPolicy($policy, static fn() => $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['value'])))
+    expect(fn(): mixed => $connection->withQueryRetryPolicy($policy, static fn(): bool => $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['value'])))
         ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
     expect($policyCalls)->toBe(0)
         ->and($connection->table('items')->count())->toBe(2);
@@ -385,7 +385,7 @@ it('does not replay atomic claims through an opt-in query retry policy', functio
 it('rejects simulated atomic claim outcomes', function (): void {
     $connection = dblayerBatchBPopulatedConnection();
 
-    expect(fn() => $connection->pretend(static fn() => $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id'])))
+    expect(fn() => $connection->pretend(static fn(): bool => $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id'])))
         ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
     expect($connection->table('items')->count())->toBe(2);
 });

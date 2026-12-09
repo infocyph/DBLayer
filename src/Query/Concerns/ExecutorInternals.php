@@ -536,4 +536,33 @@ trait ExecutorInternals
             throw QueryException::bindingCountMismatch($sql, $expected, $given);
         }
     }
+
+    /**
+     * @param array<array-key,mixed> $values
+     * @param array<array-key,mixed> $uniqueBy
+     * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
+    private function validateClaimTarget(array $values, array $uniqueBy): array
+    {
+        if ($values === [] || $uniqueBy === [] || !array_is_list($uniqueBy)) {
+            throw QueryException::invalidParameter('insertIfAbsent', 'One row and a non-empty list of unique columns are required.');
+        }
+
+        foreach (array_keys($values) as $column) {
+            if (!is_string($column) || preg_match('/^[A-Za-z0-9_]+$/D', $column) !== 1) {
+                throw QueryException::invalidParameter('insertIfAbsent', 'Row keys must be plain column identifiers.');
+            }
+        }
+
+        $target = [];
+        foreach ($uniqueBy as $column) {
+            if (!is_string($column) || !array_key_exists($column, $values) || in_array($column, $target, true)) {
+                throw QueryException::invalidParameter('insertIfAbsent', 'Conflict columns must be distinct columns present in the row.');
+            }
+            $target[] = $column;
+        }
+
+        return $target;
+    }
 }

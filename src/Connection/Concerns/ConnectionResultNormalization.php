@@ -4,14 +4,100 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Connection\Concerns;
 
+use Infocyph\DBLayer\Exceptions\ConnectionException;
+use Infocyph\DBLayer\Query\Core\CompiledQuery;
+use Infocyph\DBLayer\Query\Core\DriverResult;
 use Infocyph\DBLayer\Query\Core\QueryType;
 use PDO;
 use PDOStatement;
 use Throwable;
 
-/** Normalize vendor-specific result types without changing textual columns. */
+/** Normalize compiled execution results and vendor-specific result types. */
 trait ConnectionResultNormalization
 {
+    /**
+     * Run a compiled query (new pipeline: QueryPayload → CompiledQuery → DriverResult).
+     *
+     * Compiled queries use QueryType-aware typed execution so read/write routing
+     * does not rely on SQL string reclassification. This still preserves the
+     * centralized execution path for security checks, retry policy, lifecycle
+     * events, telemetry/performance tracking, and pretend mode behavior.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \LogicException
+     * @throws \Throwable
+     */
+    public function runCompiled(CompiledQuery $query, bool $atomicClaim = false): DriverResult
+    {
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            return $this->runWithRunwireBinding($binding, fn(): DriverResult => $this->runCompiled($query, $atomicClaim));
+        }
+
+        $type = $query->type;
+        if ($atomicClaim && $type !== QueryType::INSERT) {
+            throw ConnectionException::invalidConfiguration('Atomic claim execution requires an INSERT query.');
+        }
+
+        if ($type === QueryType::SELECT) {
+            $rows = $this->fetchAllFromKnownTypeStatement(
+                $query->sql,
+                $query->bindings,
+                QueryType::SELECT,
+                $query->origin,
+            );
+
+            return new DriverResult(array_values($rows), count($rows));
+        }
+
+        if ($type === QueryType::INSERT) {
+            $statement = $this->executeKnownType(
+                $query->sql,
+                $query->bindings,
+                QueryType::INSERT,
+                $query->origin,
+                $atomicClaim,
+            );
+            $rowCount = $statement->rowCount();
+            $rows = null;
+
+            if ($statement->columnCount() > 0) {
+                /** @var list<array<string,mixed>> $returned */
+                $returned = array_values($this->fetchAllRows($statement, $this->fetchMode));
+                $rows = $returned;
+            }
+
+            return new DriverResult($rows, $rowCount);
+        }
+
+        if ($type === QueryType::UPDATE) {
+            $rowCount = $this->executeKnownType(
+                $query->sql,
+                $query->bindings,
+                QueryType::UPDATE,
+                $query->origin,
+            )->rowCount();
+
+            return new DriverResult(null, $rowCount);
+        }
+
+        if ($type === QueryType::DELETE) {
+            $rowCount = $this->executeKnownType(
+                $query->sql,
+                $query->bindings,
+                QueryType::DELETE,
+                $query->origin,
+            )->rowCount();
+
+            return new DriverResult(null, $rowCount);
+        }
+
+        $this->executeKnownType($query->sql, $query->bindings, $type, $query->origin);
+
+        return new DriverResult(null, 0);
+    }
+
     /**
      * Run a query and return the first column from the first row.
      *
