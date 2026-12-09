@@ -37,9 +37,9 @@ final class SecurityException extends DBException
         return new self(
             'Potential SQL injection detected using pattern ['
             . $pattern
-            . '] in fragment ['
-            . $fragment
-            . '].',
+            . '] in redacted fragment ('
+            . strlen($fragment)
+            . ' bytes).',
         );
     }
 

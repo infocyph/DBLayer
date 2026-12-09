@@ -552,3 +552,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B07f.1 — qualified identifier and wildcard boundary consistency
 
 - SEC-01, TYPE-01: inspect SecurityValidator, QueryBuilderInternals and compiler payload validation. Reject empty qualified segments and trailing newline at the security boundary; keep existing allowed first and subsequent segment character sets otherwise. Route qualified wildcard prefixes through the same segment length and syntax validation rather than returning before validation. Preserve ordinary table.* and bare * support and opt-in identifier policy. Regression covers direct table/column validation and builder wildcard malformed/oversized qualifiers. No extra SQL or dependency. Hosted verification pending.
+
+### B07f.2 — redact SQL fragments at injection diagnostic boundary
+
+- SEC-01, OBS-02: QueryValidator supplied a bounded but raw SQL fragment to SecurityException::sqlInjectionDetected; Security::detectSqlInjection also logs the resulting exception message, allowing literal values into default security logs. Preserve the factory signature, detection patterns and diagnostic category; report only the redacted fragment length instead of fragment content. Regression asserts detection remains active and literal data is absent from the message. No security gate or hot success-path change. Hosted verification pending.

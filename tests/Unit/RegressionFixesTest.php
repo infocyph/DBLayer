@@ -2204,3 +2204,15 @@ it('retains a list result for native upsert returning with keyed PDO fetch modes
         $connection->setFetchMode(PDO::FETCH_ASSOC);
     }
 });
+
+it('redacts SQL literals in injection detection diagnostics', function (): void {
+    $validator = new QueryValidator();
+    try {
+        $validator->detectSqlInjection("select * from users where token = 'private-literal' or 1=1");
+        throw new LogicException('Expected injection detection.');
+    } catch (SecurityException $failure) {
+        expect($failure->getMessage())->toContain('Potential SQL injection detected')
+            ->and($failure->getMessage())->toContain('redacted fragment')
+            ->and($failure->getMessage())->not->toContain('private-literal');
+    }
+});
