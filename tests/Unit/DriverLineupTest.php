@@ -151,3 +151,13 @@ it('rejects invalid directly constructed claim payloads at the compiler boundary
         expect(fn() => $compiler->compile($payload->with(['returning' => ['id']])))->toThrow(LogicException::class);
     }
 });
+
+it('distinguishes native insert and upsert returning version support', function (string $driver, string $version, bool $upsert, bool $supported): void {
+    expect(DriverProfile::supportsNativeInsertReturning($driver, $version, $upsert))->toBe($supported);
+})->with([
+    ['sqlite', '3.34.1', false, false], ['sqlite', '3.35.0', true, true],
+    ['mariadb', '10.4.34-MariaDB', false, false], ['mariadb', '5.5.5-10.5.0-MariaDB', true, true],
+    ['pgsql', '9.4.26', true, false], ['pgsql', '9.5.0', true, true], ['pgsql', '8.2.0', false, true],
+    ['mssql', '09.00.5000', true, false], ['mssql', '10.00.1600', true, true],
+    ['mysql', '8.4.0', false, false], ['sqlite', 'unknown', false, false],
+]);

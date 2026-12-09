@@ -101,6 +101,31 @@ final class DriverProfile
         return strtolower($driver) === 'mssql' ? 'ROLLBACK TRANSACTION ' . $savepoint : 'ROLLBACK TO SAVEPOINT ' . $savepoint;
     }
 
+    /**
+     * Version-aware support for the currently implemented INSERT and UPSERT projections.
+     */
+    public static function supportsNativeInsertReturning(string $driver, string $serverVersion, bool $upsert = false): bool
+    {
+        $minimum = match ($driver) {
+            'pgsql' => $upsert ? '9.5.0' : '8.2.0',
+            'mssql' => $upsert ? '10.0.0' : '9.0.0',
+            'sqlite' => '3.35.0',
+            'mariadb' => '10.5.0',
+            default => null,
+        };
+        if ($minimum === null) {
+            return false;
+        }
+
+        // MariaDB can prefix its actual server version for older MySQL clients.
+        if ($driver === 'mariadb' && str_starts_with($serverVersion, '5.5.5-')) {
+            $serverVersion = substr($serverVersion, 6);
+        }
+
+        return preg_match('/\\A([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)(?:[^0-9.]|\\z)/D', $serverVersion, $matches) === 1
+            && version_compare($matches[1], $minimum, '>=');
+    }
+
     private static function causedByDriverClassifier(string $driver, Throwable $e, callable $messageClassifier, callable $metadataClassifier): bool
     {
         $driver = strtolower($driver);

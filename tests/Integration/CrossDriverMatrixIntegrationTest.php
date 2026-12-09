@@ -393,3 +393,17 @@ it('preserves configured SQLite busy timeout across query budgets and runtime re
         ->and($timeout())->toBe(3000);
     $connection->disconnect();
 });
+
+it('reports operation-aware native returning support without changing declared capability', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'native-returning-capability');
+    $declared = $connection->supportsReturning();
+    $native = $driver !== 'mysql';
+    expect($connection->supportsNativeReturning())->toBe($native)
+        ->and($connection->supportsNativeReturning(upsert: true))->toBe($native)
+        ->and($connection->supportsNativeReturning(\Infocyph\DBLayer\Query\Core\QueryType::UPDATE))->toBeFalse()
+        ->and($connection->supportsNativeReturning(\Infocyph\DBLayer\Query\Core\QueryType::DELETE))->toBeFalse()
+        ->and($connection->supportsReturning())->toBe($declared);
+    $connection->disconnect();
+    expect($connection->supportsNativeReturning())->toBe($native);
+    $connection->disconnect();
+})->with('dblayer_drivers');
