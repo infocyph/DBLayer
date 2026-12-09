@@ -660,3 +660,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B01aa — single-pass JSON decoding without an untyped intermediate
 
 - Resolve review finding [10047](https://github.com/infocyph/DBLayer/security/code-scanning/10047) (Psalm MixedAssignment). Return the decoded value directly, catch JsonException only to preserve the historical malformed-string fallback; valid JSON null stays null. Retain B07g.2 regression and the default depth 512. No suppression or pre-validation pass. The three analysis jobs at 4fe9fc7 passed, with docs, native transport, installed smoke and regular benchmarks passing; QA still running and one job had a failed suite step without accessible completed logs at inspection. Final exact-head evidence required.
+
+### B01ab — restore configured method ordering
+
+- [4fe9fc7 QA](https://github.com/infocyph/DBLayer/actions/runs/48345183906): inspected PHP 8.6 prefer-lowest log confirms Pest, syntax, reference integrity, duplication, comment policy, Composer normalization, PHPCS, Deptrac, Rector and skip scanner passed. Pint reports two production files: DBQueryTimeMonitors ordered_class_elements/class_attributes_separation and AbstractPaginator ordered_class_elements. Follow the pinned PHPForge alphabetic visibility/abstract-method order and retain one blank line between methods. No semantic change. Three analysis lanes and benchmarks, docs, native transport, installed smoke and clean install passed at the same checkpoint. Full latest-head QA pending.

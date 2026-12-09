@@ -8,16 +8,6 @@ use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
 
 trait DBQueryTimeMonitors
 {
-    /**
-     * Evaluate cumulative query-time thresholds and fire callbacks once.
-     */
-    private static function evaluateQueryTimeMonitors(QueryExecuted $event): void
-    {
-        foreach (array_keys(static::$queryTimeMonitors) as $index) {
-            self::evaluateQueryTimeMonitor($index, $event);
-        }
-    }
-
     private static function evaluateQueryTimeMonitor(int $index, QueryExecuted $event): void
     {
         $monitor = static::$queryTimeMonitors[$index] ?? null;
@@ -31,6 +21,16 @@ trait DBQueryTimeMonitors
 
         if ($monitor['fired']) {
             self::invokeQueryTimeMonitor($monitor['callback'], $event);
+        }
+    }
+
+    /**
+     * Evaluate cumulative query-time thresholds and fire callbacks once.
+     */
+    private static function evaluateQueryTimeMonitors(QueryExecuted $event): void
+    {
+        foreach (array_keys(static::$queryTimeMonitors) as $index) {
+            self::evaluateQueryTimeMonitor($index, $event);
         }
     }
 }
