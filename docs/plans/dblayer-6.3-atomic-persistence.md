@@ -652,3 +652,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B01z — typed seed context lifetime
 
 - At `ae4439e`, analysis reports callable typing, cognitive complexity 13/12, by-reference unused assignment and nullable regression-test access. Extract typed manifest execution, move lifetime ownership to SeedContext::close() (internal), release the actual retained callback before commit/rollback callbacks, and assert test context type via PHPUnit. The context's connection remains readonly; the callback is nullable solely to express lifecycle. Existing public constructor parameter names and nested seed counting remain. No suppression or threshold adjustment. Hosted verification pending.
+
+### B07g.2 — distinguish JSON null from a failed decode
+
+- TYPE-01, REQUEST-04, DATA-01: legacy repository JSON cast conflated a valid JSON null with malformed JSON via null coalescing. Decode once, use json_last_error to retain the historical malformed-string fallback, and return valid decoded null. Regression covers explicit null presence, false, malformed text and empty array. No validation-before-decode pass, no additional dependencies or metadata discovery. Deterministic verification pending.

@@ -575,3 +575,23 @@ it('keeps DTO mapping validation lazy for empty result sets', function (): void 
     $repository = DB::repository($table);
     expect($repository->mapInto(RepositoryAbstractDto::class)->count())->toBe(0);
 });
+
+it('distinguishes valid JSON null from malformed JSON in legacy repository casts', function (): void {
+    setupRepositoryFixture('sqlite');
+    $table = dblayerTable('repository_json_null_cast');
+    DB::statement(sprintf('create table %s (id integer primary key, payload text)', $table));
+    DB::table($table)->insert([
+        ['id' => 1, 'payload' => 'null'],
+        ['id' => 2, 'payload' => 'false'],
+        ['id' => 3, 'payload' => 'not-json'],
+        ['id' => 4, 'payload' => '[]'],
+    ]);
+    $repository = DB::repository($table)->setCasts(['payload' => 'json']);
+    $row = $repository->find(1);
+    \PHPUnit\Framework\Assert::assertIsArray($row);
+    expect(array_key_exists('payload', $row))->toBeTrue()
+        ->and($row['payload'])->toBeNull()
+        ->and($repository->find(2)['payload'] ?? null)->toBeFalse()
+        ->and($repository->find(3)['payload'] ?? null)->toBe('not-json')
+        ->and($repository->find(4)['payload'] ?? null)->toBe([]);
+});

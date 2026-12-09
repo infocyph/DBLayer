@@ -239,7 +239,13 @@ trait RepositoryInternals
                 : $value;
         }
 
-        return is_string($value) ? (json_decode($value, true) ?? $value) : $value;
+        if (!is_string($value)) {
+            return $value;
+        }
+
+        $decoded = json_decode($value, true);
+
+        return json_last_error() === JSON_ERROR_NONE ? $decoded : $value;
     }
 
     private function castNamedValue(mixed $value, string $type, bool $forWrite): mixed
