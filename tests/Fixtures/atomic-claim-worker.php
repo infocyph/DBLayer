@@ -32,6 +32,7 @@ try {
     $driver = $connection->getDriverName();
     if (in_array($driver, ['mysql', 'mariadb'], true)) {
         $connection->statement("set session sql_mode = 'STRICT_TRANS_TABLES'");
+        $connection->statement("set session lc_messages = 'en_US'");
         $connection->statement('set innodb_lock_wait_timeout = 10');
     } elseif ($driver === 'mssql') {
         $connection->unprepared('set lock_timeout 10000');
@@ -40,7 +41,11 @@ try {
     }
 
     new ReleaseHostStartBarrier('.', 3, 10.0)->awaitRelease($worker);
-    $claimed = $connection->table('dblayer_process_claim')->insertIfAbsent(['id' => 1, 'value' => $worker + 1], ['id']);
+    $claimed = match ($argv[2] ?? 'integer') {
+        'integer' => $connection->table('dblayer_process_claim')->insertIfAbsent(['id' => 1, 'value' => $worker + 1], ['id']),
+        'text' => $connection->table('dblayer_process_claim')->insertIfAbsent(['id' => $worker + 1, 'token' => 'shared-token', 'value' => $worker + 1], ['token']),
+        default => throw new InvalidArgumentException('Invalid claim worker scenario.'),
+    };
     $connection->disconnect();
     if (file_put_contents('result-' . $worker, json_encode(['claimed' => $claimed], JSON_THROW_ON_ERROR)) === false) {
         throw new RuntimeException('Unable to publish atomic claim outcome.');
