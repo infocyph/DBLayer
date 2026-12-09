@@ -463,3 +463,9 @@ it('marks direct signing keys and credential-bearing configuration entry points 
         expect($parameters[$position]->getAttributes(SensitiveParameter::class))->toHaveCount(1);
     }
 });
+
+it('compares generated security tokens without accepting a mismatched token', function (): void {
+    $token = \Infocyph\DBLayer\Security\Security::generateToken();
+    expect(\Infocyph\DBLayer\Security\Security::validateToken($token, $token))->toBeTrue()
+        ->and(\Infocyph\DBLayer\Security\Security::validateToken($token . '0', $token))->toBeFalse();
+});
