@@ -404,3 +404,16 @@ it('keeps sensitive native diagnostics out of atomic claim exceptions', function
     }
     expect($connection->table('items')->count())->toBe(2);
 });
+
+it('rejects SQL expressions in structured upsert conflict and update identifiers', function (string $target, string $update): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $query = $connection->table('items');
+
+    expect(fn() => $query->toInsertPayload([['id' => 1, 'value' => 'changed']], mode: 'upsert', uniqueBy: [$target], upsertUpdate: [$update]))
+        ->toThrow(LogicException::class, 'plain qualified identifier');
+    expect($connection->table('items')->count())->toBe(2);
+})->with([
+    ['id DESC', 'value'],
+    ['id', 'value = NULL'],
+    ['id', 'value(foo)'],
+]);

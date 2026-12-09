@@ -282,3 +282,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B07f.1 — repository fluent dispatch hardening
 
 - Introduce a literal canonical allowlist of current in-place QueryBuilder fluent methods at the existing repository dispatch boundary, validate replay as well as initial dispatch. Non-fluent methods (including direct __call of otherwise explicitly exposed terminals and private/constructor methods) now fail before execution; raw()/builder() remains the explicit bypass. Preserve case-insensitive fluent calls and normal replay. Add regression proving no terminal mutation occurs and fluent replay succeeds. Targets two reported callable taint paths; hosted acceptance pending. Compatibility decision: rejected terminal calls previously could execute before throwing; this side effect is intentionally removed. No taint suppression.
+
+### B07i.1 — structured mutation identifier boundary
+
+- Reviewed SQL taint trace from database-derived repository keys through upsertUpdate and MariaDB compiler into nested SQL. QueryPayload previously normalized uniqueBy/upsertUpdate as merely nonempty strings; dialect identifier wrappers can pass expression-like strings through. Validate both lists as canonical plain qualified identifiers during existing normalization, before compilation across all dialects. No extra query or second validation pass. Explicit raw SQL remains separate; no new taint escape. Regression rejects expression/operator fragments in either field. Hosted verification pending; other SQL paths remain open.
