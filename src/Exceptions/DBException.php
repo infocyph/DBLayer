@@ -18,9 +18,9 @@ use Throwable;
  */
 class DBException extends RuntimeException
 {
-    private ?string $nativeSqlState = null;
-
     private ?int $nativeDriverCode = null;
+
+    private ?string $nativeSqlState = null;
 
     /**
      * Wrap a lower-level throwable into a DBLayer exception.
@@ -49,16 +49,31 @@ class DBException extends RuntimeException
         return new static('Invalid configuration: ' . $message);
     }
 
-    /** Native SQLSTATE, if available; never inferred from an error message. */
-    public function nativeSqlState(): ?string
+    /**
+     * Whether the native error proves a uniqueness violation for this driver.
+     * It does not identify which constraint was violated.
+     */
+    public function isNativeUniqueViolation(string $driver): bool
     {
-        return $this->nativeSqlState;
+        return match ($driver) {
+            'pgsql' => $this->nativeSqlState === '23505',
+            'mysql', 'mariadb' => $this->nativeSqlState === '23000' && $this->nativeDriverCode === 1062,
+            'sqlite' => $this->nativeSqlState === '23000' && in_array($this->nativeDriverCode, [1555, 2067], true),
+            'mssql' => $this->nativeSqlState === '23000' && in_array($this->nativeDriverCode, [2601, 2627], true),
+            default => false,
+        };
     }
 
     /** Native vendor error code, if available. */
     public function nativeDriverCode(): ?int
     {
         return $this->nativeDriverCode;
+    }
+
+    /** Native SQLSTATE, if available; never inferred from an error message. */
+    public function nativeSqlState(): ?string
+    {
+        return $this->nativeSqlState;
     }
 
     /**

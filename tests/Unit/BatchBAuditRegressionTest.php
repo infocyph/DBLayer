@@ -333,3 +333,36 @@ it('preserves structured native failure metadata through connection and builder 
         ->and($unrelated->nativeDriverCode())->toBeNull()
         ->and($connection->table('items')->count())->toBe(2);
 });
+
+
+it('classifies only proven native uniqueness codes and keeps generic integrity errors ambiguous', function (
+    string $driver,
+    string $state,
+    int $code,
+    bool $unique,
+): void {
+    $native = new PDOException('Diagnostic text is not the classifier.');
+    $native->errorInfo = [$state, $code, 'untrusted diagnostic'];
+    $failure = ConnectionException::queryFailed('insert into items (id) values (?)', 'native failure', $native);
+    $wrapped = \Infocyph\DBLayer\Exceptions\QueryException::executionFailed('insert into items (id) values (?)', 'wrapped failure', failure: $failure);
+
+    expect($wrapped->nativeSqlState())->toBe($state)
+        ->and($wrapped->nativeDriverCode())->toBe($code)
+        ->and($wrapped->isNativeUniqueViolation($driver))->toBe($unique)
+        ->and($wrapped->getMessage())->not->toContain('untrusted diagnostic');
+})->with([
+    ['pgsql', '23505', 7, true],
+    ['pgsql', '23503', 7, false],
+    ['mysql', '23000', 1062, true],
+    ['mysql', '23000', 1452, false],
+    ['mariadb', '23000', 1062, true],
+    ['mariadb', '22001', 1406, false],
+    ['sqlite', '23000', 1555, true],
+    ['sqlite', '23000', 2067, true],
+    ['sqlite', '23000', 19, false],
+    ['sqlite', '23000', 787, false],
+    ['mssql', '23000', 2601, true],
+    ['mssql', '23000', 2627, true],
+    ['mssql', '23000', 547, false],
+    ['unknown', '23000', 1062, false],
+]);

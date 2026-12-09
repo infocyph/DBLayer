@@ -1082,11 +1082,6 @@ trait ConnectionInternals
 
             try {
                 $result = $operation($pdo);
-
-                $this->markExecutionSuccess($start, $isWrite, $sql, $bindings);
-                $rowsAffected = $this->resolveRowsAffectedFromExecutionResult($result, $isWrite);
-
-                return [$result, $rowsAffected];
             } catch (PDOException $e) {
                 $pdo = $this->recoverFromExecutionFailure(
                     $e,
@@ -1096,7 +1091,15 @@ trait ConnectionInternals
                     $pdo,
                     $isWrite,
                 );
+
+                continue;
             }
+
+            // Post-execution accounting must not re-enter the native retry path.
+            $this->markExecutionSuccess($start, $isWrite, $sql, $bindings);
+            $rowsAffected = $this->resolveRowsAffectedFromExecutionResult($result, $isWrite);
+
+            return [$result, $rowsAffected];
         }
     }
 
