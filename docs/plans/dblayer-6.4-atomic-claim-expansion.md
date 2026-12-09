@@ -1,0 +1,23 @@
+# DBLayer 6.4 — broaden native atomic claims
+
+Base main: 26807c383ec56a9e175c37056138063052e7f83f. Target proposed 6.4.0. DBLayer only; no consumer changes, merge, tag or publication.
+
+## Contract
+Preserve targeted insertIfAbsent(values, uniqueBy): true for inserted, false only for the requested native conflict (or SQL Server proven conditional no-op); unrelated reported errors propagate. No INSERT IGNORE, no-op UPDATE, unlocked existence inference, unsafe automatic retry or swallowing ambiguous failures. Consider explicit null target for any unique conflict as separate additive mode; never silently change targeted semantics. Native catalog/connection guards remain fail closed. SQL Server conditional claims must compare the exact stored representation and retain lock/OUTPUT behavior, including XACT_ABORT. Maintain schema quiescence contract.
+
+## Execution batches
+
+| Batch | Scope | Acceptance | State |
+|---|---|---|---|
+| B01 | Main/dependencies, source paths, engine feasibility, PHPForge | Pin source, preserve public contracts, native error formats and binding behavior verified | In progress |
+| B02 | MySQL/MariaDB exact multi-key claims | Catalog-verified target identities, native strict INSERT and code plus constrained driver-specific attribution; unknown/localized/truncated/ambiguous diagnostics propagate; refresh-token-shaped PK + unique business key, composite and competing key cases | Pending |
+| B03 | SQL Server string/UUID and composite claims | Exact lossless values, declared key type/length/collation, no conversion-induced false result, locked native OUTPUT, invalid and unrelated failures, XACT_ABORT | Pending |
+| B04 | Optional any-unique claim mode | PostgreSQL/SQLite targetless native syntax; MySQL-family strict native duplicate; SQL Server evaluate all eligible keys under serializable locks, reject unsupported shapes rather than weaken guarantees | Pending |
+| B05 | Metadata overhead | Measure actual catalog executions and time for fresh/duplicate on all engines; no cache that trusts stale DDL/session/security state; examine opt-in explicitly immutable deployment contract vs fewer round trips | Pending |
+| B06 | Native concurrency + lifecycle | Independent processes, refresh-token-like keys, outer/savepoint rollback, other conflicts, cache and event outcomes | Pending |
+| B07 | QA, security, docs and release performance | PHP 8.4–8.6 matrix, all existing gates, unchanged matched budgets, candidate claim workload and 300s soak, final cleanup | Pending |
+
+PHPForge: EXEC-01–03 evidence and scope, CORE-01 correctness before RPM, FLOW-02 root cause/no suppression, COMPAT-02 existing names and semantics, TYPE-01/02 typed validation, STRUCT-01/07 reuse compiler/connection/driver boundaries, SEC-01/02 native structured code plus catalog; no raw diagnostic content emitted, DATA-01/03/06 native atomicity, bounded execution and commit-aware invalidation, PERF-01–07 matched workloads and observed metadata cost, OPS-02/05 independent handles and lifecycle. All tests via GitHub Actions, one logical batch = one commit, synchronized tracker, no downstream edits.
+
+## Initial evidence
+Main has restricted sole-key strict MySQL/MariaDB INSERT, native code 1062; prior tests prove structured CONSTRAINT_NAME is empty on MySQL. Native error message names may be usable only in narrowly verified formats, not a generic substring fallback. SQL Server currently validates integer target inputs via sys.columns and unique-index catalog; conditional INSERT uses VALUES source and UPDLOCK/HOLDLOCK. No implicit conversion should broaden scope without proof. PG/SQLite use targeted conflict clauses. Native guards execute before each claim (MySQL two, others one according to current documented path); measure before selecting caching changes.
