@@ -215,11 +215,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         }
         $segments = [];
         foreach ($payload->orders as $order) {
-            $direction = strtoupper($order['direction']);
-            if ($direction !== 'ASC' && $direction !== 'DESC') {
-                $direction = 'ASC';
-            }
-            $segments[] = sprintf('%s %s', $this->wrapColumnIdentifier($order['column']), $direction);
+            $segments[] = sprintf('%s %s', $this->wrapColumnIdentifier($order['column']), strtoupper($order['direction']));
         }
 
         return 'ORDER BY ' . implode(', ', $segments);

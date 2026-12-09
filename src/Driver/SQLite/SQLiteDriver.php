@@ -36,7 +36,8 @@ final class SQLiteDriver extends AbstractPdoDriver
     {
         try {
             $baselines = $this->busyTimeouts ??= new WeakMap();
-            if (!isset($baselines[$pdo])) {
+            $baseline = $baselines[$pdo] ?? null;
+            if ($baseline === null) {
                 $statement = $pdo->query('pragma busy_timeout');
                 if ($statement === false) {
                     return;
@@ -46,13 +47,14 @@ final class SQLiteDriver extends AbstractPdoDriver
                 if (!is_numeric($baseline)) {
                     return;
                 }
-                $baselines[$pdo] = max(0, (int) $baseline);
+                $baseline = max(0, (int) $baseline);
+                $baselines[$pdo] = $baseline;
                 if ($timeoutMs <= 0) {
                     return;
                 }
             }
 
-            $pdo->exec('pragma busy_timeout = ' . ($timeoutMs > 0 ? $timeoutMs : $baselines[$pdo]));
+            $pdo->exec('pragma busy_timeout = ' . ($timeoutMs > 0 ? $timeoutMs : $baseline));
         } catch (PDOException) {
             // SQLite exposes lock-wait timeout only; DBLayer tracks execution budget.
         }

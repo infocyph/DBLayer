@@ -404,3 +404,7 @@ Read actual consumer main trees and focused persistence methods at Foundation `2
 | OTP `TOTP::advanceReplayState`, `HOTP::advanceReplayState`, `AOTP::{issue,verifyWithResult}`, `Support/CacheLock::{advance,consumeOnce,consumeReserved,reserveOnce,transition}`, `RecoveryCodes::consume`, `Stores/InMemoryRecoveryCodeStore::consume` | CacheLayer authentication-state/atomic interfaces and recovery store contract own state transitions; OTP composer requires CacheLayer ^4.2, no DBLayer dependency. No direct migration or reverse dependency; verify indirectly through Foundation/CacheLayer integration. |
 
 Handoff inventory is partially satisfied; exact native eligibility, Foundation branch evolution, other assignment/consumable stores, published artifacts and migration tests remain open. B09 remains deferred. No consumer repo edits.
+
+### B01j — hosted complexity and native timeout follow-up
+
+- Intermediate `8fb2b2a` [PHP 8.6 analysis](https://github.com/infocyph/DBLayer/actions/runs/48294001871/job/148268896252): Psalm passed, PHPStan one AbstractSqlCompiler cognitive complexity (81/80). Remove redundant ORDER BY direction fallback; immutable QueryPayload::normalizeOrders already rejects all directions other than case-insensitive ASC/DESC, including with() reconstruction. No scope change or new helper. Existing invalid-order tests remain. Resolve SQLite WeakMap offset nullability raised in review by retaining the checked integer locally. No suppressions. Hosted verification pending.
