@@ -1,6 +1,6 @@
 # DBLayer 6.3 — atomic persistence and mutation contracts
 
-**Status:** B01 baseline and dependency alignment in progress. **Proposed target:** 6.3.0 (additive public API; reassess version with maintainer if a breaking contract is unavoidable). Base: main at f722867d9a680ab72fe4fc3ccd4c098fa5a6ceb2; latest published release: 6.2. No release authorization.
+**Status:** Five-engine restricted claim implementation and full functional QA accepted at `693cfe5`; final engineering and performance qualification in progress. **Proposed target:** 6.3.0 (additive public API; reassess version with maintainer if a breaking contract is unavoidable). Base: main at f722867d9a680ab72fe4fc3ccd4c098fa5a6ceb2; latest published release: 6.2. No release authorization.
 
 ## 1. Motivation and evidence
 
@@ -501,3 +501,8 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B01t — review-thread root causes in test infrastructure
 
 - Reuse existing ArrayNormalizer::stringKeyArray for decoded worker config; retain explicit rejection if any key is discarded. Remove mixed-value fixture assignment and duplicate normalization. Separate native affected-count validation from cursor/result consumption; cover impossible -1 and 2 directly and preserve end-to-end result normalization assertion using a real SQLite two-row PDO statement instead of a PDOStatement subclass (whose inherited IteratorAggregate purity contract triggered review). No suppression or assertion weakening. Hosted verification pending.
+
+### B04l — transaction notification ownership and committed cache visibility
+
+- `693cfe5` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48306744406) passed all six QA, three analysis, three benchmark and clean-install jobs; [native transport](https://github.com/infocyph/DBLayer/actions/runs/48306743955), documentation and installed smoke passed, zero unresolved review threads. Matched release performance still running at inspection.
+- DATA-06/OBS-01: transaction beginning notification preceded publication of the native owner's managed level; committed notification preceded after-commit invalidation, letting observers read stale cached claims after durable commit. Publish level before beginning event; run all existing after-commit callbacks before committed notification, with finally guaranteeing commit notification on callback failure. Document intentional ordering correction. Two regressions cover beginning level, committed observer cache visibility, and committed notification/row preservation when a callback fails. No new abstractions. Full exact-head verification pending.

@@ -417,3 +417,53 @@ it('retains a proven claim outcome when immediate cache resolution fails after n
     expect($connection->table('cache_items')->count())->toBe(2)
         ->and($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeFalse();
 });
+
+it('publishes managed ownership before beginning observers and invalidates claim caches before committed observers', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCache(Cache::memory('claim-transaction-observers'));
+    $read = $connection->table('cache_items')->orderBy('id')->cacheFor(60);
+    expect($read->get())->toBe([['id' => 1]]);
+    $beginLevel = null;
+    $committedRows = null;
+    $begin = static function () use ($connection, &$beginLevel): void {
+        $beginLevel = $connection->transactionLevel();
+    };
+    $committed = static function () use ($read, &$committedRows): void {
+        $committedRows = $read->get();
+    };
+    Events::listen('db.transaction.beginning', $begin);
+    Events::listen('db.transaction.committed', $committed);
+    try {
+        $connection->beginTransaction();
+        expect($beginLevel)->toBe(1)
+            ->and($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+        $connection->commit();
+        expect($committedRows)->toBe([['id' => 1], ['id' => 2]])
+            ->and($connection->transactionLevel())->toBe(0);
+    } finally {
+        Events::forget('db.transaction.beginning', $begin);
+        Events::forget('db.transaction.committed', $committed);
+    }
+});
+
+it('notifies committed observers even if an after-commit callback fails', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $seen = 0;
+    $listener = static function () use (&$seen): void {
+        ++$seen;
+    };
+    Events::listen('db.transaction.committed', $listener);
+    try {
+        $connection->beginTransaction();
+        $connection->afterCommit(static function (): never {
+            throw new RuntimeException('commit callback failed');
+        });
+        expect($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+        expect(fn(): bool => $connection->commit())->toThrow(RuntimeException::class, 'commit callback failed');
+        expect($seen)->toBe(1)
+            ->and($connection->transactionLevel())->toBe(0)
+            ->and($connection->table('cache_items')->count())->toBe(2);
+    } finally {
+        Events::forget('db.transaction.committed', $listener);
+    }
+});

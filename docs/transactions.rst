@@ -153,3 +153,9 @@ Introspection
 
 - ``DB::transactionLevel()``
 - ``DB::transactionStats()``
+
+Transaction lifecycle notifications observe published managed ownership. The
+outer beginning notification follows the level update. The committed
+notification follows all after-commit callbacks (including query-cache
+invalidation), and is still emitted if one of those callbacks fails. A
+committed event indicates native commit, not success of every callback.

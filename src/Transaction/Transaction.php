@@ -67,13 +67,15 @@ final class Transaction
             $this->stats['total']++;
             $this->stats['in_transaction'] = true;
             $this->startedAt = microtime(true);
-            Events::dispatch('db.transaction.beginning', [new TransactionBeginning($this->connection)]);
         } else {
             $this->createSavepoint($this->level);
             $this->stats['savepoints']++;
         }
         $this->level++;
         $this->stats['current_level'] = $this->level;
+        if ($this->level === 1) {
+            Events::dispatch('db.transaction.beginning', [new TransactionBeginning($this->connection)]);
+        }
     }
 
     /**
@@ -103,8 +105,11 @@ final class Transaction
         $this->stats['current_level'] = 0;
         $this->finishTopLevel();
         $callbacks = $this->drainAfterCommitCallbacks();
-        Events::dispatch('db.transaction.committed', [new TransactionCommitted($this->connection, $durationMs)]);
-        $this->runAfterCommitCallbacks($callbacks);
+        try {
+            $this->runAfterCommitCallbacks($callbacks);
+        } finally {
+            Events::dispatch('db.transaction.committed', [new TransactionCommitted($this->connection, $durationMs)]);
+        }
     }
 
     /**
