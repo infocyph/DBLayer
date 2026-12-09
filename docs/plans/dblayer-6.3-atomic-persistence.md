@@ -149,26 +149,26 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | FLOW-10 | Pending final verification | Full hosted matrix passed at 693cfe5; changed HEAD needs rerun |
 | FLOW-11 | Applied | Batch log records scope, evidence, limitations and unresolved work |
 | FLOW-12 | Pending final verification | No weakened checks; incomplete full sweep and performance remain explicit |
-| PERF-01 | Pending | Matched RPS/RPM workload B08 and candidate-only host claims B08b |
-| PERF-02 | Open | Pending source/hosted review |
+| PERF-01 | Verified at 6ff1c37 | Matched host workload and 349401 successful requests over 300.0046s soak; changed HEAD pending |
+| PERF-02 | Partial | Bounded statement/config/cache reuse and exact findMany keys; explicit DTO hydration still deserves separate review |
 | PERF-03 | Verified at 6ff1c37 | Matched seven-pair comparisons and candidate claim workload passed; final HEAD pending |
-| PERF-04 | Open | Pending source/hosted review |
+| PERF-04 | Partial | Release evidence records environment, native client, extensions, RSS, CPU and per-trial latency; benchmark diagnostic parity not fully reviewed |
 | PERF-05 | Partial | B08a SQLite microbenchmarks and B08b PostgreSQL host mixed claim transaction; B08e.2 expected catalog execution accounting; other engine claim performance not measured |
-| PERF-06 | Open | Pending source/hosted review |
+| PERF-06 | Partial | B08e.1 forwarding, B07h.1 exact keys and one clock read, B07f.4 hash selection; new measurements pending |
 | PERF-07 | Verified at 6ff1c37 | All matched gates and 300-second soak passed; final HEAD pending |
 | COMPAT-01 | Verified at 0023717 | PHP 8.4/8.5/8.6 lowest/stable QA; native services and clean install; final HEAD pending |
 | COMPAT-02 | Partial | Additive claim/capability/exception APIs; intentional lifecycle ordering correction B04l requires verification |
 | COMPAT-03 | Verified at 0023717 | Pint, PHPCS and syntax passed; final HEAD pending |
 | COMPAT-04 | Partial | API and guide updates, docs passed at 693cfe5; current docs pending |
-| COMPAT-05 | Open | Pending source/hosted review |
+| COMPAT-05 | Partial | PSR-3 logger interface required; no speculative PSR-7/15/18 or container interface added; broader standards review pending |
 | TYPE-01 | Partial | B07g.1 integer pagination and B07f.1 identifier boundaries verified at 0023717; wider sweep open |
 | TYPE-02 | Open | Pending source/hosted review |
 | STRUCT-01 | Open | Pending source/hosted review |
 | STRUCT-02 | Open | Pending source/hosted review |
-| STRUCT-03 | Open | Pending source/hosted review |
+| STRUCT-03 | Reviewed inventory | 169 production paths; five driver/compiler and schema families, repository relation strategies, migration and monitoring contracts; no blanket file-count reduction |
 | STRUCT-04 | Applied within claim scope | No new production type for claims; dedicated test worker required for ODBC process isolation |
 | STRUCT-05 | Open | Pending source/hosted review |
-| STRUCT-06 | Open | Pending source/hosted review |
+| STRUCT-06 | Partial | Retain real driver/dialect boundaries, explicit exception contracts, query payload/result types and host lifecycle policies; broader tiny-type review pending |
 | STRUCT-07 | Open | Pending source/hosted review |
 | STRUCT-08 | Open | Pending source/hosted review |
 | STRUCT-09 | Applied within claim scope | Reuse existing DriverResult and DBException metadata rather than parallel result classes |
@@ -176,63 +176,63 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | STRUCT-11 | Open | Pending source/hosted review |
 | STRUCT-12 | Open | Pending source/hosted review |
 | STRUCT-13 | Open | Pending source/hosted review |
-| STRUCT-14 | Open | Pending source/hosted review |
-| STRUCT-15 | Open | Pending source/hosted review |
-| STRUCT-16 | Open | Pending source/hosted review |
-| STRUCT-17 | Open | Pending source/hosted review |
-| REQUEST-01 | Open | Pending source/hosted review |
-| REQUEST-02 | Open | Pending source/hosted review |
+| STRUCT-14 | Partial | DriverRegistry supports custom DriverInterface implementation, distinct dialects/compilers and migration/cast extension contracts; no speculative new interface |
+| STRUCT-15 | Not applicable to claim scope | No container introduced; optional InterMix binding is explicit; broader facade/container review pending |
+| STRUCT-16 | Partial | QueryType, SqlOrigin and SecurityMode represent closed domain sets; no new enum for boolean claim result |
+| STRUCT-17 | Partial | Composer PSR-4 inventory and green reference integrity; targeted source scan; full top-level side-effect verification pending |
+| REQUEST-01 | Partial | Native claim eligibility I/O explicit; one normal forwarding allowlist lookup; no speculative metadata caching |
+| REQUEST-02 | Partial | Opt-in result cache, bounded statement memo and explicit relation loading; candidate-only catalog preflight cost reported |
 | REQUEST-03 | Not applicable | DBLayer is a persistence library, not an HTTP message, server handler or middleware provider; no PSR-7/15/17 boundary introduced |
-| REQUEST-04 | Open | Pending source/hosted review |
-| REQUEST-05 | Open | Pending source/hosted review |
-| MEM-01 | Open | Pending source/hosted review |
-| MEM-02 | Open | Pending source/hosted review |
-| MEM-03 | Open | Pending source/hosted review |
-| MEM-04 | Open | Pending source/hosted review |
+| REQUEST-04 | Partial | CursorCodec and explicit JSON casts decode once; cursor size and depth bounds; wider JSON cast semantics pending |
+| REQUEST-05 | Partial | Existing streaming, cursor and chunk APIs; no new full materialization in claims; relation result memory review pending |
+| MEM-01 | Partial | Exact typed row identity in B07h.1 and existing keyed relation maps; broader collection membership review pending |
+| MEM-02 | Partial | Targeted native helper inventory, array_is_list claim validation; avoid 8.5-only helpers on PHP 8.4 floor |
+| MEM-03 | Partial | Native bounded arrays, RingBuffer and weak native PDO caches retained; no speculative SPL replacement |
+| MEM-04 | Partial | Existing keyed maps and bounded ring buffers match inspected operations; no new collection type |
 | MEM-05 | Open | Pending source/hosted review |
-| MEM-06 | Open | Pending source/hosted review |
-| MEM-07 | Open | Pending source/hosted review |
-| MEM-08 | Open | Pending source/hosted review |
-| MEM-09 | Open | Pending source/hosted review |
+| MEM-06 | Not triggered by new collection types | No SPL or specialized collection substitution in this batch; representative performance checks retained |
+| MEM-07 | Partial | B07h.1 exact lookup removes hashing from returned-row indexing; no unrelated loop fusion |
+| MEM-08 | Reviewed targeted scan | Nine by-reference loops in repository projection files all immediately unset loop variable; no additional hits in scanned remaining source groups |
+| MEM-09 | Partial | Streaming and bounded result processing retained; no new all-row materialization; full memory sweep pending |
 | SEC-01 | Partial | Native fail-closed claim eligibility, B07f.1 identifier and B07f.2 literal redaction verified at 0023717; wider review open |
 | SEC-02 | Open | Pending source/hosted review |
-| SEC-03 | Open | Pending source/hosted review |
-| SEC-04 | Open | Pending source/hosted review |
-| SEC-05 | Open | Pending source/hosted review |
-| SEC-06 | Open | Pending source/hosted review |
+| SEC-03 | Partial | B07h.1 single wall-clock read for deadline; local leases and rate limiter use monotonic hrtime; wall-clock compatibility retained |
+| SEC-04 | Applied in reviewed hash scope | B07f.4 SHA3-256 for compatible correctness identities, xxh128 for private telemetry; preserve persistent/protocol identities; hosted benchmark pending |
+| SEC-05 | Partial | xxh128 for observational IDs; exact keys for findMany; existing xxh3 tag and schema contracts retained for compatibility |
+| SEC-06 | Partial | SHA3-256 result and statement identities; SHA-256 persistent migration/cursor/dependency identities retained; no public default break |
 | SEC-07 | Partial | Cryptographic cache result identity; B07i.1 aligns dependency scope; wider identity audit pending |
 | SEC-08 | Partial | CursorCodec fixed HMAC-SHA-256 and hash_equals, ConnectionSecurityConfigValidator enforces at least 32-byte key; B07f.3 argument redaction awaiting CI |
-| SEC-09 | Open | Pending source/hosted review |
-| SEC-10 | Open | Pending source/hosted review |
+| SEC-09 | Not applicable to OTP/password protocols | DBLayer does not implement OTP or password verification; Security::generateToken uses random_bytes and token comparison uses hash_equals |
+| SEC-10 | Not applicable to OTP/password protocols | No new cryptographic protocol; actual host workload measures selected digest impact, standalone hash benchmark not performed |
 | DATA-01 | Partial | Native conflict or conditional insert, catalog checks in existing connection path; new metadata cost and broader database sweep open |
 | DATA-02 | Verified at 693cfe5 | Five native drivers and PDO outcomes; latest integrity changes pending |
 | DATA-03 | Partial | Non-replayable compiled claims, bounded native contention and worker tests; final qualification pending |
-| DATA-04 | Open | Pending source/hosted review |
-| DATA-05 | Open | Pending source/hosted review |
+| DATA-04 | Partial | ConnectionConfig and DriverRegistry separate native handles and backend configuration; CacheLayer caller-supplied resource contract preserved |
+| DATA-05 | Not applicable | No outbound HTTP client boundary in reviewed DBLayer runtime |
 | DATA-06 | Partial | Commit-aware invalidation and duplicate/rollback tests passed; B04l observer order pending |
-| DATA-07 | Open | Pending source/hosted review |
+| DATA-07 | Partial | Intentional CacheLayer integration, not a new PSR-6/16 implementation; cache identity and invalidation regression pending |
 | OBS-01 | Partial | Existing lifecycle events reused; B04l state publication correction; broader event boundary review open |
 | OBS-02 | Partial | B07f.2 injection diagnostics redact SQL literals; wider diagnostics review open |
-| OBS-03 | Open | Pending source/hosted review |
-| OBS-04 | Open | Pending source/hosted review |
+| OBS-03 | Partial | Legacy opt-in file logger remains a public compatibility contract; PSR-3 injection supported; default file path/stream routing still reviewable |
+| OBS-04 | Partial | PSR-3 interface injection and existing independent logger regression; legacy opt-in file sink retained |
 | CONFIG-01 | Verified at 693cfe5 | Composer PSR-4 src and explicit dev classmap, clean install/smoke |
 | CONFIG-02 | Verified at 693cfe5 | Aligned dependency floors, PHP ^8.4, optional host packages, clean install |
 | CONFIG-03 | Partial | composer requires psr/log interface only, existing independent PSR-3 regression in RegressionFixesTest; broader interoperability audit remains open |
-| CONFIG-04 | Open | Pending source/hosted review |
+| CONFIG-04 | Partial | ConnectionConfig normalizes at construction and memoizes replica descriptors; explicit DTO reflection remains separate review |
 | CONFIG-05 | Partial | ConnectionConfig safe export and B07f.3 sensitive parameter annotations; driver and caller diagnostic review remains open |
-| CONFIG-06 | Open | Pending source/hosted review |
-| OPS-01 | Open | Pending source/hosted review |
-| OPS-02 | Partial | Independent process tests prove database-backed election; bounded local runtime state; soak pending |
+| CONFIG-06 | Partial | Composer immutable PSR-4 loading; no runtime source generation found in targeted pattern scan; final parity evidence pending |
+| OPS-01 | Verified host evidence at 6ff1c37 | 300s Runwire soak passed; runtime/SAPI choice remains host-owned; changed HEAD pending |
+| OPS-02 | Partial | Independent process claim concurrency and 300s soak passed at 6ff1c37; final head and broader reset review pending |
 | OPS-03 | Not applicable to library | DBLayer connects to configured database endpoints; it does not listen on a service port or manage HTTP health endpoints; hosting remains caller-owned |
-| OPS-04 | Open | Pending source/hosted review |
-| OPS-05 | Open | Pending source/hosted review |
-| OPS-06 | Open | Pending source/hosted review |
+| OPS-04 | Partial | DBLayer does not own worker orchestration; connection pool and native contention are bounded; host controls process topology |
+| OPS-05 | Partial | Transaction ownership and managed leases; host cancellation via optional Runwire; abrupt shutdown and external deployment behavior remain host-owned |
+| OPS-06 | Partial | Hosted PHP/native environment evidence, bounded pool and local cache; application process memory limits remain host-owned |
 | OPS-07 | Pending | Export exclusions inspected, no release authorized |
-| OPS-08 | Open | Pending source/hosted review |
-| OPS-09 | Open | Pending source/hosted review |
+| OPS-08 | Applied | Git commit-pinned baseline/candidate evidence, revision checks and retained artifacts; release not yet authorized |
+| OPS-09 | Partial | Composer install and release qualification separate from runtime; .gitattributes excludes dev artifacts; actual deployment belongs to caller |
 | OPS-10 | Host-owned | Production OPcache capacity and warm-up belong to the application deployment; no DBLayer runtime OPcache mutation proposed; workload environment evidence remains required |
 | OPS-11 | Partial | Hosted native service matrix and matched workload; no application deployment certification |
-| OPS-12 | Open | Pending source/hosted review |
+| OPS-12 | Partial | MigrationRunner/SeedRunner explicit administrative operations with lock ownership and authorization for destructive reset; no general application deployment certification |
 
 ### B01b — baseline non-taint diagnostics
 
@@ -596,3 +596,8 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 
 - SEC-04/05/06/07/08, PERF-06: inventory current hash call sites, distinguish security/correctness identities, process-local diagnostics and persistent compatibility contracts. Use SHA3-256 for v4 result visibility, binding/result-key digests and process-local prepared-statement identity; retain cryptographic collision resistance and existing key lengths. Use xxh128 for private telemetry export trace/span digest generation (existing output widths preserved; observational identity, not authorization). Add deterministic scope/dependency regression; existing cache, prepared statement and telemetry tests apply. Do not claim a speedup without exact-head measurements.
 - Preserve SHA-256 for existing shared dependency tags and migration lock keys (mixed-version coordination), cursor query fingerprint and HMAC-SHA-256 (existing signed cursor compatibility), public SqlFingerprint and hashSensitiveData (public diagnostic/default contracts), and xxh3 for existing schema identifier suffixes and cache invalidation tags (names persist across releases; tag collisions conservatively over-invalidate). Do not change externally supplied hash algorithms. Explicitly rotated result namespace can safely cold-start; deployments using shared caches across release versions must quiesce/invalidate older result entries during cutover. Hosted verification pending.
+
+### B07 register reconciliation and B08g.1 — migration notes
+
+- Reconcile targeted mechanical source scans, concrete reviewed paths, prior exact-head qualification, and applicability decisions against the PHPForge rules. Separate verified evidence, inventory reviews, partial semantic work, host-owned concerns and non-applicable protocols. Do not equate source inventory with exhaustive line-by-line audit.
+- Document SHA3-256 and the intentional result-cache cutover in README and clarify historical 6.2 prepared-statement digest in the previous migration guide. Existing migration lock and cursor HMAC contracts unchanged. Release cleanup still requires final tracker/plan closure and exact-head green; preserve plan while outstanding findings remain.
