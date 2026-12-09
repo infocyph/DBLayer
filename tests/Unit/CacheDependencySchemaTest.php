@@ -34,9 +34,10 @@ it('shares qualified physical dependencies across default schemas while isolatin
 
 it('preserves explicit deployment isolation for qualified tables', function (): void {
     $first = dblayerSchemaCacheConnection('tenant_a', 'deployment-a');
-    $second = dblayerSchemaCacheConnection('tenant_b', 'deployment-b');
+    $second = dblayerSchemaCacheConnection('tenant_a', 'deployment-b');
 
-    expect($first->cacheTableTag('public.items'))->not->toBe($second->cacheTableTag('public.items'));
+    expect($first->cacheTableTag('public.items'))->not->toBe($second->cacheTableTag('public.items'))
+        ->and($first->cacheScopeFingerprint())->not->toBe($second->cacheScopeFingerprint());
 });
 
 it('does not reuse warm result entries carrying the previous dependency identity', function (): void {
@@ -71,5 +72,31 @@ it('does not reuse warm result entries carrying the previous dependency identity
         $legacy->disconnect();
         $current->disconnect();
         unlink($file);
+    }
+});
+
+it('isolates shared cached rows across distinct dependency scopes with otherwise identical connection identity', function (): void {
+    $cache = Cache::memory('cache-deployment-' . bin2hex(random_bytes(4)));
+    $first = new Connection(ConnectionConfig::fromArray([
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'cache_dependency_scope' => 'deployment-a',
+    ]), 'shared');
+    $second = new Connection($first->getConfig()->with('cache_dependency_scope', 'deployment-b'), 'shared');
+    $first->setQueryCache($cache);
+    $second->setQueryCache($cache);
+    try {
+        foreach ([[$first, 'first'], [$second, 'second']] as [$connection, $value]) {
+            $connection->statement('create table items (id integer primary key, value text)');
+            $connection->table('items')->insert(['id' => 1, 'value' => $value]);
+        }
+        expect($first->table('items')->cacheFor(60)->first()['value'] ?? null)->toBe('first')
+            ->and($second->table('items')->cacheFor(60)->first()['value'] ?? null)->toBe('second');
+        $first->table('items')->where('id', '=', 1)->update(['value' => 'changed']);
+        expect($first->table('items')->cacheFor(60)->first()['value'] ?? null)->toBe('changed')
+            ->and($second->table('items')->cacheFor(60)->first()['value'] ?? null)->toBe('second');
+    } finally {
+        $first->disconnect();
+        $second->disconnect();
     }
 });

@@ -151,11 +151,11 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | FLOW-12 | Pending final verification | No weakened checks; incomplete full sweep and performance remain explicit |
 | PERF-01 | Pending | Matched RPS/RPM workload B08 and candidate-only host claims B08b |
 | PERF-02 | Open | Pending source/hosted review |
-| PERF-03 | Failed at bfdfd0d | All three concurrency throughput budgets failed; high paired variability; candidate claims passed; CPU attribution pending |
+| PERF-03 | Verified at 6ff1c37 | Matched seven-pair comparisons and candidate claim workload passed; final HEAD pending |
 | PERF-04 | Open | Pending source/hosted review |
 | PERF-05 | Partial | B08a SQLite microbenchmarks and B08b PostgreSQL host mixed claim transaction; B08e.2 expected catalog execution accounting; other engine claim performance not measured |
 | PERF-06 | Open | Pending source/hosted review |
-| PERF-07 | Failed at bfdfd0d | 2% throughput budget failed at all concurrencies, p95 at concurrency 1; independent 300s soak pending |
+| PERF-07 | Verified at 6ff1c37 | All matched gates and 300-second soak passed; final HEAD pending |
 | COMPAT-01 | Verified at 0023717 | PHP 8.4/8.5/8.6 lowest/stable QA; native services and clean install; final HEAD pending |
 | COMPAT-02 | Partial | Additive claim/capability/exception APIs; intentional lifecycle ordering correction B04l requires verification |
 | COMPAT-03 | Verified at 0023717 | Pint, PHPCS and syntax passed; final HEAD pending |
@@ -200,7 +200,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 | SEC-04 | Open | Pending source/hosted review |
 | SEC-05 | Open | Pending source/hosted review |
 | SEC-06 | Open | Pending source/hosted review |
-| SEC-07 | Open | Pending source/hosted review |
+| SEC-07 | Partial | Cryptographic cache result identity; B07i.1 aligns dependency scope; wider identity audit pending |
 | SEC-08 | Partial | CursorCodec fixed HMAC-SHA-256 and hash_equals, ConnectionSecurityConfigValidator enforces at least 32-byte key; B07f.3 argument redaction awaiting CI |
 | SEC-09 | Open | Pending source/hosted review |
 | SEC-10 | Open | Pending source/hosted review |
@@ -581,3 +581,8 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 
 - Latest failed run has unchanged production ArrayKit 5.4.0 and CacheLayer 4.2 versions on both sides and virtually identical legacy logical queries/request (~8.09). Individual pair throughput varies substantially (concurrency 2: -72.79% to +17.19% regression). This is evidence of high variability, not proof of runner noise or absence of a code regression. Retain all seven pairs and unchanged gates.
 - PERF-03/07, OPS-02: report per-trial successful RPS, p95 and PHP worker CPU milliseconds per success using already collected metrics. This does not measure database CPU or network wait. Run existing 300-second soak even when completed matched workloads fail comparison, provided matched workload and dependency restoration succeeded and the run was not canceled. A failed comparison still fails the workflow; no continue-on-error, retry-until-green or acceptance relaxation. This avoids losing independent soak evidence on every throughput failure. Hosted verification pending.
+
+### B07i.1 — align result-cache and dependency scope isolation
+
+- `6ff1c37` fully green: [QA](https://github.com/infocyph/DBLayer/actions/runs/48325901247), [release performance](https://github.com/infocyph/DBLayer/actions/runs/48325900877), native transport, docs, installed smoke; no unresolved review threads. Matched RPS regressions 1.2913%, 1.2764%, 0.0110% at concurrency 1/2/4, p95 2.960/3.236/4.307ms; all budgets passed. 300.0046-second Runwire soak passed with 349401 successful requests. Do not treat prior evidence as exact-head qualification after changes.
+- SEC-07, DATA-06, COMPAT-02: inspect cache identity, query result key, dependency tags and cache configuration. Distinct dependency scopes could share a result key while their invalidation tags differed. Include the memoized dependency fingerprint in the v4 result scope; rotate older keys to prevent incorrect reuse. Regression uses a shared CacheLayer backend and two independent SQLite databases with otherwise identical connection identity, verifies separate reads and invalidation. Document intentional cold-cache boundary. No change to cache API or dependency tag format. Hosted verification pending.

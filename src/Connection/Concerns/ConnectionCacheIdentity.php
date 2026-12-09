@@ -65,7 +65,8 @@ trait ConnectionCacheIdentity
         $explicitScope = $this->config->get('cache_scope');
 
         return $this->cacheScopeFingerprintMemo = substr(hash('sha256', implode("\0", [
-            'v3',
+            'v4',
+            $this->cacheDependencyFingerprint(),
             $this->name,
             $this->getDriverName(),
             $this->getDatabaseName(),
