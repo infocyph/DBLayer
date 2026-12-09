@@ -407,3 +407,21 @@ it('reports operation-aware native returning support without changing declared c
     expect($connection->supportsNativeReturning())->toBe($native);
     $connection->disconnect();
 })->with('dblayer_drivers');
+
+it('rejects PostgreSQL user trigger suppression before atomic claim execution', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('pgsql')), 'atomic-trigger-guard');
+    $connection->statement('create table dblayer_trigger_claim (id integer primary key)');
+    $connection->statement('create function dblayer_suppress_claim() returns trigger language plpgsql as $$ begin return null; end; $$');
+    $connection->statement('create trigger suppress_claim before insert on dblayer_trigger_claim for each row execute function dblayer_suppress_claim()');
+    try {
+        expect(fn(): bool => $connection->table('dblayer_trigger_claim')->insertIfAbsent(['id' => 1], ['id']))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'eligible ordinary table');
+        expect($connection->table('dblayer_trigger_claim')->count())->toBe(0);
+        $connection->statement('drop trigger suppress_claim on dblayer_trigger_claim');
+        expect($connection->table('dblayer_trigger_claim')->insertIfAbsent(['id' => 1], ['id']))->toBeTrue();
+    } finally {
+        $connection->statement('drop table if exists dblayer_trigger_claim');
+        $connection->statement('drop function if exists dblayer_suppress_claim()');
+        $connection->disconnect();
+    }
+});

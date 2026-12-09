@@ -219,8 +219,8 @@ final class Executor
             throw QueryException::unsupportedCapability('insertIfAbsent', $this->connection->getDriverName());
         }
 
-        // Native conflict target inference validates the unique key. No pre-read,
-        // broad INSERT IGNORE, replacement, or update of the existing row.
+        // Native conflict target inference validates the unique key. No row
+        // existence pre-read, broad INSERT IGNORE, replacement or no-op update.
         $compiled = $this->connection->getCompiler()->compile(
             $query->toInsertPayload([$values], mode: 'claim', uniqueBy: $target),
         );
@@ -228,7 +228,7 @@ final class Executor
             throw QueryException::invalidParameter('insertIfAbsent', 'Pretend mode cannot establish an atomic claim outcome.');
         }
 
-        if ($compiled->claimTable === null) {
+        if ($compiled->claimTable === null || $compiled->claimPhysicalTable === null) {
             throw QueryException::invalidParameter('insertIfAbsent', 'Compiler did not preserve claim metadata.');
         }
 

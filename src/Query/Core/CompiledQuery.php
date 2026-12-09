@@ -21,5 +21,6 @@ final readonly class CompiledQuery
         public SqlOrigin $origin = SqlOrigin::BUILDER,
         public bool $containsRawFragments = false,
         public ?string $claimTable = null,
+        public ?string $claimPhysicalTable = null,
     ) {}
 }

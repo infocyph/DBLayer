@@ -397,8 +397,10 @@ it('rejects simulated atomic claim outcomes', function (): void {
 });
 
 it('keeps sensitive native diagnostics out of atomic claim exceptions', function (): void {
-    $connection = dblayerBatchBPopulatedConnection();
-    $connection->statement("create trigger deny_claim before insert on items begin select raise(abort, 'private-claim-diagnostic'); end");
+    $connection = dblayerBatchBConnection();
+    $connection->statement('create table items (id integer primary key, value text constraint "private-claim-diagnostic" check (value <> \'three\'))');
+    $connection->table('items')->insert(['id' => 1, 'value' => 'one']);
+    $connection->table('items')->insert(['id' => 2, 'value' => 'two']);
 
     try {
         $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']);
@@ -494,4 +496,18 @@ it('invalidates the compiled atomic claim table without a separate builder cache
     ));
     expect($connection->runCompiled($compiled)->rowCount)->toBe(1)
         ->and($read->get())->toHaveCount(3);
+});
+
+it('rejects SQLite suppressing and rewriting triggers before claim execution', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $connection->statement('create trigger suppress_claim before insert on items begin select raise(ignore); end');
+    expect(fn(): bool => $connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'eligible ordinary table');
+    $connection->statement('drop trigger suppress_claim');
+    $connection->statement('create temp trigger rewrite_claim after insert on main.items begin update items set id = id + 10 where id = new.id; end');
+    expect(fn(): bool => $connection->table('main.items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'eligible ordinary table');
+    expect($connection->table('items')->count())->toBe(2);
+    $connection->statement('drop trigger rewrite_claim');
+    expect($connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))->toBeTrue();
 });

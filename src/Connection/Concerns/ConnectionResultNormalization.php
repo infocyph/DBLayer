@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Connection\Concerns;
 
+use Infocyph\DBLayer\Driver\Support\DriverProfile;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
 use Infocyph\DBLayer\Query\Core\DriverResult;
@@ -216,7 +217,7 @@ trait ConnectionResultNormalization
      */
     private function runAtomicClaim(CompiledQuery $query, string $claimTable): DriverResult
     {
-        if ($query->type !== QueryType::INSERT || $this->pretending) {
+        if ($query->type !== QueryType::INSERT || $query->claimPhysicalTable === null || $this->pretending) {
             throw ConnectionException::invalidConfiguration('Atomic claims require a real INSERT execution.');
         }
 
@@ -229,9 +230,13 @@ trait ConnectionResultNormalization
             $sql,
             $query->bindings,
             true,
-            fn(PDO $pdo): int => $this->nativeClaimAffectedRows(
-                $this->runStatement($pdo, $sql, $query->bindings, true, $query->sql),
-            ),
+            function (PDO $pdo) use ($query, $sql): int {
+                if (!DriverProfile::isNativeClaimTableEligible($pdo, $this->getDriverName(), $query->claimPhysicalTable ?? '')) {
+                    throw ConnectionException::invalidConfiguration('Atomic claim requires an eligible ordinary table without user triggers or rewrite rules.');
+                }
+
+                return $this->nativeClaimAffectedRows($this->runStatement($pdo, $sql, $query->bindings, true, $query->sql));
+            },
             atomicClaim: true,
             claimCacheTags: $this->hasQueryCache() ? [$this->cacheTableTag($claimTable)] : [],
         );

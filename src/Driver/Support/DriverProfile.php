@@ -6,6 +6,8 @@ namespace Infocyph\DBLayer\Driver\Support;
 
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\DBException;
+use Infocyph\DBLayer\Query\Core\QueryPayload;
+use PDO;
 use PDOException;
 use Throwable;
 
@@ -75,6 +77,42 @@ final class DriverProfile
     public static function createSavepointSql(string $driver, string $savepoint): string
     {
         return strtolower($driver) === 'mssql' ? 'SAVE TRANSACTION ' . $savepoint : 'SAVEPOINT ' . $savepoint;
+    }
+
+    /**
+     * Inspect the actual write-handle catalog. Schema migrations must be quiescent
+     * during claims; these checks are not a concurrent-DDL synchronization protocol.
+     * @throws \LogicException
+     */
+    public static function isNativeClaimTableEligible(PDO $pdo, string $driver, string $physicalTable): bool
+    {
+        $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
+        if (count($parts) > 2) {
+            return false;
+        }
+
+        [$sql, $bindings] = match ($driver) {
+            'pgsql' => [
+                "SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = pg_catalog.to_regclass(?) AND c.relkind = 'r' AND NOT c.relhasrules AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND NOT t.tgisinternal)",
+                [implode('.', array_map(static fn(string $part): string => '"' . $part . '"', $parts))],
+            ],
+            'sqlite' => self::sqliteClaimEligibilityQuery($parts),
+            default => ['', []],
+        };
+        if ($sql === '') {
+            return false;
+        }
+
+        $statement = $pdo->prepare($sql);
+        if ($statement === false) {
+            return false;
+        }
+
+        try {
+            return $statement->execute($bindings) && in_array($statement->fetchColumn(), [1, '1'], true);
+        } finally {
+            $statement->closeCursor();
+        }
     }
 
     /**
@@ -195,5 +233,27 @@ final class DriverProfile
     private static function nullableString(mixed $value): ?string
     {
         return is_scalar($value) ? (string) $value : null;
+    }
+
+    /**
+     * @param non-empty-list<string> $parts
+     * @return array{string,list<string|null>}
+     */
+    private static function sqliteClaimEligibilityQuery(array $parts): array
+    {
+        $table = $parts[count($parts) - 1];
+        $schema = count($parts) === 2 ? $parts[0] : null;
+
+        // TEMP objects shadow unqualified main objects. Attached schemas are
+        // deliberately outside this initial eligibility contract.
+        return [
+            "SELECT 1 FROM pragma_table_list AS t
+            WHERE t.name = ? COLLATE NOCASE AND t.type = 'table'
+            AND t.schema = COALESCE(?, (SELECT p.schema FROM pragma_table_list AS p WHERE p.name = ? COLLATE NOCASE ORDER BY CASE p.schema WHEN 'temp' THEN 0 WHEN 'main' THEN 1 ELSE 2 END LIMIT 1)) COLLATE NOCASE
+            AND t.schema IN ('main', 'temp')
+            AND NOT EXISTS (SELECT 1 FROM temp.sqlite_master WHERE type = 'trigger' AND tbl_name = ? COLLATE NOCASE)
+            AND (t.schema = 'temp' OR NOT EXISTS (SELECT 1 FROM main.sqlite_master WHERE type = 'trigger' AND tbl_name = ? COLLATE NOCASE))",
+            [$table, $schema, $table, $table, $table],
+        ];
     }
 }

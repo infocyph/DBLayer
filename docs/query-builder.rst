@@ -111,8 +111,13 @@ transaction retains ownership of commit and rollback.
    key, no insert-suppressing or key-rewriting trigger/rule, and native
    constraint/null semantics appropriate to the application. Zero affected rows
    cannot distinguish an expected conflict from an insert-suppressing trigger.
-   Runtime schema eligibility enforcement and full cross-driver acceptance are
-   unfinished. Do not migrate production callers to this candidate yet.
+   The candidate checks the native table catalog before executing a claim,
+   rejecting user triggers, rewrite rules and non-ordinary tables. SQLite
+   requires 3.37 or later for its table catalog and supports main/TEMP tables;
+   attached schemas are not eligible. Schema migrations and session schema
+   changes must be quiescent during claims; the catalog preflight is not a
+   concurrent-DDL synchronization protocol. Full cross-driver acceptance is
+   unfinished.
    MySQL, MariaDB and SQL Server claims currently fail explicitly.
 
 ``truncate()`` has one conservative cross-driver contract: remove every row,

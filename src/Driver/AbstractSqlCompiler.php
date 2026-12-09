@@ -391,13 +391,16 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             QueryType::DELETE => [$this->compileDelete($payload), $payload->bindings], QueryType::TRUNCATE => [$this->compileTruncate($payload), []],
         };
 
+        $claimTable = $payload->type === QueryType::INSERT && $payload->insertMode === 'claim' ? $this->requireTable($payload) : null;
+
         return new CompiledQuery(
             $sql,
             $bindings,
             $payload->type,
             SqlOrigin::BUILDER,
             $payload->containsRawFragments,
-            claimTable: $payload->type === QueryType::INSERT && $payload->insertMode === 'claim' ? $payload->table : null,
+            claimTable: $claimTable,
+            claimPhysicalTable: $claimTable !== null ? TablePrefixMapper::physicalTable($claimTable, $this->tablePrefix) : null,
         );
     }
 
