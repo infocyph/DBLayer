@@ -308,3 +308,8 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B05b.1 — static targeted conflict capability and immutable metadata reuse
 
 - Distinguish targeted INSERT conflict syntax from broad INSERT IGNORE/UPSERT using additive driver capability (default false for custom implementations). Built-in PostgreSQL/SQLite opt in; other engines remain false. Executor dispatches through capability rather than driver-name list. Immutable declared capability instances are reused per built-in driver (registry already caches driver objects); existing with-methods preserve the new flag. No server query, runtime capability discovery or global mutable session cache added. This flag describes compiler support only, not proof of trigger-safe exact outcome or server-version compatibility. Real version/operation-aware RETURNING acceptance remains B05b. Hosted verification pending.
+
+### B04c / B03b.2 — snapshot native claim outcomes before observers
+
+- Route atomic compiled INSERT through existing execution lifecycle with an integer outcome captured directly from its native statement before query recorder/executed observers, and no retry. Existing native error wrapping, budget/security, write routing and transaction/cache guard remain shared. Legacy typed execution no longer carries the claim flag through unrelated calls.
+- SQLite count_changes result sets are consumed using fixed numeric fetch mode and strict single-row count shape; no extra SQL, and telemetry receives normalized affected count. Unexpected result sets fail explicitly. Add SQLite count_changes test with nondefault fetch mode. This does not resolve deliberate trigger suppression or observer exceptions after a committed mutation; hosted verification pending.

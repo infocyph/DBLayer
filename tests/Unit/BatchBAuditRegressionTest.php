@@ -430,3 +430,15 @@ it('overrides unrelated SQLite schema conflict policies only for atomic claims',
     expect(fn(): bool => $query->insertIfAbsent(['id' => 2, 'external_id' => 12, 'value' => null], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
     expect($query->count())->toBe(1)->and($query->value('value'))->toBe('original');
 });
+
+it('normalizes SQLite count_changes claim outcomes independently of fetch mode', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $connection->getPdo()->exec('pragma count_changes = on');
+    $connection->setFetchMode(PDO::FETCH_COLUMN);
+
+    expect($connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'three'], ['id']))->toBeTrue()
+        ->and($connection->table('items')->insertIfAbsent(['id' => 3, 'value' => 'changed'], ['id']))->toBeFalse();
+    $connection->setFetchMode(PDO::FETCH_ASSOC);
+    expect($connection->table('items')->count())->toBe(3)
+        ->and($connection->table('items')->where('id', '=', 3)->value('value'))->toBe('three');
+});

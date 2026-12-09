@@ -36,8 +36,8 @@ trait ConnectionResultNormalization
         }
 
         $type = $query->type;
-        if ($atomicClaim && $type !== QueryType::INSERT) {
-            throw ConnectionException::invalidConfiguration('Atomic claim execution requires an INSERT query.');
+        if ($atomicClaim) {
+            return $this->runAtomicClaim($query);
         }
 
         if ($type === QueryType::SELECT) {
@@ -57,7 +57,6 @@ trait ConnectionResultNormalization
                 $query->bindings,
                 QueryType::INSERT,
                 $query->origin,
-                $atomicClaim,
             );
             $rowCount = $statement->rowCount();
             $rows = null;
@@ -158,6 +157,29 @@ trait ConnectionResultNormalization
         return array_map(fn(mixed $row): mixed => $this->normalizeSqlServerRow($row, $columns), $rows);
     }
 
+    /**
+     * Consume the native claim outcome before observers can reuse the statement.
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
+     */
+    private function nativeClaimAffectedRows(PDOStatement $statement): int
+    {
+        if ($statement->columnCount() === 0) {
+            return $statement->rowCount();
+        }
+
+        // SQLite count_changes returns a single inserted-row count result set.
+        if ($this->getDriverName() !== 'sqlite') {
+            throw ConnectionException::invalidConfiguration('Unexpected atomic claim result set.');
+        }
+
+        return match ($statement->fetchAll(PDO::FETCH_NUM)) {
+            [[0]], [['0']] => 0,
+            [[1]], [['1']] => 1,
+            default => throw ConnectionException::invalidConfiguration('Unexpected SQLite atomic claim count.'),
+        };
+    }
+
     private function normalizeSqlServerBigInt(mixed $value): mixed
     {
         if (!is_string($value) || preg_match('/\A-?(?:0|[1-9][0-9]*)\z/', $value) !== 1) {
@@ -186,6 +208,30 @@ trait ConnectionResultNormalization
         }
 
         return $row;
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
+     */
+    private function runAtomicClaim(CompiledQuery $query): DriverResult
+    {
+        if ($query->type !== QueryType::INSERT || $this->pretending) {
+            throw ConnectionException::invalidConfiguration('Atomic claims require a real INSERT execution.');
+        }
+
+        $sql = $this->prepareSqlForExecution($query->sql, $query->bindings, $query->origin);
+        $affected = $this->executeWithRetry(
+            $sql,
+            $query->bindings,
+            true,
+            fn(PDO $pdo): int => $this->nativeClaimAffectedRows(
+                $this->runStatement($pdo, $sql, $query->bindings, true, $query->sql),
+            ),
+            atomicClaim: true,
+        );
+
+        return new DriverResult(null, $affected);
     }
 
     /** @return array<int,string> */

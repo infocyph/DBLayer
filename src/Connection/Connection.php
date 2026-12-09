@@ -1550,9 +1550,8 @@ final class Connection
         array $bindings,
         QueryType $type,
         SqlOrigin $origin = SqlOrigin::RAW,
-        bool $atomicClaim = false,
     ): PDOStatement {
-        return $this->executeTypedStatement($sql, $bindings, $type !== QueryType::SELECT, $origin, $atomicClaim);
+        return $this->executeTypedStatement($sql, $bindings, $type !== QueryType::SELECT, $origin);
     }
 
     /**
@@ -1568,11 +1567,10 @@ final class Connection
         array $bindings,
         bool $isWrite,
         SqlOrigin $origin = SqlOrigin::RAW,
-        bool $atomicClaim = false,
     ): PDOStatement {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin, $atomicClaim));
+            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin));
         }
 
         $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
@@ -1587,7 +1585,6 @@ final class Connection
             $bindings,
             $isWrite,
             fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite, $sql),
-            $atomicClaim,
         );
     }
 
