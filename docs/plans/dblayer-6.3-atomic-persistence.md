@@ -340,3 +340,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B01h — clean hosted analysis checkpoint
 
 - `357bd4d` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48288901697): all three analysis lanes passed (PHPStan, Psalm, Composer audit); all six QA lanes failed solely on AbstractSqlCompiler class attribute separation (extra blank line). Skip directive scanner, Pest, PHPCS, Rector and remaining QA checks passed. Docs, downstream and native transport passed. Remove the extra blank line. No detector configuration or suppression change. Exact-head verification pending.
+
+### B06a — independent native handles and bounded claim contention
+
+- Add real PostgreSQL and file-backed SQLite tests using separate connections and native lock timeout. An uncommitted winning row forces a same-key contender to throw (not false); after commit the contender gets false, after rollback the contender gets true. Verify owner transaction remains active, contender has no managed transaction and persisted row values reflect the correct owner. No sleeps, no automatic retry, no skips. This establishes bounded two-handle contention, not concurrent-process winner election. Hosted verification pending.

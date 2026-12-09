@@ -211,3 +211,50 @@ it('allows concurrent SQLite readers with the default deferred transaction mode'
         }
     }
 });
+
+it('does not misclassify atomic write contention and permits claims after commit or rollback', function (string $driver): void {
+    $file = null;
+    $config = dblayerRequireDriver($driver);
+    if ($driver === 'sqlite') {
+        $file = tempnam(sys_get_temp_dir(), 'dblayer-claim-lock-');
+        Assert::assertIsString($file);
+        $config = ['driver' => 'sqlite', 'database' => $file, 'options' => [PDO::ATTR_TIMEOUT => 1]];
+    }
+    DB::addConnection($config, 'claim_owner');
+    DB::addConnection($config, 'claim_contender');
+    $owner = DB::connection('claim_owner');
+    $contender = DB::connection('claim_contender');
+    $table = dblayerTable('claim_contention');
+    $owner->statement(sprintf('create table %s (id integer primary key, value integer not null)', $table));
+
+    try {
+        if ($driver === 'pgsql') {
+            $contender->statement("set lock_timeout = '250ms'");
+        }
+        foreach ([true, false] as $commit) {
+            $id = $commit ? 1 : 2;
+            $owner->beginTransaction();
+            expect($owner->table($table)->insertIfAbsent(['id' => $id, 'value' => 10], ['id']))->toBeTrue();
+            expect(fn(): bool => $contender->table($table)->insertIfAbsent(['id' => $id, 'value' => 20], ['id']))
+                ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+            expect($owner->transactionLevel())->toBe(1)->and($contender->transactionLevel())->toBe(0);
+            if ($commit) {
+                $owner->commit();
+            } else {
+                $owner->rollbackTransaction();
+            }
+            expect($contender->table($table)->insertIfAbsent(['id' => $id, 'value' => 20], ['id']))->toBe(!$commit);
+        }
+        expect($contender->table($table)->orderBy('id')->pluck('value'))->toBe([10, 20]);
+    } finally {
+        if ($owner->transactionLevel() > 0) {
+            $owner->rollbackTransaction();
+        }
+        $owner->statement(sprintf('drop table if exists %s', $table));
+        $owner->disconnect();
+        $contender->disconnect();
+        if ($file !== null && is_file($file)) {
+            unlink($file);
+        }
+    }
+})->with(['pgsql', 'sqlite']);
