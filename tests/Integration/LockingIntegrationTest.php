@@ -229,7 +229,13 @@ it('does not misclassify atomic write contention and permits claims after commit
     $owner->statement(sprintf('create table %s (id integer primary key, value integer not null)', $table));
 
     try {
-        if ($driver === 'pgsql') {
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            $owner->statement("set session sql_mode = 'STRICT_TRANS_TABLES'");
+            $contender->statement("set session sql_mode = 'STRICT_TRANS_TABLES'");
+            $contender->statement('set innodb_lock_wait_timeout = 1');
+        } elseif ($driver === 'mssql') {
+            $contender->unprepared('set lock_timeout 250');
+        } elseif ($driver === 'pgsql') {
             $contender->statement("set lock_timeout = '250ms'");
         }
         foreach ([true, false] as $commit) {
@@ -258,7 +264,7 @@ it('does not misclassify atomic write contention and permits claims after commit
             unlink($file);
         }
     }
-})->with(['pgsql', 'sqlite']);
+})->with('dblayer_drivers');
 
 /**
  * @param array<string,mixed> $config
@@ -271,7 +277,12 @@ function dblayerRunAtomicClaimWorker(array $config, string $table, string $direc
     try {
         $connection = new Connection(ConnectionConfig::fromArray($config), 'claim-process');
         $connection->getPdo();
-        if ($connection->getDriverName() === 'pgsql') {
+        if (in_array($connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+            $connection->statement("set session sql_mode = 'STRICT_TRANS_TABLES'");
+            $connection->statement('set innodb_lock_wait_timeout = 10');
+        } elseif ($connection->getDriverName() === 'mssql') {
+            $connection->unprepared('set lock_timeout 10000');
+        } elseif ($connection->getDriverName() === 'pgsql') {
             $connection->statement("set statement_timeout = '10s'");
         }
         $barrier->awaitRelease($worker);
@@ -334,4 +345,4 @@ it('elects exactly one atomic claim winner across initialized independent proces
         $connection->disconnect();
         dblayerRemoveTestPath($directory);
     }
-})->with(['pgsql', 'sqlite']);
+})->with('dblayer_drivers');

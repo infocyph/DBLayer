@@ -449,3 +449,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B01n — native five-engine hosted QA follow-up
 
 - `005c71b` [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/48300528095): all three analysis lanes passed, six QA failures from Pint blank-line policy and Rector ForeachToArrayAnyRector, not Pest. PHP 8.6 stable Pest and all other QA tools passed. Docs/native transport/installed smoke passed. Correct both reported findings with no gate changes. Exact-head confirmation pending.
+
+### B06d — all-five-engine independent claims and savepoint qualification
+
+- Expand existing real independent-handle contention, barrier-synchronized three-process winner election and composite nested-savepoint claim tests from PostgreSQL/SQLite to all five built-in engines. Configure strict mode on MySQL-family handles and bounded native lock/statement timeouts on competing handles. Preserve exact one winner, no false result on lock timeout, rollback/commit distinction, no mutation of winner row and parent savepoint ownership. Reuse existing test harness; no skip, new dependency or test-only retry. Hosted verification pending.

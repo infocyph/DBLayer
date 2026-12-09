@@ -267,6 +267,10 @@ it('preserves nested savepoint ownership and composite atomic claim outcomes', f
     $connection->statement('create table dblayer_atomic_nested_claims (tenant_id integer not null, claim_id integer not null, value integer not null, primary key (tenant_id, claim_id))');
 
     try {
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            $connection->statement("set session sql_mode = 'STRICT_TRANS_TABLES'");
+        }
+
         $connection->transaction(static function (Connection $database) use ($table): void {
             $target = ['tenant_id', 'claim_id'];
             expect($database->table($table)->insertIfAbsent(['tenant_id' => 1, 'claim_id' => 1, 'value' => 10], $target))->toBeTrue();
@@ -296,7 +300,7 @@ it('preserves nested savepoint ownership and composite atomic claim outcomes', f
         $connection->statement('drop table if exists dblayer_atomic_nested_claims');
         $connection->disconnect();
     }
-})->with(['pgsql', 'sqlite']);
+})->with('dblayer_drivers');
 
 it('proves MySQL-family duplicate metadata does not identify the requested key', function (string $driver): void {
     $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'atomic-duplicate-metadata');
