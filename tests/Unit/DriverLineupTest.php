@@ -126,3 +126,16 @@ it('declares targeted conflict syntax separately from broad ignore and caches im
 })->with([
     ['pgsql', true], ['sqlite', true], ['mysql', false], ['mariadb', false], ['mssql', false],
 ]);
+
+it('compiles SQL Server claim candidates as locked conditional inserts without duplicate updates', function (): void {
+    $payload = new QueryPayload(QueryType::INSERT, 'dbo.users', [], [], [], [], [], [], null, null, [], null, null, [], [['tenant_id' => 1, 'id' => 2, 'email' => 'a@example.test']], [], insertMode: 'claim', uniqueBy: ['tenant_id', 'id']);
+    $compiled = (new SQLServerCompiler())->compile($payload);
+
+    expect($compiled->sql)->toStartWith('INSERT INTO [dbo].[users] ([tenant_id], [id], [email]) OUTPUT INSERTED.[tenant_id] SELECT source.[tenant_id], source.[id], source.[email]')
+        ->toContain('FROM (VALUES (?, ?, ?)) AS source ([tenant_id], [id], [email])')
+        ->toContain('AS target WITH (UPDLOCK, HOLDLOCK)')
+        ->toContain('target.[id] IS NULL AND source.[id] IS NULL')
+        ->not->toContain('MERGE')
+        ->and($compiled->bindings)->toBe([1, 2, 'a@example.test'])
+        ->and((new SQLServerDriver())->getCapabilities()->supportsTargetedInsertConflict)->toBeFalse();
+});

@@ -344,3 +344,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B06a — independent native handles and bounded claim contention
 
 - Add real PostgreSQL and file-backed SQLite tests using separate connections and native lock timeout. An uncommitted winning row forces a same-key contender to throw (not false); after commit the contender gets false, after rollback the contender gets true. Verify owner transaction remains active, contender has no managed transaction and persisted row values reflect the correct owner. No sleeps, no automatic retry, no skips. This establishes bounded two-handle contention, not concurrent-process winner election. Hosted verification pending.
+
+### B03d.2 — compile SQL Server conditional claim candidate
+
+- Following the passing B03d.1 native probe, add conditional INSERT SELECT from the canonical one-row VALUES payload, OUTPUT inserted key, and UPDLOCK/HOLDLOCK target predicate. Reuse parsed INSERT shape with existing MERGE compiler; each input binds once, composite key and nullable equality expressed explicitly. Add compiler regression for SQL, bindings and disabled capability. This is deliberately not enabled at runtime: actual unique index identity, conversion/collation parity, filtered/disabled/IGNORE_DUP_KEY indexes, trigger effects, native output consumption, XACT_ABORT and concurrent acceptance remain prerequisites. No change to legacy MERGE semantics. Hosted verification pending.
