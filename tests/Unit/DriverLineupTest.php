@@ -116,3 +116,13 @@ it('preserves validated qualified schema identifiers and rejects malformed segme
         expect(fn() => (new SchemaGrammar('mssql'))->compileDrop($identifier))->toThrow(\Infocyph\DBLayer\Exceptions\SchemaException::class);
     }
 });
+
+it('declares targeted conflict syntax separately from broad ignore and caches immutable driver metadata', function (string $name, bool $targeted): void {
+    $driver = DriverRegistry::resolve($name);
+    $caps = $driver->getCapabilities();
+    expect($caps->supportsTargetedInsertConflict)->toBe($targeted)
+        ->and($driver->getCapabilities())->toBe($caps)
+        ->and($caps->withReturning()->withUpsert()->withInsertIgnore()->withSavepoints()->withSchemas()->withJson()->withWindowFunctions()->supportsTargetedInsertConflict)->toBe($targeted);
+})->with([
+    ['pgsql', true], ['sqlite', true], ['mysql', false], ['mariadb', false], ['mssql', false],
+]);

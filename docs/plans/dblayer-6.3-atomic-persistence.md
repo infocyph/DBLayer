@@ -304,3 +304,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B03b.1 — strict SQLite schema-level conflict policy
 
 - Give atomic claims their own internal insert payload mode and compiler hook rather than overloading legacy UPSERT. PostgreSQL reuses targeted DO NOTHING; SQLite emits INSERT OR ABORT with targeted ON CONFLICT DO NOTHING, so unrelated schema-level IGNORE/REPLACE policies do not silently coerce or suppress ordinary constraint errors. Other compilers fail closed. Legacy INSERT/UPSERT/IGNORE compilation unchanged. Add SQLite schema policy regression. Trigger suppression and count_changes still unresolved; hosted verification pending.
+
+### B05b.1 — static targeted conflict capability and immutable metadata reuse
+
+- Distinguish targeted INSERT conflict syntax from broad INSERT IGNORE/UPSERT using additive driver capability (default false for custom implementations). Built-in PostgreSQL/SQLite opt in; other engines remain false. Executor dispatches through capability rather than driver-name list. Immutable declared capability instances are reused per built-in driver (registry already caches driver objects); existing with-methods preserve the new flag. No server query, runtime capability discovery or global mutable session cache added. This flag describes compiler support only, not proof of trigger-safe exact outcome or server-version compatibility. Real version/operation-aware RETURNING acceptance remains B05b. Hosted verification pending.

@@ -29,7 +29,8 @@ abstract class AbstractPdoDriver implements DriverInterface
      *   supportsSavepoints:bool,
      *   supportsSchemas:bool,
      *   supportsJson:bool,
-     *   supportsWindowFunctions:bool
+     *   supportsWindowFunctions:bool,
+     *   supportsTargetedInsertConflict?:bool
      * }
      */
     protected const array CAPABILITIES = [
@@ -60,6 +61,7 @@ abstract class AbstractPdoDriver implements DriverInterface
         'supportsSchemas' => true,
         'supportsJson' => true,
         'supportsWindowFunctions' => true,
+        'supportsTargetedInsertConflict' => true,
     ];
 
     protected const array CAPABILITIES_SQLITE = [
@@ -70,6 +72,7 @@ abstract class AbstractPdoDriver implements DriverInterface
         'supportsSchemas' => false,
         'supportsJson' => true,
         'supportsWindowFunctions' => true,
+        'supportsTargetedInsertConflict' => true,
     ];
 
     /**
@@ -100,6 +103,8 @@ abstract class AbstractPdoDriver implements DriverInterface
     protected const array NETWORK_REQUIRED_ANY = [];
 
     protected const ?string TLS_REQUIREMENT_MESSAGE = null;
+
+    private ?Capabilities $declaredCapabilities = null;
 
     /**
      * Build the PDO DSN string for the driver.
@@ -181,7 +186,7 @@ abstract class AbstractPdoDriver implements DriverInterface
     {
         $capabilities = static::CAPABILITIES;
 
-        return new Capabilities(
+        return $this->declaredCapabilities ??= new Capabilities(
             supportsReturning: $capabilities['supportsReturning'],
             supportsInsertIgnore: $capabilities['supportsInsertIgnore'],
             supportsUpsert: $capabilities['supportsUpsert'],
@@ -189,6 +194,7 @@ abstract class AbstractPdoDriver implements DriverInterface
             supportsSchemas: $capabilities['supportsSchemas'],
             supportsJson: $capabilities['supportsJson'],
             supportsWindowFunctions: $capabilities['supportsWindowFunctions'],
+            supportsTargetedInsertConflict: $capabilities['supportsTargetedInsertConflict'] ?? false,
         );
     }
 

@@ -19,6 +19,7 @@ final readonly class Capabilities
         public bool $supportsSchemas = false,
         public bool $supportsJson = false,
         public bool $supportsWindowFunctions = false,
+        public bool $supportsTargetedInsertConflict = false,
     ) {}
 
     public function withInsertIgnore(bool $enabled = true): self
@@ -31,6 +32,7 @@ final readonly class Capabilities
             supportsSchemas: $this->supportsSchemas,
             supportsJson: $this->supportsJson,
             supportsWindowFunctions: $this->supportsWindowFunctions,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
         );
     }
 
@@ -44,6 +46,7 @@ final readonly class Capabilities
             supportsSchemas: $this->supportsSchemas,
             supportsJson: $enabled,
             supportsWindowFunctions: $this->supportsWindowFunctions,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
         );
     }
 
@@ -57,6 +60,7 @@ final readonly class Capabilities
             supportsSchemas: $this->supportsSchemas,
             supportsJson: $this->supportsJson,
             supportsWindowFunctions: $this->supportsWindowFunctions,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
         );
     }
 
@@ -70,6 +74,7 @@ final readonly class Capabilities
             supportsSchemas: $this->supportsSchemas,
             supportsJson: $this->supportsJson,
             supportsWindowFunctions: $this->supportsWindowFunctions,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
         );
     }
 
@@ -83,6 +88,7 @@ final readonly class Capabilities
             supportsSchemas: $enabled,
             supportsJson: $this->supportsJson,
             supportsWindowFunctions: $this->supportsWindowFunctions,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
         );
     }
 
@@ -96,6 +102,7 @@ final readonly class Capabilities
             supportsSchemas: $this->supportsSchemas,
             supportsJson: $this->supportsJson,
             supportsWindowFunctions: $this->supportsWindowFunctions,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
         );
     }
 
@@ -109,6 +116,7 @@ final readonly class Capabilities
             supportsSchemas: $this->supportsSchemas,
             supportsJson: $this->supportsJson,
             supportsWindowFunctions: $enabled,
+            supportsTargetedInsertConflict: $this->supportsTargetedInsertConflict,
         );
     }
 }

@@ -215,9 +215,8 @@ final class Executor
     public function insertIfAbsent(QueryBuilder $query, array $values, array $uniqueBy): bool
     {
         $target = $this->validateClaimTarget($values, $uniqueBy);
-        $driver = $this->connection->getDriverName();
-        if (!in_array($driver, ['pgsql', 'sqlite'], true)) {
-            throw QueryException::unsupportedCapability('insertIfAbsent', $driver);
+        if (!$this->connection->getCapabilities()->supportsTargetedInsertConflict) {
+            throw QueryException::unsupportedCapability('insertIfAbsent', $this->connection->getDriverName());
         }
 
         // Native conflict target inference validates the unique key. No pre-read,
