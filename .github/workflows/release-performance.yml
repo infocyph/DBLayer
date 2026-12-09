@@ -111,6 +111,19 @@ jobs:
             php -r 'require $argv[1]; echo json_encode(["heap_bytes" => memory_get_usage(true), "peak_rss_kib" => getrusage()["ru_maxrss"], "included_files" => count(get_included_files())], JSON_THROW_ON_ERROR), PHP_EOL;' "$target/vendor/autoload.php" | tee "release-evidence/${target}-autoload-production.json"
           done
 
+      - name: Measure candidate native atomic claim workload
+        run: |
+          php -d auto_prepend_file=candidate/vendor/autoload.php candidate/.automation/scripts/ci/release-host-workload.php \
+            --project=candidate \
+            --output=release-evidence/candidate-claims.json \
+            --duration=4 \
+            --warmup=1 \
+            --trials=3 \
+            --concurrency=1,2,4 \
+            --revision="$(git -C candidate rev-parse HEAD)" \
+            --claim
+          jq -e '.workload == "dblayer-release-claims-v1" and (.runs | length == 9) and all(.runs[]; .errors == 0 and .worker_process_failures == 0 and .successful_requests > 0)' release-evidence/candidate-claims.json
+
       - name: Measure alternating matched host workload
         run: |
           baseline_sha="$(git -C baseline rev-parse HEAD)"

@@ -31,6 +31,7 @@ final class ReleaseHostWorkload
         private readonly float $warmupSeconds,
         private readonly int $pair,
         array $concurrencies,
+        private readonly bool $claimWorkload = false,
     ) {
         if (!is_finite($durationSeconds) || $durationSeconds < 1.0
             || !is_finite($warmupSeconds) || $warmupSeconds < 0.0) {
@@ -72,7 +73,7 @@ final class ReleaseHostWorkload
 
         $payload = [
             'schema_version' => 2,
-            'workload' => 'dblayer-release-host-v2',
+            'workload' => $this->claimWorkload ? 'dblayer-release-claims-v1' : 'dblayer-release-host-v2',
             'environment' => $this->environment(),
             'project' => basename($this->project),
             'revision' => $this->revision,
@@ -149,6 +150,28 @@ final class ReleaseHostWorkload
     }
 
     /**
+     * Measure a successful claim and a shared hot-key duplicate, followed by
+     * removal of the worker-owned key so each transaction is repeatable.
+     * @throws \Throwable
+     */
+    private function executeClaimRequest(Connection $connection, int $worker): void
+    {
+        $connection->transaction(static function (Connection $database) use ($worker): void {
+            $id = 2_001 + $worker;
+            $table = $database->table('release_perf_items');
+            if (!$table->insertIfAbsent(['id' => $id, 'tenant_id' => 1, 'score' => 10, 'payload' => 'claim'], ['id'])) {
+                throw new RuntimeException('Unexpected duplicate for a worker-owned claim key.');
+            }
+            if ($table->insertIfAbsent(['id' => 1, 'tenant_id' => 1, 'score' => 0, 'payload' => 'duplicate'], ['id'])) {
+                throw new RuntimeException('Unexpected insertion for the shared seeded claim key.');
+            }
+            if ($database->table('release_perf_items')->where('id', '=', $id)->delete() !== 1) {
+                throw new RuntimeException('Unable to remove worker-owned claim key.');
+            }
+        });
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws RuntimeException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
@@ -162,6 +185,12 @@ final class ReleaseHostWorkload
         ReleaseRepositoryWorkload $repository,
     ): void
     {
+        if ($this->claimWorkload) {
+            $this->executeClaimRequest($connection, $worker);
+
+            return;
+        }
+
         $id = (($sequence * 17 + $worker * 29) % 2_000) + 1;
         $row = $connection->table('release_perf_items')->where('id', '=', $id)->first();
         if (($row['id'] ?? null) !== $id) {
@@ -616,7 +645,7 @@ function releaseHostEnv(string $key, string $default): string
     return $value === false || $value === '' ? $default : $value;
 }
 
-$options = getopt('', ['project:', 'output:', 'duration::', 'trials::', 'concurrency::', 'revision::', 'warmup::', 'pair::']);
+$options = getopt('', ['project:', 'output:', 'duration::', 'trials::', 'concurrency::', 'revision::', 'warmup::', 'pair::', 'claim']);
 if ($options === false) {
     throw new InvalidArgumentException('Unable to parse command-line options.');
 }
@@ -636,4 +665,5 @@ $concurrency = explode(',', releaseHostRequiredOption($options + ['concurrency' 
     max(0.0, (float) releaseHostNumericOption($options, 'warmup', 1.0)),
     max(0, (int) releaseHostNumericOption($options, 'pair', 0)),
     $concurrency,
+    array_key_exists('claim', $options),
 ))->run();
