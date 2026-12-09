@@ -453,3 +453,7 @@ Handoff inventory is partially satisfied; exact native eligibility, Foundation b
 ### B06d — all-five-engine independent claims and savepoint qualification
 
 - Expand existing real independent-handle contention, barrier-synchronized three-process winner election and composite nested-savepoint claim tests from PostgreSQL/SQLite to all five built-in engines. Configure strict mode on MySQL-family handles and bounded native lock/statement timeouts on competing handles. Preserve exact one winner, no false result on lock timeout, rollback/commit distinction, no mutation of winner row and parent savepoint ownership. Reuse existing test harness; no skip, new dependency or test-only retry. Hosted verification pending.
+
+### B07i.4 — rate-limit identity isolation and monotonic expiration
+
+- SEC-01/02/03, MEM-02: focused security/runtime sweep identified RateLimiter::reset matching all descendant colon-delimited keys rather than only the requested logical identity, unintentionally clearing unrelated active limits. Require the final TTL separator at the exact identity boundary, retaining all windows for other keys. Use process-monotonic elapsed seconds for local fixed windows to avoid wall-clock jumps changing expiration; no clock abstraction or dependency for this internal elapsed-time computation. Update deterministic expired-bucket fixture and add nested-key isolation/continued rejection regression. Existing per-worker scope, capacity and check semantics unchanged. Hosted verification pending; full SEC/MEM register remains open.

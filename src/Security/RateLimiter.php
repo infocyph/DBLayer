@@ -56,7 +56,7 @@ final class RateLimiter
             return;
         }
 
-        $now = microtime(true);
+        $now = hrtime(true) / 1_000_000_000;
         $storageKey = $this->storageKey($key, $ttlSeconds);
 
         if (isset($this->expiresAt[$storageKey]) && $this->expiresAt[$storageKey] <= $now) {
@@ -106,7 +106,7 @@ final class RateLimiter
         $storageKey = $this->storageKey($key, $ttlSeconds);
         $expiresAt = $this->expiresAt[$storageKey] ?? null;
 
-        if ($expiresAt === null || $expiresAt <= microtime(true)) {
+        if ($expiresAt === null || $expiresAt <= hrtime(true) / 1_000_000_000) {
             unset($this->storage[$storageKey], $this->expiresAt[$storageKey]);
 
             return 0;
@@ -122,7 +122,7 @@ final class RateLimiter
      */
     public function getStats(): array
     {
-        $this->purgeExpired(microtime(true));
+        $this->purgeExpired(hrtime(true) / 1_000_000_000);
 
         return [
             'total_keys' => count($this->storage),
@@ -136,11 +136,11 @@ final class RateLimiter
     public function reset(string $key): void
     {
         $prefix = $key . ':';
+        $separator = strlen($key);
 
         foreach (array_keys($this->storage) as $storageKey) {
-            if (str_starts_with($storageKey, $prefix)) {
-                unset($this->storage[$storageKey]);
-                unset($this->expiresAt[$storageKey]);
+            if (str_starts_with($storageKey, $prefix) && strrpos($storageKey, ':') === $separator) {
+                unset($this->storage[$storageKey], $this->expiresAt[$storageKey]);
             }
         }
     }

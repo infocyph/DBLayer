@@ -78,7 +78,7 @@ it('purges expired rate limit buckets before enforcing capacity', function (): v
     $expiresAt = $reflection->getProperty('expiresAt');
 
     $storage->setValue($limiter, ['expired:1' => 1]);
-    $expiresAt->setValue($limiter, ['expired:1' => microtime(true) - 1.0]);
+    $expiresAt->setValue($limiter, ['expired:1' => hrtime(true) / 1_000_000_000 - 1.0]);
 
     $limiter->check('current', 10, 60);
 
@@ -107,3 +107,18 @@ it('rejects non-positive rate limit storage capacity', function (int $capacity):
     expect(static fn() => new RateLimiter($capacity))
         ->toThrow(SecurityException::class, 'capacity must be greater than zero');
 })->with([0, -1]);
+
+it('resets only the exact process-local rate limit identity across TTL windows', function (): void {
+    $limiter = new RateLimiter();
+    $limiter->check('tenant', 1, 60);
+    $limiter->check('tenant', 1, 120);
+    $limiter->check('tenant:child', 1, 60);
+    $limiter->check('tenant:child:60', 1, 60);
+
+    $limiter->reset('tenant');
+    expect($limiter->getCount('tenant', 60))->toBe(0)
+        ->and($limiter->getCount('tenant', 120))->toBe(0)
+        ->and($limiter->getCount('tenant:child', 60))->toBe(1)
+        ->and($limiter->getCount('tenant:child:60', 60))->toBe(1);
+    expect(fn() => $limiter->check('tenant:child', 1, 60))->toThrow(SecurityException::class);
+});
