@@ -468,7 +468,7 @@ it('retains non-replayable semantics in directly executed compiled claims', func
     $compiled = $connection->getCompiler()->compile($connection->table('items')->toInsertPayload(
         [['id' => 3, 'value' => 'three']], mode: 'claim', uniqueBy: ['value'],
     ));
-    expect($compiled->atomicClaim)->toBeTrue();
+    expect($compiled->claimTable)->toBe('items');
     $policyCalls = 0;
     $policy = static function () use (&$policyCalls): bool {
         $policyCalls++;
@@ -478,4 +478,16 @@ it('retains non-replayable semantics in directly executed compiled claims', func
     expect(fn(): mixed => $connection->withQueryRetryPolicy($policy, static fn(): \Infocyph\DBLayer\Query\Core\DriverResult => $connection->runCompiled($compiled)))
         ->toThrow(ConnectionException::class);
     expect($policyCalls)->toBe(0)->and($connection->table('items')->count())->toBe(2);
+});
+
+it('invalidates the compiled atomic claim table without a separate builder cache callback', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $connection->setQueryCache(Cache::memory('compiled-claim-cache'));
+    $read = $connection->table('items')->orderBy('id')->cacheFor(60);
+    expect($read->get())->toHaveCount(2);
+    $compiled = $connection->getCompiler()->compile($connection->table('items')->toInsertPayload(
+        [['id' => 3, 'value' => 'three']], mode: 'claim', uniqueBy: ['id'],
+    ));
+    expect($connection->runCompiled($compiled)->rowCount)->toBe(1)
+        ->and($read->get())->toHaveCount(3);
 });

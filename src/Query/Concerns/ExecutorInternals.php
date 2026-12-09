@@ -414,17 +414,16 @@ trait ExecutorInternals
     }
 
     /**
-     * @param list<string> $claimCacheTags
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
      * @throws \Throwable
      */
-    private function runCompiledObserved(CompiledQuery $compiled, array $claimCacheTags = []): DriverResult
+    private function runCompiledObserved(CompiledQuery $compiled): DriverResult
     {
         try {
-            return $this->connection->runCompiled($compiled, $claimCacheTags);
+            return $this->connection->runCompiled($compiled);
         } catch (ConnectionException $exception) {
             throw QueryException::executionFailed($compiled->sql, $exception->getMessage(), failure: $exception);
         }

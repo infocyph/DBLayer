@@ -385,3 +385,7 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B04g — carry claim provenance in immutable compiled queries
 
 - Preserve atomic claim mode on CompiledQuery itself rather than relying on a separate caller-supplied retry flag across public runCompiled, Executor and Runwire binding. Built-in compiler sets it only for claim INSERT payload; legacy constructors default false. Direct compiled execution now retains no-replay and pretend restrictions, and rejects disabled driver capability (including the SQL Server candidate). Low-level raw SQL remains an explicit separate API. Add direct compiled custom retry policy regression and compiler metadata assertion. No new source type. Hosted verification pending.
+
+### B04h — unify claim provenance and cache dependency
+
+- Replace the unreleased boolean compiled claim flag with nullable logical claim-table metadata (null for all legacy compiled queries). Derive the cache tag at the connection boundary from that table, restoring original one-argument runCompiled/runCompiledObserved contracts and removing separate tag plumbing through QueryBuilder and Executor. Custom compiler claiming support must preserve metadata or fail before execution. No extra query, no invalidation for duplicate. Direct compiled claim cache regression added. Existing cache tag identity uses logical table names; this change preserves that convention rather than changing legacy prefix identity. Hosted verification pending.

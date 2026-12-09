@@ -767,12 +767,7 @@ class QueryBuilder
      */
     public function insertIfAbsent(array $values, array $uniqueBy): bool
     {
-        return $this->executor->insertIfAbsent(
-            $this,
-            $values,
-            $uniqueBy,
-            $this->connection->hasQueryCache() ? $this->automaticTableTags() : [],
-        );
+        return $this->executor->insertIfAbsent($this, $values, $uniqueBy);
     }
 
     /**

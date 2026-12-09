@@ -401,7 +401,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             $payload->type,
             SqlOrigin::BUILDER,
             $payload->containsRawFragments,
-            atomicClaim: $payload->type === QueryType::INSERT && $payload->insertMode === 'claim',
+            claimTable: $payload->type === QueryType::INSERT && $payload->insertMode === 'claim' ? $payload->table : null,
         );
     }
 

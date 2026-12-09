@@ -22,23 +22,22 @@ trait ConnectionResultNormalization
      * does not rely on SQL string reclassification. This still preserves the
      * centralized execution path for security checks, retry policy, lifecycle
      * events, telemetry/performance tracking, and pretend mode behavior.
-     * @param list<string> $claimCacheTags
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
      * @throws \Throwable
      */
-    public function runCompiled(CompiledQuery $query, array $claimCacheTags = []): DriverResult
+    public function runCompiled(CompiledQuery $query): DriverResult
     {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): DriverResult => $this->runCompiled($query, $claimCacheTags));
+            return $this->runWithRunwireBinding($binding, fn(): DriverResult => $this->runCompiled($query));
         }
 
         $type = $query->type;
-        if ($query->atomicClaim) {
-            return $this->runAtomicClaim($query, $claimCacheTags);
+        if ($query->claimTable !== null) {
+            return $this->runAtomicClaim($query, $query->claimTable);
         }
 
         if ($type === QueryType::SELECT) {
@@ -212,11 +211,10 @@ trait ConnectionResultNormalization
     }
 
     /**
-     * @param list<string> $claimCacheTags
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Throwable
      */
-    private function runAtomicClaim(CompiledQuery $query, array $claimCacheTags): DriverResult
+    private function runAtomicClaim(CompiledQuery $query, string $claimTable): DriverResult
     {
         if ($query->type !== QueryType::INSERT || $this->pretending) {
             throw ConnectionException::invalidConfiguration('Atomic claims require a real INSERT execution.');
@@ -235,7 +233,7 @@ trait ConnectionResultNormalization
                 $this->runStatement($pdo, $sql, $query->bindings, true, $query->sql),
             ),
             atomicClaim: true,
-            claimCacheTags: $claimCacheTags,
+            claimCacheTags: $this->hasQueryCache() ? [$this->cacheTableTag($claimTable)] : [],
         );
 
         return new DriverResult(null, $affected);
