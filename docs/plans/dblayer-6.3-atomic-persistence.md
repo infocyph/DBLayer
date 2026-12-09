@@ -294,3 +294,9 @@ Release qualification: compare against published 6.2 under matched PHP/dependenc
 ### B01e — hosted follow-up callback contract
 
 - Superseded B01d analysis [PHP 8.5](https://github.com/infocyph/DBLayer/actions/runs/48278384304/job/148214172668) reduced PHPStan to one test-only pretend callback contract error and Psalm to nine security findings (before B07f.1/B07i.1). Align callback to actual Connection argument and void return; type new payload test closure. No changes to production behavior or analyzer settings. Exact-head QA pending.
+
+### B01f / B07i.2 — validated SQL identifier contract
+
+- Hosted checkpoint `81cc66c`: all six QA lanes, clean install, benchmark jobs, docs, transport and downstream smoke passed; PHPStan one QueryPayload class complexity finding, Psalm seven SQL taint findings (callable findings resolved). [Analysis](https://github.com/infocyph/DBLayer/actions/runs/48279152603/job/148217004103).
+- Use the existing validatedIdentifier boundary for the two mutation lists without a conditional in generic string normalization. Declare its actual runtime allowlist as a SQL-specific taint sanitizer (not an issue suppression, baseline, or raw SQL trust marker). Existing malicious identifier regressions cover the rejected expression syntax. Binding values, raw fragments and arbitrary SQL remain tainted. Hosted verification pending.
+- [Release workload](https://github.com/infocyph/DBLayer/actions/runs/48279152114) ran and failed its unchanged 2% gate: median matched-pair successful-RPS regression 10.43% at concurrency 1 and 3.91% at concurrency 4; concurrency 2 improved 56.12%. Investigate matched evidence before attributing to code; B08 remains open.

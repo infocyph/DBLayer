@@ -165,8 +165,8 @@ final readonly class QueryPayload
         $this->insertRows = self::normalizeInsertRows($insertRows);
         $this->updateValues = self::normalizeStringKeyMap($updateValues);
         $this->ctes = self::normalizeCtes($ctes);
-        $this->uniqueBy = self::normalizeStringList($uniqueBy, identifiers: true);
-        $this->upsertUpdate = self::normalizeStringList($upsertUpdate, identifiers: true);
+        $this->uniqueBy = array_map(self::validatedIdentifier(...), self::normalizeStringList($uniqueBy));
+        $this->upsertUpdate = array_map(self::validatedIdentifier(...), self::normalizeStringList($upsertUpdate));
         $this->returning = self::normalizeStringList($returning);
 
         if ($tableAlias !== null && trim($tableAlias) === '') {
@@ -204,7 +204,9 @@ final readonly class QueryPayload
 
     /**
      * Return a plain qualified identifier, never an executable SQL expression.
+     * Only ASCII identifier characters and component separators survive this boundary.
      *
+     * @psalm-taint-escape sql
      * @internal
      * @throws LogicException
      */
@@ -573,7 +575,7 @@ final readonly class QueryPayload
      * @return list<string>
      * @throws LogicException
      */
-    private static function normalizeStringList(array $values, bool $identifiers = false): array
+    private static function normalizeStringList(array $values): array
     {
         self::assertList($values, 'string-list components');
         $normalized = [];
@@ -587,7 +589,7 @@ final readonly class QueryPayload
                 throw new LogicException('QueryPayload string-list components must not be empty.');
             }
 
-            $normalized[] = $identifiers ? self::validatedIdentifier($value) : $value;
+            $normalized[] = $value;
         }
 
         return $normalized;
