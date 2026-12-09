@@ -25,52 +25,55 @@ final readonly class SeedRunner
     public function run(iterable $seeders, bool $transactional = true): int
     {
         $resolved = $this->resolve($seeders);
-        $executed = 0;
+        $run = function () use ($resolved): int {
+            $executed = 0;
 
-        /** @var callable(iterable<mixed>):int|null $execute */
-        $execute = null;
-        $context = new SeedContext(
-            $this->connection,
-            static function (iterable $children) use (&$execute): int {
-                if ($execute === null) {
-                    throw new \LogicException('Seed execution context is not active.');
+            /** @var callable(list<Seeder|callable>):int|null $execute */
+            $execute = null;
+            $context = new SeedContext(
+                $this->connection,
+                function (iterable $children) use (&$execute): int {
+                    if ($execute === null) {
+                        throw new \LogicException('Seed execution context is not active.');
+                    }
+
+                    return $execute($this->resolve($children));
+                },
+            );
+
+            $execute = function (array $children) use (&$executed, $context): int {
+                $before = $executed;
+
+                foreach ($children as $seeder) {
+                    if ($seeder instanceof Seeder) {
+                        $seeder->run($this->connection, $context);
+                    } else {
+                        $seeder($this->connection, $context);
+                    }
+
+                    ++$executed;
                 }
 
-                return $execute($children);
-            },
-        );
+                return $executed - $before;
+            };
 
-        $execute = function (iterable $manifest) use (&$executed, $context): int {
-            $children = $this->resolve($manifest);
-            $before = $executed;
-
-            foreach ($children as $seeder) {
-                if ($seeder instanceof Seeder) {
-                    $seeder->run($this->connection, $context);
-                } else {
-                    $seeder($this->connection, $context);
-                }
-
-                ++$executed;
+            try {
+                return $execute($resolved);
+            } finally {
+                $execute = null;
             }
-
-            return $executed - $before;
         };
 
-        try {
-            if (!$transactional) {
-                return $execute($resolved);
-            }
-
-            $result = $this->connection->transaction(static fn() => $execute($resolved));
-            if (!is_int($result)) {
-                throw new \LogicException('Transactional seed execution returned an invalid count.');
-            }
-
-            return $result;
-        } finally {
-            $execute = null;
+        if (!$transactional) {
+            return $run();
         }
+
+        $result = $this->connection->transaction($run);
+        if (!is_int($result)) {
+            throw new \LogicException('Transactional seed execution returned an invalid count.');
+        }
+
+        return $result;
     }
 
     /**

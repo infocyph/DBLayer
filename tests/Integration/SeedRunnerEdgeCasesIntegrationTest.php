@@ -178,3 +178,26 @@ it('rejects escaped seed contexts after successful or failed execution', functio
     ]))->toThrow(LogicException::class, 'not active')
         ->and($connection->table('seed_items')->count())->toBe($fails ? 0 : 1);
 })->with([true, false]);
+
+it('closes the seed execution context before after-commit callbacks run', function (): void {
+    $connection = seedEdgeConnection();
+    $blocked = false;
+    $count = (new SeedRunner($connection))->run([
+        static function (Connection $db, SeedContext $context) use (&$blocked): void {
+            $db->table('seed_items')->insert(['name' => 'parent']);
+            $db->afterCommit(static function () use ($context, &$blocked): void {
+                try {
+                    $context->call([
+                        static fn(Connection $db) => $db->table('seed_items')->insert(['name' => 'escaped']),
+                    ]);
+                } catch (LogicException) {
+                    $blocked = true;
+                }
+            });
+        },
+    ]);
+
+    expect($count)->toBe(1)
+        ->and($blocked)->toBeTrue()
+        ->and($connection->table('seed_items')->count())->toBe(1);
+});
