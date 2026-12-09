@@ -191,19 +191,6 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         return $this->isTlsRequired($config);
     }
 
-    /** @param array<string,mixed> $config */
-    private function hasTlsConfiguration(array $config): bool
-    {
-        foreach (['ssl_ca', 'ssl_cert', 'ssl_key'] as $key) {
-            $value = $config[$key] ?? null;
-            if (is_string($value) && trim($value) !== '') {
-                return true;
-            }
-        }
-
-        return $this->optionsContainSslFlag($config['options'] ?? null);
-    }
-
     /**
      * @param array<array-key,mixed> $rows
      * @param list<string> $target
@@ -228,6 +215,19 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         }
 
         return count(array_unique($columns)) === count($target) && array_diff($target, $columns) === [];
+    }
+
+    /** @param array<string,mixed> $config */
+    private function hasTlsConfiguration(array $config): bool
+    {
+        foreach (['ssl_ca', 'ssl_cert', 'ssl_key'] as $key) {
+            $value = $config[$key] ?? null;
+            if (is_string($value) && trim($value) !== '') {
+                return true;
+            }
+        }
+
+        return $this->optionsContainSslFlag($config['options'] ?? null);
     }
 
     private function optionsContainSslFlag(mixed $options): bool
@@ -281,7 +281,10 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         return $options;
     }
 
-    /** @return array<array-key,mixed> */
+    /**
+     * @return array<array-key,mixed>
+     * @throws \LogicException
+     */
     private function strictClaimIndexRows(PDO $pdo, ?string $schema, string $table): array
     {
         // MySQL hides trigger metadata without TRIGGER privilege. Require a

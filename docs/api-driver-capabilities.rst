@@ -84,11 +84,13 @@ The public ``Returning`` capability is semantic. PostgreSQL/MariaDB emit
 five canonical built-in pathways are ``mysql``, ``mariadb``, ``pgsql``,
 ``mssql``, and ``sqlite``.
 
-The candidate targeted conflict flag is true for PostgreSQL and SQLite, false
-for MySQL, MariaDB and SQL Server. SQL Server conditional claim compilation is
-under qualification and does not enable its runtime capability. The flag is
-independent of broad insert-ignore or upsert support. Custom drivers default
-to false.
+The targeted conflict flag is true for PostgreSQL and SQLite. MySQL and MariaDB
+instead declare ``supportsStrictInsertClaim`` for the restricted strict INSERT
+path. ``Capabilities::supportsAtomicClaim()`` combines the two strategies.
+SQL Server conditional claim compilation is under qualification and its runtime
+capability remains disabled. These flags describe an available pathway, not
+universal schema eligibility; see the Query Builder guide for restrictions.
+Custom drivers default to false.
 
 Custom Driver Contract
 ----------------------

@@ -262,6 +262,7 @@ trait ConnectionResultNormalization
         }
 
         $statement = $this->prepareStatementForExecution($pdo, $sql, $query->bindings, true, $query->sql);
+
         try {
             $statement = $this->executePreparedStatement($statement, $query->bindings);
         } catch (PDOException $failure) {
