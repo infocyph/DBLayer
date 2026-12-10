@@ -69,3 +69,7 @@ Targetless ON CONFLICT DO NOTHING can suppress exclusion violations as well as u
 ### B11 — SQL Server indexed-view conflict attribution
 
 Guard targetless claims against enabled unique indexes on dependent schema-bound views using the existing catalog statement and visible database metadata. Targeted conditional claims retain behavior and propagate unrelated indexed-view failures. Add a native fixture that first proves structured 23000/2601 or 2627 on the dependent view, then verifies targeted propagation and targetless rejection before mutation. CORE-01/SEC-01/DATA-01: native verification pending; do not treat the fixture as passed until CI confirms.
+
+### B12 — consistent targetless uniqueness eligibility
+
+All five engines must establish an applicable native unique key before targetless mutation. Extend PostgreSQL catalog guard to require valid, ready, immediate unique index; extend SQLite guard with unique index or declared primary key (including rowid alias). Keep existing targeted path and one catalog execution. Add five-engine regression proving no-key rejection, zero mutations, and successful claims after a quiescent unique-index creation. CORE-01/COMPAT-02/DATA-01: native QA pending.

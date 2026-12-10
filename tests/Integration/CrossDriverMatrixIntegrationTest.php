@@ -698,3 +698,27 @@ it('rejects SQL Server targetless claims when dependent indexed views can raise 
         $connection->disconnect();
     }
 });
+
+it('requires a visible native unique key for targetless claims on every engine', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'claim-require-unique');
+    $pdo = $connection->getPdo();
+    if (in_array($driver, ['mysql', 'mariadb'], true)) {
+        $pdo->exec("SET SESSION sql_mode = 'STRICT_TRANS_TABLES'");
+    } elseif ($driver === 'mssql') {
+        $pdo->exec('SET XACT_ABORT OFF; SET IMPLICIT_TRANSACTIONS OFF');
+    }
+    $table = 'dblayer_claim_no_unique';
+    $connection->statement('create table dblayer_claim_no_unique (id integer not null, value integer not null)');
+    try {
+        $query = $connection->table($table);
+        expect(fn() => $query->insertIfAbsent(['id' => 1, 'value' => 1]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(0);
+        $connection->statement('create unique index uq_dblayer_claim_no_unique on dblayer_claim_no_unique (id)');
+        expect($query->insertIfAbsent(['id' => 1, 'value' => 1]))->toBeTrue()
+            ->and($query->insertIfAbsent(['id' => 1, 'value' => 2]))->toBeFalse()
+            ->and($query->count())->toBe(1);
+    } finally {
+        $connection->statement('drop table dblayer_claim_no_unique');
+        $connection->disconnect();
+    }
+})->with('dblayer_drivers');
