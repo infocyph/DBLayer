@@ -101,3 +101,7 @@ At 21e0d82, all six native transport jobs passed, including the independent SQL 
 ### B18a — qualification harness analyzer correction
 
 At 21e0d82, the dedicated release-performance tooling analysis failed on claimCatalogMeasure complexity 13/12 before the workload could execute. Move the mandatory nonempty-sample invariant to the summary function that actually owns indexing/statistics, so every summary validates its input and the measurement loop stays cohesive. Correct even-sample median calculation to average the middle two measurements. No gates or workload/sample counts changed. PERF-01/FLOW-02/STRUCT-01: hosted verification pending.
+
+### B18b — final mandatory QA and review remediation
+
+At 8e6250b all PHPStan/Psalm jobs (8.4/8.5/8.6) and all six Pest QA matrices passed. Mandatory QA fails only on Pint in DriverProfile; native transport (including five-engine targetless fixtures), documentation and downstream smoke passed. Dedicated performance tooling analysis, candidate claims, matched workload and unchanged 2% budget passed; soak was running. Fix SQL literal quotation without changing eligibility predicates, normalize mixed PDO transaction-count input at a typed validation boundary and avoid mixed transaction result assignment by recording the typed measurement within the callback. Two open automated MixedAssignment threads (10067, 10068) require verification on the new head. No gates weakened. FLOW-02/TYPE-01/STRUCT-01: pending new CI; B19 and B20 remain open.

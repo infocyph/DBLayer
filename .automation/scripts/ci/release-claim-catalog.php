@@ -173,9 +173,9 @@ try {
         $evidence = claimCatalogMeasure($connection, $table);
         $evidence['targetless'] = claimCatalogMeasure($connection, $table, true);
         if ($backend === 'mssql') {
-            $evidence['targetless_transaction'] = $connection->transaction(
-                static fn(Connection $active): array => claimCatalogMeasure($active, $table, true),
-            );
+            $connection->transaction(static function (Connection $active) use ($table, &$evidence): void {
+                $evidence['targetless_transaction'] = claimCatalogMeasure($active, $table, true);
+            });
         }
         $evidence['backend'] = $backend;
         $evidence['php'] = PHP_VERSION;

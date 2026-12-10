@@ -96,9 +96,7 @@ final class SQLServerDriver extends AbstractPdoDriver
             // Only the final scalar SELECT is evidence of native eligibility.
             do {
                 if ($statement->columnCount() === 1) {
-                    $count = $statement->fetchColumn();
-
-                    return is_int($count) || (is_string($count) && ctype_digit($count)) ? (int) $count : null;
+                    return self::normalizeClaimTransactionCount($statement->fetchColumn());
                 }
             } while ($statement->nextRowset());
 
@@ -346,6 +344,11 @@ final class SQLServerDriver extends AbstractPdoDriver
     protected function isTlsEnforcedForConfig(#[\SensitiveParameter] array $config): bool
     {
         return $this->isTlsRequired($config);
+    }
+
+    private static function normalizeClaimTransactionCount(mixed $count): ?int
+    {
+        return is_int($count) || (is_string($count) && ctype_digit($count)) ? (int) $count : null;
     }
 
     /** @return list<array<string,mixed>> */

@@ -96,8 +96,8 @@ final class DriverProfile
                 "SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = pg_catalog.to_regclass(?) AND c.relkind = 'r' AND NOT c.relhasrules
                 AND pg_catalog.current_setting('session_replication_role') <> 'replica'
                 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND (NOT t.tgisinternal OR t.tgenabled NOT IN ('O', 'A')))"
-                    . ($anyUnique ? " AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indrelid = c.oid AND i.indisexclusion)
-                    AND EXISTS (SELECT 1 FROM pg_catalog.pg_index u WHERE u.indrelid = c.oid AND u.indisunique AND u.indisvalid AND u.indisready AND u.indimmediate)" : ''),
+                    . ($anyUnique ? ' AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indrelid = c.oid AND i.indisexclusion)
+                    AND EXISTS (SELECT 1 FROM pg_catalog.pg_index u WHERE u.indrelid = c.oid AND u.indisunique AND u.indisvalid AND u.indisready AND u.indimmediate)' : ''),
                 [implode('.', array_map(static fn(string $part): string => '"' . $part . '"', $parts))],
             ],
             'sqlite' => self::sqliteClaimEligibilityQuery($parts, $anyUnique),
@@ -286,8 +286,8 @@ final class DriverProfile
                 OR NOT EXISTS (SELECT 1 FROM pragma_foreign_key_list(t.name, t.schema)))
             AND NOT EXISTS (SELECT 1 FROM temp.sqlite_master WHERE type = 'trigger' AND tbl_name = ? COLLATE NOCASE)
             AND (t.schema = 'temp' OR NOT EXISTS (SELECT 1 FROM main.sqlite_master WHERE type = 'trigger' AND tbl_name = ? COLLATE NOCASE))"
-                . ($anyUnique ? " AND (EXISTS (SELECT 1 FROM pragma_index_list(t.name, t.schema) AS i WHERE i.\"unique\" = 1)
-                OR EXISTS (SELECT 1 FROM pragma_table_info(t.name, t.schema) AS c WHERE c.pk > 0))" : ''),
+                . ($anyUnique ? ' AND (EXISTS (SELECT 1 FROM pragma_index_list(t.name, t.schema) AS i WHERE i."unique" = 1)
+                OR EXISTS (SELECT 1 FROM pragma_table_info(t.name, t.schema) AS c WHERE c.pk > 0))' : ''),
             [$table, $schema, $table, $table, $table],
         ];
     }
