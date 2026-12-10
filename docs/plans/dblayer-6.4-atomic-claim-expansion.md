@@ -81,3 +81,7 @@ Route MySQL-family and SQL Server native execution catches through DriverProfile
 ### B08b — native transaction result discrimination
 
 The first B08 candidate failed with the same eligibility rejection on all six QA jobs. SQL Server can expose statement-local committable state even with no caller transaction; require native count zero, implicit OFF and no uncommittable state for unmanaged autocommit instead of exact XACT_STATE zero. Consume zero-column results from the multi-statement preflight batch until its single scalar result. Preserve positive committable count plus XACT_ABORT OFF for active transactions. Add exact autocommit and owned-state assertions reporting numeric session metadata only; run the relevant existing Pest fixture in the independent native SQL Server transport job as well as normal matrix. Source-level candidate, not a proven root-cause fix until hosted native execution. CORE-01/FLOW-02/SEC-01: pending.
+
+### B14 — expanded native composite and collation regression
+
+Add MySQL/MariaDB composite business target with reversed caller column order, distinct tenant, independent primary/unique competitor failures. Add SQL Server mixed integer + case-sensitive nvarchar + padded case-insensitive nchar composite target with UUID competing key, non-ASCII and oversize rejection. Reuse existing five-engine QA matrix; no production changes, no gate or assertion relaxation. CORE-01/COMPAT-02/DATA-01: pending native evidence.

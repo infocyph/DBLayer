@@ -735,3 +735,47 @@ it('requires a visible native unique key for targetless claims on every engine',
         $connection->disconnect();
     }
 })->with('dblayer_drivers');
+
+it('attributes composite MySQL-family claims without hiding competing unique-key failures', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'claim-composite-business-key');
+    $pdo = $connection->getPdo();
+    $pdo->exec("SET SESSION sql_mode = 'STRICT_TRANS_TABLES'");
+    $pdo->exec("SET SESSION lc_messages = 'en_US'");
+    $pdo->exec('create table dblayer_claim_business_key (id int primary key, tenant int not null, token varchar(32) not null, family varchar(32) not null unique, constraint uq_claim_business_key unique (tenant, token)) engine=InnoDB');
+    try {
+        $query = $connection->table('dblayer_claim_business_key');
+        $target = ['token', 'tenant'];
+        expect($query->insertIfAbsent(['id' => 1, 'tenant' => 1, 'token' => 'a', 'family' => 'first'], $target))->toBeTrue()
+            ->and($query->insertIfAbsent(['id' => 2, 'tenant' => 1, 'token' => 'a', 'family' => 'second'], $target))->toBeFalse()
+            ->and($query->insertIfAbsent(['id' => 2, 'tenant' => 2, 'token' => 'a', 'family' => 'second'], $target))->toBeTrue()
+            ->and(fn() => $query->insertIfAbsent(['id' => 1, 'tenant' => 3, 'token' => 'a', 'family' => 'third'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['id' => 3, 'tenant' => 3, 'token' => 'a', 'family' => 'first'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(2);
+    } finally {
+        $pdo->exec('drop table if exists dblayer_claim_business_key');
+        $connection->disconnect();
+    }
+})->with(['mysql', 'mariadb']);
+
+it('uses SQL Server declared collations and stored representations in composite claims', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'claim-composite-collation');
+    $pdo = $connection->getPdo();
+    $pdo->exec('SET XACT_ABORT ON; SET ANSI_WARNINGS ON');
+    $pdo->exec('create table dbo.dblayer_claim_collation (id int primary key, tenant int not null, token nvarchar(8) collate Latin1_General_100_CS_AS not null, region nchar(4) collate Latin1_General_100_CI_AS not null, family uniqueidentifier not null, unique (tenant, token, region), unique (family))');
+    try {
+        $query = $connection->table('dbo.dblayer_claim_collation');
+        $target = ['region', 'token', 'tenant'];
+        $first = ['id' => 1, 'tenant' => 1, 'token' => 'Token', 'region' => 'US', 'family' => '00000000-0000-0000-0000-000000000001'];
+        $second = ['id' => 2, 'tenant' => 1, 'token' => 'Token', 'region' => 'us  ', 'family' => '00000000-0000-0000-0000-000000000002'];
+        expect($query->insertIfAbsent($first, $target))->toBeTrue()
+            ->and($query->insertIfAbsent($second, $target))->toBeFalse()
+            ->and($query->insertIfAbsent(array_replace($second, ['token' => 'token']), $target))->toBeTrue()
+            ->and(fn() => $query->insertIfAbsent(array_replace($second, ['id' => 3, 'token' => 'other']), $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(array_replace($first, ['token' => '123456789']), $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(array_replace($first, ['token' => 'é']), $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(2);
+    } finally {
+        $pdo->exec('drop table if exists dbo.dblayer_claim_collation');
+        $connection->disconnect();
+    }
+});
