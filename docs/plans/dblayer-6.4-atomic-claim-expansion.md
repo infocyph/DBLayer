@@ -77,3 +77,7 @@ All five engines must establish an applicable native unique key before targetles
 ### B13 — native duplicate classifier reuse
 
 Route MySQL-family and SQL Server native execution catches through DriverProfile's existing SQLSTATE/vendor-code classifier with strict structured-metadata normalization. Reject leading-zero, malformed, non-string SQLSTATE and floating-point metadata; preserve existing key-attribution and transaction-ownership checks. Add adversarial tests for integer/string native codes and unrelated/forged values. No retry or failure-suppression changes. STRUCT-01/SEC-01/DATA-03: pending hosted checks.
+
+### B08b — native transaction result discrimination
+
+The first B08 candidate failed with the same eligibility rejection on all six QA jobs. SQL Server can expose statement-local committable state even with no caller transaction; require native count zero, implicit OFF and no uncommittable state for unmanaged autocommit instead of exact XACT_STATE zero. Consume zero-column results from the multi-statement preflight batch until its single scalar result. Preserve positive committable count plus XACT_ABORT OFF for active transactions. Add exact autocommit and owned-state assertions reporting numeric session metadata only; run the relevant existing Pest fixture in the independent native SQL Server transport job as well as normal matrix. Source-level candidate, not a proven root-cause fix until hosted native execution. CORE-01/FLOW-02/SEC-01: pending.

@@ -617,6 +617,13 @@ it('supports SQL Server targetless strict claims without altering caller XACT_AB
     $pdo->exec('create table dbo.dblayer_any_sqlserver (id int identity primary key, token varchar(64) not null unique, family varchar(64) not null unique, value int not null check (value > 0))');
     try {
         $query = $connection->table('dbo.dblayer_any_sqlserver');
+        $native = $connection->getDriver();
+        \PHPUnit\Framework\Assert::assertInstanceOf(\Infocyph\DBLayer\Driver\SQLServer\SQLServerDriver::class, $native);
+        $state = $pdo->query("SELECT @@TRANCOUNT, XACT_STATE(), @@OPTIONS, SESSIONPROPERTY('ANSI_WARNINGS'), HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION')");
+        \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $state);
+        $snapshot = $state->fetch(PDO::FETCH_NUM);
+        $state->closeCursor();
+        \PHPUnit\Framework\Assert::assertSame(0, $native->anyClaimTransactionCount($pdo, 'dbo.dblayer_any_sqlserver'), 'Autocommit preflight state: ' . json_encode($snapshot, JSON_THROW_ON_ERROR));
         expect($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-a', 'value' => 1]))->toBeTrue()
             ->and($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-b', 'value' => 2]))->toBeFalse()
             ->and($query->insertIfAbsent(['token' => 'token-b', 'family' => 'family-a', 'value' => 3]))->toBeFalse();
@@ -639,7 +646,13 @@ it('supports SQL Server targetless strict claims without altering caller XACT_AB
         } finally {
             $pdo->exec('set implicit_transactions off');
         }
-        $connection->transaction(static function (Connection $active): void {
+        $connection->transaction(static function (Connection $active) use ($native): void {
+            $pdo = $active->getPdo();
+            $state = $pdo->query('SELECT @@TRANCOUNT, XACT_STATE(), @@OPTIONS');
+            \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $state);
+            $snapshot = $state->fetch(PDO::FETCH_NUM);
+            $state->closeCursor();
+            \PHPUnit\Framework\Assert::assertNotNull($native->anyClaimTransactionCount($pdo, 'dbo.dblayer_any_sqlserver'), 'Owned transaction preflight state: ' . json_encode($snapshot, JSON_THROW_ON_ERROR));
             $query = $active->table('dbo.dblayer_any_sqlserver');
             expect($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-d', 'value' => 5]))->toBeFalse()
                 ->and($query->insertIfAbsent(['token' => 'token-d', 'family' => 'family-d', 'value' => 6]))->toBeTrue()

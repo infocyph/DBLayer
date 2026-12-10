@@ -80,7 +80,7 @@ final class SQLServerDriver extends AbstractPdoDriver
                     SET @claim_eligible = 1;
             END;
             SELECT CASE WHEN @claim_eligible = 1 AND (
-                (@claim_owned = 0 AND (@@OPTIONS & 2) = 0 AND @@TRANCOUNT = 0 AND XACT_STATE() = 0)
+                (@claim_owned = 0 AND (@@OPTIONS & 2) = 0 AND @@TRANCOUNT = 0 AND XACT_STATE() <> -1)
                 OR ((@@OPTIONS & 16384) = 0 AND @@TRANCOUNT > 0 AND XACT_STATE() = 1)
             ) THEN @@TRANCOUNT END");
         if ($statement === false) {
@@ -92,9 +92,17 @@ final class SQLServerDriver extends AbstractPdoDriver
                 return null;
             }
 
-            $count = $statement->fetchColumn();
+            // A multi-statement SQLSRV batch may expose non-row results first.
+            // Only the final scalar SELECT is evidence of native eligibility.
+            do {
+                if ($statement->columnCount() === 1) {
+                    $count = $statement->fetchColumn();
 
-            return is_int($count) || (is_string($count) && ctype_digit($count)) ? (int) $count : null;
+                    return is_int($count) || (is_string($count) && ctype_digit($count)) ? (int) $count : null;
+                }
+            } while ($statement->nextRowset());
+
+            return null;
         } finally {
             $statement->closeCursor();
         }

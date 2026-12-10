@@ -228,6 +228,18 @@ jobs:
         run: |
           mkdir -p release-evidence
           DBLAYER_CATALOG_DRIVER=mssql php -d auto_prepend_file=vendor/autoload.php .automation/scripts/ci/release-claim-catalog.php > release-evidence/claim-catalog-mssql.json
+      - name: Verify native SQL Server claim safety boundaries
+        env:
+          DBLAYER_MSSQL_HOST: 127.0.0.1
+          DBLAYER_MSSQL_PORT: "1433"
+          DBLAYER_MSSQL_DATABASE: dblayer
+          DBLAYER_MSSQL_USERNAME: sa
+          DBLAYER_MSSQL_PASSWORD: ${{ env.DBLAYER_TEST_MSSQL_PASSWORD }}
+          DBLAYER_MSSQL_TRUST_SERVER_CERTIFICATE: "true"
+        run: >-
+          php vendor/bin/pest --configuration vendor/infocyph/phpforge/resources/pest.xml
+          --bootstrap vendor/autoload.php tests/Integration/CrossDriverMatrixIntegrationTest.php
+          --filter="SQL Server targetless|dependent indexed views" --no-coverage
       - name: Upload SQL Server claim catalog evidence
         if: always()
         uses: actions/upload-artifact@v7
