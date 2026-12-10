@@ -8,6 +8,7 @@ use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
 use Infocyph\DBLayer\Driver\SQLServer\SQLServerDriver;
 use Infocyph\DBLayer\Driver\Support\DriverProfile;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
+use Infocyph\DBLayer\Query\QueryBuilder;
 
 /** @throws RuntimeException */
 function claimCatalogEnv(string $name): string
@@ -101,6 +102,16 @@ function claimCatalogSummary(array $samples): array
 }
 
 /**
+ * @param array{id:int,token:string,value:int} $row
+ * @param list<string>|null $target
+ * @throws Throwable
+ */
+function claimCatalogInsert(QueryBuilder $query, array $row, ?array $target): bool
+{
+    return $target === null ? $query->insertIfAbsentAny($row) : $query->insertIfAbsent($row, $target);
+}
+
+/**
  * Sample the actual preflight path separately from the complete native claim.
  * This is not a subtraction-based or server-observed round-trip estimate.
  * @return array<string,mixed>
@@ -126,16 +137,12 @@ function claimCatalogMeasure(Connection $connection, string $table, bool $anyUni
 
         $freshRow = ['id' => 1, 'token' => 'shared-token', 'value' => 1];
         $started = hrtime(true);
-        $inserted = $target === null
-            ? $connection->table($table)->insertIfAbsentAny($freshRow)
-            : $connection->table($table)->insertIfAbsent($freshRow, $target);
+        $inserted = claimCatalogInsert($connection->table($table), $freshRow, $target);
         $freshMs = (float) (hrtime(true) - $started) / 1_000_000.0;
 
         $duplicateRow = ['id' => 2, 'token' => 'shared-token', 'value' => 2];
         $started = hrtime(true);
-        $repeated = $target === null
-            ? $connection->table($table)->insertIfAbsentAny($duplicateRow)
-            : $connection->table($table)->insertIfAbsent($duplicateRow, $target);
+        $repeated = claimCatalogInsert($connection->table($table), $duplicateRow, $target);
         $duplicateMs = (float) (hrtime(true) - $started) / 1_000_000.0;
 
         if (!$inserted || $repeated || $connection->table($table)->where('id', 1)->delete() !== 1) {
