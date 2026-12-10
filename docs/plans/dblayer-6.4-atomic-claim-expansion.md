@@ -85,3 +85,7 @@ The first B08 candidate failed with the same eligibility rejection on all six QA
 ### B14 — expanded native composite and collation regression
 
 Add MySQL/MariaDB composite business target with reversed caller column order, distinct tenant, independent primary/unique competitor failures. Add SQL Server mixed integer + case-sensitive nvarchar + padded case-insensitive nchar composite target with UUID competing key, non-ASCII and oversize rejection. Reuse existing five-engine QA matrix; no production changes, no gate or assertion relaxation. CORE-01/COMPAT-02/DATA-01: pending native evidence.
+
+### B15 — targetless concurrency and transaction lifecycle
+
+Extend existing three independent interpreter contention matrix with targetless multi-key mode (distinct PK, same token) across all five engines. Parameterize existing SQLite claim cache and committed-observer regressions for explicit and omitted targets. Add five-engine nested savepoint and outer rollback regression (SQL Server XACT_ABORT OFF) proving duplicate, re-claim and durable outcomes. No production change or new test harness. DATA-03/OPS-02/CORE-01: hosted verification pending.

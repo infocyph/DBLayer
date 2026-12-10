@@ -779,3 +779,37 @@ it('uses SQL Server declared collations and stored representations in composite 
         $connection->disconnect();
     }
 });
+
+it('preserves targetless claim outcomes across savepoints and outer rollback', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'claim-any-savepoint');
+    $pdo = $connection->getPdo();
+    if (in_array($driver, ['mysql', 'mariadb'], true)) {
+        $pdo->exec("SET SESSION sql_mode = 'STRICT_TRANS_TABLES'");
+    } elseif ($driver === 'mssql') {
+        $pdo->exec('SET XACT_ABORT OFF; SET IMPLICIT_TRANSACTIONS OFF');
+    }
+    $table = 'dblayer_claim_any_savepoint';
+    $connection->statement('create table dblayer_claim_any_savepoint (id int primary key, token varchar(32) not null unique)');
+    try {
+        $connection->beginTransaction();
+        $query = $connection->table($table);
+        expect($query->insertIfAbsent(['id' => 1, 'token' => 'outer']))->toBeTrue();
+        $connection->beginTransaction();
+        expect($query->insertIfAbsent(['id' => 2, 'token' => 'outer']))->toBeFalse()
+            ->and($query->insertIfAbsent(['id' => 2, 'token' => 'inner']))->toBeTrue();
+        $connection->rollbackTransaction();
+        expect($connection->transactionLevel())->toBe(1)
+            ->and($query->count())->toBe(1)
+            ->and($query->insertIfAbsent(['id' => 2, 'token' => 'inner']))->toBeTrue();
+        $connection->rollbackTransaction();
+        expect($connection->transactionLevel())->toBe(0)
+            ->and($query->count())->toBe(0)
+            ->and($query->insertIfAbsent(['id' => 1, 'token' => 'outer']))->toBeTrue();
+    } finally {
+        while ($connection->transactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+        $connection->statement('drop table dblayer_claim_any_savepoint');
+        $connection->disconnect();
+    }
+})->with('dblayer_drivers');

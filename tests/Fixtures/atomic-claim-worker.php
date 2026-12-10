@@ -35,7 +35,7 @@ try {
         $connection->statement("set session lc_messages = 'en_US'");
         $connection->statement('set innodb_lock_wait_timeout = 10');
     } elseif ($driver === 'mssql') {
-        $connection->unprepared('set lock_timeout 10000');
+        $connection->unprepared('set lock_timeout 10000; set xact_abort off; set implicit_transactions off');
     } elseif ($driver === 'pgsql') {
         $connection->statement("set statement_timeout = '10s'");
     }
@@ -44,6 +44,7 @@ try {
     $claimed = match ($argv[2] ?? 'integer') {
         'integer' => $connection->table('dblayer_process_claim')->insertIfAbsent(['id' => 1, 'value' => $worker + 1], ['id']),
         'text' => $connection->table('dblayer_process_claim')->insertIfAbsent(['id' => $worker + 1, 'token' => 'shared-token', 'value' => $worker + 1], ['token']),
+        'any' => $connection->table('dblayer_process_claim')->insertIfAbsent(['id' => $worker + 1, 'token' => 'shared-token', 'value' => $worker + 1]),
         default => throw new InvalidArgumentException('Invalid claim worker scenario.'),
     };
     $connection->disconnect();

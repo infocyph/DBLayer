@@ -373,28 +373,28 @@ it('retries a failed cache resolver and rejects recursive resolution', function 
     expect(fn() => $connection->queryCache())->toThrow(LogicException::class, 'Recursive query cache');
 });
 
-it('preserves shared cache entries on rolled back and duplicate atomic claims', function (): void {
+it('preserves shared cache entries on rolled back and duplicate atomic claims', function (?array $target): void {
     $connection = dblayerSeededQueryCacheConnection();
     $connection->setQueryCache(Cache::memory('claim-transaction-cache-' . bin2hex(random_bytes(4))));
     $read = $connection->table('cache_items')->orderBy('id')->cacheFor(60);
     expect($read->get())->toBe([['id' => 1]]);
     $reads = $connection->getStats()['reads'];
-    expect($connection->table('cache_items')->insertIfAbsent(['id' => 1], ['id']))->toBeFalse()
+    expect($connection->table('cache_items')->insertIfAbsent(['id' => 1], $target))->toBeFalse()
         ->and($read->get())->toBe([['id' => 1]])
         ->and($connection->getStats()['reads'])->toBe($reads);
 
     $connection->beginTransaction();
-    expect($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+    expect($connection->table('cache_items')->insertIfAbsent(['id' => 2], $target))->toBeTrue();
     $connection->rollbackTransaction();
     expect($read->get())->toBe([['id' => 1]])
         ->and($connection->getStats()['reads'])->toBe($reads);
 
-    $connection->transaction(static function (Connection $active): void {
-        expect($active->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+    $connection->transaction(static function (Connection $active) use ($target): void {
+        expect($active->table('cache_items')->insertIfAbsent(['id' => 2], $target))->toBeTrue();
     });
     expect($read->get())->toBe([['id' => 1], ['id' => 2]])
         ->and($connection->getStats()['reads'])->toBe($reads + 1);
-});
+})->with([[['id']], [null]]);
 
 it('retains a proven claim outcome when immediate cache resolution fails after native insertion', function (): void {
     $connection = dblayerSeededQueryCacheConnection();
@@ -418,7 +418,7 @@ it('retains a proven claim outcome when immediate cache resolution fails after n
         ->and($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeFalse();
 });
 
-it('publishes managed ownership before beginning observers and invalidates claim caches before committed observers', function (): void {
+it('publishes managed ownership before beginning observers and invalidates claim caches before committed observers', function (?array $target): void {
     $connection = dblayerSeededQueryCacheConnection();
     $connection->setQueryCache(Cache::memory('claim-transaction-observers'));
     $read = $connection->table('cache_items')->orderBy('id')->cacheFor(60);
@@ -436,7 +436,7 @@ it('publishes managed ownership before beginning observers and invalidates claim
     try {
         $connection->beginTransaction();
         expect($beginLevel)->toBe(1)
-            ->and($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+            ->and($connection->table('cache_items')->insertIfAbsent(['id' => 2], $target))->toBeTrue();
         $connection->commit();
         expect($committedRows)->toBe([['id' => 1], ['id' => 2]])
             ->and($connection->transactionLevel())->toBe(0);
@@ -444,7 +444,7 @@ it('publishes managed ownership before beginning observers and invalidates claim
         Events::forget('db.transaction.beginning', $begin);
         Events::forget('db.transaction.committed', $committed);
     }
-});
+})->with([[['id']], [null]]);
 
 it('notifies committed observers even if an after-commit callback fails', function (): void {
     $connection = dblayerSeededQueryCacheConnection();
