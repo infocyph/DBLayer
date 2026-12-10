@@ -88,11 +88,14 @@ raises ``QueryException``; DBLayer never degrades either operation to plain
 Atomic claim (since 6.3)
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-``insertIfAbsent($values, $uniqueBy)`` accepts one associative row and either a
-nonempty list of unique-key columns or, since 6.4, an omitted/null target
-(any native unique conflict on all five engines within their eligibility
-contracts). An explicit empty list is invalid. Targetless claims require an
-applicable native unique key; tables without one are rejected before mutation.
+``insertIfAbsent($values, $uniqueBy)`` accepts one associative row and a nonempty
+list of unique-key columns. Since 6.4, ``insertIfAbsentAny($values)`` accepts one
+associative row and uses any native unique-key conflict on an eligible table.
+Targetless claims check that the table has a visible native unique key. For a
+claim to prevent duplicates, a native unique constraint must cover the
+inserted row. Rows outside a partial or filtered unique index predicate can
+repeat, as can keys containing NULL on engines where those values are
+distinct for uniqueness.
 
 PostgreSQL and SQLite use native conflict clauses rather than a preceding
 lookup or a no-op update. PostgreSQL targetless claims reject tables with
@@ -118,12 +121,12 @@ false:
        ['tenant_id', 'claim_id'],
    );
 
-Omit the target or pass null only when any native unique-key conflict should
-return false:
+Use ``insertIfAbsentAny()`` when any native unique-key conflict should return
+false:
 
 .. code-block:: php
 
-   $claimed = DB::table('claims')->insertIfAbsent(
+   $claimed = DB::table('claims')->insertIfAbsentAny(
        ['tenant_id' => 7, 'claim_id' => 'request-1'],
    );
 

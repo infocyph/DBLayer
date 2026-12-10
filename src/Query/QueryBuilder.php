@@ -757,7 +757,7 @@ class QueryBuilder
      * Atomically insert one row without updating an existing conflict target.
      *
      * @param array<array-key,mixed> $values One associative row.
-     * @param array<array-key,mixed>|null $uniqueBy Non-empty target list, or null for any unique conflict where supported.
+     * @param array<array-key,mixed> $uniqueBy Non-empty list of unique-key columns.
      * @throws QueryException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -765,9 +765,25 @@ class QueryBuilder
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \Throwable
      */
-    public function insertIfAbsent(array $values, ?array $uniqueBy = null): bool
+    public function insertIfAbsent(array $values, array $uniqueBy): bool
     {
         return $this->executor->insertIfAbsent($this, $values, $uniqueBy);
+    }
+
+    /**
+     * Atomically insert one row, returning false on any native unique-key conflict.
+     *
+     * @param array<array-key,mixed> $values One associative row.
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
+    public function insertIfAbsentAny(array $values): bool
+    {
+        return $this->executor->insertIfAbsent($this, $values, null);
     }
 
     /**

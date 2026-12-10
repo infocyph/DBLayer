@@ -30,11 +30,12 @@ Scope Boundaries
 Atomic Claim Boundaries
 -----------------------
 
-- ``insertIfAbsent()`` is not a bulk insertion, generic distributed lock or
-  guarantee of outer commit. Only a proven conflict with the requested unique
-  target, or any native unique conflict when the target is omitted/null (6.4),
-  is a false outcome; unsupported or ambiguous schemas fail explicitly.
-  Targetless claims require a visible applicable native unique key.
+- Both atomic claim methods insert one row in the current transaction.
+  ``insertIfAbsent()`` returns false on a proven conflict with the requested
+  target. ``insertIfAbsentAny()`` (since 6.4) can return false on any native
+  unique-key conflict. Unsupported or ambiguous schemas fail explicitly.
+  Targetless claims require a visible native unique key. Duplicate detection
+  depends on which constraints the database enforces for the inserted row.
 - PostgreSQL and SQLite use native conflict clauses; SQLite requires 3.37+.
   MySQL/MariaDB support eligible multi-key InnoDB schemas; targeted claims
   require provable native key attribution. SQL Server targeted claims support

@@ -62,7 +62,7 @@ generator to the normal query path.
 composer require infocyph/dblayer
 ```
 
-For the 6.4 upgrade, `insertIfAbsent()` adds omitted/null conflict targets, eligible multi-unique MySQL/MariaDB schemas and bounded character/UUID SQL Server targets. Existing explicit-target calls retain their contract. Review the [atomic claim contract](docs/query-builder.rst) for native eligibility, transaction restrictions and catalog costs before adopting the new mode.
+DBLayer 6.4 adds `insertIfAbsentAny($values)` for any native unique-key conflict. `insertIfAbsent($values, $uniqueBy)` keeps its explicit-target signature and adds support for eligible multi-unique MySQL/MariaDB schemas and bounded character/UUID SQL Server targets. Review the native eligibility, transaction restrictions and catalog costs in the [atomic claim contract](docs/query-builder.rst).
 
 For the 6.3 upgrade, see the [atomic claim contract](docs/query-builder.rst), [driver capabilities](docs/api-driver-capabilities.rst), and [transaction lifecycle notes](docs/transactions.rst). Existing `insert()`, `insertIgnore()`, `upsert()` and returning methods retain their legacy contracts. Atomic claims have stricter native schema and connection eligibility; do not treat the capability flag as universal support. Review the corrected transaction event ordering if listeners inspect transaction levels or cached rows.
 

@@ -593,14 +593,14 @@ it('supports explicitly targetless native claims without relaxing targeted error
     try {
         $connection->transaction(static function (Connection $active) use ($table): void {
             $query = $active->table($table);
-            expect($query->insertIfAbsent(['id' => 1, 'external_id' => 10, 'value' => 1]))->toBeTrue()
-                ->and($query->insertIfAbsent(['id' => 1, 'external_id' => 11, 'value' => 2]))->toBeFalse()
-                ->and($query->insertIfAbsent(['id' => 2, 'external_id' => 10, 'value' => 3], null))->toBeFalse()
-                ->and($query->insertIfAbsent(['id' => 2, 'external_id' => 12, 'value' => 4]))->toBeTrue()
+            expect($query->insertIfAbsentAny(['id' => 1, 'external_id' => 10, 'value' => 1]))->toBeTrue()
+                ->and($query->insertIfAbsentAny(['id' => 1, 'external_id' => 11, 'value' => 2]))->toBeFalse()
+                ->and($query->insertIfAbsentAny(['id' => 2, 'external_id' => 10, 'value' => 3]))->toBeFalse()
+                ->and($query->insertIfAbsentAny(['id' => 2, 'external_id' => 12, 'value' => 4]))->toBeTrue()
                 ->and($active->transactionLevel())->toBe(1);
         });
         $query = $connection->table($table);
-        expect(fn() => $query->insertIfAbsent(['id' => 3, 'external_id' => 13, 'value' => 0]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+        expect(fn() => $query->insertIfAbsentAny(['id' => 3, 'external_id' => 13, 'value' => 0]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
             ->and(fn() => $query->insertIfAbsent(['id' => 3, 'external_id' => 13, 'value' => 1], []))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
             ->and($query->count())->toBe(2);
     } finally {
@@ -624,11 +624,11 @@ it('supports SQL Server targetless strict claims without altering caller XACT_AB
         $snapshot = $state->fetch(PDO::FETCH_NUM);
         $state->closeCursor();
         \PHPUnit\Framework\Assert::assertSame(0, $native->anyClaimTransactionCount($pdo, 'dbo.dblayer_any_sqlserver'), 'Autocommit preflight state: ' . json_encode($snapshot, JSON_THROW_ON_ERROR));
-        expect($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-a', 'value' => 1]))->toBeTrue()
-            ->and($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-b', 'value' => 2]))->toBeFalse()
-            ->and($query->insertIfAbsent(['token' => 'token-b', 'family' => 'family-a', 'value' => 3]))->toBeFalse();
+        expect($query->insertIfAbsentAny(['token' => 'token-a', 'family' => 'family-a', 'value' => 1]))->toBeTrue()
+            ->and($query->insertIfAbsentAny(['token' => 'token-a', 'family' => 'family-b', 'value' => 2]))->toBeFalse()
+            ->and($query->insertIfAbsentAny(['token' => 'token-b', 'family' => 'family-a', 'value' => 3]))->toBeFalse();
         $connection->transaction(static function (Connection $active): void {
-            expect(fn() => $active->table('dbo.dblayer_any_sqlserver')->insertIfAbsent(['token' => 'token-c', 'family' => 'family-c', 'value' => 4]))
+            expect(fn() => $active->table('dbo.dblayer_any_sqlserver')->insertIfAbsentAny(['token' => 'token-c', 'family' => 'family-c', 'value' => 4]))
                 ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
                 ->and($active->transactionLevel())->toBe(1)
                 ->and($active->table('dbo.dblayer_any_sqlserver')->insertIfAbsent(['token' => 'token-c', 'family' => 'family-c', 'value' => 4], ['token']))->toBeTrue();
@@ -637,7 +637,7 @@ it('supports SQL Server targetless strict claims without altering caller XACT_AB
         $pdo->exec('set xact_abort off');
         $pdo->exec('set implicit_transactions on');
         try {
-            expect(fn() => $query->insertIfAbsent(['token' => 'unmanaged', 'family' => 'unmanaged', 'value' => 1]))
+            expect(fn() => $query->insertIfAbsentAny(['token' => 'unmanaged', 'family' => 'unmanaged', 'value' => 1]))
                 ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
             $state = $pdo->query('SELECT @@TRANCOUNT');
             \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $state);
@@ -654,11 +654,11 @@ it('supports SQL Server targetless strict claims without altering caller XACT_AB
             $state->closeCursor();
             \PHPUnit\Framework\Assert::assertNotNull($native->anyClaimTransactionCount($pdo, 'dbo.dblayer_any_sqlserver'), 'Owned transaction preflight state: ' . json_encode($snapshot, JSON_THROW_ON_ERROR));
             $query = $active->table('dbo.dblayer_any_sqlserver');
-            expect($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-d', 'value' => 5]))->toBeFalse()
-                ->and($query->insertIfAbsent(['token' => 'token-d', 'family' => 'family-d', 'value' => 6]))->toBeTrue()
+            expect($query->insertIfAbsentAny(['token' => 'token-a', 'family' => 'family-d', 'value' => 5]))->toBeFalse()
+                ->and($query->insertIfAbsentAny(['token' => 'token-d', 'family' => 'family-d', 'value' => 6]))->toBeTrue()
                 ->and($active->transactionLevel())->toBe(1);
         });
-        expect(fn() => $query->insertIfAbsent(['token' => 'token-e', 'family' => 'family-e', 'value' => 0]))
+        expect(fn() => $query->insertIfAbsentAny(['token' => 'token-e', 'family' => 'family-e', 'value' => 0]))
             ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
             ->and($query->count())->toBe(3);
     } finally {
@@ -674,8 +674,8 @@ it('rejects PostgreSQL targetless claims on exclusion-index tables without chang
     try {
         $query = $connection->table($table);
         expect($query->insertIfAbsent(['id' => 1, 'slot' => '[1,5)'], ['id']))->toBeTrue()
-            ->and(fn() => $query->insertIfAbsent(['id' => 2, 'slot' => '[2,4)']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
-            ->and(fn() => $query->insertIfAbsent(['id' => 3, 'slot' => '[8,10)']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsentAny(['id' => 2, 'slot' => '[2,4)']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsentAny(['id' => 3, 'slot' => '[8,10)']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
             ->and(fn() => $query->insertIfAbsent(['id' => 2, 'slot' => '[2,4)'], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
             ->and($query->count())->toBe(1);
     } finally {
@@ -702,8 +702,8 @@ it('rejects SQL Server targetless claims when dependent indexed views can raise 
                 ->and(in_array($failure->errorInfo[1] ?? null, [2601, 2627, '2601', '2627'], true))->toBeTrue();
         }
         expect(fn() => $query->insertIfAbsent(['id' => 2, 'category' => 1], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
-            ->and(fn() => $query->insertIfAbsent(['id' => 2, 'category' => 1]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
-            ->and(fn() => $query->insertIfAbsent(['id' => 3, 'category' => 3]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsentAny(['id' => 2, 'category' => 1]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsentAny(['id' => 3, 'category' => 3]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
             ->and($query->count())->toBe(1);
     } finally {
         $pdo->exec('drop view if exists dbo.dblayer_claim_view');
@@ -724,11 +724,11 @@ it('requires a visible native unique key for targetless claims on every engine',
     $connection->statement('create table dblayer_claim_no_unique (id integer not null, value integer not null)');
     try {
         $query = $connection->table($table);
-        expect(fn() => $query->insertIfAbsent(['id' => 1, 'value' => 1]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+        expect(fn() => $query->insertIfAbsentAny(['id' => 1, 'value' => 1]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
             ->and($query->count())->toBe(0);
         $connection->statement('create unique index uq_dblayer_claim_no_unique on dblayer_claim_no_unique (id)');
-        expect($query->insertIfAbsent(['id' => 1, 'value' => 1]))->toBeTrue()
-            ->and($query->insertIfAbsent(['id' => 1, 'value' => 2]))->toBeFalse()
+        expect($query->insertIfAbsentAny(['id' => 1, 'value' => 1]))->toBeTrue()
+            ->and($query->insertIfAbsentAny(['id' => 1, 'value' => 2]))->toBeFalse()
             ->and($query->count())->toBe(1);
     } finally {
         $connection->statement('drop table dblayer_claim_no_unique');
@@ -793,18 +793,18 @@ it('preserves targetless claim outcomes across savepoints and outer rollback', f
     try {
         $connection->beginTransaction();
         $query = $connection->table($table);
-        expect($query->insertIfAbsent(['id' => 1, 'token' => 'outer']))->toBeTrue();
+        expect($query->insertIfAbsentAny(['id' => 1, 'token' => 'outer']))->toBeTrue();
         $connection->beginTransaction();
-        expect($query->insertIfAbsent(['id' => 2, 'token' => 'outer']))->toBeFalse()
-            ->and($query->insertIfAbsent(['id' => 2, 'token' => 'inner']))->toBeTrue();
+        expect($query->insertIfAbsentAny(['id' => 2, 'token' => 'outer']))->toBeFalse()
+            ->and($query->insertIfAbsentAny(['id' => 2, 'token' => 'inner']))->toBeTrue();
         $connection->rollbackTransaction();
         expect($connection->transactionLevel())->toBe(1)
             ->and($query->count())->toBe(1)
-            ->and($query->insertIfAbsent(['id' => 2, 'token' => 'inner']))->toBeTrue();
+            ->and($query->insertIfAbsentAny(['id' => 2, 'token' => 'inner']))->toBeTrue();
         $connection->rollbackTransaction();
         expect($connection->transactionLevel())->toBe(0)
             ->and($query->count())->toBe(0)
-            ->and($query->insertIfAbsent(['id' => 1, 'token' => 'outer']))->toBeTrue();
+            ->and($query->insertIfAbsentAny(['id' => 1, 'token' => 'outer']))->toBeTrue();
     } finally {
         while ($connection->transactionLevel() > 0) {
             $connection->rollbackTransaction();

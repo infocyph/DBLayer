@@ -124,12 +124,18 @@ function claimCatalogMeasure(Connection $connection, string $table, bool $anyUni
         claimCatalogPreflight($connection, $pdo, $compiled, $table);
         $catalogMs = (float) (hrtime(true) - $started) / 1_000_000.0;
 
+        $freshRow = ['id' => 1, 'token' => 'shared-token', 'value' => 1];
         $started = hrtime(true);
-        $inserted = $connection->table($table)->insertIfAbsent(['id' => 1, 'token' => 'shared-token', 'value' => 1], $target);
+        $inserted = $target === null
+            ? $connection->table($table)->insertIfAbsentAny($freshRow)
+            : $connection->table($table)->insertIfAbsent($freshRow, $target);
         $freshMs = (float) (hrtime(true) - $started) / 1_000_000.0;
 
+        $duplicateRow = ['id' => 2, 'token' => 'shared-token', 'value' => 2];
         $started = hrtime(true);
-        $repeated = $connection->table($table)->insertIfAbsent(['id' => 2, 'token' => 'shared-token', 'value' => 2], $target);
+        $repeated = $target === null
+            ? $connection->table($table)->insertIfAbsentAny($duplicateRow)
+            : $connection->table($table)->insertIfAbsent($duplicateRow, $target);
         $duplicateMs = (float) (hrtime(true) - $started) / 1_000_000.0;
 
         if (!$inserted || $repeated || $connection->table($table)->where('id', 1)->delete() !== 1) {

@@ -53,7 +53,8 @@ Writes
 ------
 
 - ``insert()``, ``insertGetId()``, ``insertIgnore()``, ``insertReturning()``
-- ``insertIfAbsent($values, $uniqueBy = null)`` (since 6.3; omitted/null target since 6.4; see :doc:`query-builder` for native eligibility and conflict semantics)
+- ``insertIfAbsent($values, $uniqueBy)`` (since 6.3; explicit unique-key columns)
+- ``insertIfAbsentAny($values)`` (since 6.4; see :doc:`query-builder` for native eligibility and conflict semantics)
 - ``update()``, ``delete()``, ``truncate()``
 - ``upsert()``, ``upsertReturning()``
 

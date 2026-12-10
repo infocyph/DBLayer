@@ -44,7 +44,7 @@ try {
     $claimed = match ($argv[2] ?? 'integer') {
         'integer' => $connection->table('dblayer_process_claim')->insertIfAbsent(['id' => 1, 'value' => $worker + 1], ['id']),
         'text' => $connection->table('dblayer_process_claim')->insertIfAbsent(['id' => $worker + 1, 'token' => 'shared-token', 'value' => $worker + 1], ['token']),
-        'any' => $connection->table('dblayer_process_claim')->insertIfAbsent(['id' => $worker + 1, 'token' => 'shared-token', 'value' => $worker + 1]),
+        'any' => $connection->table('dblayer_process_claim')->insertIfAbsentAny(['id' => $worker + 1, 'token' => 'shared-token', 'value' => $worker + 1]),
         default => throw new InvalidArgumentException('Invalid claim worker scenario.'),
     };
     $connection->disconnect();

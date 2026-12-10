@@ -8,6 +8,8 @@ use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Connection\Pool;
 use Infocyph\DBLayer\Connection\PoolManager;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
+use Infocyph\DBLayer\Query\Executor;
+use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Security\SecurityValidator;
 
 /**
@@ -435,6 +437,42 @@ it('overrides unrelated SQLite schema conflict policies only for atomic claims',
     expect(fn(): bool => $query->insertIfAbsent(['id' => 2, 'external_id' => 10, 'value' => 'unrelated'], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
     expect(fn(): bool => $query->insertIfAbsent(['id' => 2, 'external_id' => 12, 'value' => null], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
     expect($query->count())->toBe(1)->and($query->value('value'))->toBe('original');
+});
+
+it('keeps the 6.3 atomic claim override and named arguments compatible', function (): void {
+    $connection = dblayerBatchBPopulatedConnection();
+    $builder = new class($connection, new Executor($connection)) extends QueryBuilder {
+        /**
+         * @param array<array-key,mixed> $values
+         * @param array<array-key,mixed> $uniqueBy
+         * @throws \Throwable
+         */
+        #[\Override]
+        public function insertIfAbsent(array $values, array $uniqueBy): bool
+        {
+            return parent::insertIfAbsent($values, $uniqueBy);
+        }
+    };
+    $builder->from('items');
+
+    expect($builder->insertIfAbsent(values: ['id' => 3, 'value' => 'three'], uniqueBy: ['id']))->toBeTrue()
+        ->and($builder->insertIfAbsent(values: ['id' => 3, 'value' => 'changed'], uniqueBy: ['id']))->toBeFalse()
+        ->and($builder->count())->toBe(3);
+});
+
+it('uses native partial index predicates and NULL uniqueness for targetless claims', function (): void {
+    $connection = dblayerBatchBConnection();
+    $connection->statement('create table claims (business_key text, active integer not null)');
+    $connection->statement('create unique index claims_active on claims (business_key) where active = 1');
+    $query = $connection->table('claims');
+
+    expect($query->insertIfAbsentAny(['business_key' => 'same', 'active' => 0]))->toBeTrue()
+        ->and($query->insertIfAbsentAny(['business_key' => 'same', 'active' => 0]))->toBeTrue()
+        ->and($query->insertIfAbsentAny(['business_key' => 'same', 'active' => 1]))->toBeTrue()
+        ->and($query->insertIfAbsentAny(['business_key' => 'same', 'active' => 1]))->toBeFalse()
+        ->and($query->insertIfAbsentAny(['business_key' => null, 'active' => 1]))->toBeTrue()
+        ->and($query->insertIfAbsentAny(['business_key' => null, 'active' => 1]))->toBeTrue()
+        ->and($query->count())->toBe(5);
 });
 
 it('normalizes SQLite count_changes claim outcomes independently of fetch mode', function (): void {

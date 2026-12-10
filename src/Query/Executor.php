@@ -201,7 +201,7 @@ final class Executor
     }
 
     /**
-     * Single-row conflict-targeted insert using native affected-row semantics.
+     * Single-row atomic claim using native affected-row semantics.
      *
      * @param array<array-key,mixed> $values
      * @param array<array-key,mixed>|null $uniqueBy
@@ -212,7 +212,7 @@ final class Executor
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \Throwable
      */
-    public function insertIfAbsent(QueryBuilder $query, array $values, ?array $uniqueBy = null): bool
+    public function insertIfAbsent(QueryBuilder $query, array $values, ?array $uniqueBy): bool
     {
         $target = $this->validateClaimTarget($values, $uniqueBy);
         if (!$this->connection->getCapabilities()->supportsAtomicClaim()) {
