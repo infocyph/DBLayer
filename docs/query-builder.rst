@@ -163,7 +163,10 @@ failure is a separate transaction-level error.
    Each claim requires native metadata preflight: one catalog execution for
    PostgreSQL, SQLite and SQL Server; MySQL/MariaDB require two. These checks
    are outside DBLayer logical query counters and add to end-to-end latency.
-   The release workload reports expected PostgreSQL catalog executions
+   The qualification fixture measures targeted and targetless catalog paths
+   separately on all five engines. SQL Server targetless duplicates inside a
+   caller transaction also verify that the native transaction remains committable
+   with its original count. The release workload reports expected PostgreSQL catalog executions
    separately from the logical counters; these are not server-observed
    network round-trip measurements.
 

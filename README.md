@@ -62,6 +62,8 @@ generator to the normal query path.
 composer require infocyph/dblayer
 ```
 
+For the 6.4 upgrade, atomic claims accept an omitted or null conflict target for eligible tables, and explicit targets support broader native unique-key schemas. Review the [atomic claim contract](docs/query-builder.rst) before adopting the new mode; native table, transaction and integrity eligibility still applies. Existing explicit-target callers retain their contract.
+
 For the 6.3 upgrade, see the [atomic claim contract](docs/query-builder.rst), [driver capabilities](docs/api-driver-capabilities.rst), and [transaction lifecycle notes](docs/transactions.rst). Existing `insert()`, `insertIgnore()`, `upsert()` and returning methods retain their legacy contracts. Atomic claims have stricter native schema and connection eligibility; do not treat the capability flag as universal support. Review the corrected transaction event ordering if listeners inspect transaction levels or cached rows.
 
 The 6.3 result-cache identity is versioned and uses SHA3-256; see the [cache upgrade and isolation notes](docs/caching.rst). Quiesce old workers and invalidate old result caches during cutover when sharing a cache across release versions. Persisted schema names, migration lock identities and signed cursor formats remain compatible.

@@ -47,6 +47,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
     /**
      * Classify the actual native execution failure, never a catalog or observer error.
      * @param array{sole:bool,keys:list<string>} $target
+     * @throws \LogicException
      */
     public function isStrictClaimDuplicate(#[\SensitiveParameter] PDOException $failure, array $target): bool
     {
