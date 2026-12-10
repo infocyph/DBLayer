@@ -298,7 +298,7 @@ trait ConnectionResultNormalization
 
         $count = $this->driver->anyClaimTransactionCount($pdo, $query->claimPhysicalTable);
         if ($count === null) {
-            throw ConnectionException::invalidConfiguration('SQL Server targetless claim requires an eligible table, implicit transactions off, and XACT_ABORT off inside caller transactions.');
+            throw ConnectionException::invalidConfiguration('SQL Server targetless claim requires an eligible table, no unmanaged implicit transactions, and XACT_ABORT off inside caller transactions.');
         }
 
         $statement = $this->prepareStatementForExecution($pdo, $sql, $query->bindings, true, $query->sql);

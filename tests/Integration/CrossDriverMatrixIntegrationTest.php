@@ -628,6 +628,14 @@ it('supports SQL Server targetless strict claims without altering caller XACT_AB
         });
         expect($query->count())->toBe(2);
         $pdo->exec('set xact_abort off');
+        $pdo->exec('set implicit_transactions on');
+        try {
+            expect(fn() => $query->insertIfAbsent(['token' => 'unmanaged', 'family' => 'unmanaged', 'value' => 1]))
+                ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+                ->and((int) $pdo->query('SELECT @@TRANCOUNT')->fetchColumn())->toBe(0);
+        } finally {
+            $pdo->exec('set implicit_transactions off');
+        }
         $connection->transaction(static function (Connection $active): void {
             $query = $active->table('dbo.dblayer_any_sqlserver');
             expect($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-d', 'value' => 5]))->toBeFalse()

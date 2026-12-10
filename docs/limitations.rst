@@ -39,7 +39,7 @@ Atomic Claim Boundaries
   require provable native key attribution. SQL Server targeted claims support
   eligible integer, bounded printable ASCII character and canonical UUID keys,
   with ``ANSI_WARNINGS ON``. Targetless SQL Server claims require implicit
-  transactions OFF and XACT_ABORT OFF inside caller transactions.
+  transactions OFF outside PDO-owned transactions and XACT_ABORT OFF inside caller transactions.
 - Native catalog preflight requires schema and session changes to be quiescent;
   concurrent DDL, trigger-bearing tables and disabled applicable native integrity
   constraints are outside the contract. See :doc:`query-builder` for details.

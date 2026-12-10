@@ -92,8 +92,9 @@ Atomic claim (since 6.3)
 nonempty list of columns of a unique key or, since 6.4, an omitted/null target (any unique
 conflict on all five engines within their native eligibility contracts).
 An explicit empty list is invalid. SQL Server targetless claims use strict
-INSERT/OUTPUT and native duplicate codes. Implicit transactions must be off;
-inside an active transaction XACT_ABORT must be off and the native transaction
+INSERT/OUTPUT and native duplicate codes. Unmanaged implicit transactions
+are rejected; PDO-owned manual-commit transactions are permitted when
+XACT_ABORT is off and the native transaction
 must remain committable with the same nesting count after a duplicate. With
 XACT_ABORT on inside a caller transaction, use an explicit target; no session
 setting is changed by DBLayer. On an eligible PostgreSQL or SQLite

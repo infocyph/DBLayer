@@ -45,7 +45,9 @@ final class SQLServerDriver extends AbstractPdoDriver
 
     /**
      * Return native transaction count only when strict any-key INSERT is safe.
-     * XACT_ABORT ON can doom a caller transaction on a duplicate.
+     * PDO_SQLSRV manual-commit mode can begin the native transaction on the
+     * catalog read. Check the transaction state outside that catalog statement.
+     * Reject unmanaged implicit mode before touching the catalog.
      * @throws \LogicException
      */
     public function anyClaimTransactionCount(PDO $pdo, string $physicalTable): ?int
@@ -56,27 +58,33 @@ final class SQLServerDriver extends AbstractPdoDriver
         }
 
         $name = implode('.', array_map(static fn(string $part): string => '[' . $part . ']', $parts));
-        $statement = $pdo->prepare("SELECT @@TRANCOUNT
-            FROM sys.tables t
+        $statement = $pdo->prepare("DECLARE @claim_owned bit = ?, @claim_eligible bit = 0;
+            IF (@claim_owned = 1 OR (@@OPTIONS & 2) = 0)
+                AND ((@claim_owned = 0 AND @@TRANCOUNT = 0) OR (@@OPTIONS & 16384) = 0)
+            BEGIN
+                IF EXISTS (SELECT 1 FROM sys.tables t
             WHERE t.object_id = OBJECT_ID(?, 'U')
             AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION') = 1
             AND SESSIONPROPERTY('ANSI_WARNINGS') = 1
-            AND (@@OPTIONS & 2) = 0
-            AND ((@@TRANCOUNT = 0 AND XACT_STATE() = 0)
-                OR ((@@OPTIONS & 16384) = 0 AND @@TRANCOUNT > 0 AND XACT_STATE() = 1))
             AND t.is_memory_optimized = 0 AND t.temporal_type = 0
             AND EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = t.object_id AND i.is_unique = 1 AND i.is_disabled = 0 AND i.is_hypothetical = 0)
             AND NOT EXISTS (SELECT 1 FROM sys.triggers tr WHERE tr.parent_id = t.object_id)
             AND NOT EXISTS (SELECT 1 FROM sys.indexes x WHERE x.object_id = t.object_id AND x.is_unique = 1 AND x.ignore_dup_key = 1)
             AND NOT EXISTS (SELECT 1 FROM sys.check_constraints ck WHERE ck.parent_object_id = t.object_id AND ck.is_disabled = 1)
             AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys fk WHERE fk.parent_object_id = t.object_id AND fk.is_disabled = 1)
-            AND NOT EXISTS (SELECT 1 FROM sys.security_predicates sp WHERE sp.target_object_id = t.object_id)");
+            AND NOT EXISTS (SELECT 1 FROM sys.security_predicates sp WHERE sp.target_object_id = t.object_id))
+                    SET @claim_eligible = 1;
+            END;
+            SELECT CASE WHEN @claim_eligible = 1 AND (
+                (@claim_owned = 0 AND (@@OPTIONS & 2) = 0 AND @@TRANCOUNT = 0 AND XACT_STATE() = 0)
+                OR ((@@OPTIONS & 16384) = 0 AND @@TRANCOUNT > 0 AND XACT_STATE() = 1)
+            ) THEN @@TRANCOUNT END");
         if ($statement === false) {
             return null;
         }
 
         try {
-            if (!$statement->execute([$name])) {
+            if (!$statement->execute([(int) $pdo->inTransaction(), $name])) {
                 return null;
             }
             /** @var mixed $count */
