@@ -89,23 +89,27 @@ Atomic claim (since 6.3)
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 ``insertIfAbsent($values, $uniqueBy)`` accepts one associative row and either a
-nonempty list of columns of a unique key or, since 6.4, an omitted/null target (any unique
-conflict on all five engines within their native eligibility contracts).
-An explicit empty list is invalid. Targetless claims require an applicable
-native unique key; tables without one are rejected before mutation.
-PostgreSQL targetless claims reject tables
-with exclusion indexes because targetless native ON CONFLICT could otherwise
-suppress a non-unique exclusion violation. SQL Server targetless claims use strict
-INSERT/OUTPUT and native duplicate codes. Tables with dependent unique indexed
-views are rejected in targetless mode because duplicate codes cannot distinguish
-the view's uniqueness constraint from the base table's. Unmanaged implicit transactions
-are rejected; PDO-owned manual-commit transactions are permitted when
-XACT_ABORT is off and the native transaction
-must remain committable with the same nesting count after a duplicate. With
-XACT_ABORT on inside a caller transaction, use an explicit target; no session
-setting is changed by DBLayer. On an eligible PostgreSQL or SQLite
-table it uses a targeted native conflict clause rather than a preceding lookup
-or a no-op update:
+nonempty list of unique-key columns or, since 6.4, an omitted/null target
+(any native unique conflict on all five engines within their eligibility
+contracts). An explicit empty list is invalid. Targetless claims require an
+applicable native unique key; tables without one are rejected before mutation.
+
+PostgreSQL and SQLite use native conflict clauses rather than a preceding
+lookup or a no-op update. PostgreSQL targetless claims reject tables with
+exclusion indexes because targetless native ON CONFLICT could otherwise
+suppress a non-unique exclusion violation.
+
+SQL Server targetless claims use strict INSERT/OUTPUT and native duplicate
+codes. Tables with dependent unique indexed views are rejected in targetless
+mode because duplicate codes cannot distinguish the view's uniqueness
+constraint from the base table's. Unmanaged implicit transactions are rejected.
+PDO-owned manual-commit transactions are permitted when XACT_ABORT is off;
+the native transaction must remain committable with the same nesting count
+after a duplicate. With XACT_ABORT on inside a caller transaction, use an
+eligible explicit target. DBLayer does not change session settings.
+
+Use an explicit target when only the specified unique conflict should return
+false:
 
 .. code-block:: php
 
@@ -114,8 +118,18 @@ or a no-op update:
        ['tenant_id', 'claim_id'],
    );
 
+Omit the target or pass null only when any native unique-key conflict should
+return false:
+
+.. code-block:: php
+
+   $claimed = DB::table('claims')->insertIfAbsent(
+       ['tenant_id' => 7, 'claim_id' => 'request-1'],
+   );
+
 A true result means insertion in the current transaction, not durable commit.
-A duplicate leaves the existing row unchanged. Native unrelated errors and
+A false result means a proven conflict under the selected mode; it leaves the
+existing row unchanged. Native unrelated errors and
 contention propagate rather than being treated as duplicates. A managed outer
 transaction retains ownership of commit and rollback. If immediate cache or
 recorder processing fails after the native outcome is known, the exception's
@@ -146,11 +160,12 @@ failure is a separate transaction-level error.
    with a full-column unique key exactly matching the requested columns for
    targeted claims. Targetless claims do not need key-name attribution.
    Strict mode and constraint checks must be enabled, and direct schema/table
-   TRIGGER metadata visibility must be provable. Multiple unique keys require simple index/table identifiers, an English native
-   diagnostic and exact catalog-verified key-name attribution. An ambiguous,
+   TRIGGER metadata visibility must be provable. Targeted claims on tables
+   with multiple unique keys require simple index/table identifiers, an English
+   native diagnostic and exact catalog-verified key-name attribution. An ambiguous,
    unrecognized, quoted or non-ASCII duplicate diagnostic propagates as an error.
-   Temporary tables and ambiguous grants fail explicitly. SQL Server uses
-   conditional INSERT/OUTPUT with an exact enabled unique B-tree key containing
+   Temporary tables and ambiguous grants fail explicitly. SQL Server targeted
+   claims use conditional INSERT/OUTPUT with an exact enabled unique B-tree key containing
    nonnullable, noncomputed, nonidentity native integer, bounded character or
    uniqueidentifier columns. Integers require exact PHP integers; character
    keys currently require printable ASCII within the catalog length, and UUID
@@ -166,9 +181,10 @@ failure is a separate transaction-level error.
    The qualification fixture measures targeted and targetless catalog paths
    separately on all five engines. SQL Server targetless duplicates inside a
    caller transaction also verify that the native transaction remains committable
-   with its original count. The release workload reports expected PostgreSQL catalog executions
-   separately from the logical counters; these are not server-observed
-   network round-trip measurements.
+   with its original count. The release workload reports expected PostgreSQL
+   catalog executions separately from the logical counters; these are not
+   server-observed network round-trip measurements. Live preflight is retained
+   rather than caching potentially stale schema or session eligibility.
 
 ``truncate()`` has one conservative cross-driver contract: remove every row,
 preserve the current identity/sequence position, never cascade to dependent

@@ -39,8 +39,10 @@ Atomic Claim Boundaries
   MySQL/MariaDB support eligible multi-key InnoDB schemas; targeted claims
   require provable native key attribution. SQL Server targeted claims support
   eligible integer, bounded printable ASCII character and canonical UUID keys,
-  with ``ANSI_WARNINGS ON``. Targetless SQL Server claims require implicit
-  transactions OFF outside PDO-owned transactions and XACT_ABORT OFF inside caller transactions.
+  with ``ANSI_WARNINGS ON``. PostgreSQL targetless claims reject exclusion
+  indexes; SQL Server targetless claims reject dependent unique indexed views
+  and unmanaged implicit transactions. SQL Server caller transactions require
+  XACT_ABORT OFF for targetless claims.
 - Native catalog preflight requires schema and session changes to be quiescent;
   concurrent DDL, trigger-bearing tables and disabled applicable native integrity
   constraints are outside the contract. See :doc:`query-builder` for details.

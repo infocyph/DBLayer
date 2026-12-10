@@ -22,7 +22,8 @@ Fields
 - ``supportsSchemas``
 - ``supportsJson``
 - ``supportsWindowFunctions``
-- ``supportsTargetedInsertConflict`` (native targeted claim syntax; not a guarantee of schema eligibility or server-version support)
+- ``supportsTargetedInsertConflict`` (native targeted claim pathway; not a guarantee of schema eligibility or server-version support)
+- ``supportsStrictInsertClaim`` (strict native INSERT claim pathway)
 
 Built-in Driver Matrix
 ----------------------
@@ -88,8 +89,10 @@ The targeted conflict flag is true for PostgreSQL, SQLite and SQL Server.
 MySQL and MariaDB instead declare ``supportsStrictInsertClaim`` for the
 restricted strict INSERT path. ``Capabilities::supportsAtomicClaim()``
 combines the two strategies. These flags describe an available pathway, not
-universal schema eligibility; see the Query Builder guide for restrictions.
-Custom drivers default to false.
+universal schema eligibility; see :doc:`query-builder` for the explicit-target
+and omitted/null target contracts. The 6.4 targetless mode is not a separate
+capability flag. Custom drivers default to false and must preserve the
+selected native conflict semantics before advertising a claim pathway.
 
 Custom Driver Contract
 ----------------------

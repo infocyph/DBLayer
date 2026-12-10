@@ -62,7 +62,7 @@ generator to the normal query path.
 composer require infocyph/dblayer
 ```
 
-For the 6.4 upgrade, atomic claims accept an omitted or null conflict target for eligible tables, and explicit targets support broader native unique-key schemas. Review the [atomic claim contract](docs/query-builder.rst) before adopting the new mode; native table, transaction and integrity eligibility still applies. Existing explicit-target callers retain their contract.
+For the 6.4 upgrade, `insertIfAbsent()` adds omitted/null conflict targets, eligible multi-unique MySQL/MariaDB schemas and bounded character/UUID SQL Server targets. Existing explicit-target calls retain their contract. Review the [atomic claim contract](docs/query-builder.rst) for native eligibility, transaction restrictions and catalog costs before adopting the new mode.
 
 For the 6.3 upgrade, see the [atomic claim contract](docs/query-builder.rst), [driver capabilities](docs/api-driver-capabilities.rst), and [transaction lifecycle notes](docs/transactions.rst). Existing `insert()`, `insertIgnore()`, `upsert()` and returning methods retain their legacy contracts. Atomic claims have stricter native schema and connection eligibility; do not treat the capability flag as universal support. Review the corrected transaction event ordering if listeners inspect transaction levels or cached rows.
 
