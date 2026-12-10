@@ -65,10 +65,13 @@ function claimCatalogConfig(string $backend): array
 function claimCatalogPreflight(Connection $connection, PDO $pdo, CompiledQuery $compiled, string $table): void
 {
     $driver = $connection->getDriver();
+    $anyUnique = $compiled->claimTarget === [];
     $eligible = match (true) {
-        $driver instanceof AbstractMySqlFamilyDriver => $driver->strictClaimTarget($pdo, $table, ['token']) !== null,
-        $driver instanceof SQLServerDriver => $driver->conditionalClaimSql($pdo, $table, $compiled->claimTarget, $compiled->sql) !== null,
-        default => DriverProfile::isNativeClaimTableEligible($pdo, $connection->getDriverName(), $table),
+        $driver instanceof AbstractMySqlFamilyDriver => $driver->strictClaimTarget($pdo, $table, array_keys($compiled->claimTarget)) !== null,
+        $driver instanceof SQLServerDriver => $anyUnique
+            ? $driver->anyClaimTransactionCount($pdo, $table) !== null
+            : $driver->conditionalClaimSql($pdo, $table, $compiled->claimTarget, $compiled->sql) !== null,
+        default => DriverProfile::isNativeClaimTableEligible($pdo, $connection->getDriverName(), $table, $anyUnique),
     };
     if (!$eligible) {
         throw new RuntimeException('Native catalog rejected the qualification fixture.');
@@ -98,11 +101,16 @@ function claimCatalogSummary(array $samples): array
  * @return array<string,mixed>
  * @throws Throwable
  */
-function claimCatalogMeasure(Connection $connection, string $table): array
+function claimCatalogMeasure(Connection $connection, string $table, bool $anyUnique = false): array
 {
     $pdo = $connection->getPdo();
+    $target = $anyUnique ? null : ['token'];
     $compiled = $connection->getCompiler()->compile(
-        $connection->table($table)->toInsertPayload([['id' => 1, 'token' => 'shared-token', 'value' => 1]], mode: 'claim', uniqueBy: ['token']),
+        $connection->table($table)->toInsertPayload(
+            [['id' => 1, 'token' => 'shared-token', 'value' => 1]],
+            mode: $anyUnique ? 'claim-any' : 'claim',
+            uniqueBy: $target ?? [],
+        ),
     );
     $catalog = $fresh = $duplicate = [];
 
@@ -112,11 +120,11 @@ function claimCatalogMeasure(Connection $connection, string $table): array
         $catalogMs = (float) (hrtime(true) - $started) / 1_000_000.0;
 
         $started = hrtime(true);
-        $inserted = $connection->table($table)->insertIfAbsent(['id' => 1, 'token' => 'shared-token', 'value' => 1], ['token']);
+        $inserted = $connection->table($table)->insertIfAbsent(['id' => 1, 'token' => 'shared-token', 'value' => 1], $target);
         $freshMs = (float) (hrtime(true) - $started) / 1_000_000.0;
 
         $started = hrtime(true);
-        $repeated = $connection->table($table)->insertIfAbsent(['id' => 2, 'token' => 'shared-token', 'value' => 2], ['token']);
+        $repeated = $connection->table($table)->insertIfAbsent(['id' => 2, 'token' => 'shared-token', 'value' => 2], $target);
         $duplicateMs = (float) (hrtime(true) - $started) / 1_000_000.0;
 
         if (!$inserted || $repeated || $connection->table($table)->where('id', 1)->delete() !== 1) {
@@ -141,6 +149,7 @@ function claimCatalogMeasure(Connection $connection, string $table): array
         'complete_fresh_claim' => claimCatalogSummary($fresh),
         'complete_duplicate_claim' => claimCatalogSummary($duplicate),
         'catalog_statement_executions_per_claim_expected_from_source' => $connection->getDriver() instanceof AbstractMySqlFamilyDriver ? 2 : 1,
+        'duplicate_transaction_state_statements_expected_from_source' => $anyUnique && $connection->getDriver() instanceof SQLServerDriver && $connection->inTransaction() ? 1 : 0,
         'accounting' => 'Direct native catalog-path latency and separately measured end-to-end claim latency; statement count is source-derived, not network-observed.',
     ];
 }
@@ -154,11 +163,19 @@ try {
     if (in_array($backend, ['mysql', 'mariadb'], true)) {
         $pdo->exec("SET SESSION sql_mode = 'STRICT_TRANS_TABLES'");
         $pdo->exec("SET SESSION lc_messages = 'en_US'");
+    } elseif ($backend === 'mssql') {
+        $pdo->exec('SET XACT_ABORT OFF; SET IMPLICIT_TRANSACTIONS OFF');
     }
     $connection->statement('CREATE TABLE ' . $table . ' (id INTEGER PRIMARY KEY, token VARCHAR(64) NOT NULL UNIQUE, value INTEGER NOT NULL)');
 
     try {
         $evidence = claimCatalogMeasure($connection, $table);
+        $evidence['targetless'] = claimCatalogMeasure($connection, $table, true);
+        if ($backend === 'mssql') {
+            $evidence['targetless_transaction'] = $connection->transaction(
+                static fn(Connection $active): array => claimCatalogMeasure($active, $table, true),
+            );
+        }
         $evidence['backend'] = $backend;
         $evidence['php'] = PHP_VERSION;
         $evidence['server'] = $pdo->getAttribute(PDO::ATTR_SERVER_VERSION);
