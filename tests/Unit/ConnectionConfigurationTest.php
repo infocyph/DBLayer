@@ -513,3 +513,24 @@ it('fails closed for ambiguous MySQL-family duplicate diagnostics', function ():
     expect($driver->isStrictClaimDuplicate($failure, $target))->toBeFalse()
         ->and($driver->isStrictClaimDuplicate($failure, ['sole' => true, 'keys' => []]))->toBeFalse();
 });
+
+it('classifies native claim duplicates using exact structured driver metadata only', function (): void {
+    foreach ([
+        ['mysql', '23000', 1062, true],
+        ['mariadb', '23000', '1062', true],
+        ['mssql', '23000', 2601, true],
+        ['mssql', '23000', '2627', true],
+        ['mysql', '23000', '01062', false],
+        ['mssql', '23000', '2601extra', false],
+        ['mssql', '23000', 547, false],
+        ['mysql', 'HY000', 1062, false],
+        ['mysql', 23000, 1062, false],
+        ['mysql', '23000', 1062.0, false],
+        ['mysql', '23000', null, false],
+        ['mssql', '23000', 1062, false],
+    ] as [$driver, $state, $code, $expected]) {
+        $failure = new PDOException('duplicate entry fixture');
+        $failure->errorInfo = [$state, $code, 'Duplicate entry'];
+        expect(\Infocyph\DBLayer\Driver\Support\DriverProfile::isNativeUniqueFailure($driver, $failure))->toBe($expected);
+    }
+});

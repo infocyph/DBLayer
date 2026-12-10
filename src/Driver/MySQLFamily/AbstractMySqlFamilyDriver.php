@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Driver\MySQLFamily;
 
 use Infocyph\DBLayer\Driver\AbstractPdoDriver;
+use Infocyph\DBLayer\Driver\Support\DriverProfile;
 use Infocyph\DBLayer\Query\Core\QueryPayload;
 use PDO;
 use Pdo\Mysql;
@@ -49,7 +50,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
      */
     public function isStrictClaimDuplicate(#[\SensitiveParameter] PDOException $failure, array $target): bool
     {
-        if (($failure->errorInfo[0] ?? null) !== '23000' || !in_array($failure->errorInfo[1] ?? null, [1062, '1062'], true)) {
+        if (!DriverProfile::isNativeUniqueFailure($this->getName(), $failure)) {
             return false;
         }
 

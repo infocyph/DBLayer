@@ -73,3 +73,7 @@ Guard targetless claims against enabled unique indexes on dependent schema-bound
 ### B12 — consistent targetless uniqueness eligibility
 
 All five engines must establish an applicable native unique key before targetless mutation. Extend PostgreSQL catalog guard to require valid, ready, immediate unique index; extend SQLite guard with unique index or declared primary key (including rowid alias). Keep existing targeted path and one catalog execution. Add five-engine regression proving no-key rejection, zero mutations, and successful claims after a quiescent unique-index creation. CORE-01/COMPAT-02/DATA-01: native QA pending.
+
+### B13 — native duplicate classifier reuse
+
+Route MySQL-family and SQL Server native execution catches through DriverProfile's existing SQLSTATE/vendor-code classifier with strict structured-metadata normalization. Reject leading-zero, malformed, non-string SQLSTATE and floating-point metadata; preserve existing key-attribution and transaction-ownership checks. Add adversarial tests for integer/string native codes and unrelated/forged values. No retry or failure-suppression changes. STRUCT-01/SEC-01/DATA-03: pending hosted checks.

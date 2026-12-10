@@ -306,10 +306,7 @@ trait ConnectionResultNormalization
         try {
             $statement = $this->executePreparedStatement($statement, $query->bindings);
         } catch (PDOException $failure) {
-            if (($failure->errorInfo[0] ?? null) === '23000'
-                && in_array($failure->errorInfo[1] ?? null, [2601, 2627, '2601', '2627'], true)
-                && $this->driver->hasPreservedClaimTransaction($pdo, $count)
-            ) {
+            if (DriverProfile::isNativeUniqueFailure('mssql', $failure) && $this->driver->hasPreservedClaimTransaction($pdo, $count)) {
                 return 0;
             }
 

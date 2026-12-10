@@ -120,6 +120,14 @@ final class DriverProfile
     }
 
     /**
+     * Classify only structured metadata from the actual native PDO failure.
+     */
+    public static function isNativeUniqueFailure(string $driver, #[\SensitiveParameter] PDOException $failure): bool
+    {
+        return self::matchesNativeUniqueMetadata($driver, $failure->errorInfo[0] ?? null, $failure->errorInfo[1] ?? null);
+    }
+
+    /**
      * Whether structured metadata proves a unique violation, not its target identity.
      */
     public static function isNativeUniqueViolation(string $driver, ?string $state, ?int $code): bool
@@ -193,6 +201,21 @@ final class DriverProfile
     private static function matchesKnownDeadlockCode(?string $code, array $knownCodes): bool
     {
         return $code !== null && $code !== '' && in_array($code, $knownCodes, true);
+    }
+
+    private static function matchesNativeUniqueMetadata(string $driver, mixed $state, mixed $code): bool
+    {
+        if (!is_string($state)) {
+            return false;
+        }
+
+        $nativeCode = match (true) {
+            is_int($code) => $code,
+            is_string($code) && preg_match('/\\A(?:0|[1-9][0-9]{0,8})\\z/D', $code) === 1 => (int) $code,
+            default => null,
+        };
+
+        return self::isNativeUniqueViolation($driver, $state, $nativeCode);
     }
 
     private static function messageSuggestsDeadlock(string $driver, string $message): bool
