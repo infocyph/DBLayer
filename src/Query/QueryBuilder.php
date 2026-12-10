@@ -771,6 +771,22 @@ class QueryBuilder
     }
 
     /**
+     * Atomically insert one row, returning false on any native unique-key conflict.
+     *
+     * @param array<array-key,mixed> $values One associative row.
+     * @throws QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
+    public function insertIfAbsentAny(array $values): bool
+    {
+        return $this->executor->insertIfAbsent($this, $values, null);
+    }
+
+    /**
      * Insert ignoring duplicate-key errors when the driver supports it.
      *
      * Throws when the active driver does not declare native support.

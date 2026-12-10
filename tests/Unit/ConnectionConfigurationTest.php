@@ -487,3 +487,50 @@ it('redacts credential-bearing driver configuration and sensitive digest argumen
     expect($parameter->getAttributes(SensitiveParameter::class))->toHaveCount(1)
         ->and(\Infocyph\DBLayer\Security\Security::hashSensitiveData('fixture', 'sha3-256'))->toBe(hash('sha3-256', 'fixture'));
 });
+
+it('fails closed for ambiguous MySQL-family duplicate diagnostics', function (): void {
+    $driver = new \Infocyph\DBLayer\Driver\MySQL\MySQLDriver();
+    $target = ['sole' => false, 'keys' => ['uq_token', 'claims.uq_token']];
+    foreach ([
+        "Duplicate entry 'token' for key 'uq_token'" => true,
+        "Duplicate entry 'token' for key 'claims.uq_token'" => true,
+        "Duplicate entry 'token' for key 'uq_family'" => false,
+        "Duplicate entry 'token' for key 'other.uq_token'" => false,
+        "Duplicate entry 'fake' for key 'uq_token' for key 'uq_family'" => false,
+        "Duplicate entry 'fake' for key 'uq_token' trailing" => false,
+        "Duplicate entry 'token' for key 'uq_token" => false,
+        "Duplicate entry 'token' for key 'uq_token'\n" => false,
+        "Localized error 'token' for key 'uq_token'" => false,
+        "Duplicate entry '" . str_repeat('a', 400) . "' for key 'uq_token'" => false,
+    ] as $message => $expected) {
+        $failure = new PDOException('native duplicate');
+        $failure->errorInfo = ['23000', 1062, $message];
+        expect($driver->isStrictClaimDuplicate($failure, $target))->toBe($expected);
+    }
+
+    $failure = new PDOException('native failure');
+    $failure->errorInfo = ['23000', 1452, "Duplicate entry 'token' for key 'uq_token'"];
+    expect($driver->isStrictClaimDuplicate($failure, $target))->toBeFalse()
+        ->and($driver->isStrictClaimDuplicate($failure, ['sole' => true, 'keys' => []]))->toBeFalse();
+});
+
+it('classifies native claim duplicates using exact structured driver metadata only', function (): void {
+    foreach ([
+        ['mysql', '23000', 1062, true],
+        ['mariadb', '23000', '1062', true],
+        ['mssql', '23000', 2601, true],
+        ['mssql', '23000', '2627', true],
+        ['mysql', '23000', '01062', false],
+        ['mssql', '23000', '2601extra', false],
+        ['mssql', '23000', 547, false],
+        ['mysql', 'HY000', 1062, false],
+        ['mysql', 23000, 1062, false],
+        ['mysql', '23000', 1062.0, false],
+        ['mysql', '23000', null, false],
+        ['mssql', '23000', 1062, false],
+    ] as [$driver, $state, $code, $expected]) {
+        $failure = new PDOException('duplicate entry fixture');
+        $failure->errorInfo = [$state, $code, 'Duplicate entry'];
+        expect(\Infocyph\DBLayer\Driver\Support\DriverProfile::isNativeUniqueFailure($driver, $failure))->toBe($expected);
+    }
+});

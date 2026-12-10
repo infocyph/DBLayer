@@ -121,6 +121,14 @@ jobs:
       - run: composer update --no-interaction --prefer-dist --no-progress --prefer-stable
       - name: Verify encrypted transport and rejected peer identities
         run: bash .automation/scripts/ci/native-mysql-tls.sh
+      - name: Upload native catalog latency evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dblayer-claim-catalog-${{ matrix.backend }}
+          path: release-evidence/claim-catalog-*.json
+          if-no-files-found: warn
+          retention-days: 61
 
   postgres-commit-loss:
     name: "Native PostgreSQL uncertain COMMIT"
@@ -216,6 +224,30 @@ jobs:
           MSSQL_CONTAINER: ${{ job.services.mssql.id }}
         run: |
           docker exec "$MSSQL_CONTAINER" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$DBLAYER_TEST_MSSQL_PASSWORD" -C -b -Q "CREATE DATABASE dblayer"
+      - name: Measure SQL Server native catalog and complete text claims
+        run: |
+          mkdir -p release-evidence
+          DBLAYER_CATALOG_DRIVER=mssql php -d auto_prepend_file=vendor/autoload.php .automation/scripts/ci/release-claim-catalog.php > release-evidence/claim-catalog-mssql.json
+      - name: Verify native SQL Server claim safety boundaries
+        env:
+          DBLAYER_MSSQL_HOST: 127.0.0.1
+          DBLAYER_MSSQL_PORT: "1433"
+          DBLAYER_MSSQL_DATABASE: dblayer
+          DBLAYER_MSSQL_USERNAME: sa
+          DBLAYER_MSSQL_PASSWORD: ${{ env.DBLAYER_TEST_MSSQL_PASSWORD }}
+          DBLAYER_MSSQL_TRUST_SERVER_CERTIFICATE: "true"
+        run: >-
+          php vendor/bin/pest --configuration vendor/infocyph/phpforge/resources/pest.xml
+          --bootstrap vendor/autoload.php tests/Integration/CrossDriverMatrixIntegrationTest.php
+          --filter="SQL Server targetless|dependent indexed views" --no-coverage
+      - name: Upload SQL Server claim catalog evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dblayer-claim-catalog-mssql
+          path: release-evidence/claim-catalog-mssql.json
+          if-no-files-found: warn
+          retention-days: 61
       - name: Hold encrypted response until independent durable observation
         shell: bash
         run: |

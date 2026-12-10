@@ -8,6 +8,7 @@ use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
 use Infocyph\DBLayer\Events\Events;
+use Infocyph\DBLayer\Query\QueryBuilder;
 
 /**
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -36,6 +37,16 @@ function dblayerSeededQueryCacheConnection(): Connection
     $connection->table('cache_items')->insert(['id' => 1]);
 
     return $connection;
+}
+
+/**
+ * @throws \Throwable
+ */
+function dblayerClaimCacheItem(QueryBuilder $query, int $id, bool $anyUnique): bool
+{
+    $values = ['id' => $id];
+
+    return $anyUnique ? $query->insertIfAbsentAny($values) : $query->insertIfAbsent($values, ['id']);
 }
 
 it('invalidates qualified and joined PostgreSQL dependencies across default schemas', function (): void {
@@ -373,28 +384,28 @@ it('retries a failed cache resolver and rejects recursive resolution', function 
     expect(fn() => $connection->queryCache())->toThrow(LogicException::class, 'Recursive query cache');
 });
 
-it('preserves shared cache entries on rolled back and duplicate atomic claims', function (): void {
+it('preserves shared cache entries on rolled back and duplicate atomic claims', function (bool $anyUnique): void {
     $connection = dblayerSeededQueryCacheConnection();
     $connection->setQueryCache(Cache::memory('claim-transaction-cache-' . bin2hex(random_bytes(4))));
     $read = $connection->table('cache_items')->orderBy('id')->cacheFor(60);
     expect($read->get())->toBe([['id' => 1]]);
     $reads = $connection->getStats()['reads'];
-    expect($connection->table('cache_items')->insertIfAbsent(['id' => 1], ['id']))->toBeFalse()
+    expect(dblayerClaimCacheItem($connection->table('cache_items'), 1, $anyUnique))->toBeFalse()
         ->and($read->get())->toBe([['id' => 1]])
         ->and($connection->getStats()['reads'])->toBe($reads);
 
     $connection->beginTransaction();
-    expect($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+    expect(dblayerClaimCacheItem($connection->table('cache_items'), 2, $anyUnique))->toBeTrue();
     $connection->rollbackTransaction();
     expect($read->get())->toBe([['id' => 1]])
         ->and($connection->getStats()['reads'])->toBe($reads);
 
-    $connection->transaction(static function (Connection $active): void {
-        expect($active->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+    $connection->transaction(static function (Connection $active) use ($anyUnique): void {
+        expect(dblayerClaimCacheItem($active->table('cache_items'), 2, $anyUnique))->toBeTrue();
     });
     expect($read->get())->toBe([['id' => 1], ['id' => 2]])
         ->and($connection->getStats()['reads'])->toBe($reads + 1);
-});
+})->with(['targeted' => [false], 'targetless' => [true]]);
 
 it('retains a proven claim outcome when immediate cache resolution fails after native insertion', function (): void {
     $connection = dblayerSeededQueryCacheConnection();
@@ -418,7 +429,7 @@ it('retains a proven claim outcome when immediate cache resolution fails after n
         ->and($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeFalse();
 });
 
-it('publishes managed ownership before beginning observers and invalidates claim caches before committed observers', function (): void {
+it('publishes managed ownership before beginning observers and invalidates claim caches before committed observers', function (bool $anyUnique): void {
     $connection = dblayerSeededQueryCacheConnection();
     $connection->setQueryCache(Cache::memory('claim-transaction-observers'));
     $read = $connection->table('cache_items')->orderBy('id')->cacheFor(60);
@@ -436,7 +447,7 @@ it('publishes managed ownership before beginning observers and invalidates claim
     try {
         $connection->beginTransaction();
         expect($beginLevel)->toBe(1)
-            ->and($connection->table('cache_items')->insertIfAbsent(['id' => 2], ['id']))->toBeTrue();
+            ->and(dblayerClaimCacheItem($connection->table('cache_items'), 2, $anyUnique))->toBeTrue();
         $connection->commit();
         expect($committedRows)->toBe([['id' => 1], ['id' => 2]])
             ->and($connection->transactionLevel())->toBe(0);
@@ -444,7 +455,7 @@ it('publishes managed ownership before beginning observers and invalidates claim
         Events::forget('db.transaction.beginning', $begin);
         Events::forget('db.transaction.committed', $committed);
     }
-});
+})->with(['targeted' => [false], 'targetless' => [true]]);
 
 it('notifies committed observers even if an after-commit callback fails', function (): void {
     $connection = dblayerSeededQueryCacheConnection();

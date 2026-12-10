@@ -167,7 +167,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             fn(string $identifier): string => $this->wrapIdentifier($identifier),
         );
         $sql = match ($payload->insertMode) {
-            'claim' => $this->compileClaim($sql, MutationCompiler::claimTarget($payload)),
+            'claim', 'claim-any' => $this->compileClaim($sql, MutationCompiler::claimTarget($payload)),
             'insert' => $sql,
             'ignore' => $this->compileInsertIgnore($sql),
             'upsert' => $this->compileUpsert($sql, $payload->uniqueBy, $payload->upsertUpdate),
@@ -391,7 +391,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             QueryType::DELETE => [$this->compileDelete($payload), $payload->bindings], QueryType::TRUNCATE => [$this->compileTruncate($payload), []],
         };
 
-        $claimTable = $payload->type === QueryType::INSERT && $payload->insertMode === 'claim' ? $this->requireTable($payload) : null;
+        $claimTable = $payload->type === QueryType::INSERT && in_array($payload->insertMode, ['claim', 'claim-any'], true) ? $this->requireTable($payload) : null;
 
         return new CompiledQuery(
             $sql,

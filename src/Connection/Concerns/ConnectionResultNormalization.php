@@ -246,10 +246,11 @@ trait ConnectionResultNormalization
                     return $this->runStrictAtomicClaim($pdo, $query, $query->claimPhysicalTable, $sql);
                 }
 
-                $eligible = $this->driver instanceof SQLServerDriver
-                    ? $this->driver->isConditionalClaimTableEligible($pdo, $query->claimPhysicalTable, $query->claimTarget)
-                    : DriverProfile::isNativeClaimTableEligible($pdo, $this->getDriverName(), $query->claimPhysicalTable);
-                if (!$eligible) {
+                if ($this->driver instanceof SQLServerDriver) {
+                    return $this->runConditionalAtomicClaim($pdo, $query, $sql);
+                }
+
+                if (!DriverProfile::isNativeClaimTableEligible($pdo, $this->getDriverName(), $query->claimPhysicalTable, $query->claimTarget === [])) {
                     throw ConnectionException::invalidConfiguration('Atomic claim requires an eligible ordinary table without user triggers or rewrite rules.');
                 }
 
@@ -266,11 +267,69 @@ trait ConnectionResultNormalization
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Throwable
      */
+    private function runConditionalAtomicClaim(PDO $pdo, CompiledQuery $query, string $sql): int
+    {
+        if (!$this->driver instanceof SQLServerDriver || $query->claimPhysicalTable === null) {
+            throw ConnectionException::invalidConfiguration('Conditional claim requires a SQL Server table.');
+        }
+
+        if ($query->claimTarget === []) {
+            return $this->runSqlServerAnyClaim($pdo, $query, $sql);
+        }
+
+        $typedSql = $this->driver->conditionalClaimSql($pdo, $query->claimPhysicalTable, $query->claimTarget, $sql);
+        if ($typedSql === null) {
+            throw ConnectionException::invalidConfiguration('Atomic claim requires an eligible ordinary table and lossless unique key values.');
+        }
+
+        // The actual typed SQL, not the pre-catalog template, owns statement identity.
+        return $this->nativeClaimAffectedRows($this->runStatement($pdo, $typedSql, $query->bindings, true));
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
+     */
+    private function runSqlServerAnyClaim(PDO $pdo, CompiledQuery $query, string $sql): int
+    {
+        if (!$this->driver instanceof SQLServerDriver || $query->claimPhysicalTable === null) {
+            throw ConnectionException::invalidConfiguration('Targetless claim requires a SQL Server table.');
+        }
+
+        $count = $this->driver->anyClaimTransactionCount($pdo, $query->claimPhysicalTable);
+        if ($count === null) {
+            throw ConnectionException::invalidConfiguration('SQL Server targetless claim requires an eligible table, no unmanaged implicit transactions, and XACT_ABORT off inside caller transactions.');
+        }
+
+        $statement = $this->prepareStatementForExecution($pdo, $sql, $query->bindings, true, $query->sql);
+
+        try {
+            $statement = $this->executePreparedStatement($statement, $query->bindings);
+        } catch (PDOException $failure) {
+            if (DriverProfile::isNativeUniqueFailure('mssql', $failure) && $this->driver->hasPreservedClaimTransaction($pdo, $count)) {
+                return 0;
+            }
+
+            throw $failure;
+        }
+
+        return $this->nativeClaimAffectedRows($statement);
+    }
+
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Throwable
+     */
     private function runStrictAtomicClaim(PDO $pdo, CompiledQuery $query, string $physicalTable, string $sql): int
     {
         // Only an eligible native MySQL-family driver can reach this pathway.
-        if (!$this->driver instanceof AbstractMySqlFamilyDriver || !$this->driver->isStrictClaimTableEligible($pdo, $physicalTable, array_keys($query->claimTarget))) {
-            throw ConnectionException::invalidConfiguration('Strict atomic claim requires a trigger-free InnoDB table with exactly the requested unique key and visible catalog grants.');
+        if (!$this->driver instanceof AbstractMySqlFamilyDriver) {
+            throw ConnectionException::invalidConfiguration('Strict atomic claim requires a MySQL-family driver.');
+        }
+
+        $target = $this->driver->strictClaimTarget($pdo, $physicalTable, array_keys($query->claimTarget));
+        if ($target === null) {
+            throw ConnectionException::invalidConfiguration('Strict atomic claim requires a trigger-free InnoDB table with a provable requested unique key and visible catalog grants.');
         }
 
         $statement = $this->prepareStatementForExecution($pdo, $sql, $query->bindings, true, $query->sql);
@@ -280,7 +339,7 @@ trait ConnectionResultNormalization
         } catch (PDOException $failure) {
             // Only the native execution failure, not a catalog/observer/cursor
             // exception, can become an expected duplicate.
-            if (($failure->errorInfo[0] ?? null) === '23000' && in_array($failure->errorInfo[1] ?? null, [1062, '1062'], true)) {
+            if ($this->driver->isStrictClaimDuplicate($failure, $target)) {
                 return 0;
             }
 

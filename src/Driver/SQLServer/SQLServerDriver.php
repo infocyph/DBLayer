@@ -43,6 +43,69 @@ final class SQLServerDriver extends AbstractPdoDriver
 
     protected const ?string TLS_REQUIREMENT_MESSAGE = 'Driver [{driver}] requires encrypted transport. Set encrypt=true and trust_server_certificate=false for verified TLS.';
 
+    /**
+     * Return native transaction count only when strict any-key INSERT is safe.
+     * PDO_SQLSRV manual-commit mode can begin the native transaction on the
+     * catalog read. Check the transaction state outside that catalog statement.
+     * Reject unmanaged implicit mode before touching the catalog.
+     * @throws \LogicException
+     */
+    public function anyClaimTransactionCount(PDO $pdo, string $physicalTable): ?int
+    {
+        $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
+        if (count($parts) > 2) {
+            return null;
+        }
+
+        $name = implode('.', array_map(static fn(string $part): string => '[' . $part . ']', $parts));
+        $statement = $pdo->prepare("DECLARE @claim_owned bit = ?, @claim_eligible bit = 0;
+            IF (@claim_owned = 1 OR (@@OPTIONS & 2) = 0)
+                AND ((@claim_owned = 0 AND @@TRANCOUNT = 0) OR (@@OPTIONS & 16384) = 0)
+            BEGIN
+                IF EXISTS (SELECT 1 FROM sys.tables t
+            WHERE t.object_id = OBJECT_ID(?, 'U')
+            AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION') = 1
+            AND SESSIONPROPERTY('ANSI_WARNINGS') = 1
+            AND t.is_memory_optimized = 0 AND t.temporal_type = 0
+            AND EXISTS (SELECT 1 FROM sys.indexes i WHERE i.object_id = t.object_id AND i.is_unique = 1 AND i.is_disabled = 0 AND i.is_hypothetical = 0)
+            AND NOT EXISTS (SELECT 1 FROM sys.triggers tr WHERE tr.parent_id = t.object_id)
+            AND NOT EXISTS (SELECT 1 FROM sys.indexes x WHERE x.object_id = t.object_id AND x.is_unique = 1 AND x.ignore_dup_key = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.check_constraints ck WHERE ck.parent_object_id = t.object_id AND ck.is_disabled = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys fk WHERE fk.parent_object_id = t.object_id AND fk.is_disabled = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.security_predicates sp WHERE sp.target_object_id = t.object_id)
+            AND NOT EXISTS (SELECT 1 FROM sys.sql_expression_dependencies d
+                JOIN sys.views v ON v.object_id = d.referencing_id
+                JOIN sys.indexes vi ON vi.object_id = v.object_id AND vi.is_unique = 1 AND vi.is_disabled = 0 AND vi.is_hypothetical = 0
+                WHERE d.referenced_id = t.object_id))
+                    SET @claim_eligible = 1;
+            END;
+            SELECT CASE WHEN @claim_eligible = 1 AND (
+                (@claim_owned = 0 AND (@@OPTIONS & 2) = 0 AND @@TRANCOUNT = 0 AND XACT_STATE() <> -1)
+                OR ((@@OPTIONS & 16384) = 0 AND @@TRANCOUNT > 0 AND XACT_STATE() = 1)
+            ) THEN @@TRANCOUNT END");
+        if ($statement === false) {
+            return null;
+        }
+
+        try {
+            if (!$statement->execute([(int) $pdo->inTransaction(), $name])) {
+                return null;
+            }
+
+            // A multi-statement SQLSRV batch may expose non-row results first.
+            // Only the final scalar SELECT is evidence of native eligibility.
+            do {
+                if ($statement->columnCount() === 1) {
+                    return self::normalizeClaimTransactionCount($statement->fetchColumn());
+                }
+            } while ($statement->nextRowset());
+
+            return null;
+        } finally {
+            $statement->closeCursor();
+        }
+    }
+
     #[\Override]
     public function applyReadOnlyTransaction(PDO $pdo): void {}
 
@@ -94,6 +157,30 @@ final class SQLServerDriver extends AbstractPdoDriver
     }
 
     /**
+     * Use the same lossless native key conversion in the locked predicate and INSERT projection.
+     * @param array<string,mixed> $target
+     * @throws \LogicException
+     */
+    public function conditionalClaimSql(PDO $pdo, string $physicalTable, #[\SensitiveParameter] array $target, string $sql): ?string
+    {
+        $casts = $this->conditionalClaimKeyCasts($pdo, $physicalTable, $target);
+        if ($casts === null) {
+            return null;
+        }
+
+        $replacements = [];
+        foreach ($casts as $column => $cast) {
+            if ($cast === '') {
+                continue;
+            }
+            $source = 'source.[' . QueryPayload::validatedIdentifier($column) . ']';
+            $replacements[$source] = sprintf($cast, $source);
+        }
+
+        return $replacements === [] ? $sql : strtr($sql, $replacements);
+    }
+
+    /**
      * @param array<int|string,mixed> $bindings
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -133,43 +220,37 @@ final class SQLServerDriver extends AbstractPdoDriver
     }
 
     /**
-     * Prove an exact enabled unique key and conversion-safe integer inputs.
-     * @param array<string,mixed> $target
-     * @throws \LogicException
+     * Verify that an expected duplicate did not invalidate caller ownership.
      */
-    public function isConditionalClaimTableEligible(PDO $pdo, string $physicalTable, array $target): bool
+    public function hasPreservedClaimTransaction(PDO $pdo, int $count): bool
     {
-        $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
-        if (count($parts) > 2 || $target === []) {
-            return false;
+        if ($count === 0) {
+            return true;
         }
 
-        $name = implode('.', array_map(static fn(string $part): string => '[' . $part . ']', $parts));
-        $statement = $pdo->prepare("SELECT i.index_id, c.name,
-            CASE WHEN c.is_nullable = 0 AND c.is_computed = 0 AND c.is_identity = 0 AND c.user_type_id = c.system_type_id THEN c.system_type_id ELSE 0 END
-            FROM sys.tables t
-            JOIN sys.indexes i ON i.object_id = t.object_id
-            JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.key_ordinal > 0
-            JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-            WHERE t.object_id = OBJECT_ID(?, 'U')
-            AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION') = 1
-            AND SESSIONPROPERTY('ANSI_WARNINGS') = 1
-            AND t.is_memory_optimized = 0 AND t.temporal_type = 0
-            AND i.is_unique = 1 AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND i.has_filter = 0 AND i.type IN (1, 2)
-            AND NOT EXISTS (SELECT 1 FROM sys.triggers tr WHERE tr.parent_id = t.object_id)
-            AND NOT EXISTS (SELECT 1 FROM sys.indexes x WHERE x.object_id = t.object_id AND x.is_unique = 1 AND x.ignore_dup_key = 1)
-            AND NOT EXISTS (SELECT 1 FROM sys.check_constraints ck WHERE ck.parent_object_id = t.object_id AND ck.is_disabled = 1)
-            AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys fk WHERE fk.parent_object_id = t.object_id AND fk.is_disabled = 1)
-            AND NOT EXISTS (SELECT 1 FROM sys.security_predicates sp WHERE sp.target_object_id = t.object_id)");
+        $statement = $pdo->query('SELECT XACT_STATE(), @@TRANCOUNT');
         if ($statement === false) {
             return false;
         }
 
         try {
-            return $statement->execute([$name]) && self::matchesConditionalClaimIndex($statement->fetchAll(PDO::FETCH_NUM), $target);
+            $row = $statement->fetch(PDO::FETCH_NUM);
+
+            return is_array($row) && in_array($row[0] ?? null, [1, '1'], true)
+                && in_array($row[1] ?? null, [$count, (string) $count], true);
         } finally {
             $statement->closeCursor();
         }
+    }
+
+    /**
+     * Prove an exact enabled unique key and conversion-safe inputs.
+     * @param array<string,mixed> $target
+     * @throws \LogicException
+     */
+    public function isConditionalClaimTableEligible(PDO $pdo, string $physicalTable, #[\SensitiveParameter] array $target): bool
+    {
+        return $this->conditionalClaimKeyCasts($pdo, $physicalTable, $target) !== null;
     }
 
     #[\Override]
@@ -265,38 +346,9 @@ final class SQLServerDriver extends AbstractPdoDriver
         return $this->isTlsRequired($config);
     }
 
-    private static function isExactClaimInteger(int $type, mixed $value): bool
+    private static function normalizeClaimTransactionCount(mixed $count): ?int
     {
-        if (!is_int($value)) {
-            return false;
-        }
-
-        return match ($type) {
-            48 => $value >= 0 && $value <= 255,
-            52 => $value >= -32768 && $value <= 32767,
-            56 => $value >= -2147483648 && $value <= 2147483647,
-            127 => true,
-            default => false,
-        };
-    }
-
-    /**
-     * @param array<array-key,mixed> $rows
-     * @param array<string,mixed> $target
-     */
-    private static function matchesConditionalClaimIndex(array $rows, array $target): bool
-    {
-        $indexes = [];
-        foreach ($rows as $row) {
-            if (!is_array($row) || !is_numeric($row[0] ?? null) || !is_string($row[1] ?? null) || !is_numeric($row[2] ?? null)) {
-                return false;
-            }
-            $indexes[(int) $row[0]][$row[1]] = (int) $row[2];
-        }
-
-        return array_any($indexes, static fn(array $types): bool => count($types) === count($target)
-            && array_diff_key($target, $types) === []
-            && array_all($target, static fn(mixed $value, string $column): bool => self::isExactClaimInteger($types[$column], $value)));
+        return is_int($count) || (is_string($count) && ctype_digit($count)) ? (int) $count : null;
     }
 
     /** @return list<array<string,mixed>> */
@@ -321,6 +373,49 @@ final class SQLServerDriver extends AbstractPdoDriver
         }
 
         return $planRows;
+    }
+
+    /**
+     * @param array<string,mixed> $target
+     * @return array<string,string>|null
+     * @throws \LogicException
+     */
+    private function conditionalClaimKeyCasts(PDO $pdo, string $physicalTable, #[\SensitiveParameter] array $target): ?array
+    {
+        $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
+        if (count($parts) > 2 || $target === []) {
+            return null;
+        }
+
+        $name = implode('.', array_map(static fn(string $part): string => '[' . $part . ']', $parts));
+        $statement = $pdo->prepare("SELECT i.index_id, c.name,
+            CASE WHEN c.is_nullable = 0 AND c.is_computed = 0 AND c.is_identity = 0 AND c.user_type_id = c.system_type_id THEN c.system_type_id ELSE 0 END,
+            c.max_length, c.collation_name
+            FROM sys.tables t
+            JOIN sys.indexes i ON i.object_id = t.object_id
+            JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.key_ordinal > 0
+            JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+            WHERE t.object_id = OBJECT_ID(?, 'U')
+            AND HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION') = 1
+            AND SESSIONPROPERTY('ANSI_WARNINGS') = 1
+            AND t.is_memory_optimized = 0 AND t.temporal_type = 0
+            AND i.is_unique = 1 AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND i.has_filter = 0 AND i.type IN (1, 2)
+            AND NOT EXISTS (SELECT 1 FROM sys.triggers tr WHERE tr.parent_id = t.object_id)
+            AND NOT EXISTS (SELECT 1 FROM sys.indexes x WHERE x.object_id = t.object_id AND x.is_unique = 1 AND x.ignore_dup_key = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.check_constraints ck WHERE ck.parent_object_id = t.object_id AND ck.is_disabled = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys fk WHERE fk.parent_object_id = t.object_id AND fk.is_disabled = 1)
+            AND NOT EXISTS (SELECT 1 FROM sys.security_predicates sp WHERE sp.target_object_id = t.object_id)");
+        if ($statement === false) {
+            return null;
+        }
+
+        try {
+            return $statement->execute([$name])
+                ? SQLServerCompiler::conditionalClaimCasts($statement->fetchAll(PDO::FETCH_NUM), $target)
+                : null;
+        } finally {
+            $statement->closeCursor();
+        }
     }
 
     /** @param array<string,mixed> $row */

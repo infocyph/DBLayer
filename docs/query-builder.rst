@@ -88,10 +88,31 @@ raises ``QueryException``; DBLayer never degrades either operation to plain
 Atomic claim (since 6.3)
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
-``insertIfAbsent($values, $uniqueBy)`` accepts one associative row and the
-nonempty list of columns of a unique key. On an eligible PostgreSQL or SQLite
-table it uses a targeted native conflict clause rather than a preceding lookup
-or a no-op update:
+``insertIfAbsent($values, $uniqueBy)`` accepts one associative row and a nonempty
+list of unique-key columns. Since 6.4, ``insertIfAbsentAny($values)`` accepts one
+associative row and uses any native unique-key conflict on an eligible table.
+Targetless claims check that the table has a visible native unique key. For a
+claim to prevent duplicates, a native unique constraint must cover the
+inserted row. Rows outside a partial or filtered unique index predicate can
+repeat, as can keys containing NULL on engines where those values are
+distinct for uniqueness.
+
+PostgreSQL and SQLite use native conflict clauses rather than a preceding
+lookup or a no-op update. PostgreSQL targetless claims reject tables with
+exclusion indexes because targetless native ON CONFLICT could otherwise
+suppress a non-unique exclusion violation.
+
+SQL Server targetless claims use strict INSERT/OUTPUT and native duplicate
+codes. Tables with dependent unique indexed views are rejected in targetless
+mode because duplicate codes cannot distinguish the view's uniqueness
+constraint from the base table's. Unmanaged implicit transactions are rejected.
+PDO-owned manual-commit transactions are permitted when XACT_ABORT is off;
+the native transaction must remain committable with the same nesting count
+after a duplicate. With XACT_ABORT on inside a caller transaction, use an
+eligible explicit target. DBLayer does not change session settings.
+
+Use an explicit target when only the specified unique conflict should return
+false:
 
 .. code-block:: php
 
@@ -100,8 +121,18 @@ or a no-op update:
        ['tenant_id', 'claim_id'],
    );
 
+Use ``insertIfAbsentAny()`` when any native unique-key conflict should return
+false:
+
+.. code-block:: php
+
+   $claimed = DB::table('claims')->insertIfAbsentAny(
+       ['tenant_id' => 7, 'claim_id' => 'request-1'],
+   );
+
 A true result means insertion in the current transaction, not durable commit.
-A duplicate leaves the existing row unchanged. Native unrelated errors and
+A false result means a proven conflict under the selected mode; it leaves the
+existing row unchanged. Native unrelated errors and
 contention propagate rather than being treated as duplicates. A managed outer
 transaction retains ownership of commit and rollback. If immediate cache or
 recorder processing fails after the native outcome is known, the exception's
@@ -129,23 +160,34 @@ failure is a separate transaction-level error.
    concurrent-DDL synchronization protocol. The integration suite exercises
    eligible schemas on PostgreSQL, SQLite, MySQL, MariaDB and SQL Server.
    MySQL/MariaDB use strict INSERT only for a trigger-free InnoDB base table
-   whose sole full-column unique key exactly matches the requested columns.
+   with a full-column unique key exactly matching the requested columns for
+   targeted claims. Targetless claims do not need key-name attribution.
    Strict mode and constraint checks must be enabled, and direct schema/table
-   TRIGGER metadata visibility must be provable. Multiple unique keys,
-   temporary tables and ambiguous grants fail explicitly. SQL Server uses
-   conditional INSERT/OUTPUT with an exact enabled unique B-tree key containing
-   nonnullable, noncomputed, nonidentity integer columns and exact PHP integer
-   values. It rejects triggers, row-level security, IGNORE_DUP_KEY indexes,
+   TRIGGER metadata visibility must be provable. Targeted claims on tables
+   with multiple unique keys require simple index/table identifiers, an English
+   native diagnostic and exact catalog-verified key-name attribution. An ambiguous,
+   unrecognized, quoted or non-ASCII duplicate diagnostic propagates as an error.
+   Temporary tables and ambiguous grants fail explicitly. SQL Server targeted
+   claims use conditional INSERT/OUTPUT with an exact enabled unique B-tree key containing
+   nonnullable, noncomputed, nonidentity native integer, bounded character or
+   uniqueidentifier columns. Integers require exact PHP integers; character
+   keys currently require printable ASCII within the catalog length, and UUID
+   keys require canonical 36-character hex format. Native casts and catalog
+   collation are shared by the locked comparison and insertion projection. It rejects triggers, row-level security, IGNORE_DUP_KEY indexes,
    disabled CHECK/foreign-key constraints, unsupported table types, incomplete
-   metadata visibility and sessions with ANSI_WARNINGS OFF. String and
-   nullable keys remain outside this initial contract.
+   metadata visibility and sessions with ANSI_WARNINGS OFF. Nullable keys and
+   other unqualified native types remain outside the targeted claim contract.
 
    Each claim requires native metadata preflight: one catalog execution for
    PostgreSQL, SQLite and SQL Server; MySQL/MariaDB require two. These checks
    are outside DBLayer logical query counters and add to end-to-end latency.
-   The release workload reports expected PostgreSQL catalog executions
-   separately from the logical counters; these are not server-observed
-   network round-trip measurements.
+   The qualification fixture measures targeted and targetless catalog paths
+   separately on all five engines. SQL Server targetless duplicates inside a
+   caller transaction also verify that the native transaction remains committable
+   with its original count. The release workload reports expected PostgreSQL
+   catalog executions separately from the logical counters; these are not
+   server-observed network round-trip measurements. Live preflight is retained
+   rather than caching potentially stale schema or session eligibility.
 
 ``truncate()`` has one conservative cross-driver contract: remove every row,
 preserve the current identity/sequence position, never cascade to dependent

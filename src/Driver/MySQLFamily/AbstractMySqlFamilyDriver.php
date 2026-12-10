@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Driver\MySQLFamily;
 
 use Infocyph\DBLayer\Driver\AbstractPdoDriver;
+use Infocyph\DBLayer\Driver\Support\DriverProfile;
 use Infocyph\DBLayer\Query\Core\QueryPayload;
 use PDO;
 use Pdo\Mysql;
@@ -44,30 +45,57 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
     }
 
     /**
-     * Strict INSERT can identify the requested conflict only if it is the
-     * sole unique key on a visible, trigger-free InnoDB base table.
-     *
+     * Classify the actual native execution failure, never a catalog or observer error.
+     * @param array{sole:bool,keys:list<string>} $target
+     * @throws \LogicException
+     */
+    public function isStrictClaimDuplicate(#[\SensitiveParameter] PDOException $failure, array $target): bool
+    {
+        if (!DriverProfile::isNativeUniqueFailure($this->getName(), $failure)) {
+            return false;
+        }
+
+        if ($target['sole']) {
+            return true;
+        }
+
+        return self::matchesClaimDiagnostic($failure->errorInfo[2] ?? null, $target['keys']);
+    }
+
+    /**
+     * Whether a strict claim can be attempted with the current catalog proof.
      * @param list<string> $target
      * @throws \LogicException
      */
     public function isStrictClaimTableEligible(PDO $pdo, string $physicalTable, array $target): bool
     {
+        return $target !== [] && $this->strictClaimTarget($pdo, $physicalTable, $target) !== null;
+    }
+
+    /**
+     * Resolve the sole-key proof or a narrow catalog-verified multi-key attribution.
+     * @param list<string> $target
+     * @return array{sole:bool,keys:list<string>}|null
+     * @throws \LogicException
+     */
+    public function strictClaimTarget(PDO $pdo, string $physicalTable, array $target): ?array
+    {
         $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
-        if (count($parts) > 2 || $target === []) {
-            return false;
+        if (count($parts) > 2) {
+            return null;
         }
 
         // Unlike INFORMATION_SCHEMA, SHOW CREATE resolves session temporary tables.
         $quoted = implode('.', array_map(static fn(string $part): string => '`' . $part . '`', $parts));
         $statement = $pdo->query('SHOW CREATE TABLE ' . $quoted);
         if ($statement === false) {
-            return false;
+            return null;
         }
 
         try {
             $row = $statement->fetch(PDO::FETCH_NUM);
             if (!is_array($row) || !is_string($row[1] ?? null) || !str_starts_with($row[1], 'CREATE TABLE ')) {
-                return false;
+                return null;
             }
         } finally {
             $statement->closeCursor();
@@ -77,7 +105,15 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         $table = $parts[count($parts) - 1];
         $rows = $this->strictClaimIndexRows($pdo, $schema, $table);
 
-        return self::matchesSoleUniqueTarget($rows, $target);
+        if ($target === []) {
+            return $rows === [] ? null : ['sole' => true, 'keys' => []];
+        }
+
+        if (self::matchesSoleUniqueTarget($rows, $target)) {
+            return ['sole' => true, 'keys' => []];
+        }
+
+        return $this->multiClaimTarget($rows, $target, $table);
     }
 
     /**
@@ -194,6 +230,36 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
 
     /**
      * @param array<array-key,mixed> $rows
+     * @return array<string,list<string>>|null
+     */
+    private static function claimIndexColumns(array $rows): ?array
+    {
+        $indexes = [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || !is_string($row[0] ?? null) || !is_string($row[1] ?? null)
+                || ($row[2] ?? null) !== null || ($row[3] ?? null) !== 'en_US'
+                || preg_match('/\\A[A-Za-z_][A-Za-z0-9_]{0,63}\\z/D', $row[0]) !== 1
+            ) {
+                return null;
+            }
+            $indexes[$row[0]][] = $row[1];
+        }
+
+        return $indexes;
+    }
+
+    /** @param list<string> $keys */
+    private static function matchesClaimDiagnostic(#[\SensitiveParameter] mixed $message, array $keys): bool
+    {
+        // Accept only the complete, bounded native English key-name format.
+        // Reject quoted/non-ASCII payloads, unexpected qualification and truncation.
+        return is_string($message) && strlen($message) < 400
+            && preg_match("/\\ADuplicate entry '[\\x20-\\x26\\x28-\\x7e]*' for key '([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)?)'\\z/D", $message, $matches) === 1
+            && in_array($matches[1], $keys, true);
+    }
+
+    /**
+     * @param array<array-key,mixed> $rows
      * @param list<string> $target
      */
     private static function matchesSoleUniqueTarget(array $rows, array $target): bool
@@ -229,6 +295,34 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         }
 
         return $this->optionsContainSslFlag($config['options'] ?? null);
+    }
+
+    /**
+     * @param array<array-key,mixed> $rows
+     * @param list<string> $target
+     * @return array{sole:bool,keys:list<string>}|null
+     * @throws \LogicException
+     */
+    private function multiClaimTarget(array $rows, array $target, string $table): ?array
+    {
+        $indexes = self::claimIndexColumns($rows);
+        if ($indexes === null || count($indexes) < 2 || preg_match('/\\A[A-Za-z_][A-Za-z0-9_]{0,63}\\z/D', $table) !== 1) {
+            return null;
+        }
+
+        $keys = [];
+        $qualified = $this->getName() === 'mysql';
+        foreach ($indexes as $index => $columns) {
+            if (count($columns) !== count($target) || count(array_unique($columns)) !== count($target) || array_diff($target, $columns) !== []) {
+                continue;
+            }
+            $keys[] = $index;
+            if ($qualified) {
+                $keys[] = $table . '.' . $index;
+            }
+        }
+
+        return $keys === [] ? null : ['sole' => false, 'keys' => $keys];
     }
 
     private function optionsContainSslFlag(#[\SensitiveParameter] mixed $options): bool
@@ -291,7 +385,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         // MySQL hides trigger metadata without TRIGGER privilege. Require a
         // directly visible schema/table grant rather than assume an empty list
         // proves no trigger. Role-only/global grants are not inferred.
-        $sql = "SELECT s.INDEX_NAME, s.COLUMN_NAME, s.SUB_PART
+        $sql = "SELECT s.INDEX_NAME, s.COLUMN_NAME, s.SUB_PART, @@SESSION.lc_messages
             FROM information_schema.TABLES t
             JOIN information_schema.STATISTICS s ON BINARY s.TABLE_SCHEMA = BINARY t.TABLE_SCHEMA AND BINARY s.TABLE_NAME = BINARY t.TABLE_NAME
             WHERE BINARY t.TABLE_SCHEMA = BINARY COALESCE(?, DATABASE()) AND BINARY t.TABLE_NAME = BINARY ?

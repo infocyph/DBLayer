@@ -14,6 +14,37 @@ use LogicException;
 final class SQLServerCompiler extends AbstractSqlCompiler
 {
     /**
+     * Validate native catalog rows and compile lossless claim-key casts.
+     * @internal
+     * @param array<array-key,mixed> $rows
+     * @param array<string,mixed> $target
+     * @return array<string,string>|null
+     */
+    public static function conditionalClaimCasts(array $rows, #[\SensitiveParameter] array $target): ?array
+    {
+        /** @var array<int,array<string,array{int,int,?string}>> $indexes */
+        $indexes = [];
+        foreach ($rows as $row) {
+            if (!is_array($row) || !is_numeric($row[0] ?? null) || !is_string($row[1] ?? null)
+                || !is_numeric($row[2] ?? null) || !is_numeric($row[3] ?? null)
+            ) {
+                return null;
+            }
+            $indexes[(int) $row[0]][$row[1]] = [(int) $row[2], (int) $row[3], is_string($row[4] ?? null) ? $row[4] : null];
+        }
+
+        foreach ($indexes as $columns) {
+            if (count($columns) !== count($target) || array_diff_key($target, $columns) !== []) {
+                continue;
+            }
+
+            return self::indexClaimCasts($columns, $target);
+        }
+
+        return null;
+    }
+
+    /**
      * Compile conditional INSERT without an UPDATE or broad duplicate handler.
      * The caller must validate the conflict index and schema before execution.
      * @param list<string> $uniqueBy
@@ -22,11 +53,13 @@ final class SQLServerCompiler extends AbstractSqlCompiler
     #[\Override]
     protected function compileClaim(string $insertSql, array $uniqueBy): string
     {
+        [$table, $columnSql, $valuesSql, $columns] = $this->splitInsert($insertSql);
         if ($uniqueBy === []) {
-            throw new LogicException('SQL Server atomic claim requires a unique key.');
+            // A targetless strict INSERT must establish a safe native session
+            // and transaction contract at execution, before reaching the server.
+            return 'INSERT INTO ' . $table . ' (' . $columnSql . ') OUTPUT 1 VALUES ' . $valuesSql;
         }
 
-        [$table, $columnSql, $valuesSql, $columns] = $this->splitInsert($insertSql);
         $sourceValues = implode(', ', array_map(
             static fn(string $column): string => 'source.' . $column,
             $columns,
@@ -223,6 +256,84 @@ final class SQLServerCompiler extends AbstractSqlCompiler
             static fn(string $part): string => $part === '*' ? '*' : '[' . str_replace(']', ']]', $part) . ']',
             explode('.', $identifier),
         ));
+    }
+
+    private static function exactClaimCast(int $type, int $length, ?string $collation, #[\SensitiveParameter] mixed $value): ?string
+    {
+        if (self::isExactClaimInteger($type, $value)) {
+            return '';
+        }
+
+        if (!is_string($value)) {
+            return null;
+        }
+
+        if ($type === 36) {
+            return preg_match('/\\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\z/D', $value) === 1
+                ? 'CAST(%s AS uniqueidentifier)'
+                : null;
+        }
+
+        return self::exactTextClaimCast($type, $length, $collation, $value);
+    }
+
+    private static function exactTextClaimCast(int $type, int $length, ?string $collation, #[\SensitiveParameter] string $value): ?string
+    {
+        $name = match ($type) {
+            167 => 'varchar',
+            175 => 'char',
+            231 => 'nvarchar',
+            239 => 'nchar',
+            default => null,
+        };
+        if ($name === null || $length <= 0 || $collation === null
+            || preg_match('/\\A[A-Za-z0-9_]+\\z/D', $collation) !== 1
+            || preg_match('/\\A[\\x20-\\x7e]*\\z/D', $value) !== 1
+        ) {
+            return null;
+        }
+
+        $limit = $type === 231 || $type === 239 ? intdiv($length, 2) : $length;
+        if ($limit <= 0 || strlen($value) > $limit) {
+            return null;
+        }
+
+        return 'CAST(%s AS ' . $name . '(' . $limit . ')) COLLATE ' . $collation;
+    }
+
+    /**
+     * @param array<string,array{int,int,?string}> $columns
+     * @param array<string,mixed> $target
+     * @return array<string,string>|null
+     */
+    private static function indexClaimCasts(array $columns, #[\SensitiveParameter] array $target): ?array
+    {
+        $casts = [];
+        foreach (array_keys($target) as $column) {
+            [$type, $length, $collation] = $columns[$column];
+            $cast = self::exactClaimCast($type, $length, $collation, $target[$column]);
+            if ($cast === null) {
+                return null;
+            }
+            $casts[$column] = $cast;
+        }
+
+        return $casts;
+    }
+
+    private static function isExactClaimInteger(int $type, mixed $value): bool
+    {
+        if (!is_int($value)) {
+            return false;
+        }
+
+        return match ($type) {
+            48 => $value >= 0 && $value <= 255,
+            52 => $value >= -32768 && $value <= 32767,
+            56 => $value >= -2147483648 && $value <= 2147483647,
+            127 => true,
+            default => false,
+        };
     }
 
     /**

@@ -84,7 +84,7 @@ final class DriverProfile
      * during claims; these checks are not a concurrent-DDL synchronization protocol.
      * @throws \LogicException
      */
-    public static function isNativeClaimTableEligible(PDO $pdo, string $driver, string $physicalTable): bool
+    public static function isNativeClaimTableEligible(PDO $pdo, string $driver, string $physicalTable, bool $anyUnique = false): bool
     {
         $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
         if (count($parts) > 2) {
@@ -95,10 +95,12 @@ final class DriverProfile
             'pgsql' => [
                 "SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = pg_catalog.to_regclass(?) AND c.relkind = 'r' AND NOT c.relhasrules
                 AND pg_catalog.current_setting('session_replication_role') <> 'replica'
-                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND (NOT t.tgisinternal OR t.tgenabled NOT IN ('O', 'A')))",
+                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND (NOT t.tgisinternal OR t.tgenabled NOT IN ('O', 'A')))"
+                    . ($anyUnique ? ' AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indrelid = c.oid AND i.indisexclusion)
+                    AND EXISTS (SELECT 1 FROM pg_catalog.pg_index u WHERE u.indrelid = c.oid AND u.indisunique AND u.indisvalid AND u.indisready AND u.indimmediate)' : ''),
                 [implode('.', array_map(static fn(string $part): string => '"' . $part . '"', $parts))],
             ],
-            'sqlite' => self::sqliteClaimEligibilityQuery($parts),
+            'sqlite' => self::sqliteClaimEligibilityQuery($parts, $anyUnique),
             default => ['', []],
         };
         if ($sql === '') {
@@ -115,6 +117,14 @@ final class DriverProfile
         } finally {
             $statement->closeCursor();
         }
+    }
+
+    /**
+     * Classify only structured metadata from the actual native PDO failure.
+     */
+    public static function isNativeUniqueFailure(string $driver, #[\SensitiveParameter] PDOException $failure): bool
+    {
+        return self::matchesNativeUniqueMetadata($driver, $failure->errorInfo[0] ?? null, $failure->errorInfo[1] ?? null);
     }
 
     /**
@@ -193,6 +203,21 @@ final class DriverProfile
         return $code !== null && $code !== '' && in_array($code, $knownCodes, true);
     }
 
+    private static function matchesNativeUniqueMetadata(string $driver, mixed $state, mixed $code): bool
+    {
+        if (!is_string($state)) {
+            return false;
+        }
+
+        $nativeCode = match (true) {
+            is_int($code) => $code,
+            is_string($code) && preg_match('/\\A(?:0|[1-9][0-9]{0,8})\\z/D', $code) === 1 => (int) $code,
+            default => null,
+        };
+
+        return self::isNativeUniqueViolation($driver, $state, $nativeCode);
+    }
+
     private static function messageSuggestsDeadlock(string $driver, string $message): bool
     {
         $hints = self::DEADLOCK_MESSAGE_HINTS[$driver] ?? self::DEADLOCK_MESSAGE_HINTS['default'];
@@ -244,7 +269,7 @@ final class DriverProfile
      * @param non-empty-list<string> $parts
      * @return array{string,list<string|null>}
      */
-    private static function sqliteClaimEligibilityQuery(array $parts): array
+    private static function sqliteClaimEligibilityQuery(array $parts, bool $anyUnique): array
     {
         $table = $parts[count($parts) - 1];
         $schema = count($parts) === 2 ? $parts[0] : null;
@@ -260,7 +285,9 @@ final class DriverProfile
             AND ((SELECT foreign_keys FROM pragma_foreign_keys) = 1
                 OR NOT EXISTS (SELECT 1 FROM pragma_foreign_key_list(t.name, t.schema)))
             AND NOT EXISTS (SELECT 1 FROM temp.sqlite_master WHERE type = 'trigger' AND tbl_name = ? COLLATE NOCASE)
-            AND (t.schema = 'temp' OR NOT EXISTS (SELECT 1 FROM main.sqlite_master WHERE type = 'trigger' AND tbl_name = ? COLLATE NOCASE))",
+            AND (t.schema = 'temp' OR NOT EXISTS (SELECT 1 FROM main.sqlite_master WHERE type = 'trigger' AND tbl_name = ? COLLATE NOCASE))"
+                . ($anyUnique ? ' AND (EXISTS (SELECT 1 FROM pragma_index_list(t.name, t.schema) AS i WHERE i."unique" = 1)
+                OR EXISTS (SELECT 1 FROM pragma_table_info(t.name, t.schema) AS c WHERE c.pk > 0))' : ''),
             [$table, $schema, $table, $table, $table],
         ];
     }

@@ -451,7 +451,7 @@ it('claims the sole MySQL-family unique key with strict native INSERT independen
         expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'too-long-for-column'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
         expect($query->orderBy('id')->pluck('value'))->toBe(['one', 'two']);
         $pdo->exec('alter table dblayer_strict_claim add unique (value)');
-        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'one'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'exactly the requested unique key');
+        expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'one'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
         $pdo->exec('alter table dblayer_strict_claim drop index value');
         $pdo->exec("set session sql_mode = ''");
         expect(fn(): bool => $query->insertIfAbsent(['tenant_id' => 1, 'id' => 3, 'value' => 'three'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
@@ -526,3 +526,290 @@ it('rejects PostgreSQL claim sessions that disable native foreign key checks', f
         $connection->disconnect();
     }
 });
+
+it('attributes MySQL-family multi-key claims to the requested business index', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'atomic-multi-key');
+    $pdo = $connection->getPdo();
+    $pdo->exec("set session sql_mode = 'STRICT_TRANS_TABLES'");
+    $pdo->exec("set session lc_messages = 'en_US'");
+    $pdo->exec('create table dblayer_multi_claim (id integer auto_increment primary key, token varchar(128) not null, family varchar(128) not null, constraint uq_token unique (token), constraint uq_family unique (family)) engine=InnoDB');
+    try {
+        $native = $connection->getDriver();
+        \PHPUnit\Framework\Assert::assertInstanceOf(\Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver::class, $native);
+        expect($native->isStrictClaimTableEligible($pdo, 'dblayer_multi_claim', ['token']))->toBeTrue()
+            ->and($native->isStrictClaimTableEligible($pdo, 'dblayer_multi_claim', []))->toBeFalse()
+            ->and($native->isStrictClaimTableEligible($pdo, 'dblayer_multi_claim', ['missing']))->toBeFalse();
+        $connection->transaction(static function (Connection $active): void {
+            $query = $active->table('dblayer_multi_claim');
+            expect($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-a'], ['token']))->toBeTrue()
+                ->and($query->insertIfAbsent(['token' => 'token-a', 'family' => 'family-b'], ['token']))->toBeFalse()
+                ->and(fn() => $query->insertIfAbsent(['token' => 'token-b', 'family' => 'family-a'], ['token']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+                ->and($query->insertIfAbsent(['token' => 'token-c', 'family' => 'family-c'], ['token']))->toBeTrue()
+                ->and($active->transactionLevel())->toBe(1);
+        });
+        expect($connection->table('dblayer_multi_claim')->count())->toBe(2);
+    } finally {
+        $pdo->exec('drop table if exists dblayer_multi_claim');
+        $connection->disconnect();
+    }
+})->with(['mysql', 'mariadb']);
+
+it('claims SQL Server text and UUID keys using native stored key conversion', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'atomic-text-uuid');
+    $pdo = $connection->getPdo();
+    $pdo->exec('set xact_abort on');
+    $pdo->exec('create table dbo.dblayer_text_claim (id int identity primary key, token varchar(16) collate Latin1_General_100_CI_AS not null unique, family uniqueidentifier not null unique, value int not null)');
+    try {
+        $native = $connection->getDriver();
+        \PHPUnit\Framework\Assert::assertInstanceOf(\Infocyph\DBLayer\Driver\SQLServer\SQLServerDriver::class, $native);
+        expect($native->isConditionalClaimTableEligible($pdo, 'dbo.dblayer_text_claim', ['token' => 'Token-A']))->toBeTrue()
+            ->and($native->isConditionalClaimTableEligible($pdo, 'dbo.dblayer_text_claim', ['token' => str_repeat('a', 17)]))->toBeFalse();
+        $connection->transaction(static function (Connection $active): void {
+            $query = $active->table('dbo.dblayer_text_claim');
+            expect($query->insertIfAbsent(['token' => 'Token-A', 'family' => '12345678-1234-1234-1234-123456789abc', 'value' => 1], ['token']))->toBeTrue()
+                ->and($query->insertIfAbsent(['token' => 'token-a', 'family' => '22345678-1234-1234-1234-123456789abc', 'value' => 2], ['token']))->toBeFalse()
+                ->and($query->insertIfAbsent(['token' => 'token-b', 'family' => '12345678-1234-1234-1234-123456789ABC', 'value' => 3], ['family']))->toBeFalse()
+                ->and($query->insertIfAbsent(['token' => 'token-c', 'family' => '32345678-1234-1234-1234-123456789abc', 'value' => 4], ['family']))->toBeTrue()
+                ->and($active->transactionLevel())->toBe(1);
+        });
+        $query = $connection->table('dbo.dblayer_text_claim');
+        expect(fn() => $query->insertIfAbsent(['token' => str_repeat('a', 17), 'family' => '42345678-1234-1234-1234-123456789abc', 'value' => 5], ['token']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['token' => 'token-d', 'family' => '12345678-1234-1234-1234-123456789abc-extra', 'value' => 5], ['family']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['token' => 'token-d', 'family' => '12345678-1234-1234-1234-123456789abc', 'value' => 5], ['token']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(2);
+    } finally {
+        $pdo->exec('drop table if exists dbo.dblayer_text_claim');
+        $connection->disconnect();
+    }
+});
+
+it('supports explicitly targetless native claims without relaxing targeted error semantics', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'any-unique-claim');
+    $table = 'dblayer_any_claim';
+    if (in_array($driver, ['mysql', 'mariadb'], true)) {
+        $connection->statement("set session sql_mode = 'STRICT_TRANS_TABLES'");
+    }
+    $connection->statement('create table dblayer_any_claim (id integer primary key, external_id integer not null unique, value integer not null check (value > 0))');
+    try {
+        $connection->transaction(static function (Connection $active) use ($table): void {
+            $query = $active->table($table);
+            expect($query->insertIfAbsentAny(['id' => 1, 'external_id' => 10, 'value' => 1]))->toBeTrue()
+                ->and($query->insertIfAbsentAny(['id' => 1, 'external_id' => 11, 'value' => 2]))->toBeFalse()
+                ->and($query->insertIfAbsentAny(['id' => 2, 'external_id' => 10, 'value' => 3]))->toBeFalse()
+                ->and($query->insertIfAbsentAny(['id' => 2, 'external_id' => 12, 'value' => 4]))->toBeTrue()
+                ->and($active->transactionLevel())->toBe(1);
+        });
+        $query = $connection->table($table);
+        expect(fn() => $query->insertIfAbsentAny(['id' => 3, 'external_id' => 13, 'value' => 0]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['id' => 3, 'external_id' => 13, 'value' => 1], []))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(2);
+    } finally {
+        $connection->statement('drop table if exists dblayer_any_claim');
+        $connection->disconnect();
+    }
+})->with(['pgsql', 'sqlite', 'mysql', 'mariadb']);
+
+it('supports SQL Server targetless strict claims without altering caller XACT_ABORT or ownership', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'any-unique-sqlserver');
+    $pdo = $connection->getPdo();
+    $pdo->exec('set implicit_transactions off');
+    $pdo->exec('set xact_abort on');
+    $pdo->exec('create table dbo.dblayer_any_sqlserver (id int identity primary key, token varchar(64) not null unique, family varchar(64) not null unique, value int not null check (value > 0))');
+    try {
+        $query = $connection->table('dbo.dblayer_any_sqlserver');
+        $native = $connection->getDriver();
+        \PHPUnit\Framework\Assert::assertInstanceOf(\Infocyph\DBLayer\Driver\SQLServer\SQLServerDriver::class, $native);
+        $state = $pdo->query("SELECT @@TRANCOUNT, XACT_STATE(), @@OPTIONS, SESSIONPROPERTY('ANSI_WARNINGS'), HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'VIEW DEFINITION')");
+        \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $state);
+        $snapshot = $state->fetch(PDO::FETCH_NUM);
+        $state->closeCursor();
+        \PHPUnit\Framework\Assert::assertSame(0, $native->anyClaimTransactionCount($pdo, 'dbo.dblayer_any_sqlserver'), 'Autocommit preflight state: ' . json_encode($snapshot, JSON_THROW_ON_ERROR));
+        expect($query->insertIfAbsentAny(['token' => 'token-a', 'family' => 'family-a', 'value' => 1]))->toBeTrue()
+            ->and($query->insertIfAbsentAny(['token' => 'token-a', 'family' => 'family-b', 'value' => 2]))->toBeFalse()
+            ->and($query->insertIfAbsentAny(['token' => 'token-b', 'family' => 'family-a', 'value' => 3]))->toBeFalse();
+        $connection->transaction(static function (Connection $active): void {
+            expect(fn() => $active->table('dbo.dblayer_any_sqlserver')->insertIfAbsentAny(['token' => 'token-c', 'family' => 'family-c', 'value' => 4]))
+                ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+                ->and($active->transactionLevel())->toBe(1)
+                ->and($active->table('dbo.dblayer_any_sqlserver')->insertIfAbsent(['token' => 'token-c', 'family' => 'family-c', 'value' => 4], ['token']))->toBeTrue();
+        });
+        expect($query->count())->toBe(2);
+        $pdo->exec('set xact_abort off');
+        $pdo->exec('set implicit_transactions on');
+        try {
+            expect(fn() => $query->insertIfAbsentAny(['token' => 'unmanaged', 'family' => 'unmanaged', 'value' => 1]))
+                ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+            $state = $pdo->query('SELECT @@TRANCOUNT');
+            \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $state);
+            expect(dblayerTestInt($state->fetchColumn()))->toBe(0);
+            $state->closeCursor();
+        } finally {
+            $pdo->exec('set implicit_transactions off');
+        }
+        $connection->transaction(static function (Connection $active) use ($native): void {
+            $pdo = $active->getPdo();
+            $state = $pdo->query('SELECT @@TRANCOUNT, XACT_STATE(), @@OPTIONS');
+            \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $state);
+            $snapshot = $state->fetch(PDO::FETCH_NUM);
+            $state->closeCursor();
+            \PHPUnit\Framework\Assert::assertNotNull($native->anyClaimTransactionCount($pdo, 'dbo.dblayer_any_sqlserver'), 'Owned transaction preflight state: ' . json_encode($snapshot, JSON_THROW_ON_ERROR));
+            $query = $active->table('dbo.dblayer_any_sqlserver');
+            expect($query->insertIfAbsentAny(['token' => 'token-a', 'family' => 'family-d', 'value' => 5]))->toBeFalse()
+                ->and($query->insertIfAbsentAny(['token' => 'token-d', 'family' => 'family-d', 'value' => 6]))->toBeTrue()
+                ->and($active->transactionLevel())->toBe(1);
+        });
+        expect(fn() => $query->insertIfAbsentAny(['token' => 'token-e', 'family' => 'family-e', 'value' => 0]))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(3);
+    } finally {
+        $pdo->exec('drop table if exists dbo.dblayer_any_sqlserver');
+        $connection->disconnect();
+    }
+});
+
+it('rejects PostgreSQL targetless claims on exclusion-index tables without changing targeted claims', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('pgsql')), 'claim-exclusion');
+    $table = 'dblayer_claim_exclusion';
+    $connection->statement('create table dblayer_claim_exclusion (id integer primary key, slot int4range not null, exclude using gist (slot with &&))');
+    try {
+        $query = $connection->table($table);
+        expect($query->insertIfAbsent(['id' => 1, 'slot' => '[1,5)'], ['id']))->toBeTrue()
+            ->and(fn() => $query->insertIfAbsentAny(['id' => 2, 'slot' => '[2,4)']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsentAny(['id' => 3, 'slot' => '[8,10)']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['id' => 2, 'slot' => '[2,4)'], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(1);
+    } finally {
+        $connection->statement('drop table dblayer_claim_exclusion');
+        $connection->disconnect();
+    }
+});
+
+it('rejects SQL Server targetless claims when dependent indexed views can raise unrelated duplicate errors', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'claim-indexed-view');
+    $pdo = $connection->getPdo();
+    $pdo->exec('SET ANSI_NULLS ON; SET ANSI_PADDING ON; SET ANSI_WARNINGS ON; SET ARITHABORT ON; SET CONCAT_NULL_YIELDS_NULL ON; SET QUOTED_IDENTIFIER ON; SET NUMERIC_ROUNDABORT OFF; SET XACT_ABORT OFF; SET IMPLICIT_TRANSACTIONS OFF');
+    $pdo->exec('create table dbo.dblayer_claim_view_base (id int not null primary key, category int not null)');
+    try {
+        $pdo->exec('create view dbo.dblayer_claim_view with schemabinding as select category from dbo.dblayer_claim_view_base');
+        $pdo->exec('create unique clustered index uq_dblayer_claim_view on dbo.dblayer_claim_view(category)');
+        $query = $connection->table('dbo.dblayer_claim_view_base');
+        expect($query->insertIfAbsent(['id' => 1, 'category' => 1], ['id']))->toBeTrue();
+        try {
+            $pdo->exec('insert into dbo.dblayer_claim_view_base (id, category) values (2, 1)');
+            throw new RuntimeException('Indexed-view duplicate did not fail.');
+        } catch (PDOException $failure) {
+            expect($failure->errorInfo[0] ?? null)->toBe('23000')
+                ->and(in_array($failure->errorInfo[1] ?? null, [2601, 2627, '2601', '2627'], true))->toBeTrue();
+        }
+        expect(fn() => $query->insertIfAbsent(['id' => 2, 'category' => 1], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsentAny(['id' => 2, 'category' => 1]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsentAny(['id' => 3, 'category' => 3]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(1);
+    } finally {
+        $pdo->exec('drop view if exists dbo.dblayer_claim_view');
+        $pdo->exec('drop table if exists dbo.dblayer_claim_view_base');
+        $connection->disconnect();
+    }
+});
+
+it('requires a visible native unique key for targetless claims on every engine', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'claim-require-unique');
+    $pdo = $connection->getPdo();
+    if (in_array($driver, ['mysql', 'mariadb'], true)) {
+        $pdo->exec("SET SESSION sql_mode = 'STRICT_TRANS_TABLES'");
+    } elseif ($driver === 'mssql') {
+        $pdo->exec('SET XACT_ABORT OFF; SET IMPLICIT_TRANSACTIONS OFF');
+    }
+    $table = 'dblayer_claim_no_unique';
+    $connection->statement('create table dblayer_claim_no_unique (id integer not null, value integer not null)');
+    try {
+        $query = $connection->table($table);
+        expect(fn() => $query->insertIfAbsentAny(['id' => 1, 'value' => 1]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(0);
+        $connection->statement('create unique index uq_dblayer_claim_no_unique on dblayer_claim_no_unique (id)');
+        expect($query->insertIfAbsentAny(['id' => 1, 'value' => 1]))->toBeTrue()
+            ->and($query->insertIfAbsentAny(['id' => 1, 'value' => 2]))->toBeFalse()
+            ->and($query->count())->toBe(1);
+    } finally {
+        $connection->statement('drop table dblayer_claim_no_unique');
+        $connection->disconnect();
+    }
+})->with('dblayer_drivers');
+
+it('attributes composite MySQL-family claims without hiding competing unique-key failures', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'claim-composite-business-key');
+    $pdo = $connection->getPdo();
+    $pdo->exec("SET SESSION sql_mode = 'STRICT_TRANS_TABLES'");
+    $pdo->exec("SET SESSION lc_messages = 'en_US'");
+    $pdo->exec('create table dblayer_claim_business_key (id int primary key, tenant int not null, token varchar(32) not null, family varchar(32) not null unique, constraint uq_claim_business_key unique (tenant, token)) engine=InnoDB');
+    try {
+        $query = $connection->table('dblayer_claim_business_key');
+        $target = ['token', 'tenant'];
+        expect($query->insertIfAbsent(['id' => 1, 'tenant' => 1, 'token' => 'a', 'family' => 'first'], $target))->toBeTrue()
+            ->and($query->insertIfAbsent(['id' => 2, 'tenant' => 1, 'token' => 'a', 'family' => 'second'], $target))->toBeFalse()
+            ->and($query->insertIfAbsent(['id' => 2, 'tenant' => 2, 'token' => 'a', 'family' => 'second'], $target))->toBeTrue()
+            ->and(fn() => $query->insertIfAbsent(['id' => 1, 'tenant' => 3, 'token' => 'a', 'family' => 'third'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['id' => 3, 'tenant' => 3, 'token' => 'a', 'family' => 'first'], $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(2);
+    } finally {
+        $pdo->exec('drop table if exists dblayer_claim_business_key');
+        $connection->disconnect();
+    }
+})->with(['mysql', 'mariadb']);
+
+it('uses SQL Server declared collations and stored representations in composite claims', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'claim-composite-collation');
+    $pdo = $connection->getPdo();
+    $pdo->exec('SET XACT_ABORT ON; SET ANSI_WARNINGS ON');
+    $pdo->exec('create table dbo.dblayer_claim_collation (id int primary key, tenant int not null, token nvarchar(8) collate Latin1_General_100_CS_AS not null, region nchar(4) collate Latin1_General_100_CI_AS not null, family uniqueidentifier not null, unique (tenant, token, region), unique (family))');
+    try {
+        $query = $connection->table('dbo.dblayer_claim_collation');
+        $target = ['region', 'token', 'tenant'];
+        $first = ['id' => 1, 'tenant' => 1, 'token' => 'Token', 'region' => 'US', 'family' => '00000000-0000-0000-0000-000000000001'];
+        $second = ['id' => 2, 'tenant' => 1, 'token' => 'Token', 'region' => 'us  ', 'family' => '00000000-0000-0000-0000-000000000002'];
+        expect($query->insertIfAbsent($first, $target))->toBeTrue()
+            ->and($query->insertIfAbsent($second, $target))->toBeFalse()
+            ->and($query->insertIfAbsent(array_replace($second, ['token' => 'token']), $target))->toBeTrue()
+            ->and(fn() => $query->insertIfAbsent(array_replace($second, ['id' => 3, 'token' => 'other']), $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(array_replace($first, ['token' => '123456789']), $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(array_replace($first, ['token' => 'é']), $target))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(2);
+    } finally {
+        $pdo->exec('drop table if exists dbo.dblayer_claim_collation');
+        $connection->disconnect();
+    }
+});
+
+it('preserves targetless claim outcomes across savepoints and outer rollback', function (string $driver): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver($driver)), 'claim-any-savepoint');
+    $pdo = $connection->getPdo();
+    if (in_array($driver, ['mysql', 'mariadb'], true)) {
+        $pdo->exec("SET SESSION sql_mode = 'STRICT_TRANS_TABLES'");
+    } elseif ($driver === 'mssql') {
+        $pdo->exec('SET XACT_ABORT OFF; SET IMPLICIT_TRANSACTIONS OFF');
+    }
+    $table = 'dblayer_claim_any_savepoint';
+    $connection->statement('create table dblayer_claim_any_savepoint (id int primary key, token varchar(32) not null unique)');
+    try {
+        $connection->beginTransaction();
+        $query = $connection->table($table);
+        expect($query->insertIfAbsentAny(['id' => 1, 'token' => 'outer']))->toBeTrue();
+        $connection->beginTransaction();
+        expect($query->insertIfAbsentAny(['id' => 2, 'token' => 'outer']))->toBeFalse()
+            ->and($query->insertIfAbsentAny(['id' => 2, 'token' => 'inner']))->toBeTrue();
+        $connection->rollbackTransaction();
+        expect($connection->transactionLevel())->toBe(1)
+            ->and($query->count())->toBe(1)
+            ->and($query->insertIfAbsentAny(['id' => 2, 'token' => 'inner']))->toBeTrue();
+        $connection->rollbackTransaction();
+        expect($connection->transactionLevel())->toBe(0)
+            ->and($query->count())->toBe(0)
+            ->and($query->insertIfAbsentAny(['id' => 1, 'token' => 'outer']))->toBeTrue();
+    } finally {
+        while ($connection->transactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+        $connection->statement('drop table dblayer_claim_any_savepoint');
+        $connection->disconnect();
+    }
+})->with('dblayer_drivers');

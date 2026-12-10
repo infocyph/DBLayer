@@ -266,7 +266,7 @@ it('does not misclassify atomic write contention and permits claims after commit
     }
 })->with('dblayer_drivers');
 
-it('elects exactly one atomic claim winner across initialized independent processes', function (string $driver): void {
+it('elects exactly one atomic claim winner across initialized independent processes', function (string $driver, string $mode): void {
     $directory = sys_get_temp_dir() . '/dblayer-claim-process-' . bin2hex(random_bytes(6));
     mkdir($directory, 0700);
     $config = $driver === 'sqlite'
@@ -274,7 +274,8 @@ it('elects exactly one atomic claim winner across initialized independent proces
         : dblayerRequireDriver($driver);
     $table = 'dblayer_process_claim';
     $connection = new Connection(ConnectionConfig::fromArray($config), 'claim-process');
-    $connection->statement(sprintf('create table %s (id integer primary key, value integer not null)', $table));
+    $schema = $mode !== 'integer' ? 'id integer primary key, token varchar(64) not null unique, value integer not null' : 'id integer primary key, value integer not null';
+    $connection->statement(sprintf('create table %s (%s)', $table, $schema));
     $connection->disconnect();
     $barrier = new ReleaseHostStartBarrier($directory, 3, 10.0);
     $pids = [];
@@ -291,7 +292,7 @@ it('elects exactly one atomic claim winner across initialized independent proces
                 if (!chdir($directory)) {
                     ReleaseHostResources::exitForkedWorker(1);
                 }
-                pcntl_exec(PHP_BINARY, [__DIR__ . '/../Fixtures/atomic-claim-worker.php', (string) $worker]);
+                pcntl_exec(PHP_BINARY, [__DIR__ . '/../Fixtures/atomic-claim-worker.php', (string) $worker, $mode]);
                 ReleaseHostResources::exitForkedWorker(1);
             }
             $pids[] = $pid;
@@ -319,4 +320,4 @@ it('elects exactly one atomic claim winner across initialized independent proces
         $connection->disconnect();
         dblayerRemoveTestPath($directory);
     }
-})->with('dblayer_drivers');
+})->with('dblayer_drivers')->with(['integer', 'text', 'any']);

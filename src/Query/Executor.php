@@ -201,10 +201,10 @@ final class Executor
     }
 
     /**
-     * Single-row conflict-targeted insert using native affected-row semantics.
+     * Single-row atomic claim using native affected-row semantics.
      *
      * @param array<array-key,mixed> $values
-     * @param array<array-key,mixed> $uniqueBy
+     * @param array<array-key,mixed>|null $uniqueBy
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -212,17 +212,16 @@ final class Executor
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \Throwable
      */
-    public function insertIfAbsent(QueryBuilder $query, array $values, array $uniqueBy): bool
+    public function insertIfAbsent(QueryBuilder $query, array $values, ?array $uniqueBy): bool
     {
         $target = $this->validateClaimTarget($values, $uniqueBy);
         if (!$this->connection->getCapabilities()->supportsAtomicClaim()) {
             throw QueryException::unsupportedCapability('insertIfAbsent', $this->connection->getDriverName());
         }
 
-        // Native conflict target inference validates the unique key. No row
-        // existence pre-read, broad INSERT IGNORE, replacement or no-op update.
+        // Explicit targets retain exact semantics; null opts into any unique conflict.
         $compiled = $this->connection->getCompiler()->compile(
-            $query->toInsertPayload([$values], mode: 'claim', uniqueBy: $target),
+            $query->toInsertPayload([$values], mode: $uniqueBy === null ? 'claim-any' : 'claim', uniqueBy: $target),
         );
         if ($this->connection->isPretending()) {
             throw QueryException::invalidParameter('insertIfAbsent', 'Pretend mode cannot establish an atomic claim outcome.');

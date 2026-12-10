@@ -48,3 +48,5 @@ done
 test "$ready" = 1
 export DBLAYER_TEST_TLS_ROOT="$root"
 php -d "auto_prepend_file=$GITHUB_WORKSPACE/vendor/autoload.php" "$GITHUB_WORKSPACE/.automation/scripts/ci/verify-native-mysql-tls.php"
+mkdir -p "$GITHUB_WORKSPACE/release-evidence"
+DBLAYER_CATALOG_DRIVER="$DB_BACKEND" php -d "auto_prepend_file=$GITHUB_WORKSPACE/vendor/autoload.php" "$GITHUB_WORKSPACE/.automation/scripts/ci/release-claim-catalog.php" > "$GITHUB_WORKSPACE/release-evidence/claim-catalog-$DB_BACKEND.json"
