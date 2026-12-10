@@ -87,7 +87,7 @@ final class SQLServerDriver extends AbstractPdoDriver
             if (!$statement->execute([(int) $pdo->inTransaction(), $name])) {
                 return null;
             }
-            /** @var mixed $count */
+
             $count = $statement->fetchColumn();
 
             return is_int($count) || (is_string($count) && ctype_digit($count)) ? (int) $count : null;
@@ -347,7 +347,8 @@ final class SQLServerDriver extends AbstractPdoDriver
         $indexes = [];
         foreach ($rows as $row) {
             if (!is_array($row) || !is_numeric($row[0] ?? null) || !is_string($row[1] ?? null)
-                || !is_numeric($row[2] ?? null) || !is_numeric($row[3] ?? null)) {
+                || !is_numeric($row[2] ?? null) || !is_numeric($row[3] ?? null)
+            ) {
                 return null;
             }
             $indexes[(int) $row[0]][$row[1]] = [(int) $row[2], (int) $row[3], is_string($row[4] ?? null) ? $row[4] : null];
@@ -358,10 +359,7 @@ final class SQLServerDriver extends AbstractPdoDriver
                 continue;
             }
 
-            $casts = self::indexClaimCasts($columns, $target);
-            if ($casts !== null) {
-                return $casts;
-            }
+            return self::indexClaimCasts($columns, $target);
         }
 
         return null;
@@ -397,7 +395,8 @@ final class SQLServerDriver extends AbstractPdoDriver
         };
         if ($name === null || $length <= 0 || $collation === null
             || preg_match('/\\A[A-Za-z0-9_]+\\z/D', $collation) !== 1
-            || preg_match('/\\A[\\x20-\\x7e]*\\z/D', $value) !== 1) {
+            || preg_match('/\\A[\\x20-\\x7e]*\\z/D', $value) !== 1
+        ) {
             return null;
         }
 

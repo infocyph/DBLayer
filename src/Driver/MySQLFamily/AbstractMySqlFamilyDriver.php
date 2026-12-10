@@ -57,19 +57,11 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
             return true;
         }
 
-        /** @var mixed $message */
-        $message = $failure->errorInfo[2] ?? null;
-
-        // Accept only the complete, bounded native English key-name format.
-        // Reject quoted/non-ASCII payloads, unexpected qualification and truncation.
-        return is_string($message) && strlen($message) < 400
-            && preg_match("/\\ADuplicate entry '[\\x20-\\x26\\x28-\\x7e]*' for key '([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)?)'\\z/D", $message, $matches) === 1
-            && in_array($matches[1], $target['keys'], true);
+        return self::matchesClaimDiagnostic($failure->errorInfo[2] ?? null, $target['keys']);
     }
 
     /**
      * Whether a strict claim can be attempted with the current catalog proof.
-     *
      * @param list<string> $target
      * @throws \LogicException
      */
@@ -244,13 +236,24 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
         foreach ($rows as $row) {
             if (!is_array($row) || !is_string($row[0] ?? null) || !is_string($row[1] ?? null)
                 || ($row[2] ?? null) !== null || ($row[3] ?? null) !== 'en_US'
-                || preg_match('/\\A[A-Za-z_][A-Za-z0-9_]{0,63}\\z/D', $row[0]) !== 1) {
+                || preg_match('/\\A[A-Za-z_][A-Za-z0-9_]{0,63}\\z/D', $row[0]) !== 1
+            ) {
                 return null;
             }
             $indexes[$row[0]][] = $row[1];
         }
 
         return $indexes;
+    }
+
+    /** @param list<string> $keys */
+    private static function matchesClaimDiagnostic(#[\SensitiveParameter] mixed $message, array $keys): bool
+    {
+        // Accept only the complete, bounded native English key-name format.
+        // Reject quoted/non-ASCII payloads, unexpected qualification and truncation.
+        return is_string($message) && strlen($message) < 400
+            && preg_match("/\\ADuplicate entry '[\\x20-\\x26\\x28-\\x7e]*' for key '([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)?)'\\z/D", $message, $matches) === 1
+            && in_array($matches[1], $keys, true);
     }
 
     /**
