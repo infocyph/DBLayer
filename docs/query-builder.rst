@@ -91,7 +91,9 @@ Atomic claim (since 6.3)
 ``insertIfAbsent($values, $uniqueBy)`` accepts one associative row and either a
 nonempty list of columns of a unique key or, since 6.4, an omitted/null target (any unique
 conflict on all five engines within their native eligibility contracts).
-An explicit empty list is invalid. SQL Server targetless claims use strict
+An explicit empty list is invalid. PostgreSQL targetless claims reject tables
+with exclusion indexes because targetless native ON CONFLICT could otherwise
+suppress a non-unique exclusion violation. SQL Server targetless claims use strict
 INSERT/OUTPUT and native duplicate codes. Unmanaged implicit transactions
 are rejected; PDO-owned manual-commit transactions are permitted when
 XACT_ABORT is off and the native transaction

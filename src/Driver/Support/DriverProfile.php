@@ -84,7 +84,7 @@ final class DriverProfile
      * during claims; these checks are not a concurrent-DDL synchronization protocol.
      * @throws \LogicException
      */
-    public static function isNativeClaimTableEligible(PDO $pdo, string $driver, string $physicalTable): bool
+    public static function isNativeClaimTableEligible(PDO $pdo, string $driver, string $physicalTable, bool $anyUnique = false): bool
     {
         $parts = explode('.', QueryPayload::validatedIdentifier($physicalTable));
         if (count($parts) > 2) {
@@ -95,7 +95,8 @@ final class DriverProfile
             'pgsql' => [
                 "SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = pg_catalog.to_regclass(?) AND c.relkind = 'r' AND NOT c.relhasrules
                 AND pg_catalog.current_setting('session_replication_role') <> 'replica'
-                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND (NOT t.tgisinternal OR t.tgenabled NOT IN ('O', 'A')))",
+                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND (NOT t.tgisinternal OR t.tgenabled NOT IN ('O', 'A')))"
+                    . ($anyUnique ? " AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indrelid = c.oid AND i.indisexclusion)" : ''),
                 [implode('.', array_map(static fn(string $part): string => '"' . $part . '"', $parts))],
             ],
             'sqlite' => self::sqliteClaimEligibilityQuery($parts),

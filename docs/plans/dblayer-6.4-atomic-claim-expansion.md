@@ -61,3 +61,7 @@ At 04bc780 all six QA and three analysis jobs failed; native transport, downstre
 ### B09 — analyzer and formatting root causes
 
 B08 revision 775f810: six QA and three analysis jobs failed; SQL Server targetless eligibility still rejects the native fixture. PHPStan identified class complexity 82/80 and an unchecked PDO query result; Rector identified redundant mixed annotation in SQLServerDriver; Pint reported three files. Simplify equivalent-index handling (same column set implies identical column metadata), use a typed mixed diagnostic helper instead of redundant annotation, assert PDO statement type and close the cursor, apply formatting. No threshold changes. B08 remains failed; B09 pending new hosted verification. FLOW-02/STRUCT-01/TYPE-01: pending.
+
+### B10 — PostgreSQL exclusion boundary
+
+Targetless ON CONFLICT DO NOTHING can suppress exclusion violations as well as unique violations. Pass an optional targetless flag to the existing catalog guard and reject exclusion indexes before mutation in that mode only; explicit-target behavior unchanged. Add native GiST range exclusion regression covering overlapping/nonoverlapping targetless rejection and unrelated targeted conflict propagation. One existing catalog execution, no additional round trip. CORE-01/COMPAT-02/DATA-01: implementation pending hosted QA.

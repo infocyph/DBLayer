@@ -653,3 +653,20 @@ it('supports SQL Server targetless strict claims without altering caller XACT_AB
         $connection->disconnect();
     }
 });
+
+it('rejects PostgreSQL targetless claims on exclusion-index tables without changing targeted claims', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('pgsql')), 'claim-exclusion');
+    $table = 'dblayer_claim_exclusion';
+    $connection->statement('create table dblayer_claim_exclusion (id integer primary key, slot int4range not null, exclude using gist (slot with &&))');
+    try {
+        $query = $connection->table($table);
+        expect($query->insertIfAbsent(['id' => 1, 'slot' => '[1,5)'], ['id']))->toBeTrue()
+            ->and(fn() => $query->insertIfAbsent(['id' => 2, 'slot' => '[2,4)']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['id' => 3, 'slot' => '[8,10)']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['id' => 2, 'slot' => '[2,4)'], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(1);
+    } finally {
+        $connection->statement('drop table dblayer_claim_exclusion');
+        $connection->disconnect();
+    }
+});

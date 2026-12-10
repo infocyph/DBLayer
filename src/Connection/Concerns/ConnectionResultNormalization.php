@@ -250,7 +250,7 @@ trait ConnectionResultNormalization
                     return $this->runConditionalAtomicClaim($pdo, $query, $sql);
                 }
 
-                if (!DriverProfile::isNativeClaimTableEligible($pdo, $this->getDriverName(), $query->claimPhysicalTable)) {
+                if (!DriverProfile::isNativeClaimTableEligible($pdo, $this->getDriverName(), $query->claimPhysicalTable, $query->claimTarget === [])) {
                     throw ConnectionException::invalidConfiguration('Atomic claim requires an eligible ordinary table without user triggers or rewrite rules.');
                 }
 
