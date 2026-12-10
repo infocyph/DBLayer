@@ -79,16 +79,21 @@ function claimCatalogPreflight(Connection $connection, PDO $pdo, CompiledQuery $
 }
 
 /**
- * @param non-empty-list<float> $samples
+ * @param list<float> $samples
  * @return array{median_ms:float,p95_ms:float,min_ms:float,max_ms:float}
+ * @throws RuntimeException
  */
 function claimCatalogSummary(array $samples): array
 {
+    if ($samples === []) {
+        throw new RuntimeException('Missing measured claim samples.');
+    }
+
     sort($samples, SORT_NUMERIC);
     $count = count($samples);
 
     return [
-        'median_ms' => $samples[(int) floor($count / 2)],
+        'median_ms' => ($samples[intdiv($count - 1, 2)] + $samples[intdiv($count, 2)]) / 2.0,
         'p95_ms' => $samples[(int) ceil((float) $count * 0.95) - 1],
         'min_ms' => $samples[0],
         'max_ms' => $samples[$count - 1],
@@ -136,10 +141,6 @@ function claimCatalogMeasure(Connection $connection, string $table, bool $anyUni
             $fresh[] = $freshMs;
             $duplicate[] = $duplicateMs;
         }
-    }
-
-    if ($catalog === [] || $fresh === [] || $duplicate === []) {
-        throw new RuntimeException('Missing measured claim samples.');
     }
 
     return [
