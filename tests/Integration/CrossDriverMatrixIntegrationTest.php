@@ -670,3 +670,31 @@ it('rejects PostgreSQL targetless claims on exclusion-index tables without chang
         $connection->disconnect();
     }
 });
+
+it('rejects SQL Server targetless claims when dependent indexed views can raise unrelated duplicate errors', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('mssql')), 'claim-indexed-view');
+    $pdo = $connection->getPdo();
+    $pdo->exec('SET ANSI_NULLS ON; SET ANSI_PADDING ON; SET ANSI_WARNINGS ON; SET ARITHABORT ON; SET CONCAT_NULL_YIELDS_NULL ON; SET QUOTED_IDENTIFIER ON; SET NUMERIC_ROUNDABORT OFF; SET XACT_ABORT OFF; SET IMPLICIT_TRANSACTIONS OFF');
+    $pdo->exec('create table dbo.dblayer_claim_view_base (id int not null primary key, category int not null)');
+    try {
+        $pdo->exec('create view dbo.dblayer_claim_view with schemabinding as select category from dbo.dblayer_claim_view_base');
+        $pdo->exec('create unique clustered index uq_dblayer_claim_view on dbo.dblayer_claim_view(category)');
+        $query = $connection->table('dbo.dblayer_claim_view_base');
+        expect($query->insertIfAbsent(['id' => 1, 'category' => 1], ['id']))->toBeTrue();
+        try {
+            $pdo->exec('insert into dbo.dblayer_claim_view_base (id, category) values (2, 1)');
+            throw new RuntimeException('Indexed-view duplicate did not fail.');
+        } catch (PDOException $failure) {
+            expect($failure->errorInfo[0] ?? null)->toBe('23000')
+                ->and(in_array($failure->errorInfo[1] ?? null, [2601, 2627, '2601', '2627'], true))->toBeTrue();
+        }
+        expect(fn() => $query->insertIfAbsent(['id' => 2, 'category' => 1], ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['id' => 2, 'category' => 1]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn() => $query->insertIfAbsent(['id' => 3, 'category' => 3]))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and($query->count())->toBe(1);
+    } finally {
+        $pdo->exec('drop view if exists dbo.dblayer_claim_view');
+        $pdo->exec('drop table if exists dbo.dblayer_claim_view_base');
+        $connection->disconnect();
+    }
+});

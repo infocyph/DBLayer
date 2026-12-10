@@ -72,7 +72,11 @@ final class SQLServerDriver extends AbstractPdoDriver
             AND NOT EXISTS (SELECT 1 FROM sys.indexes x WHERE x.object_id = t.object_id AND x.is_unique = 1 AND x.ignore_dup_key = 1)
             AND NOT EXISTS (SELECT 1 FROM sys.check_constraints ck WHERE ck.parent_object_id = t.object_id AND ck.is_disabled = 1)
             AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys fk WHERE fk.parent_object_id = t.object_id AND fk.is_disabled = 1)
-            AND NOT EXISTS (SELECT 1 FROM sys.security_predicates sp WHERE sp.target_object_id = t.object_id))
+            AND NOT EXISTS (SELECT 1 FROM sys.security_predicates sp WHERE sp.target_object_id = t.object_id)
+            AND NOT EXISTS (SELECT 1 FROM sys.sql_expression_dependencies d
+                JOIN sys.views v ON v.object_id = d.referencing_id
+                JOIN sys.indexes vi ON vi.object_id = v.object_id AND vi.is_unique = 1 AND vi.is_disabled = 0 AND vi.is_hypothetical = 0
+                WHERE d.referenced_id = t.object_id))
                     SET @claim_eligible = 1;
             END;
             SELECT CASE WHEN @claim_eligible = 1 AND (

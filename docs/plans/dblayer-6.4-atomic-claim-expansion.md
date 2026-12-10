@@ -65,3 +65,7 @@ B08 revision 775f810: six QA and three analysis jobs failed; SQL Server targetle
 ### B10 — PostgreSQL exclusion boundary
 
 Targetless ON CONFLICT DO NOTHING can suppress exclusion violations as well as unique violations. Pass an optional targetless flag to the existing catalog guard and reject exclusion indexes before mutation in that mode only; explicit-target behavior unchanged. Add native GiST range exclusion regression covering overlapping/nonoverlapping targetless rejection and unrelated targeted conflict propagation. One existing catalog execution, no additional round trip. CORE-01/COMPAT-02/DATA-01: implementation pending hosted QA.
+
+### B11 — SQL Server indexed-view conflict attribution
+
+Guard targetless claims against enabled unique indexes on dependent schema-bound views using the existing catalog statement and visible database metadata. Targeted conditional claims retain behavior and propagate unrelated indexed-view failures. Add a native fixture that first proves structured 23000/2601 or 2627 on the dependent view, then verifies targeted propagation and targetless rejection before mutation. CORE-01/SEC-01/DATA-01: native verification pending; do not treat the fixture as passed until CI confirms.

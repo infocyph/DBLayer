@@ -94,7 +94,9 @@ conflict on all five engines within their native eligibility contracts).
 An explicit empty list is invalid. PostgreSQL targetless claims reject tables
 with exclusion indexes because targetless native ON CONFLICT could otherwise
 suppress a non-unique exclusion violation. SQL Server targetless claims use strict
-INSERT/OUTPUT and native duplicate codes. Unmanaged implicit transactions
+INSERT/OUTPUT and native duplicate codes. Tables with dependent unique indexed
+views are rejected in targetless mode because duplicate codes cannot distinguish
+the view's uniqueness constraint from the base table's. Unmanaged implicit transactions
 are rejected; PDO-owned manual-commit transactions are permitted when
 XACT_ABORT is off and the native transaction
 must remain committable with the same nesting count after a duplicate. With
