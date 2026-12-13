@@ -1062,3 +1062,47 @@ it('rejects MySQL-family temporary migration ledgers including qualified shadows
         $schema->dropIfExists($absent);
     }
 })->with(['mysql', 'mariadb']);
+
+it('rejects SQL Server views and same-namespace migration ledger replacement', function (): void {
+    $connection = new Connection(
+        \Infocyph\DBLayer\Connection\ConnectionConfig::fromArray(dblayerRequireDriver('mssql')),
+        'mssql_ledger_relation',
+    );
+    $pdo = $connection->getPdo();
+    $name = dblayerTable('mssql_ledger_identity');
+    $old = dblayerTable('mssql_ledger_old');
+    $view = dblayerTable('mssql_ledger_view');
+    $repository = new MigrationRepository($connection, 'dbo.' . $name);
+    $schema = new SchemaManager($connection);
+
+    try {
+        $repository->ensureExists();
+        $repository->log('original', 1);
+        $pdo->exec("CREATE VIEW dbo.$view AS SELECT migration, batch, applied_at FROM dbo.$name");
+        try {
+            $viewRepository = new MigrationRepository($connection, 'dbo.' . $view);
+            expect(fn(): array => $viewRepository->all())->toThrow(MigrationException::class, 'permanent ordinary table')
+                ->and(fn() => $viewRepository->ensureExists())->toThrow(MigrationException::class, 'permanent ordinary table');
+        } finally {
+            $pdo->exec("DROP VIEW dbo.$view");
+        }
+        $listener = static function (QueryExecuting $event) use ($connection, $pdo, $name, $old): void {
+            if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT') && str_contains($event->sql, $name)) {
+                $pdo->exec("EXEC sp_rename N'dbo.$name', N'$old'");
+                $pdo->exec("CREATE TABLE dbo.$name (migration NVARCHAR(255) PRIMARY KEY, batch INTEGER, applied_at DATETIME2)");
+            }
+        };
+        Events::listen('db.query.executing', $listener);
+        try {
+            expect(fn() => $repository->log('replacement', 2))->toThrow(MigrationException::class, 'original relation identity');
+        } finally {
+            Events::forget('db.query.executing', $listener);
+        }
+
+        expect($repository->all())->toBe([])
+            ->and(new MigrationRepository($connection, 'dbo.' . $old)->applied())->toBe(['original' => 1]);
+    } finally {
+        $schema->dropIfExists('dbo.' . $name);
+        $schema->dropIfExists('dbo.' . $old);
+    }
+});

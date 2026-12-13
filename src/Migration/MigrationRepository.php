@@ -355,15 +355,15 @@ final readonly class MigrationRepository
         $namespace = $this->ownedNamespace ?? MigrationNamespace::capture($this->connection, $writer);
         $driver = $this->connection->getDriverName();
         $table = TablePrefixMapper::physicalTable($this->table, $this->connection->getTablePrefix());
-        $postgres = $driver === 'pgsql' ? new PostgreSQLLedgerTarget() : null;
-        $guard = function () use ($namespace, $writer, $driver, $table, $postgres): void {
+        $relation = in_array($driver, ['pgsql', 'mssql'], true) ? new NetworkLedgerRelation($driver) : null;
+        $guard = function () use ($namespace, $writer, $driver, $table, $relation): void {
             $namespace->assertCurrent($this->connection, $writer);
             match ($driver) {
                 'sqlite' => SQLiteLedgerTarget::assertSafe($writer, $table),
                 'mysql', 'mariadb' => MySQLLedgerTarget::assertSafe($writer, $table),
                 default => null,
             };
-            $postgres?->assertCurrent($writer, $table);
+            $relation?->assertCurrent($writer, $table);
         };
         $guard();
 

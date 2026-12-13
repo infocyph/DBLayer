@@ -1124,6 +1124,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Native references: [MySQL temporary table semantics](https://dev.mysql.com/doc/refman/8.0/en/temporary-table-problems.html), [MariaDB SHOW CREATE TABLE](https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/show/show-create-table).
 - EXEC-03: add MySQL/MariaDB regression for existing and observer-created temporary shadows, qualified access and a temporary-only target blocking ledger creation. No ordinary query-path overhead. This is target-kind proof, not stable table identity or an atomic metadata lock. Exact-head qualification pending.
 
+## AS-11i9 — SQL Server ledger relation proof and shared native identity lifecycle
+
+- DATA/CORE: extend per-operation PostgreSQL OID fencing to SQL Server through one shared native relation identity implementation. SQL Server resolves a local database object with parameterized OBJECT_ID and QUOTENAME, requires non-system user tables and retains object_id plus native creation timestamp. Views and synonyms are not ordinary ledgers. Existing identifier validation excludes # temporary-table names; reject cross-database multi-segment relation names. PostgreSQL retains logged ordinary/partitioned table requirements and OID semantics.
+- Add SQL Server native observer replacement and view rejection regression; require the replacement ledger empty and original rows preserved. No ordinary application-query overhead. Per-operation catalog proof cannot guarantee atomicity against independent concurrent DDL, nor prove identity over the whole runner yet.
+- EXEC-03: committed; exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
