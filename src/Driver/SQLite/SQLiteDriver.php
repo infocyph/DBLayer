@@ -227,8 +227,19 @@ final class SQLiteDriver extends AbstractPdoDriver
 
             throw ConnectionException::invalidConfiguration('SQLite immediate/exclusive transaction_mode requires PHP 8.5 or newer.');
         }
-        $attribute = constant(\Pdo\Sqlite::class . '::ATTR_TRANSACTION_MODE');
-        $value = constant(\Pdo\Sqlite::class . '::TRANSACTION_MODE_' . strtoupper($mode));
-        return [$attribute => $value];
+        return [
+            self::nativeTransactionConstant('ATTR_TRANSACTION_MODE') => self::nativeTransactionConstant('TRANSACTION_MODE_' . strtoupper($mode)),
+        ];
+    }
+
+    /** @throws ConnectionException */
+    private static function nativeTransactionConstant(string $name): int
+    {
+        $value = constant(\Pdo\Sqlite::class . '::' . $name);
+        if (!is_int($value)) {
+            throw ConnectionException::invalidConfiguration('SQLite native transaction mode attributes are unavailable.');
+        }
+
+        return $value;
     }
 }

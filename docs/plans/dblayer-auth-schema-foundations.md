@@ -950,6 +950,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - COMPAT: retain existing statement-level/autocommit behavior; transaction-scoped lock lifetime requires a native transaction. Nested structured locks, streaming, deferred iterator ownership, explicit retry policy and native writer/replica regression coverage follow. Raw SQL remains an explicit separate contract.
 - Incoming AS-12a6 hosted run [49115813886](https://github.com/infocyph/DBLayer/actions/runs/49115813886) was still running at inspection; clean install and three benchmarks passed. EXEC-03: exact-head verification pending.
 
+## AS-12b1r1 — Mandatory cross-version analysis and style remediation
+
+- Incoming `6409e4e12aaf58430051b4b22b5ab16f088cf36c` [Security & Standards 49116057787](https://github.com/infocyph/DBLayer/actions/runs/49116057787): PHPStan found class complexity 81 in Connection and AbstractSqlCompiler on all three PHP versions; PHP 8.4 also found two mixed native constant diagnostics. Psalm passed. PHP 8.5 stable QA passed Pest and Rector, but Pint reported one missing blank line in SQLiteDriver; all three benchmarks and Documentation passed.
+- TYPE/STRUCT: centralize SQLite native constant resolution in a typed runtime boundary that checks the dynamic value once; no assertion or suppression. Relocate typed statement execution into the existing compiled-result concern and move SELECT lock intent predicate to QueryPayload. Preserve execution semantics and PHP 8.4 compatibility.
+- EXEC-03: committed; exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

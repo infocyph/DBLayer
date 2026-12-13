@@ -11,6 +11,7 @@ use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
 use Infocyph\DBLayer\Query\Core\DriverResult;
 use Infocyph\DBLayer\Query\Core\QueryType;
+use Infocyph\DBLayer\Query\Core\SqlOrigin;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -403,5 +404,41 @@ trait ConnectionResultNormalization
         }
 
         return $affected;
+    }
+
+    /**
+     * Execute statement using known read/write intent.
+     *
+     * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
+    private function executeTypedStatement(
+        string $sql,
+        array $bindings,
+        bool $isWrite,
+        SqlOrigin $origin = SqlOrigin::RAW,
+        bool $forceWriter = false,
+    ): PDOStatement {
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin, $forceWriter));
+        }
+
+        $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
+        if ($this->pretending) {
+            $this->recordPretendExecution($finalSql, $bindings);
+
+            return $this->createPretendStatement($isWrite);
+        }
+
+        return $this->executeWithRetry(
+            $finalSql,
+            $bindings,
+            $isWrite,
+            fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite || $forceWriter, $sql),
+            forceWriter: $forceWriter,
+        );
     }
 }

@@ -624,4 +624,9 @@ final readonly class QueryPayload
 
         return $normalized;
     }
+
+    public function isLockingRead(): bool
+    {
+        return $this->type === QueryType::SELECT && $this->lock !== null;
+    }
 }
