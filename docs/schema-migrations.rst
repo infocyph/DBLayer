@@ -766,9 +766,15 @@ Atomicity and Failure Recovery
 
 PostgreSQL and SQLite execute each migration and its ledger write in one
 transaction. MySQL/MariaDB DDL may implicitly commit, so DBLayer executes the
-migration without claiming atomic rollback. A failure identifies the migration
-and preserves the original exception. Inspect the database, repair or
-idempotently complete partial DDL, then rerun with the same identifier.
+migration without claiming atomic rollback. A nontransactional apply writes
+a durable ledger marker (negative intended batch) before invoking up(), and
+changes it to a positive applied batch only after success. An interrupted
+marker blocks ordinary status, run, preview and rollback; inspect it with
+``MigrationRunner::interrupted()``. The applied_at field on the marker is
+its start time. Never treat it as an applied migration. Recovery requires
+operator verification of actual schema and data; automatic replay is unsafe.
+Nontransactional mutation requires an autocommit connection. Nontransactional
+down() interruption tracking is a separate limitation.
 
 Never edit an already-deployed migration. Add a new migration for the repair.
 Before destructive deployment:

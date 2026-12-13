@@ -37,25 +37,14 @@ final readonly class MigrationRepository
      */
     public function all(): array
     {
-        if (!$this->exists()) {
-            return [];
+        $rows = $this->records();
+        foreach ($rows as $row) {
+            if ($row['batch'] <= 0) {
+                throw new MigrationException(sprintf('Migration "%s" has an interrupted or invalid ledger entry; explicit recovery is required.', $row['migration']));
+            }
         }
 
-        $query = $this->connection
-            ->table($this->table)
-            ->select(['migration', 'batch', 'applied_at'])
-            ->orderBy('batch')
-            ->orderBy('migration');
-        $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings());
-
-        return array_map(
-            fn(array $row): array => [
-                'migration' => $this->stringValue($row['migration'] ?? null, 'migration'),
-                'batch' => $this->intValue($row['batch'] ?? null, 'batch'),
-                'applied_at' => $this->stringValue($row['applied_at'] ?? null, 'applied_at'),
-            ],
-            $rows,
-        );
+        return $rows;
     }
 
     /**
@@ -78,6 +67,25 @@ final readonly class MigrationRepository
         }
 
         return $applied;
+    }
+
+    /** @throws \Throwable */
+    public function beginApply(string $migration, int $batch): void
+    {
+        if ($batch < 1) {
+            throw new MigrationException('Migration batch must be positive.');
+        }
+        $this->insertRecord($migration, -$batch);
+    }
+
+    /** @throws \Throwable */
+    public function completeApply(string $migration, int $batch): void
+    {
+        if ($batch < 1 || $this->connection->table($this->table)
+            ->where('migration', $migration)->where('batch', -$batch)
+            ->update(['batch' => $batch, 'applied_at' => gmdate('Y-m-d H:i:s')]) !== 1) {
+            throw new MigrationException('Migration apply marker is absent or changed.');
+        }
     }
 
     /**
@@ -129,6 +137,17 @@ final readonly class MigrationRepository
     }
 
     /**
+     * Nonpositive ledger entries are uncertain, not applied migrations.
+     *
+     * @return list<array{migration:string,batch:int,applied_at:string}>
+     * @throws \Throwable
+     */
+    public function interrupted(): array
+    {
+        return array_values(array_filter($this->records(), static fn(array $row): bool => $row['batch'] <= 0));
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -138,11 +157,10 @@ final readonly class MigrationRepository
      */
     public function log(string $migration, int $batch): void
     {
-        $this->connection->table($this->table)->insert([
-            'migration' => $migration,
-            'batch' => $batch,
-            'applied_at' => gmdate('Y-m-d H:i:s'),
-        ]);
+        if ($batch < 1) {
+            throw new MigrationException('Migration batch must be positive.');
+        }
+        $this->insertRecord($migration, $batch);
     }
 
     /**
@@ -169,6 +187,18 @@ final readonly class MigrationRepository
         return $this->table;
     }
 
+    /** @throws \Throwable */
+    private function insertRecord(string $migration, int $batch): void
+    {
+        if (!$this->connection->table($this->table)->insert([
+            'migration' => $migration,
+            'batch' => $batch,
+            'applied_at' => gmdate('Y-m-d H:i:s'),
+        ])) {
+            throw new MigrationException('Migration ledger insert failed.');
+        }
+    }
+
     /**
      * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      */
@@ -184,6 +214,33 @@ final readonly class MigrationRepository
         }
 
         throw new MigrationException(sprintf('Migration ledger column "%s" must contain an integer.', $column));
+    }
+
+    /**
+     * @return list<array{migration:string,batch:int,applied_at:string}>
+     * @throws \Throwable
+     */
+    private function records(): array
+    {
+        if (!$this->exists()) {
+            return [];
+        }
+
+        $query = $this->connection
+            ->table($this->table)
+            ->select(['migration', 'batch', 'applied_at'])
+            ->orderBy('batch')
+            ->orderBy('migration');
+        $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings());
+
+        return array_map(
+            fn(array $row): array => [
+                'migration' => $this->stringValue($row['migration'] ?? null, 'migration'),
+                'batch' => $this->intValue($row['batch'] ?? null, 'batch'),
+                'applied_at' => $this->stringValue($row['applied_at'] ?? null, 'applied_at'),
+            ],
+            $rows,
+        );
     }
 
     /**

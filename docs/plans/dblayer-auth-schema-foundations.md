@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e committed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–b committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–c committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -437,6 +437,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/DATA/FLOW-02: resolve the entire selected rollback manifest before invoking any down() callback. Previously a missing older migration could be discovered only after newer migrations had already been reverted. Preserve reverse order, selected-batch semantics and existing lease checkpoints. No normal DML changes.
 - SQLite regression intentionally omits an older applied migration while retaining a newer one; reset rejects without reverting either or modifying applied state. Durable interruption and recovery still pending. Hosted verification pending (EXEC-03).
+
+## AS-11c — Durable nontransactional apply marker
+
+- CORE/DATA/OPS: write a negative intended batch in the existing signed ledger before nontransactional up(); conditional update to positive batch only after callback and lease checkpoint. No schema migration or additional table, positive legacy records unchanged. Any nonpositive entry blocks normal applied-ledger reads, status/run/pretend/rollback; interrupted() exposes exact marker for diagnosis. Reject active native/managed transaction on nontransactional mutation and before finalization. No automatic replay or inferred success.
+- Updated native MySQL partial-DDL fixture proves persisted table plus uncertain marker across runner reconstruction and blocked status/replay/rollback. Explicit operator resolution, down() interruption tracking, and native autocommit-off/session change detection remain open. Authorized fresh remains destructive escape hatch.
+- This intentionally changes the failure-status contract: an uncertain ledger is not equivalent to pending. Exact-head evidence pending (EXEC-03).
 
 ## Completion gate
 

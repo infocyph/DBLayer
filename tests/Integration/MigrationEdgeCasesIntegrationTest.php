@@ -444,7 +444,7 @@ it('preserves the primary migration failure when lock release also fails', funct
         ->toThrow(MigrationException::class, 'primary migration failure Cleanup also failed: release failure');
 });
 
-it('documents mysql partial ddl failure behavior when the driver is available', function (): void {
+it('persists an interrupted MySQL apply marker and blocks automatic replay', function (): void {
     $config = dblayerRequireDriver('mysql');
     DB::addConnection($config, 'mysql_partial_ddl');
     $connection = DB::connection('mysql_partial_ddl');
@@ -465,7 +465,13 @@ it('documents mysql partial ddl failure behavior when the driver is available', 
         expect(fn(): array => $runner->run())
             ->toThrow(MigrationException::class, 'mysql ddl failure')
             ->and($schema->hasTable($table))->toBeTrue()
-            ->and($runner->status()[0]['applied'])->toBeFalse();
+            ->and($runner->interrupted()[0]['migration'])->toBe($migration->id())
+            ->and($runner->interrupted()[0]['batch'])->toBe(-1)
+            ->and(fn(): array => $runner->status())->toThrow(MigrationException::class, 'explicit recovery')
+            ->and(fn(): array => $runner->run())->toThrow(MigrationException::class, 'explicit recovery')
+            ->and(fn(): array => $runner->rollback())->toThrow(MigrationException::class, 'explicit recovery');
+        $reopened = new MigrationRunner($connection, [$migration], table: $ledger);
+        expect($reopened->interrupted()[0]['batch'])->toBe(-1);
     } finally {
         $schema->dropIfExists($table);
         $schema->dropIfExists($ledger);

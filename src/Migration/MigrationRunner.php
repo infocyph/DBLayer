@@ -86,6 +86,17 @@ final class MigrationRunner
     }
 
     /**
+     * Inspect uncertain ledger entries even when ordinary status is blocked.
+     *
+     * @return list<array{migration:string,batch:int,applied_at:string}>
+     * @throws \Throwable
+     */
+    public function interrupted(): array
+    {
+        return $this->repository->interrupted();
+    }
+
+    /**
      * Compile pending migration SQL without executing it.
      *
      * @return array<string,list<array{sql:string,bindings:array<int|string,mixed>}>>
@@ -262,7 +273,11 @@ final class MigrationRunner
             if ($this->schema->supportsTransactionalDdl()) {
                 $this->connection->transaction(static fn() => $operation());
             } else {
-                $operation();
+                $this->repository->beginApply($migration->id(), $batch);
+                $migration->up($this->schema, $this->context($handle));
+                $this->checkpoint($handle);
+                $this->assertNonTransactionalBoundary();
+                $this->repository->completeApply($migration->id(), $batch);
             }
         } catch (Throwable $error) {
             throw MigrationException::failed($migration->id(), $error);
@@ -302,6 +317,15 @@ final class MigrationRunner
         }
 
         return $ran;
+    }
+
+    /** @throws MigrationException */
+    private function assertNonTransactionalBoundary(): void
+    {
+        if (!$this->schema->supportsTransactionalDdl()
+            && ($this->connection->managedTransactionLevel() > 0 || $this->connection->hasActiveNativeTransaction())) {
+            throw new MigrationException('Nontransactional migrations require an autocommit connection.');
+        }
     }
 
     /**
@@ -458,6 +482,7 @@ final class MigrationRunner
      */
     private function withOwnership(Closure $operation): mixed
     {
+        $this->assertNonTransactionalBoundary();
         if ($this->locks === null) {
             return $operation(null);
         }
