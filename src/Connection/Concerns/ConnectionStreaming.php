@@ -420,6 +420,7 @@ trait ConnectionStreaming
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
+     * @throws Throwable
      */
     private function postgresUnbufferedStream(
         string $sql,
@@ -492,10 +493,17 @@ trait ConnectionStreaming
 
             throw ConnectionException::queryFailed($sql, $exception->getMessage());
         } finally {
-            if ($pdo instanceof PDO && ($scope === null || $scope->matches($this->pdo, $this->managedTransactionToken()))) {
+            $this->releasePostgresStream($pdo, $cursor, $ownsTransaction, $failed, $scope);
+        }
+    }
+
+    private function releasePostgresStream(?PDO $pdo, string $cursor, bool $ownsTransaction, bool $failed, ?LockingReadScope $scope): void
+    {
+        try {
+            if ($pdo !== null && ($scope === null || $scope->matches($this->pdo, $this->managedTransactionToken()))) {
                 $this->closePostgresStreamCursor($pdo, $cursor, $ownsTransaction, $failed);
             }
-
+        } finally {
             $this->activeStreamIterators = max(0, $this->activeStreamIterators - 1);
         }
     }

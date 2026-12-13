@@ -1114,6 +1114,7 @@ abstract class Repository
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Throwable
      */
     public function unbufferedStream(
         ?callable $scope = null,

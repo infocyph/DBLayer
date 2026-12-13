@@ -987,6 +987,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - COMPAT: maintain autocommit locking-stream behavior and lazy opening. This fences managed identities, not arbitrary raw PDO transaction replacement. Native cleanup when an observer throws during cursor declaration, no-replay policy and materialized locking reads require further hardening. No native round trips added by identity checks.
 - EXEC-03: committed; independent transaction replacement regressions and hosted qualification pending.
 
+## AS-12b3r2 — Mandatory stream analysis and cleanup accounting
+
+- Incoming `d66dc5169d01c814c02219403ef3b016298be4a8` [Security & Standards 49117617167](https://github.com/infocyph/DBLayer/actions/runs/49117617167): all three analysis jobs failed. Inspected PHP 8.4/8.6 logs show one PHPStan function complexity diagnostic (PostgreSQL stream 13/12) and two Psalm missing exception contracts (PostgreSQL stream and repository unbuffered stream). Preparation, clean installation, three benchmarks and Documentation passed; QA running at inspection.
+- STRUCT/TYPE: extract owned PostgreSQL cursor release and ensure iterator count is decremented even when cursor finalization throws. Declare actual propagated exceptions at the repository and PostgreSQL boundaries. No suppression, threshold adjustment or skipped tests.
+- EXEC-03: committed; exact-head qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
