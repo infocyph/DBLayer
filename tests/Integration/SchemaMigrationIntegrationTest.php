@@ -639,6 +639,67 @@ it('verifies stored binary octets and rejects oversized length-qualified writes'
     }
 })->with('dblayer_drivers');
 
+it('enforces byte-exact length-qualified composite foreign keys', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'binary_foreign');
+    $connection = DB::connection('binary_foreign');
+    if ($driver === 'sqlite') {
+        $connection->getPdo()->exec('PRAGMA foreign_keys = ON');
+    }
+    $schema = new SchemaManager($connection);
+    $parent = dblayerTable('binary_parent');
+    $child = dblayerTable('binary_child');
+    $parentCheck = dblayerTable('parent_length_valid');
+    $childCheck = dblayerTable('child_length_valid');
+
+    try {
+        $schema->create($parent, static function (Blueprint $table) use ($parentCheck): void {
+            $table->binary('key_bytes', 16);
+            $table->integer('key_length');
+            $table->check($parentCheck, CheckPredicate::byteLengthEquals('key_bytes', 'key_length'));
+            $table->primary(['key_length', 'key_bytes']);
+        });
+        $schema->create($child, static function (Blueprint $table) use ($parent, $childCheck): void {
+            $table->integer('id')->primary();
+            $table->binary('key_bytes', 16);
+            $table->integer('key_length');
+            $table->check($childCheck, CheckPredicate::byteLengthEquals('key_bytes', 'key_length'));
+            $table->foreign(['key_length', 'key_bytes'])->references(['key_length', 'key_bytes'])->on($parent)->onDelete('cascade');
+        });
+
+        foreach (['A', "A\0"] as $index => $bytes) {
+            $parentStream = schemaBinaryStream($bytes);
+            $childStream = schemaBinaryStream($bytes);
+            try {
+                expect($connection->table($parent)->insert(['key_length' => strlen($bytes), 'key_bytes' => $parentStream]))->toBeTrue()
+                    ->and($connection->table($child)->insert(['id' => $index + 1, 'key_length' => strlen($bytes), 'key_bytes' => $childStream]))->toBeTrue();
+            } finally {
+                fclose($parentStream);
+                fclose($childStream);
+            }
+        }
+
+        $orphan = schemaBinaryStream("A\0\0");
+        try {
+            expect(fn(): bool => $connection->table($child)->insert(['id' => 3, 'key_length' => 3, 'key_bytes' => $orphan]))
+                ->toThrow(QueryException::class);
+        } finally {
+            fclose($orphan);
+        }
+
+        $deleted = schemaBinaryStream('A');
+        try {
+            expect($connection->table($parent)->where('key_length', 1)->where('key_bytes', $deleted)->delete())->toBe(1);
+        } finally {
+            fclose($deleted);
+        }
+        expect(array_map(dblayerTestInt(...), $connection->table($child)->pluck('id')))->toBe([2])
+            ->and($connection->table($parent)->count())->toBe(1);
+    } finally {
+        $schema->dropIfExists($child);
+        $schema->dropIfExists($parent);
+    }
+})->with('dblayer_drivers');
+
 it('records SQL Server trailing zero equality for ordinary VARBINARY unique keys', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'binary_padding');
     $connection = DB::connection('binary_padding');
