@@ -88,6 +88,10 @@ drop failure. A changed writer or unverified session state fails explicitly.
 Confirm the environment and operator authorization before using it. External
 foreign-key dependencies may still be affected; use explicit migrations
 for shared schemas and databases.
+Schema operations conservatively invalidate affected query-cache tags even
+when execution fails after an attempted statement; earlier DDL may have
+persisted. Managed transaction invalidation still follows commit ownership.
+Compilation errors before execution do not trigger this cleanup.
 
 Identifier Storage and Generation
 ---------------------------------

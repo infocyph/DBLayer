@@ -36,8 +36,7 @@ final readonly class SchemaManager
      */
     public function create(string $table, callable $definition): void
     {
-        $this->execute($this->build($table, true, $definition));
-        $this->invalidateTables([$table]);
+        $this->execute($this->build($table, true, $definition), [$table]);
     }
 
     /**
@@ -50,8 +49,7 @@ final readonly class SchemaManager
      */
     public function drop(string $table): void
     {
-        $this->connection->statement($this->grammar->compileDrop($table));
-        $this->invalidateTables([$table]);
+        $this->execute([$this->grammar->compileDrop($table)], [$table]);
     }
 
     /**
@@ -77,28 +75,9 @@ final readonly class SchemaManager
         );
         $session = SchemaResetSession::capture($this->connection);
 
-        try {
-            foreach ($this->grammar->beforeDropAllStatements() as $statement) {
-                $this->connection->statement($statement);
-                $session->assertPinned($this->connection);
-            }
-            $session->assertPreparation();
-            foreach ($statements as $statement) {
-                $session->assertPinned($this->connection);
-                $this->connection->statement($statement);
-                $session->assertPinned($this->connection);
-            }
-        } catch (Throwable $primary) {
-            try {
-                $session->restore();
-            } catch (Throwable $cleanup) {
-                throw MigrationException::cleanupAlsoFailed($primary, $cleanup);
-            }
-
-            throw $primary;
-        }
-        $session->restore();
-        $this->invalidateTables($tables);
+        $this->withInvalidation([...$tables, ...$targets], function () use ($statements, $session): void {
+            $this->executeBulkReset($statements, $session);
+        });
     }
 
     /**
@@ -111,8 +90,7 @@ final readonly class SchemaManager
      */
     public function dropIfExists(string $table): void
     {
-        $this->connection->statement($this->grammar->compileDrop($table, true));
-        $this->invalidateTables([$table]);
+        $this->execute([$this->grammar->compileDrop($table, true)], [$table]);
     }
 
     /**
@@ -246,8 +224,7 @@ final readonly class SchemaManager
      */
     public function rename(string $from, string $to): void
     {
-        $this->connection->statement($this->grammar->compileRename($from, $to));
-        $this->invalidateTables([$from, $to]);
+        $this->execute([$this->grammar->compileRename($from, $to)], [$from, $to]);
     }
 
     public function supportsTransactionalDdl(): bool
@@ -265,8 +242,7 @@ final readonly class SchemaManager
      */
     public function table(string $table, callable $definition): void
     {
-        $this->execute($this->build($table, false, $definition));
-        $this->invalidateTables([$table]);
+        $this->execute($this->build($table, false, $definition), [$table]);
     }
 
     /**
@@ -349,15 +325,45 @@ final readonly class SchemaManager
 
     /**
      * @param non-empty-list<string> $statements
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @param list<string> $tables
      * @throws \Throwable
      */
-    private function execute(array $statements): void
+    private function execute(array $statements, array $tables): void
     {
-        foreach ($statements as $statement) {
-            $this->connection->statement($statement);
+        $this->withInvalidation($tables, function () use ($statements): void {
+            foreach ($statements as $statement) {
+                $this->connection->statement($statement);
+            }
+        });
+    }
+
+    /**
+     * @param list<string> $statements
+     * @throws Throwable
+     */
+    private function executeBulkReset(array $statements, SchemaResetSession $session): void
+    {
+        try {
+            foreach ($this->grammar->beforeDropAllStatements() as $statement) {
+                $this->connection->statement($statement);
+                $session->assertPinned($this->connection);
+            }
+            $session->assertPreparation();
+            foreach ($statements as $statement) {
+                $session->assertPinned($this->connection);
+                $this->connection->statement($statement);
+                $session->assertPinned($this->connection);
+            }
+        } catch (Throwable $primary) {
+            try {
+                $session->restore();
+            } catch (Throwable $cleanup) {
+                throw MigrationException::cleanupAlsoFailed($primary, $cleanup);
+            }
+
+            throw $primary;
         }
+        $session->restore();
     }
 
     /**
@@ -409,5 +415,25 @@ final readonly class SchemaManager
         $name = array_pop($parts);
 
         return [implode('.', $parts), $name];
+    }
+
+    /**
+     * @param list<string> $tables
+     * @throws Throwable
+     */
+    private function withInvalidation(array $tables, callable $operation): void
+    {
+        try {
+            $operation();
+        } catch (Throwable $primary) {
+            try {
+                $this->invalidateTables($tables);
+            } catch (Throwable $cleanup) {
+                throw MigrationException::cleanupAlsoFailed($primary, $cleanup);
+            }
+
+            throw $primary;
+        }
+        $this->invalidateTables($tables);
     }
 }

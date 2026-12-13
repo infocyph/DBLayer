@@ -53,7 +53,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e committed) |
-| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–b committed) |
+| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–c committed) |
 | AS-11 | Interrupted migrations and recovery | Pending |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
@@ -409,6 +409,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Capture and verify original SQLite/MySQL-family FK switch on physical writer; reject active transactions before preparation (SQLite cannot change FK enforcement inside a transaction). Move preparation into cleanup boundary, verify disable, restore exact original setting directly on pinned native handle on success/failure. Verify writer identity around DDL; no silent reset to ON or cleanup on another session. Direct PDO cleanup is limited to known constant session controls, so request observers cannot prevent restoration.
 - Regression covers original enabled and disabled settings and active transaction rejection. Native session-loss during a custom write retry is detected after the statement but not prevented by this batch; custom destructive retry policy and cross-scope FK preparation remain open. Cleanup error preserves primary exception via existing contract. CORE/DATA/SEC/OPS/EXEC-03: committed; hosted evidence pending.
+
+## AS-10c — Invalidate caches after attempted partial DDL
+
+- Common DDL execution boundary invalidates affected table tags on success or failure (CREATE/ALTER/DROP/rename/reset); compile before entering boundary. Bulk reset includes physical qualified and legacy table-name tags and covers preparatory DDL failures and restoration failures. Preserve primary error if cache cleanup also fails through MigrationException::cleanupAlsoFailed. Managed transaction cache publication retains existing after-commit ownership.
+- Native SQLite regression caches SELECT *, executes successful ADD nullable column followed by duplicate-column error, proves the first column survives and cached rows are refreshed. No new hot DML work; invalidation may conservatively evict on failed first statement. Cross-scope cascade cache effects and externally owned native transaction behavior remain open.
+- DATA/CORE/FLOW-02/EXEC-03: committed, hosted verification pending.
 
 ## Completion gate
 

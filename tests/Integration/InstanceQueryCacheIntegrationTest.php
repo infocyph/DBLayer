@@ -8,7 +8,10 @@ use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
 use Infocyph\DBLayer\Events\Events;
+use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Query\QueryBuilder;
+use Infocyph\DBLayer\Schema\Blueprint;
+use Infocyph\DBLayer\Schema\SchemaManager;
 
 /**
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -179,6 +182,21 @@ it('keeps rows fetched in an observer-selected mode out of the associative cache
     }
 
     expect($read->get())->toBe([['id' => 1]]);
+});
+
+it('invalidates cached rows when an earlier schema statement survives a later failure', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCache(Cache::memory('partial-ddl-' . bin2hex(random_bytes(4))));
+    $schema = new SchemaManager($connection);
+    $read = static fn(): array => $connection->table('cache_items')->cacheFor(60)->get();
+
+    expect($read())->toBe([['id' => 1]]);
+    expect(fn() => $schema->table('cache_items', static function (Blueprint $table): void {
+        $table->string('label')->nullable();
+        $table->integer('id');
+    }))->toThrow(ConnectionException::class);
+    expect($schema->hasColumn('cache_items', 'label'))->toBeTrue()
+        ->and($read())->toBe([['id' => 1, 'label' => null]]);
 });
 
 it('invalidates only after a successful top-level commit', function (): void {
