@@ -233,6 +233,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head `0ee19608ee8ae4694ecbf84416c84d572bca2956`, [Security & Standards 49087677380](https://github.com/infocyph/DBLayer/actions/runs/49087677380): all three analysis and benchmark jobs passed, clean install passed; six QA failures. Inspected PHP 8.4/8.6 stable: 1403 passed, nine failed; Pint and Rector passed. Documentation passed. DDL uses ConnectionException (not QueryException), SQLite native DROP CONSTRAINT returns syntax error on hosted library, SQL Server emits correct N-prefixed Unicode literals.
 - DDL test assertions now verify structured native constraint error codes/states rather than accepting any exception (syntax errors must still fail). SQL Server expected SQL includes Unicode prefix. No test skipped or weakened. Current SQLite provisioning remains required; exact-head evidence pending.
 
+## AS-04i — Pin current SQLite in hosted QA
+
+- Confirmed old hosted PDO SQLite via actual DROP CONSTRAINT syntax failure in prior QA. Upstream latest release 3.55.0 (2026-12-07); pin official amalgamation and published SHA3-256, build an isolated shared library inside RUNNER_TEMP, verify PDO version and native ALTER before writing the loader path to GITHUB_ENV for the following QA step.
+- PHPForge shared workflow exposes no setup hook. DBLayer root Composer post-update-cmd calls a CI-only guard (GitHub Actions reusable job id run and SQLite service env); no changes to external repos, no sudo, no global install, no vendor patches, no skips. Consumers do not execute root dependency scripts. Local Composer updates are no-op. This is temporary CI provisioning until the shared runner provides a current library.
+- Risk: static PDO linkage or shared job guard mismatch must fail/ be investigated; actual hosted evidence pending. No release readiness claim.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
