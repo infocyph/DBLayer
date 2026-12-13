@@ -28,14 +28,6 @@ final class SQLiteSchemaDialect extends SchemaDialect
         return ['sql' => $sql, 'bindings' => [], 'key' => 'name', 'value' => $column];
     }
 
-    /** @throws \Infocyph\DBLayer\Exceptions\SchemaException */
-    #[\Override]
-    public function compileAddCheck(string $table, string $definition): never
-    {
-        unset($table, $definition);
-        $this->unsupported('add CHECK constraint to existing table');
-    }
-
     /**
      * @param list<string> $columns
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
@@ -50,14 +42,6 @@ final class SQLiteSchemaDialect extends SchemaDialect
         }
 
         return parent::compileCreateIndex($leaf, $this->indexInTableSchema($table, $name), $columns, $unique);
-    }
-
-    /** @throws \Infocyph\DBLayer\Exceptions\SchemaException */
-    #[\Override]
-    public function compileDropCheck(string $table, string $name): never
-    {
-        unset($table, $name);
-        $this->unsupported('drop CHECK constraint from existing table');
     }
 
     /**

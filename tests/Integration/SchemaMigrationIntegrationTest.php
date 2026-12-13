@@ -562,10 +562,7 @@ it('validates existing rows when adding CHECK and permits writes after dropping 
     } finally {
         $schema->dropIfExists($name);
     }
-})->with(static fn(): array => array_values(array_filter(
-    dblayerAvailableDrivers(),
-    static fn(string $driver): bool => $driver !== 'sqlite',
-)));
+})->with('dblayer_drivers');
 
 it('enforces composite foreign keys and confines native cascades to the owning tenant', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'composite_foreign');

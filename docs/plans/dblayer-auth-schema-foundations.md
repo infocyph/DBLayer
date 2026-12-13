@@ -47,7 +47,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c verified; AS-01d–h committed) |
 | AS-02 | Composite FK and index validation | In progress (AS-02a–c verified; AS-02d committed) |
 | AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
-| AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–b committed) |
+| AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–d committed) |
 | AS-05 | Collation and comparison intent | Pending |
 | AS-06 | Bounded binary keys and binding | Pending |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | Pending |
@@ -203,6 +203,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming head `1db228bbe90a10b540ca8fb9e17dd644a78d7233`, [Security & Standards 49087057265](https://github.com/infocyph/DBLayer/actions/runs/49087057265): all three analysis jobs failed; PHP 8.6 log reports two PHPStan argument.type, two Psalm ArgumentTypeCoercion (named variadic keys), and one MissingClosureReturnType. Documentation and standard benchmarks passed, QA still running at inspection.
 - Normalize variadic predicate arguments to list values, preserving order even for PHP named variadic arguments. Give the reused integration callback an explicit void return. No suppressions or skipped tests; exact-head verification pending.
+
+## AS-04d — Current SQLite native ALTER CHECK
+
+- Maintainer direction: target current engine support, not legacy compatibility. SQLite 3.53.0 introduced native ADD/DROP CHECK; upstream [3.53 release notes](https://sqlite.org/releaselog/3_53_0.html) and [3.55.0 tagged grammar](https://github.com/sqlite/sqlite/blob/version-3.55.0/src/parse.y) confirm ADD CONSTRAINT name CHECK and DROP CONSTRAINT name syntax. This supersedes earlier SQLite rejection decisions in AS-04a/b. No table rebuild or writable_schema.
+- Remove SQLite-specific rejection overrides and use common native DDL. Add SQLite to existing compiler and actual write/lifecycle tests without skips. Document minimum native feature requirement; no old-version emulation or legacy gates. CI must use PDO SQLite linked to a current library; PHPForge shared workflow has no custom SQLite provisioning input, so verify actual hosted support before qualifying. Keep the existing PHP matrix.
+- Native ALTER NOT NULL is a separate batch; arbitrary column type, FK and PK operations still require separate design. Effective enforcement and catalog truth remain mandatory regardless of engine version. EXEC-03: committed, hosted verification pending.
 
 ## Completion gate
 

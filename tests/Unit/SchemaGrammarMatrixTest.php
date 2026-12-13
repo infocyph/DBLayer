@@ -282,7 +282,7 @@ it('rejects invalid structured CHECK definitions before DDL', function (): void 
 
     $alter = new Blueprint('items');
     $alter->check('positive', $predicate);
-    expect(fn(): array => (new SchemaGrammar('sqlite'))->compile($alter))->toThrow(SchemaException::class);
+    expect((new SchemaGrammar('sqlite'))->compile($alter))->toBe(['ALTER TABLE "items" ADD CONSTRAINT "positive" CHECK ("quantity" >= 0)']);
 });
 
 it('compiles native named CHECK addition and removal', function (string $driver, string $add, string $drop): void {
@@ -295,14 +295,12 @@ it('compiles native named CHECK addition and removal', function (string $driver,
     'mysql' => ['mysql', 'ALTER TABLE `items` ADD CONSTRAINT `positive` CHECK (`quantity` >= 0)', 'ALTER TABLE `items` DROP CHECK `previous_check`'],
     'mariadb' => ['mariadb', 'ALTER TABLE `items` ADD CONSTRAINT `positive` CHECK (`quantity` >= 0)', 'ALTER TABLE `items` DROP CONSTRAINT `previous_check`'],
     'pgsql' => ['pgsql', 'ALTER TABLE "items" ADD CONSTRAINT "positive" CHECK ("quantity" >= 0)', 'ALTER TABLE "items" DROP CONSTRAINT "previous_check"'],
+    'sqlite' => ['sqlite', 'ALTER TABLE "items" ADD CONSTRAINT "positive" CHECK ("quantity" >= 0)', 'ALTER TABLE "items" DROP CONSTRAINT "previous_check"'],
     'mssql' => ['mssql', 'ALTER TABLE [items] WITH CHECK ADD CONSTRAINT [positive] CHECK ([quantity] >= 0)', 'ALTER TABLE [items] DROP CONSTRAINT [previous_check]'],
 ]);
 
-it('rejects unsupported SQLite CHECK lifecycle and create-time drops', function (): void {
-    $table = new Blueprint('items');
-    $table->dropCheck('positive');
-    expect(fn(): array => (new SchemaGrammar('sqlite'))->compile($table))->toThrow(SchemaException::class)
-        ->and(fn() => (new Blueprint('items', true))->dropCheck('positive'))->toThrow(SchemaException::class);
+it('rejects create-time CHECK drops', function (): void {
+    expect(fn() => (new Blueprint('items', true))->dropCheck('positive'))->toThrow(SchemaException::class);
 });
 
 it('reports transactional ddl support explicitly', function (): void {

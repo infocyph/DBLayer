@@ -353,9 +353,11 @@ is not converted to FALSE: use an explicit null test or NOT NULL column
 if NULL must be rejected. Backslashes and NUL bytes in string literals
 are currently rejected rather than compiled using mode-dependent escaping.
 
-For MySQL, MariaDB, PostgreSQL and SQL Server, use ``check()`` in an alter
+For MySQL, MariaDB, PostgreSQL, SQLite and SQL Server, use ``check()`` in an alter
 blueprint to add a named constraint and ``dropCheck(name)`` to remove it.
-SQLite supports named CHECK at creation but not independent ALTER add/drop.
+SQLite requires the current native ALTER CHECK support (introduced in 3.53.0).
+No compatibility rebuild is attempted for older SQLite libraries. The PHP PDO
+SQLite library must itself support the native syntax.
 CHECK compilation does not itself verify the server version or session's
 effective constraint enforcement. Use supported enforcing versions and
 settings; DBLayer's enforcement capability checks are still under development.
