@@ -71,8 +71,9 @@ final readonly class PoolSessionBaseline
         $sql = match ($driver) {
             'mysql' => 'SELECT DATABASE(), @@SESSION.autocommit, @@SESSION.transaction_isolation, @@SESSION.transaction_read_only, @@SESSION.sql_mode, @@SESSION.time_zone',
             'mariadb' => 'SELECT DATABASE(), @@SESSION.autocommit, @@SESSION.tx_isolation, @@SESSION.tx_read_only, @@SESSION.sql_mode, @@SESSION.time_zone',
-            'pgsql' => "SELECT current_database(), current_user, session_user, current_setting('search_path'), CAST(current_schemas(true) AS text), current_setting('default_transaction_isolation'), current_setting('default_transaction_read_only'), current_setting('default_transaction_deferrable'), current_setting('TimeZone')",
+            'pgsql' => "SELECT (SELECT COUNT(*) FROM pg_catalog.pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()) + (SELECT COUNT(*) FROM pg_catalog.pg_class WHERE relnamespace = pg_my_temp_schema()), current_database(), current_user, session_user, current_setting('search_path'), CAST(current_schemas(true) AS text), current_setting('default_transaction_isolation'), current_setting('default_transaction_read_only'), current_setting('default_transaction_deferrable'), current_setting('TimeZone')",
             'mssql' => 'SELECT DB_NAME(), SCHEMA_NAME(), SUSER_SNAME(), USER_NAME(), @@OPTIONS, transaction_isolation_level FROM sys.dm_exec_sessions WHERE session_id = @@SPID',
+            'sqlite' => "SELECT (SELECT COUNT(*) FROM sqlite_temp_schema), (SELECT json_group_array(json_array(name, file)) FROM (SELECT name, file FROM pragma_database_list WHERE name <> 'temp' ORDER BY seq)), (SELECT query_only FROM pragma_query_only)",
             default => null,
         };
         if ($sql === null) {
@@ -90,6 +91,9 @@ final readonly class PoolSessionBaseline
         }
         if ($row === false) {
             throw new PDOException('Unable to verify pooled native session state.');
+        }
+        if (in_array($driver, ['pgsql', 'sqlite'], true) && !in_array($row[0] ?? null, [0, '0'], true)) {
+            throw new PDOException('Pooled session retains temporary objects or advisory locks.');
         }
 
         return $row;

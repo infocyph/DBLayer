@@ -1185,6 +1185,13 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - TYPE: construct typed configuration from scalar dataset axes rather than an unconstrained override array. Expand coverage to both persistence forms at all three endpoint categories. Preserve rejection and existing pool availability assertions.
 - EXEC-03: committed; exact-head qualification pending. AS-09h1/h2 native writer/reader regressions passed on incoming head.
 
+## AS-09h3 — Fence observable PostgreSQL and SQLite session-local state
+
+- DATA/CORE: augment native pool session baselines with PostgreSQL session advisory-lock and own temporary-relation counts. Reject any nonzero residue rather than releasing caller locks or dropping objects. SQLite requires no temporary schema objects and compares ordered permanent attachment names/paths plus query_only state. Native inspection remains limited to pool connect/release, with no new ordinary-query overhead.
+- EXEC-03: add three SQLite and two PostgreSQL regression cases requiring wrapper and physical handle replacement. Preserve previously verified constraint repair and reader transaction protections.
+- Remaining boundaries: MySQL-family and SQL Server session-local object/lock detection, externally pooled sessions, arbitrary untracked native settings, and indistinguishable SQLite attachment replacement. Discarding a private in-memory SQLite database loses its data; document this deliberate safety tradeoff. No claim that retained external PDO references are forcibly destroyed.
+- Exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

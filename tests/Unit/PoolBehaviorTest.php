@@ -201,3 +201,26 @@ it('rejects native PDO persistence at every pool endpoint before allocating a le
     ['write', false],
     ['write', true],
 ]);
+
+it('discards SQLite pooled sessions with temporary objects or changed attachment or read-only state', function (string $mutation): void {
+    $pool = dblayerPoolWithSqliteConfig(['max_connections' => 1]);
+    $original = $pool->getConnection('default');
+    $pdo = $original->getPdo();
+    $pdo->exec($mutation);
+
+    $pool->releaseConnection('default', $original);
+    $replacement = $pool->getConnection('default');
+
+    try {
+        expect($replacement)->not->toBe($original)
+            ->and($replacement->getPdo())->not->toBe($pdo)
+            ->and($replacement->scalar('SELECT 1'))->toBe(1);
+    } finally {
+        $pool->releaseConnection('default', $replacement);
+        $pool->closeAll();
+    }
+})->with([
+    'CREATE TEMP TABLE pool_local_rows (id INTEGER)',
+    "ATTACH DATABASE ':memory:' AS pool_local_db",
+    'PRAGMA query_only = ON',
+]);

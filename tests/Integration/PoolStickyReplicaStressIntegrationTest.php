@@ -249,3 +249,33 @@ it('discards a pooled wrapper when an independent reader has session drift or an
         $manager->getPool()->closeAll();
     }
 })->with(['mysql', 'mariadb', 'pgsql']);
+
+it('discards PostgreSQL pooled sessions with remaining temporary relations or advisory locks', function (string $mutation): void {
+    $name = 'pool_pgsql_local_state';
+    dblayerAddConnectionForDriver('pgsql', $name);
+    $manager = DB::poolManager(['max_connections' => 1]);
+    $first = $manager->checkout($name);
+    $original = $first->connection();
+    $pdo = $original->getPdo();
+
+    try {
+        $pdo->exec($mutation);
+    } finally {
+        $first->release();
+    }
+
+    $second = $manager->checkout($name);
+    try {
+        expect($second->connection())->not->toBe($original)
+            ->and($second->connection()->getPdo())->not->toBe($pdo)
+            ->and($second->connection()->scalar('SELECT 1'))->toBeIn([1, '1']);
+    } finally {
+        $pdo->exec('SELECT pg_advisory_unlock_all()');
+        $pdo->exec('DROP TABLE IF EXISTS pg_temp.pool_local_rows');
+        $second->release();
+        $manager->getPool()->closeAll();
+    }
+})->with([
+    'CREATE TEMP TABLE pool_local_rows (id INTEGER)',
+    'SELECT pg_advisory_lock(721634589)',
+]);
