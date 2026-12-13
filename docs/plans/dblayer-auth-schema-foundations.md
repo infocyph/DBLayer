@@ -1,6 +1,6 @@
 # DBLayer — native schema integrity and portability
 
-Date: 2026-12-13. Baseline: DBLayer 6.4, main `0ea677fe13d5c757f99fa5ac1307912b415142fe`, initial planning head `a5f7736cbaf991979733c426f9f567867ad6878c`. Status: feature implementation and whole-source structural audit complete within the documented supported contract; hosted qualification and release-version decision remain. No release version assigned.
+Date: 2026-12-13. Baseline: DBLayer 6.4, main `0ea677fe13d5c757f99fa5ac1307912b415142fe`, initial planning head `a5f7736cbaf991979733c426f9f567867ad6878c`. Status: feature implementation and whole-source structural audit complete within the documented supported contract; hosted release qualification remains. Maintainer-approved target: 6.41.0 (not 6.4.1).
 
 ## Scope and governing rules
 
@@ -36,14 +36,14 @@ V01–V13 remain verified as recorded in the archived tracker. Q01–Q04 are now
 | R12 | AS-12; DBL-AUTH-05,15 | Closed | AS-12a1–d3; five-engine contention/process winner regressions, strict native eligibility, writer/frame fencing, nonreplay and known native result/cache isolation; uncertain commit remains explicit reconciliation, not automatic retry. |
 | R13 | AS-12; DBL-AUTH-05,09 | Closed with operating restriction | AS-12a–e1; native independent writer contention and bounded cyclic recursive CTE with tenant/prefix isolation. No portable cycle prevention or graph consistency from recursion alone; application must serialize graph writes using native lock/transaction policy. |
 | R14 | AS-13 | Closed within supported contract | Existing green five-engine SchemaMigrationIntegrationTest, PinnedSchemaReadIntegrationTest, SchemaResetDependenciesIntegrationTest, MigrationEdgeCasesIntegrationTest, LockingIntegrationTest, AdvancedQueryFeaturesIntegrationTest, transaction/cache/pool regressions constitute integrated library qualification. No new duplicate harness. |
-| R15 | AS-00/14 | Audit performed; qualification/version pending | Whole-source structural pass, detailed changed-surface review and eleven remediation batches A01–A11 recorded below. Exact-head analyzer/runtime evidence belongs to R16; maintainer version decision remains. |
+| R15 | AS-00/14 | Audit performed; documentation verification pending | Whole-source structural pass, eleven remediation batches A01–A11 and 6.41 documentation synchronization A12. Maintainer approved 6.41.0; exact-head documentation and qualification evidence pending. |
 | R16 | AS-15 | Open final gate | Original PR workflow triggers restored; verify all mandatory plus Native Transport, Release Performance, Downstream Smoke at exact candidate. No thresholds relaxed; no auto merge/tag/publication. |
 
 ### Current counts
 
 - 17 implementation milestones verified (V01–V13 and Q01–Q04).
 - 14 of 16 residual acceptance items closed (R01–R14); closures with restrictions are supported-contract dispositions, not additional code.
-- 2 residual items open: R15 (audit performed; version decision and qualification evidence pending), R16 (exact-head qualification). R10 is closed using hosted functional and analyzer evidence; final exact-head requalification remains R16.
+- 2 residual items open: R15 (audit performed; documentation verification pending), R16 (exact-head qualification). R10 is closed using hosted functional and analyzer evidence; final exact-head requalification remains R16.
 - Reconciliation itself added no feature; R10 subsequently added the bounded recovery proof path. No hidden native fallback, analyzer suppression or test weakening.
 
 ### Release workflow restoration
@@ -52,7 +52,7 @@ AS-15/R16: restored the exact original pull_request triggers for Native Transpor
 
 ### Final compatibility and PHPForge review (R15)
 
-Compared baseline `0ea677f` against `1c44d8386135d9e853f6b1d11ed5f1ab47fe3fe5`: 109 changed files before this documentation commit. Reviewed public declarations in SchemaManager, Blueprint, ColumnDefinition, QueryBuilder, ConnectionConfig and MigrationRunner against baseline. Existing signatures retained or extended with optional parameters in these APIs; behavior changes are nevertheless material. Composer PHP floor and production/dev dependency ranges unchanged. A new upgrade guide documents structured alias rejection, SQLite lock rejection, enforcement/pooling restrictions, table/view distinction, generated names, reset and claim eligibility, plus recovery. Recommend 7.0.0 because these are intentional compatibility breaks; version remains unassigned until maintainer approval.
+Compared baseline `0ea677f` against `1c44d8386135d9e853f6b1d11ed5f1ab47fe3fe5`: 109 changed files before this documentation commit. Reviewed public declarations in SchemaManager, Blueprint, ColumnDefinition, QueryBuilder, ConnectionConfig and MigrationRunner against baseline. Existing signatures retained or extended with optional parameters in these APIs; behavior changes are nevertheless material. Composer PHP floor and production/dev dependency ranges unchanged. A new upgrade guide documents structured alias rejection, SQLite lock rejection, enforcement/pooling restrictions, table/view distinction, generated names, reset and claim eligibility, plus recovery. The initial recommendation was 7.0.0 because of intentional compatibility breaks. Maintainer selected 6.41.0 within the 6.x architectural generation; the upgrade guide explicitly records behavior changes.
 
 PHPForge review disposition (current engineering principles):
 
@@ -61,7 +61,7 @@ PHPForge review disposition (current engineering principles):
 | Core | Native integrity contracts, supported scope and explicit failure paths; no feature duplication or external application work. |
 | Tooling/workflow | Hosted stable/lowest QA, analyzers, docs, restored optional workflows; latest candidate runs pending. |
 | Performance | Native metadata checks limited to explicit inspection/claim, schema/migration and pool lifecycle boundaries; no new ordinary-query catalog reads. Exact release workload and soak remain R16. |
-| Runtime/public contracts | PHP 8.4 floor, additive signatures and explicit behavior breaks; upgrade guide, release version approval pending. |
+| Runtime/public contracts | PHP 8.4 floor, additive signatures and explicit behavior breaks; upgrade guide, 6.41.0 version approved. |
 | Types/control flow | Structured validation, bounded inputs, fail-closed metadata, typed analyzer evidence at green ancestor; candidate analyzer checks pending. |
 | Classes/abstraction | Whole-source structural scan and A01–A06 consolidation completed; retained native responsibilities documented below; exact-head analyzer evidence pending. |
 | Request/data loading | Preserve structured payloads, bound values, streaming ownership, cache bypass for locks. |
@@ -104,7 +104,7 @@ STRUCT-04/05/08, TYPE/DATA: consolidate six repeated nullable flag/string method
 - A01–A06 versus incoming `0a6e944`: 22 production paths changed, +258/-395 lines (net -137); two internal files removed, one reused validation helper introduced, net production PHP file count 207 → 206. Added focused catalog validation tests. The six commits are `d3cad12`, `7ec01b7`, `6859971`, `11af7bc`, `93f1623`, `f937567`. No speculative new capabilities or public API removals.
 - Retain meaningful distinct native ownership, isolation, cursor cleanup, session identity, recovery marker and parser boundaries. Retain named retry/deadlock/formatting policies and actual identifier validation, rather than flattening all small methods. Do not split existing public facades purely by line count or consolidate unrelated dialect semantics. The new shared scalar helper replaces six duplicate methods in four catalog owners.
 - A01's original SQL Server encrypted uncertain-COMMIT failure is resolved on its hosted Native Transport run 49136468448 and subsequent A02/A03 transport runs. All A01 analyzers and three standard benchmarks passed; A03 exposed one PHPStan complexity regression, addressed by A05 without changing limits. The full A06 candidate remains subject to hosted verification. Intermediate canceled jobs do not constitute a pass.
-- Structural review/remediation is performed; no additional speculative audit backlog. R15 remains pending final qualification evidence and maintainer approval of the proposed 7.0.0 version. No throughput improvement is asserted without the matched R16 release-performance evidence.
+- Structural review/remediation is performed; no additional speculative audit backlog. R15 remains pending documentation qualification; maintainer approved 6.41.0. No throughput improvement is asserted without the matched R16 release-performance evidence.
 
 ### R15 audit A07 — PHPForge test boundary compliance
 
@@ -129,6 +129,12 @@ Incoming `422be869c0474a8b11e473c6e5e774e31d9be6ea`: Documentation 49138802421, 
 ### R10 acceptance closure
 
 At `c7165f5ab07e29b4881bd592be0de32da5a9ece3`, [Security & Standards 49137772823](https://github.com/infocyph/DBLayer/actions/runs/49137772823) passed PHPStan and Psalm on PHP 8.4/8.5/8.6 and all six Pest QA invocations (job IDs 151155535061, 151155535063, 151155535067, 151155535073, 151155535083, 151155535170). Each of the six QA jobs failed Pint, not Pest. MigrationEdgeCasesIntegrationTest contains explicit failed-proof marker retention and successful proof for interrupted MySQL apply (both outcomes) and MySQL/MariaDB rollback (both outcomes). This closes the supported R10 recovery contract using the existing suite, not a claim of complete workflow success or universal structural proof. Final exact-head rerun remains R16. No migration recovery production change since that functional evidence except method ordering.
+
+### R15/A12 — 6.41 documentation and release preparation
+
+Maintainer explicitly selected 6.41.0, not 6.4.1. Synchronize README feature/upgrade summary, guide navigation, upgrade notes, schema lifecycle and recovery, SQLite configuration and installation, pool/runtime architecture and API references, and example integration versions. Correct the misleading all-engine ALTER FK restriction and obsolete enforcement-development statement. All 34 RST pages plus README/example README were checked for relevant stale claims; historical upgrade notes retain their original release context. No production code, dependency, performance threshold or workflow changes. Incoming `7987e28cd399857e6ea533179700db4b11c290cd` had Security & Standards 49139285174, Documentation 49139284842, Native Transport 49139284774 and Downstream Smoke 49139284796 green; Release Performance 49139284812 in progress. This requested documentation commit supersedes the incoming qualification under existing concurrency; exact-head verification required.
+
+Release cleanup: retain this tracker until R15/R16 are verified, then remove it as the sole identified temporary planning file, preserving history in Git. Regression tests, examples, CI/benchmark tooling and upgrade documentation are not temporary merely because their names reference an earlier plan or audit. Requalify the resulting release candidate; no merge, tag or publication.
 
 ### Final completion policy
 

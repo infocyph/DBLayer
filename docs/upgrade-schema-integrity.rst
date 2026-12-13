@@ -1,9 +1,11 @@
-Schema Integrity Upgrade
-========================
+Upgrade to DBLayer 6.41
+=======================
 
-This guide covers the schema-integrity candidate following DBLayer 6.4.
-The release version is not yet assigned. PHP 8.4 remains the package floor,
-and the production dependency ranges are unchanged.
+DBLayer 6.41.0 builds on DBLayer 6.4 with native schema integrity, production
+hardening and structural simplification. The 6.x architecture is retained;
+this upgrade intentionally tightens behavior that existing callers may rely
+on. PHP 8.4 remains the package floor, and production dependency ranges are
+unchanged.
 
 Review behavior changes before deployment
 -----------------------------------------
@@ -15,6 +17,9 @@ Review behavior changes before deployment
 - SQLite row-lock requests now fail instead of silently omitting the lock.
   Use a suitable transaction mode on a dedicated connection. Native
   immediate/exclusive mode requires PHP 8.5 or newer; see :doc:`transactions`.
+- Locking reads on supported network engines route to the writer, bypass the
+  result cache and preserve managed transaction ownership. Keep deferred
+  iteration inside the owning transaction and lease.
 - Native writer initialization and pool reuse now enforce supported
   integrity controls. Existing data must satisfy the intended constraints.
   Do not rely on disabled foreign keys or native persistent PDO options in
@@ -29,6 +34,9 @@ Review behavior changes before deployment
 - Bulk reset requires explicit authorization and an unprefixed dedicated
   connection, rejects active transactions and protects visible external
   dependencies. Use explicit migrations for narrower destructive changes.
+- Typed native constraint removals use pinned, nonreplay execution. MySQL and
+  MariaDB still have implicit-commit DDL; MariaDB CHECK removal is standalone
+  and requires an idle writer and a permanent InnoDB table.
 - Atomic claims reject additional untrusted, disabled or otherwise
   ineligible native table configurations. Repair and validate the actual
   native constraints; do not switch to a weaker insert operation merely

@@ -75,6 +75,9 @@ Persistent Runtime Reuse
 Pool release calls this sanitation contract before returning a connection to
 idle reuse. It clears request/job-local runtime state while preserving safe
 connection-owned reusable state such as prepared statement cache entries.
+The pool also verifies native session baselines and discards unverifiable or
+drifted wrappers. Do not treat sanitation as a complete arbitrary native state
+reset. See :doc:`api-pooling`.
 
 Optional Runwire Integration
 ----------------------------

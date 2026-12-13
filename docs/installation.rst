@@ -32,7 +32,10 @@ Driver Notes
 DBLayer can be installed once and used across multiple engines, but each
 runtime environment must have the extension for the active driver enabled.
 
-- Local/dev usually uses ``pdo_sqlite`` for fast setup.
+- Local/dev usually uses ``pdo_sqlite`` for fast setup. Native SQLite ALTER
+  CHECK and nullability operations require SQLite 3.53.0 or later; no hidden
+  table rebuild is used. Native immediate/exclusive transaction modes require
+  PHP 8.5+ with the corresponding PDO attribute.
 - Production MySQL requires ``pdo_mysql`` and uses DBLayer's dedicated ``mysql`` pathway.
 - Production MariaDB requires ``pdo_mysql`` but remains the independent ``mariadb`` pathway.
 - Production PostgreSQL requires ``pdo_pgsql``; ``psql``/``postgresql`` are aliases of ``pgsql``.
@@ -54,7 +57,9 @@ After install, verify autoload + extension availability:
 .. code-block:: bash
 
    composer show infocyph/dblayer
-   php -m | findstr /I pdo
+   php -m
+
+Check the output for PDO and the required native driver module.
 
 If you see only ``PDO`` but not a driver module, connection creation will fail
 for that specific driver.

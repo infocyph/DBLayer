@@ -83,7 +83,9 @@ Builder and Repository
 Both ``relations(connection, batchSize)`` and ``schema(connection)`` resolve
 only the requested named connection and are instantiated on demand. Migration
 and seed runners are explicit objects rather than mandatory process-global
-facade state.
+facade state. See :doc:`schema-migrations` for the schema manager's native
+inspection/comparison methods, guarded constraint operations, migration
+recovery and explicit destructive authorization.
 
 Transactions
 ------------

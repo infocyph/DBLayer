@@ -382,9 +382,12 @@ blueprint to add a named constraint and ``dropCheck(name)`` to remove it.
 SQLite requires the current native ALTER CHECK support (introduced in 3.53.0).
 No compatibility rebuild is attempted for older SQLite libraries. The PHP PDO
 SQLite library must itself support the native syntax.
-CHECK compilation does not itself verify the server version or session's
-effective constraint enforcement. Use supported enforcing versions and
-settings; DBLayer's enforcement capability checks are still under development.
+CHECK compilation does not itself verify server version or per-constraint
+enforcement. DBLayer initializes and verifies supported native session
+integrity controls; inspect them with ``inspectSessionIntegrity()`` and inspect
+individual CHECK constraints with ``inspectChecks(table)``. Use native
+enforcing versions and sufficient catalog privileges. See :doc:`limitations`
+for the boundaries of these checks.
 
 Native Nullability Alteration
 -----------------------------
@@ -455,7 +458,8 @@ verifies it, and a composite unique index:
 Supply the actual byte length and a binary stream on every write and use both
 columns for equality lookups and foreign keys. This CHECK is intended for
 binary data (SQLite length() counts bytes on BLOBs, not on text). Both columns
-must be NOT NULL for this key contract. Native runtime qualification covers stored bytes, oversized length-qualified
+must be NOT NULL for this key contract. Native runtime qualification covers
+stored bytes, oversized length-qualified
 writes, unique keys and composite foreign keys on all five supported engines.
 This does not change the database's ordinary binary equality rules.
 
@@ -734,8 +738,9 @@ PostgreSQL's origin trigger role is verified, and replica mode is reset to
 origin when necessary. A failed restoration causes pool discard rather than
 reuse. This does not repair existing invalid data, certify individual
 constraints, or reset every arbitrary session setting.
-Adding a foreign key to an existing table remains unsupported. Specify the
-actual constraint name when dropping it.
+Adding a foreign key to an existing table remains unsupported on SQLite only.
+The other four built-in engines use native ALTER statements. Specify the
+actual stored constraint name when dropping it.
 
 DBLayer emits native statements and fails explicitly when its grammar cannot
 represent an operation safely. It does not rebuild SQLite tables behind the
@@ -898,7 +903,7 @@ After independently verifying that the migration completed, call
 ``resolveInterruptedApply(id, true, true)`` to record its original intended
 batch. After restoring a safe pre-migration state, call
 ``resolveInterruptedApply(id, false, true)`` to clear the marker and permit
-a subsequent normal run. The final argument is explicit authorization
+a subsequent normal run. The third argument is explicit authorization
 (or an authorization callback). Resolution does not run migration callbacks
 or infer application-specific schema correctness. To require an explicit
 structural proof during recovery, supply a fourth argument, a read-only
@@ -936,7 +941,8 @@ markers). After verifying a completed rollback, call
 ``resolveInterruptedRollback(id, true, true)`` to remove the marker; after
 restoring the previously applied state call it with false as the second
 argument to restore the original applied batch. Neither operation runs a
-callback. Rollback markers preserve the original applied_at timestamp.
+migration callback. Both accept the optional fourth verification closure.
+Rollback markers preserve the original applied_at timestamp.
 
 Never edit an already-deployed migration. Add a new migration for the repair.
 Before destructive deployment:
