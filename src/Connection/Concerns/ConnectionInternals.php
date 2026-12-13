@@ -8,6 +8,7 @@ use Infocyph\CacheLayer\Cache\Adapter\ArrayCacheAdapter;
 use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\CacheLayer\Cache\CacheInterface;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
+use Infocyph\DBLayer\Connection\PoolSessionBaseline;
 use Infocyph\DBLayer\Connection\PrivateQueryCacheLockProvider;
 use Infocyph\DBLayer\Connection\QueryRuntimePolicy;
 use Infocyph\DBLayer\Connection\ReadReplicaSessionPolicy;
@@ -33,6 +34,8 @@ trait ConnectionInternals
      * Whether the current query-result cache was created privately by DBLayer.
      */
     private bool $ownsQueryCache = false;
+
+    private ?PoolSessionBaseline $poolSessionBaseline = null;
 
     /**
      * Query-result cache owned by this connection instance.
@@ -151,6 +154,12 @@ trait ConnectionInternals
     public function hasQueryCache(): bool
     {
         return $this->queryCache !== null || $this->queryCacheResolver !== null;
+    }
+
+    /** @internal */
+    public function markPoolManaged(): void
+    {
+        $this->poolSessionBaseline ??= new PoolSessionBaseline();
     }
 
     /**
@@ -354,6 +363,7 @@ trait ConnectionInternals
         try {
             $config = $this->resolveWriteConnectionConfig();
             $pdo = $this->driver->createPdo($config, false);
+            $this->poolSessionBaseline?->remember($pdo, $this->config->getDriver());
             $this->pdo = $pdo;
             $this->effectiveWriterConfig = $config;
             $this->applyServerSideTimeoutToPdo($pdo);
@@ -401,6 +411,7 @@ trait ConnectionInternals
                 $this->readPdo,
                 $this->config->shouldEnforceReadSessionReadOnly(),
             );
+            $this->poolSessionBaseline?->remember($pdo, $this->config->getDriver());
             $this->dispatchAfterConnect(false);
         } catch (PDOException|ConnectionException $e) {
             // Silent fallback to write connection; readPdo stays null.
@@ -1153,6 +1164,7 @@ trait ConnectionInternals
                 if ($pdo === null) {
                     continue;
                 }
+                $this->poolSessionBaseline?->assertReusable($pdo, $this->config->getDriver());
                 if ($this->driver instanceof SQLiteDriver) {
                     SQLiteDriver::restoreConstraintEnforcement($pdo);
                 } elseif ($this->driver instanceof AbstractMySqlFamilyDriver) {

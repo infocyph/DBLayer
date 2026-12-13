@@ -180,3 +180,33 @@ it('restores PostgreSQL origin trigger enforcement when a pooled writer is reuse
         $manager->getPool()->closeAll();
     }
 });
+
+it('discards a pooled native writer when its session baseline changes', function (string $driver, string $mutation): void {
+    $name = 'pool_session_drift_' . $driver;
+    dblayerAddConnectionForDriver($driver, $name);
+    $manager = DB::poolManager(['max_connections' => 1]);
+    $first = $manager->checkout($name);
+    $original = $first->connection();
+    $pdo = $original->getPdo();
+
+    try {
+        $pdo->exec($mutation);
+    } finally {
+        $first->release();
+    }
+
+    $second = $manager->checkout($name);
+    try {
+        expect($second->connection())->not->toBe($original)
+            ->and($second->connection()->getPdo())->not->toBe($pdo)
+            ->and($second->connection()->scalar('SELECT 1'))->toBeIn([1, '1']);
+    } finally {
+        $second->release();
+        $manager->getPool()->closeAll();
+    }
+})->with([
+    ['mysql', 'SET SESSION autocommit = 0'],
+    ['mariadb', "SET SESSION time_zone = '+03:00'"],
+    ['pgsql', "SET SESSION search_path TO pg_catalog"],
+    ['mssql', 'SET TRANSACTION ISOLATION LEVEL SERIALIZABLE'],
+]);

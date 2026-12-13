@@ -1160,6 +1160,13 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - SEC: remove the legacy inline table-string alias fallback entirely. Structured table names require plain qualified identifiers; aliases use the existing explicit tableAlias/as API. Retain validated component quoting and explicit rawSource support. No raw fallback, taint annotation or scanner changes.
 - STRUCT/TYPE: extract CTE payload compilation and source-shape validation into existing dedicated components; use an iterator of explicit test phases rather than statically inferred constant state. Exact-head hosted qualification pending; QA failure reason still to be inspected.
 
+## AS-09h1 — Fail closed on pooled native session baseline drift
+
+- Incoming AS-11i11 PHP 8.6 lowest QA setup failure was curl HTTP 403/exit 22, not a reported test failure; PHP 8.4 lowest, PHP 8.5 stable and PHP 8.6 stable QA passed. Existing workflow retry via successor head; no tests disabled.
+- DATA/CORE: capture selected native session settings when a pool-owned physical writer or reader opens, before exposure via after-connect hooks (reader after native read policy). Compare at reuse before existing constraint repair and timeout reset; discard on changed or unreadable native settings, active native transactions or missing ownership baseline. WeakMap does not retain discarded native handles; ordinary nonpool connections allocate no baseline and no per-query native inspection.
+- MySQL-family: selected DB, autocommit, isolation, read-only, SQL mode and time zone. PostgreSQL: current/session role, namespace and transaction defaults/time zone. SQL Server: database/schema/user/login, session options and isolation. SQLite/custom retain existing restoration with active native transaction check. No arbitrary RESET/COMMIT or global server setting changes.
+- Native regression changes each network writer's session and requires wrapper/handle replacement and usable next checkout. Remaining: reader-specific regressions, native persistence/proxy policy, temporary objects, untracked settings and advisory locks. No universal session sanitation claim. EXEC-03: committed; exact-head CI pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
