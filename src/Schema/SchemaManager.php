@@ -499,12 +499,13 @@ final readonly class SchemaManager
         }
         $writer = $this->connection->getPdo();
         $database = $namespace === null ? $this->connection->mysqlSchemaNamespace($writer) : null;
+        $assertNamespace = $database === null ? null : function () use ($writer, $database): void {
+            if ($this->connection->mysqlSchemaNamespace($writer) !== $database) {
+                throw SchemaException::invalid('Native constraint removal lost its original database namespace.');
+            }
+        };
         foreach ($statements as $statement) {
-            $this->connection->executePinnedSchemaStatement($statement, $writer, $database === null ? null : function () use ($writer, $database): void {
-                if ($this->connection->mysqlSchemaNamespace($writer) !== $database) {
-                    throw SchemaException::invalid('Native constraint removal lost its original database namespace.');
-                }
-            });
+            $this->connection->executePinnedSchemaStatement($statement, $writer, $assertNamespace);
         }
     }
 

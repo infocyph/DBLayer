@@ -1473,6 +1473,43 @@ it('rejects network guarded constraint drops while an independent writer owns a 
     }
 })->with(['pgsql', 'mssql', 'mysql', 'mariadb']);
 
+it('rejects MySQL-family native constraint removal after an observer changes the namespace', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'native_drop_namespace');
+    $connection = DB::connection('native_drop_namespace');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('native_drop_namespace_items');
+    $writer = $connection->getPdo();
+    $database = schemaNativeScalar($writer, 'SELECT DATABASE()');
+    if (!is_string($database)) {
+        throw new RuntimeException('Expected a selected native database.');
+    }
+    Blueprint::assertUnqualifiedIdentifier($database);
+    $schema->create($name, static fn(Blueprint $table) => $table->integer('id')->primary());
+    $changed = false;
+    $listener = static function (QueryExecuting $event) use ($connection, $writer, &$changed): void {
+        if ($event->connection === $connection && str_contains(strtoupper($event->sql), 'DROP PRIMARY KEY')) {
+            $changed = $writer->exec('USE information_schema') !== false;
+        }
+    };
+
+    try {
+        Events::listen('db.query.executing', $listener);
+        try {
+            expect(fn() => $schema->table($name, static fn(Blueprint $table) => $table->dropPrimary()))
+                ->toThrow(SchemaException::class, 'lost its original database namespace');
+            expect($changed)->toBeTrue();
+        } finally {
+            Events::forget('db.query.executing', $listener);
+            $writer->exec('USE `' . $database . '`');
+        }
+        expect($schema->inspectPrimaryKeyColumns($name))->toBe(['id']);
+        $schema->table($name, static fn(Blueprint $table) => $table->dropPrimary());
+        expect($schema->inspectPrimaryKeyColumns($name))->toBe([]);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(['mysql', 'mariadb']);
+
 it('guards SQL Server typed constraint drops and preserves other constraint kinds', function (): void {
     dblayerAddConnectionForDriver('mssql', 'mssql_guarded_drop');
     $connection = DB::connection('mssql_guarded_drop');
