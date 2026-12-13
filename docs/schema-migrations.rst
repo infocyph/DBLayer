@@ -321,7 +321,12 @@ Alter-table commands are ``dropColumn()``, ``renameColumn()``, ``dropIndex()``,
 Convenience methods are ``rememberToken()``, ``dropRememberToken()``,
 ``dropTimestamps()``, and ``dropSoftDeletes()``.
 
-Unnamed index and foreign-key names are deterministic. Name a constraint
+Unnamed index and foreign-key names are deterministic. Newly generated names
+include the physical table prefix, when configured. Existing database objects
+are not renamed: migrations dropping or renaming previously installed indexes
+or constraints must continue to use their actual stored names. Explicit names
+and unprefixed generated names retain their existing behavior.
+ Name a constraint
 explicitly when a later migration must drop or rename it, especially across
 database engines.
 

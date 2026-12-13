@@ -44,8 +44,8 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | Batch | Scope | Status |
 | --- | --- | --- |
 | AS-00 | Baseline audit, dependencies, PR and hosted checks | In progress |
-| AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c committed; CI pending) |
-| AS-02 | Composite FK and index validation | In progress (AS-02a committed; CI pending) |
+| AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c verified; AS-01d committed) |
+| AS-02 | Composite FK and index validation | In progress (AS-02a–c verified) |
 | AS-03 | Minimal CHECK definition and validation | Pending |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | Pending |
 | AS-05 | Collation and comparison intent | Pending |
@@ -108,6 +108,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head: `942c32783641fd30107f6c60b3e5d8f2924a815b`. Shared schema-dialect validation rejects overlong individual identifier segments before quoting. PostgreSQL 63, MySQL/MariaDB 64, SQL Server 128; SQLite has no added artificial limit. Existing ASCII identifier contract means byte and character length coincide. Generated names still use existing shortening; explicit names are never silently truncated.
 - Regression covers exact limit, oversized table/column/index/schema segment on four bounded dialects. Physical prefix handling is exercised through the shared wrap boundary; SQL Server sp_rename string paths, context-specific names, actual server capabilities and collision policy remain separately pending. No change to DML compiler or runtime.
 - COMPAT-02, TYPE-01, DATA-01, SEC-01, EXEC-03: rejects previously accepted invalid/truncated schema identifiers; this is a compatibility-sensitive correctness fix and must be documented in release notes. Hosted CI pending.
+
+## AS-01d — Prefix-aware generated names
+
+- Incoming head: `6b817f70c633e871483fc512a499f6c38e45b83d` passed [Security & Standards 49084900849](https://github.com/infocyph/DBLayer/actions/runs/49084900849) (six QA, three analysis, three standard benchmarks, preparation and clean install) and [Documentation 49084900650](https://github.com/infocyph/DBLayer/actions/runs/49084900650). AS-01a–c and AS-02a–c are verified at that revision; remaining scope stays open.
+- Generated index/FK names now use the physical table identity, including prefix. Explicit and unprefixed names unchanged. Existing prefixed installations keep their original stored names; no automatic rename. Document compatibility and require explicit actual names for legacy drop/rename operations.
+- Five-dialect compiler coverage added. Separator/case collisions, qualified SQLite lifecycle and real shared-database isolation remain pending. CORE-01/COMPAT-02/DATA-01/EXEC-03: source and docs committed; exact-head hosted verification pending.
 
 ## Completion gate
 

@@ -294,7 +294,7 @@ final readonly class SchemaGrammar
     /** @param list<string> $columns */
     private function defaultIndexName(string $table, array $columns, string $type): string
     {
-        $name = strtolower(str_replace('.', '_', $table) . '_' . implode('_', $columns) . '_' . $type);
+        $name = strtolower(str_replace('.', '_', $this->physicalTable($table)) . '_' . implode('_', $columns) . '_' . $type);
         $maxLength = $this->dialect->maxIdentifierLength();
         if ($maxLength !== null && strlen($name) > $maxLength) {
             $hash = '_' . substr(hash('xxh3', $name), 0, 8);

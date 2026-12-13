@@ -331,6 +331,26 @@ it('rejects overlong explicit schema identifiers without truncating them', funct
     'mssql' => ['mssql', 128],
 ]);
 
+it('uses the physical prefixed table for generated schema names', function (string $driver): void {
+    $table = new Blueprint('items', true);
+    $table->integer('owner_id')->index();
+    $table->foreign('owner_id')->references('id')->on('owners');
+    $table->unique('owner_id', 'explicit_unique');
+
+    $first = implode(' ', (new SchemaGrammar($driver, 'one_'))->compile($table));
+    $second = implode(' ', (new SchemaGrammar($driver, 'two_'))->compile($table));
+    $legacy = implode(' ', (new SchemaGrammar($driver))->compile($table));
+
+    expect($first)->toContain('one_items_owner_id_index')
+        ->toContain('one_items_owner_id_foreign')
+        ->toContain('explicit_unique')
+        ->not->toContain('two_items_owner_id_index')
+        ->and($second)->toContain('two_items_owner_id_index')
+        ->toContain('two_items_owner_id_foreign')
+        ->and($legacy)->toContain('items_owner_id_index')
+        ->toContain('items_owner_id_foreign');
+})->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql']);
+
 it('bounds generated mysql index names to the vendor limit', function (): void {
     $table = new Blueprint('extremely_long_table_name_used_for_index_name_generation', true);
     $table->integer('extremely_long_column_name_used_for_index_generation')->index();
