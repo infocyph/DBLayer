@@ -74,6 +74,10 @@ PHPForge review disposition (current engineering principles):
 
 This is a risk-based changed-surface review and evidence reconciliation, not a claim that every line of the unchanged codebase was manually re-audited. R15's remaining conditions are complete audit sign-off and maintainer release-version decision; R16 owns all exact-head runtime and performance gates.
 
+### R15 audit A01 — transaction ownership lifetime
+
+Incoming `0a6e944aa0344b27f674ae008aa62f29046616a5`: Native Transport 49136078542 failed only the encrypted SQL Server uncertain COMMIT probe (five other native jobs passed). The independent observer verified the durable committed data; a secondary PDO_SQLSRV destruction exception escaped at TransactionManager::execute after the original TransactionException. The newly retained local writer in Transaction::execute/beginOwned outlived guarded disconnect. Remove redundant strong writer retention and use the unique owned frame token plus the Transaction's existing writer property, which changes only on new top-level ownership and is cleared with the tokens. Keep savepoint writer pinning, callback ownership and no-replay semantics. Existing real encrypted transport probe remains unchanged and must pass; root-cause hypothesis requires hosted confirmation. Also remove two unused closure parameters in false-proof test cases (open Psalm review findings). No suppression or threshold changes.
+
 ### Final completion policy
 
 R10 requires hosted verification of the explicit structural proof path; operator attestation remains a separate compatibility contract. R15 must record actual BC findings and PHPForge audit disposition. R16 is closed only after exact-head hosted qualification; do not claim release ready based on the previous green implementation revision alone. No automatic merge, tagging or publication. Do not reopen closed items absent an actionable defect or explicit change to the supported contract.

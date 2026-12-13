@@ -84,14 +84,13 @@ final class Transaction
      */
     public function beginOwned(): \stdClass
     {
-        $writer = $this->connection->getPdo();
         $token = $this->beginFrame();
 
         try {
             $this->dispatchBeginning();
-            $this->assertOwnedFrame($token, $writer);
+            $this->assertOwnedFrame($token);
         } catch (Throwable $primary) {
-            $this->recoverFailedAttempt($token, $writer, false, $primary);
+            $this->recoverFailedAttempt($token, false, $primary);
 
             throw $primary;
         }
@@ -148,22 +147,20 @@ final class Transaction
         $attempt++;
 
         $token = null;
-        $writer = null;
         $committing = false;
 
         try {
-            $writer = $this->connection->getPdo();
             $token = $this->beginFrame();
             $this->dispatchBeginning();
-            $this->assertOwnedFrame($token, $writer);
+            $this->assertOwnedFrame($token);
             $result = $callback($this->connection);
-            $this->assertOwnedFrame($token, $writer);
+            $this->assertOwnedFrame($token);
             $committing = true;
             $this->commit();
 
             return $result;
         } catch (Throwable $e) {
-            $this->recoverFailedAttempt($token, $writer, $committing, $e);
+            $this->recoverFailedAttempt($token, $committing, $e);
             if (!$committing && $attempt < $attempts && $this->causedByRetryableTransactionError($e)) {
                 $this->stats['deadlocks']++;
                 $this->backoff($attempt);
@@ -262,9 +259,9 @@ final class Transaction
     }
 
     /** @throws Throwable */
-    private function assertOwnedFrame(\stdClass $token, PDO $writer): void
+    private function assertOwnedFrame(\stdClass $token): void
     {
-        if (!$this->ownsFrame($token, $writer)) {
+        if (!$this->ownsFrame($token)) {
             throw TransactionException::ownershipLost();
         }
     }
@@ -429,7 +426,7 @@ final class Transaction
         $token = $this->token() ?? throw TransactionException::ownershipLost();
         $writer = $this->assertWriter();
         $this->connection->executePinnedSchemaStatement($sql, $writer);
-        $this->assertOwnedFrame($token, $writer);
+        $this->assertOwnedFrame($token);
     }
 
     private function finishTopLevel(): void
@@ -471,11 +468,12 @@ final class Transaction
     }
 
     /** @throws Throwable */
-    private function ownsFrame(\stdClass $token, PDO $writer): bool
+    private function ownsFrame(\stdClass $token): bool
     {
         return $this->token() === $token
+            && $this->writer !== null
             && $this->connection->isConnected()
-            && $this->connection->getPdo() === $writer;
+            && $this->connection->getPdo() === $this->writer;
     }
 
     private function promoteAfterCommitCallbacks(int $fromLevel, int $toLevel): void
@@ -492,7 +490,7 @@ final class Transaction
      * @throws \Throwable
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      */
-    private function recoverFailedAttempt(?\stdClass $token, ?PDO $writer, bool $committing, Throwable $e): void
+    private function recoverFailedAttempt(?\stdClass $token, bool $committing, Throwable $e): void
     {
         if ($token === null) {
             return;
@@ -500,7 +498,7 @@ final class Transaction
         if (!$this->inTransaction()) {
             throw $e;
         }
-        if ($writer === null || !$this->ownsFrame($token, $writer)) {
+        if (!$this->ownsFrame($token)) {
             throw TransactionException::ownershipLost($e);
         }
 
