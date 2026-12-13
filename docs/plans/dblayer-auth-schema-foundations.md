@@ -46,7 +46,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-00 | Baseline audit, dependencies, PR and hosted checks | In progress |
 | AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c verified; AS-01d–h committed) |
 | AS-02 | Composite FK and index validation | In progress (AS-02a–c verified; AS-02d committed) |
-| AS-03 | Minimal CHECK definition and validation | Pending |
+| AS-03 | Minimal CHECK definition and validation | In progress (AS-03a committed) |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | Pending |
 | AS-05 | Collation and comparison intent | Pending |
 | AS-06 | Bounded binary keys and binding | Pending |
@@ -165,6 +165,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Validate resolved index names and FK names independently before compiling any CREATE or ALTER statements. Detect delimiter collisions and duplicate generated or explicit names within a blueprint without changing historical unprefixed naming conventions.
 - Five-dialect negative/explicit-override regression and duplicate FK name regression. Catalog-wide collisions, case-equivalent explicit names on engine-specific collations, and logical/physical prefix ambiguity remain outside this local check. Existing stored names are not rewritten; docs explain the explicit-name escape hatch.
 - CORE-01/COMPAT-02/DATA-01/EXEC-03: committed; hosted evidence pending.
+
+## AS-03a — Initial structured named CHECK predicates
+
+- Introduced migration-only CheckPredicate and Blueprint::check(name, predicate). Supports finite scalar comparison, column-to-column comparison and IS [NOT] NULL. CREATE emits native named CHECK, validates referenced columns and duplicate names; ALTER explicitly rejected until lifecycle implementation.
+- Safe initial string subset excludes backslash/NUL (avoid mode-sensitive SQL literal escapes); apostrophes doubled, SQL Server Unicode prefix and dialect boolean values. Full string handling, IN and boolean composition, trusted expressions, constraint namespace conflicts and native lifecycle/enforcement/version capability remain pending; no runtime guarantee from compilation.
+- Five-dialect compiler coverage plus invalid operator, nonfinite numeric, missing column, duplicate name and unsupported ALTER checks. CORE-01/TYPE-01/SEC-01/DATA-01/EXEC-03: initial implementation committed, hosted verification pending.
 
 ## Completion gate
 

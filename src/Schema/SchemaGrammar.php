@@ -105,6 +105,9 @@ final readonly class SchemaGrammar
      */
     private function compileAlter(Blueprint $blueprint): array
     {
+        if ($blueprint->checks() !== []) {
+            throw SchemaException::unsupported($this->driver(), 'add CHECK constraint to existing table');
+        }
         $statements = $this->compileAlterColumns($blueprint);
         foreach ($this->effectiveIndexes($blueprint) as $index) {
             if ($index['type'] === 'primary') {
@@ -197,6 +200,9 @@ final readonly class SchemaGrammar
         }
         foreach ($blueprint->foreignKeys() as $foreign) {
             $definitions[] = $this->compileForeignConstraint($blueprint->table, $foreign);
+        }
+        foreach ($blueprint->checks() as $name => $predicate) {
+            $definitions[] = sprintf('CONSTRAINT %s CHECK (%s)', $this->wrap($name), $predicate->compile($this->dialect));
         }
         $statements = [sprintf('CREATE TABLE %s (%s)', $this->wrapTable($blueprint->table), implode(', ', $definitions))];
         foreach ($this->effectiveIndexes($blueprint) as $index) {
@@ -347,6 +353,21 @@ final readonly class SchemaGrammar
         return $table;
     }
 
+    /**
+     * @param list<string> $declared
+     * @throws SchemaException
+     */
+    private function validateCheckColumns(Blueprint $blueprint, array $declared): void
+    {
+        foreach ($blueprint->checks() as $predicate) {
+            foreach ($predicate->columns() as $column) {
+                if (!in_array($column, $declared, true)) {
+                    throw SchemaException::invalid(sprintf('Unknown CHECK column "%s".', $column));
+                }
+            }
+        }
+    }
+
     /** @throws SchemaException */
     private function validateCreateDefinition(Blueprint $blueprint): void
     {
@@ -357,6 +378,7 @@ final readonly class SchemaGrammar
             throw SchemaException::invalid('Columns cannot be marked change() while creating a table.');
         }
         $columnNames = array_map(static fn(ColumnDefinition $column): string => $column->name, $blueprint->columns());
+        $this->validateCheckColumns($blueprint, $columnNames);
         $nullableColumns = array_map(
             static fn(ColumnDefinition $column): string => $column->name,
             array_filter($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->nullable && !$column->primary),

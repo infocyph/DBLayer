@@ -8,6 +8,9 @@ use Infocyph\DBLayer\Exceptions\SchemaException;
 
 final class Blueprint
 {
+    /** @var array<string, CheckPredicate> */
+    private array $checks = [];
+
     /** @var list<ColumnDefinition> */
     private array $columns = [];
 
@@ -90,6 +93,22 @@ final class Blueprint
         $this->assertPositive($length, 'Character length');
 
         return $this->addColumn('char', $name, $length);
+    }
+
+    /** @throws SchemaException */
+    public function check(string $name, CheckPredicate $predicate): void
+    {
+        self::assertUnqualifiedIdentifier($name);
+        if (isset($this->checks[$name])) {
+            throw SchemaException::invalid('Duplicate CHECK constraint name.');
+        }
+        $this->checks[$name] = $predicate;
+    }
+
+    /** @return array<string, CheckPredicate> */
+    public function checks(): array
+    {
+        return $this->checks;
     }
 
     /** @return list<ColumnDefinition> */

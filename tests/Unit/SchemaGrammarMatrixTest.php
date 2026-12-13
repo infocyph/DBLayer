@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Infocyph\DBLayer\Exceptions\SchemaException;
 use Infocyph\DBLayer\Query\Expression;
 use Infocyph\DBLayer\Schema\Blueprint;
+use Infocyph\DBLayer\Schema\CheckPredicate;
 use Infocyph\DBLayer\Schema\ColumnDefinition;
 use Infocyph\DBLayer\Schema\SchemaColumnCompiler;
 use Infocyph\DBLayer\Schema\SchemaGrammar;
@@ -204,6 +205,39 @@ it('uses the PostgreSQL table leaf for conventional implicit primary names', fun
     $explicit = new Blueprint(str_repeat('a', 60));
     $explicit->dropPrimary('actual_key');
     expect($grammar->compile($explicit)[0])->toContain('DROP CONSTRAINT "actual_key"');
+});
+
+it('compiles named scalar, column and null CHECK predicates for create', function (string $driver): void {
+    $table = new Blueprint('items', true);
+    $table->integer('quantity');
+    $table->integer('minimum');
+    $table->string('label')->nullable();
+    $table->boolean('active');
+    $table->check('quantity_positive', CheckPredicate::compare('quantity', '>=', 0));
+    $table->check('quantity_minimum', CheckPredicate::compareColumns('quantity', '>=', 'minimum'));
+    $table->check('label_present', CheckPredicate::isNull('label', true));
+    $table->check('label_allowed', CheckPredicate::compare('label', '<>', "it's invalid"));
+    $table->check('active_only', CheckPredicate::compare('active', '=', true));
+
+    $sql = (new SchemaGrammar($driver))->compile($table)[0];
+    expect($sql)->toContain('quantity_positive')->toContain('quantity_minimum')
+        ->toContain('label_present')->toContain('IS NOT NULL')
+        ->toContain("it''s invalid")->toContain('active_only');
+})->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql']);
+
+it('rejects invalid structured CHECK definitions before DDL', function (): void {
+    $predicate = CheckPredicate::compare('quantity', '>=', 0);
+    $table = new Blueprint('items', true);
+    $table->integer('other');
+    $table->check('positive', $predicate);
+    expect(fn(): array => (new SchemaGrammar('pgsql'))->compile($table))->toThrow(SchemaException::class)
+        ->and(fn() => $table->check('positive', $predicate))->toThrow(SchemaException::class)
+        ->and(fn() => CheckPredicate::compare('quantity', 'OR 1=1', 0))->toThrow(SchemaException::class)
+        ->and(fn() => CheckPredicate::compare('quantity', '=', INF))->toThrow(SchemaException::class);
+
+    $alter = new Blueprint('items');
+    $alter->check('positive', $predicate);
+    expect(fn(): array => (new SchemaGrammar('pgsql'))->compile($alter))->toThrow(SchemaException::class);
 });
 
 it('reports transactional ddl support explicitly', function (): void {
