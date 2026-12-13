@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e committed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–f committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -458,6 +458,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/DATA/OPS: for nontransactional DDL (MySQL/MariaDB), verify native session autocommit on authoritative writer in addition to managed/native transaction absence, before ownership operations, before marker insertion, and before apply finalization. No hidden SET or commit. Fail closed on missing/unexpected catalog state.
 - Native two-engine integration turns autocommit off, proves run rejects before ledger/table creation, restores session. Existing callbacks must preserve session and physical writer; callback changes between checks and custom retries remain open. FLOW-02/EXEC-03: hosted evidence pending.
+
+## AS-11g — Durable nontransactional rollback markers
+
+- CORE/DATA/OPS: keep signed INTEGER ledger and existing positive batch / negative apply encoding for batches <= 1073741823; reserve disjoint lower negative range for rollback. Marker encode rejects larger batches before callback; invalid nonpositive rows remain blocked. Expose direction and intended batch in interrupted() without changing normal status shape. Mark before down(), conditionally delete on success, preserve original applied timestamp when reverting marker. Recovery authorization and lease semantics mirror apply, reject cross-direction decisions.
+- Native MySQL/MariaDB integration verifies failure after DROP, durable marker, wrong-direction and unauthorized recovery rejection, completed or restored applied state, and subsequent normal run/rollback. No automatic callback replay. Existing positive legacy rows remain readable. Concurrent external mutation and custom retry/session replacement still open; exact-head hosted verification pending (EXEC-03).
 
 ## Completion gate
 

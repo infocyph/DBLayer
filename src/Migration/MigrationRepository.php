@@ -72,17 +72,23 @@ final readonly class MigrationRepository
     /** @throws \Throwable */
     public function beginApply(string $migration, int $batch): void
     {
-        if ($batch < 1) {
-            throw new MigrationException('Migration batch must be positive.');
+        $this->insertRecord($migration, MigrationMarker::encode($batch));
+    }
+
+    /** @throws \Throwable */
+    public function beginRollback(string $migration, int $batch): void
+    {
+        if ($this->connection->table($this->table)->where('migration', $migration)->where('batch', $batch)
+            ->update(['batch' => MigrationMarker::encode($batch, true)]) !== 1) {
+            throw new MigrationException('Applied migration row is absent or changed.');
         }
-        $this->insertRecord($migration, -$batch);
     }
 
     /** @throws \Throwable */
     public function clearInterruptedApply(string $migration, int $batch): void
     {
-        if ($batch < 1 || $this->connection->table($this->table)
-            ->where('migration', $migration)->where('batch', -$batch)
+        if ($this->connection->table($this->table)
+            ->where('migration', $migration)->where('batch', MigrationMarker::encode($batch))
             ->delete() !== 1) {
             throw new MigrationException('Migration apply marker is absent or changed.');
         }
@@ -91,10 +97,20 @@ final readonly class MigrationRepository
     /** @throws \Throwable */
     public function completeApply(string $migration, int $batch): void
     {
-        if ($batch < 1 || $this->connection->table($this->table)
-            ->where('migration', $migration)->where('batch', -$batch)
+        if ($this->connection->table($this->table)
+            ->where('migration', $migration)->where('batch', MigrationMarker::encode($batch))
             ->update(['batch' => $batch, 'applied_at' => gmdate('Y-m-d H:i:s')]) !== 1) {
             throw new MigrationException('Migration apply marker is absent or changed.');
+        }
+    }
+
+    /** @throws \Throwable */
+    public function completeRollback(string $migration, int $batch): void
+    {
+        if ($this->connection->table($this->table)
+            ->where('migration', $migration)->where('batch', MigrationMarker::encode($batch, true))
+            ->delete() !== 1) {
+            throw new MigrationException('Migration rollback marker is absent or changed.');
         }
     }
 
@@ -149,24 +165,26 @@ final readonly class MigrationRepository
     /**
      * Nonpositive ledger entries are uncertain, not applied migrations.
      *
-     * @return list<array{migration:string,batch:int,applied_at:string}>
+     * @return list<array{migration:string,batch:int,applied_at:string,operation:'apply'|'rollback'|null,intendedBatch:?int}>
      * @throws \Throwable
      */
     public function interrupted(): array
     {
-        return array_values(array_filter($this->records(), static fn(array $row): bool => $row['batch'] <= 0));
+        $rows = array_filter($this->records(), static fn(array $row): bool => $row['batch'] <= 0);
+
+        return array_values(array_map(static fn(array $row): array => $row + MigrationMarker::decode($row['batch']), $rows));
     }
 
     /** @throws \Throwable */
-    public function interruptedApplyBatch(string $migration): int
+    public function interruptedBatch(string $migration, string $operation): int
     {
         foreach ($this->interrupted() as $entry) {
-            if ($entry['migration'] === $migration && $entry['batch'] < 0 && $entry['batch'] !== PHP_INT_MIN) {
-                return -$entry['batch'];
+            if ($entry['migration'] === $migration && $entry['operation'] === $operation && $entry['intendedBatch'] !== null) {
+                return $entry['intendedBatch'];
             }
         }
 
-        throw new MigrationException('No matching interrupted apply marker exists.');
+        throw new MigrationException('No matching interrupted ' . $operation . ' marker exists.');
     }
 
     /**
@@ -202,6 +220,16 @@ final readonly class MigrationRepository
         $maximum = $rows[0]['maximum_batch'];
 
         return $maximum === null ? 1 : $this->intValue($maximum, 'batch') + 1;
+    }
+
+    /** @throws \Throwable */
+    public function restoreInterruptedRollback(string $migration, int $batch): void
+    {
+        if ($this->connection->table($this->table)
+            ->where('migration', $migration)->where('batch', MigrationMarker::encode($batch, true))
+            ->update(['batch' => $batch]) !== 1) {
+            throw new MigrationException('Migration rollback marker is absent or changed.');
+        }
     }
 
     public function table(): string

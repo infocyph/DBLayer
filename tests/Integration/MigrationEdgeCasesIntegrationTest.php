@@ -484,6 +484,47 @@ it('persists interrupted MySQL apply markers until explicitly resolved', functio
     }
 })->with([true, false]);
 
+it('persists interrupted nontransactional rollback and requires direction-specific recovery', function (string $driver, bool $completed): void {
+    dblayerAddConnectionForDriver($driver, 'migration_down_marker');
+    $connection = DB::connection('migration_down_marker');
+    $schema = new SchemaManager($connection);
+    $table = dblayerTable('down_items');
+    $ledger = dblayerTable('down_ledger');
+    $id = 'down_' . $table;
+    $migration = migrationEdgeDefinition(
+        $id,
+        static fn(SchemaManager $schema) => $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->id()),
+        static function (SchemaManager $schema) use ($table): void {
+            $schema->drop($table);
+            throw new RuntimeException('interrupted down');
+        },
+    );
+    $runner = new MigrationRunner($connection, [$migration], table: $ledger);
+    try {
+        expect($runner->run())->toBe([$id])
+            ->and(fn(): array => $runner->rollback())->toThrow(MigrationException::class, 'interrupted down')
+            ->and($schema->hasTable($table))->toBeFalse();
+        $reopened = new MigrationRunner($connection, [migrationEdgeCreateTable($id, $table)], table: $ledger);
+        expect($reopened->interrupted()[0])->toMatchArray(['migration' => $id, 'operation' => 'rollback', 'intendedBatch' => 1])
+            ->and(fn(): array => $reopened->run())->toThrow(MigrationException::class, 'explicit recovery')
+            ->and(fn() => $reopened->resolveInterruptedApply($id, true, true))->toThrow(MigrationException::class, 'No matching')
+            ->and(fn() => $reopened->resolveInterruptedRollback($id, $completed))->toThrow(MigrationException::class, 'explicit authorization');
+        if (!$completed) {
+            $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->id());
+        }
+        $reopened->resolveInterruptedRollback($id, $completed, true);
+        expect($reopened->interrupted())->toBe([])
+            ->and($reopened->status()[0]['applied'])->toBe(!$completed)
+            ->and($reopened->run())->toBe($completed ? [$id] : [])
+            ->and($reopened->rollback())->toBe([$id]);
+    } finally {
+        $schema->dropIfExists($table);
+        $schema->dropIfExists($ledger);
+    }
+})->with([
+    ['mysql', true], ['mysql', false], ['mariadb', true], ['mariadb', false],
+]);
+
 it('skips conditional migrations without applying or previewing them', function (): void {
     $connection = migrationEdgeConnection();
     $migration = new class implements ConditionalMigration {

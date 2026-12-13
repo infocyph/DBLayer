@@ -783,8 +783,16 @@ or verify application-specific schema correctness.
 Nontransactional mutation requires an autocommit connection. MySQL and
 MariaDB native session autocommit must be enabled, not merely outside an
 active transaction; DBLayer checks the setting before execution and apply
-finalization. Nontransactional
-down() interruption tracking is a separate limitation.
+finalization. Nontransactional down() also records a durable marker before execution.
+The marker uses a separate negative range to distinguish rollback from apply
+without changing the existing signed INTEGER ledger schema. The supported
+batch range for new nontransactional markers is 1 through 1073741823.
+``interrupted()`` exposes operation and intendedBatch (null for invalid
+markers). After verifying a completed rollback, call
+``resolveInterruptedRollback(id, true, true)`` to remove the marker; after
+restoring the previously applied state call it with false as the second
+argument to restore the original applied batch. Neither operation runs a
+callback. Rollback markers preserve the original applied_at timestamp.
 
 Never edit an already-deployed migration. Add a new migration for the repair.
 Before destructive deployment:

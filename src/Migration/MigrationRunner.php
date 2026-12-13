@@ -88,7 +88,7 @@ final class MigrationRunner
     /**
      * Inspect uncertain ledger entries even when ordinary status is blocked.
      *
-     * @return list<array{migration:string,batch:int,applied_at:string}>
+     * @return list<array{migration:string,batch:int,applied_at:string,operation:'apply'|'rollback'|null,intendedBatch:?int}>
      * @throws \Throwable
      */
     public function interrupted(): array
@@ -175,12 +175,35 @@ final class MigrationRunner
             if ($this->schema->supportsTransactionalDdl() || !isset($this->migrations[$migration])) {
                 throw new MigrationException('Interrupted apply resolution requires a registered nontransactional migration.');
             }
-            $batch = $this->repository->interruptedApplyBatch($migration);
+            $batch = $this->repository->interruptedBatch($migration, 'apply');
             $this->checkpoint($handle);
             if ($completed) {
                 $this->repository->completeApply($migration, $batch);
             } else {
                 $this->repository->clearInterruptedApply($migration, $batch);
+            }
+        });
+    }
+
+    /**
+     * Record an operator-verified resolution; never run migration callbacks.
+     *
+     * @param callable(string):bool|bool $authorized
+     * @throws \Throwable
+     */
+    public function resolveInterruptedRollback(string $migration, bool $completed, callable|bool $authorized = false): void
+    {
+        $this->authorize('resolve-interrupted-rollback', $authorized);
+        $this->withOwnership(function (?LockHandle $handle) use ($migration, $completed): void {
+            if ($this->schema->supportsTransactionalDdl() || !isset($this->migrations[$migration])) {
+                throw new MigrationException('Interrupted rollback resolution requires a registered nontransactional migration.');
+            }
+            $batch = $this->repository->interruptedBatch($migration, 'rollback');
+            $this->checkpoint($handle);
+            if ($completed) {
+                $this->repository->completeRollback($migration, $batch);
+            } else {
+                $this->repository->restoreInterruptedRollback($migration, $batch);
             }
         });
     }
@@ -420,7 +443,7 @@ final class MigrationRunner
 
     /**
      * @param list<array{migration:string,batch:int,applied_at:string}> $rows
-     * @return array<string,Migration>
+     * @return array<string,array{migration:Migration,batch:int}>
      * @throws MigrationException
      */
     private function resolveRevertManifest(array $rows): array
@@ -435,7 +458,7 @@ final class MigrationRunner
                     $id,
                 ));
             }
-            $planned[$id] = $migration;
+            $planned[$id] = ['migration' => $migration, 'batch' => $row['batch']];
         }
 
         return $planned;
@@ -444,7 +467,7 @@ final class MigrationRunner
     /**
      * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      */
-    private function revert(Migration $migration, ?LockHandle $handle): void
+    private function revert(Migration $migration, int $batch, ?LockHandle $handle): void
     {
         $operation = function () use ($migration, $handle): void {
             $migration->down($this->schema, $this->context($handle));
@@ -456,7 +479,12 @@ final class MigrationRunner
             if ($this->schema->supportsTransactionalDdl()) {
                 $this->connection->transaction(static fn() => $operation());
             } else {
-                $operation();
+                $this->assertNonTransactionalBoundary();
+                $this->repository->beginRollback($migration->id(), $batch);
+                $migration->down($this->schema, $this->context($handle));
+                $this->checkpoint($handle);
+                $this->assertNonTransactionalBoundary();
+                $this->repository->completeRollback($migration->id(), $batch);
             }
         } catch (Throwable $error) {
             throw MigrationException::failed($migration->id(), $error);
@@ -473,9 +501,9 @@ final class MigrationRunner
         $planned = $this->resolveRevertManifest($rows);
         $rolledBack = [];
 
-        foreach ($planned as $id => $migration) {
+        foreach ($planned as $id => $entry) {
             $this->checkpoint($handle);
-            $this->revert($migration, $handle);
+            $this->revert($entry['migration'], $entry['batch'], $handle);
             $rolledBack[] = $id;
         }
 
