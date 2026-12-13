@@ -6,6 +6,16 @@ namespace Infocyph\DBLayer\Schema\Dialect;
 
 final class SQLiteSchemaDialect extends SchemaDialect
 {
+    /** Resolve one object using SQLite's temp, main, attached search order. */
+    public const string RESOLVED_OBJECT_SQL = <<<'SQL'
+        SELECT t.schema, t.name, t.type
+        FROM pragma_table_list AS t
+        JOIN pragma_database_list AS db ON db.name = t.schema
+        WHERE t.name = ? COLLATE NOCASE AND t.schema = COALESCE(?, t.schema) COLLATE NOCASE
+        ORDER BY CASE t.schema WHEN 'temp' THEN 0 WHEN 'main' THEN 1 ELSE 2 END, db.seq
+        LIMIT 1
+        SQL;
+
     #[\Override]
     public function afterDropAllStatements(): array
     {
@@ -106,9 +116,7 @@ final class SQLiteSchemaDialect extends SchemaDialect
     public function tableExistsQuery(?string $namespace, string $table, string $database): array
     {
         unset($database);
-        $prefix = $namespace === null ? '' : '"' . str_replace('"', '""', $namespace) . '".';
-
-        return ['sql' => 'SELECT 1 FROM ' . $prefix . "sqlite_master WHERE type = 'table' AND name = ? LIMIT 1", 'bindings' => [$table], 'key' => null, 'value' => null];
+        return ['sql' => 'SELECT 1 FROM (' . self::RESOLVED_OBJECT_SQL . ") AS resolved WHERE type IN ('table', 'virtual', 'shadow')", 'bindings' => [$table, $namespace], 'key' => null, 'value' => null];
     }
 
     #[\Override]

@@ -7,6 +7,7 @@ namespace Infocyph\DBLayer\Schema;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Exceptions\SchemaException;
 use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
+use Infocyph\DBLayer\Schema\Dialect\SQLiteSchemaDialect;
 
 /**
  * Authoritative ordinary-table column catalog reads.
@@ -218,11 +219,13 @@ final class SchemaColumnCatalog
                        NULL AS generated_expression,
                        NULL AS character_maximum_length, NULL AS character_octet_length,
                        NULL AS numeric_precision, NULL AS numeric_scale
-                FROM pragma_table_list AS t, pragma_table_xinfo(?, ?) AS c
-                WHERE t.schema = ? AND t.name = ? COLLATE NOCASE AND t.type = 'table'
+                FROM (
+                SQL . SQLiteSchemaDialect::RESOLVED_OBJECT_SQL . <<<'SQL'
+                ) AS t CROSS JOIN pragma_table_xinfo(t.name, t.schema) AS c
+                WHERE t.type = 'table'
                 ORDER BY c.cid
                 SQL,
-                [$table, $namespace ?? 'main', $namespace ?? 'main', $table],
+                [$table, $namespace],
             ],
             default => throw SchemaException::unsupported($driver, 'inspect columns'),
         };

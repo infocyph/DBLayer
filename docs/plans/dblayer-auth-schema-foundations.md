@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–f committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–g committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | Pending |
@@ -328,6 +328,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Extend column descriptors with character maximum length, character octet length, numeric precision and numeric scale from native information_schema metadata (MySQL/MariaDB directly, PostgreSQL/SQL Server left joins to already-resolved physical object). No fabricated precision, units, or normalization: SQL Server MAX may return -1, SQLite reports null, invisible attributes may remain null. Preserve native type spelling and reject malformed catalog numbers.
 - Extend five-driver test fixture with VARCHAR(32) and DECIMAL(12,2) metadata assertions. Native identity, generated-expression and catalog completeness qualification remain pending; no use in hot query path. CORE/TYPE/DATA/EXEC-03: committed; hosted verification pending.
+
+## AS-07g — SQLite namespace resolution
+
+- Replace explicit main default in new column inspection with native temp/main/attachment search order, sharing the resolved object query with hasTable. Resolve first, then check kind so a shadowing view does not silently select a different physical table. Explicit namespaces remain supported, table listing/reset scope is unchanged.
+- Add native SQLite test covering attached-only, main shadowing, temp shadowing, explicit qualification and view rejection. Column inspection remains ordinary-table only; hasTable continues accepting virtual/shadow tables as previously exposed by sqlite_master. No normal query overhead.
+- CORE/DATA/COMPAT/EXEC-03: committed; hosted evidence pending. PostgreSQL/SQL Server legacy existence helpers and SQLite catalog attributes not exposed by pragmas remain open.
 
 ## Completion gate
 

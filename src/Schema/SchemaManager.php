@@ -146,8 +146,8 @@ final readonly class SchemaManager
     }
 
     /**
-     * Inspect native column metadata for an ordinary table. SQLite defaults
-     * to main; specify the namespace explicitly for attached or temp tables.
+     * Inspect native column metadata for an ordinary table. SQLite resolves
+     * unqualified names in native search order; qualify for exact identity.
      *
      * @return non-empty-list<array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,generated:?bool,generatedExpression:?string,characterMaximumLength:?int,characterOctetLength:?int,numericPrecision:?int,numericScale:?int}>
      * @throws \Throwable

@@ -452,9 +452,10 @@ applicable; SQLite's declared type text is not a length or precision
 constraint. It uses the writer and is independent of
 the caller's fetch mode. Missing or invisible tables fail explicitly.
 
-SQLite defaults to the main namespace; qualify attached and temporary
-tables explicitly. PostgreSQL and SQL Server resolve the native table
-identity. The declared nullability flag does not infer implicit primary-key
+SQLite resolves unqualified names in native order (temp, main, then
+attached databases in attachment order). Qualify names for exact identity.
+A shadowing view is not an ordinary table. PostgreSQL and SQL Server
+resolve the native table identity. The declared nullability flag does not infer implicit primary-key
 semantics, and the default representation is not normalized across engines.
 The initial column inspection API is not a full schema comparison or
 constraint-enforcement certificate.

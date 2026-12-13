@@ -149,6 +149,28 @@ it('creates alters inspects renames and drops sqlite schemas', function (): void
     expect($schema->hasTable('users'))->toBeFalse();
 });
 
+it('resolves SQLite column descriptors in native namespace search order', function (): void {
+    $connection = schemaTestConnection();
+    $pdo = $connection->getPdo();
+    $pdo->exec("ATTACH DATABASE ':memory:' AS aux");
+    $pdo->exec('CREATE TABLE aux.items (aux_id INTEGER)');
+    $schema = new SchemaManager($connection);
+
+    expect($schema->hasTable('items'))->toBeTrue()
+        ->and($schema->inspectColumns('items')[0]['namespace'])->toBe('aux');
+    $pdo->exec('CREATE TABLE main.items (main_id INTEGER)');
+    expect($schema->inspectColumns('items')[0]['name'])->toBe('main_id');
+    $pdo->exec('CREATE TEMP TABLE items (temp_id INTEGER)');
+    expect($schema->inspectColumns('items')[0]['name'])->toBe('temp_id')
+        ->and($schema->inspectColumns('main.items')[0]['name'])->toBe('main_id')
+        ->and($schema->inspectColumns('aux.items')[0]['name'])->toBe('aux_id');
+    $pdo->exec('DROP TABLE temp.items');
+    $pdo->exec('CREATE TEMP VIEW items AS SELECT 1 AS view_id');
+    expect($schema->hasTable('items'))->toBeFalse()
+        ->and(fn(): array => $schema->inspectColumns('items'))->toThrow(SchemaException::class)
+        ->and($schema->hasTable('main.items'))->toBeTrue();
+});
+
 it('isolates SQLite indexes and table renames across attached schemas', function (): void {
     $connection = schemaTestConnection();
     $connection->getPdo()->exec("ATTACH DATABASE ':memory:' AS aux");
