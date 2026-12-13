@@ -27,7 +27,14 @@ final class SchemaForeignKeyCatalog
         $identity = SchemaDialectRegistry::resolve($driver)->wrap($namespace . '.' . $table);
         [$sql, $bindings] = self::query($driver, $namespace, $table, $identity);
 
-        return array_map(self::normalize(...), $connection->selectSchemaRows($sql, $bindings));
+        $members = array_map(self::normalize(...), $connection->selectSchemaRows($sql, $bindings));
+        if ($driver === 'sqlite' && $members !== []) {
+            $definition = SQLiteStoredTable::definition($connection, $namespace, $table);
+
+            return SQLiteForeignKeyNames::correlate($members, SQLiteForeignKeyDeclarations::read($definition));
+        }
+
+        return $members;
     }
 
     /**

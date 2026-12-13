@@ -506,7 +506,10 @@ Native Foreign Key Inspection
 ``SchemaManager::inspectForeignKeyColumns(table)`` returns ordered foreign
 key members with a catalog grouping ID, name where available, referenced
 namespace/table/column, referential actions, and observable enabled and
-validated state. SQLite's pragma does not expose constraint names. Implicit
+validated state. SQLite's pragma does not expose constraint names directly.
+Explicit inline and table-level names are correlated from stored DDL using
+ordered local and target column identity, never pragma declaration order.
+Ambiguous or unnamed groups retain a null name. Implicit
 primary-key target columns are resolved in the same namespace when the
 native primary key has matching arity; unresolved targets remain null.
 PostgreSQL validation and SQL Server enabled/trusted metadata do not

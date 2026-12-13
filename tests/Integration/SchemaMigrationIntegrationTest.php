@@ -1223,7 +1223,10 @@ it('drops a named SQLite foreign key without rebuilding the table', function ():
         ->and(fn(): bool => $connection->table('children')->insert(['id' => 2, 'parent_id' => 2, 'quantity' => 1]))
         ->toThrow(QueryException::class);
 
+    expect(array_column($schema->inspectForeignKeyColumns('children'), 'name'))->toBe(['child_parent']);
+
     $schema->table('children', static fn(Blueprint $table) => $table->dropForeign('child_parent'));
+    expect($schema->inspectForeignKeyColumns('children'))->toBe([]);
 
     expect($connection->table('children')->insert(['id' => 2, 'parent_id' => 2, 'quantity' => 1]))->toBeTrue()
         ->and(fn(): bool => $connection->table('children')->insert(['id' => 3, 'parent_id' => 2, 'quantity' => -1]))
@@ -1231,6 +1234,30 @@ it('drops a named SQLite foreign key without rebuilding the table', function ():
     expect($connection->table('children')->count())->toBe(2)
         ->and($connection->select("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'child_parent_index'"))
         ->toHaveCount(1);
+});
+
+it('correlates SQLite named foreign keys without assuming native declaration order', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE parent_a (id INTEGER PRIMARY KEY)');
+    $connection->statement('CREATE TABLE parent_b (id INTEGER PRIMARY KEY)');
+    $connection->statement(<<<'SQL'
+        CREATE TABLE native_names (
+            a INTEGER CONSTRAINT "inline name" REFERENCES parent_a(id),
+            b INTEGER,
+            c INTEGER REFERENCES parent_a,
+            CONSTRAINT table_name FOREIGN KEY (b) REFERENCES parent_b(id),
+            CONSTRAINT duplicate_one FOREIGN KEY (c) REFERENCES parent_a(id)
+        )
+        SQL);
+    $members = $schema->inspectForeignKeyColumns('native_names');
+    $names = [];
+    foreach ($members as $member) {
+        $names[$member['column']][] = $member['name'];
+    }
+    expect($names['a'])->toBe(['inline name'])
+        ->and($names['b'])->toBe(['table_name'])
+        ->and($names['c'])->toBe([null, null]);
 });
 
 it('enforces composite foreign keys and confines native cascades to the owning tenant', function (string $driver): void {

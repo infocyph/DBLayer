@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s3 committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s4 committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–f committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -555,6 +555,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/TYPE/STRUCT/DATA: scan lexical table entries for REFERENCES at top-level only; extract inline and table-level FK declarations, ordered local/explicit target columns and explicit names. Implicit targets remain an empty declaration list; do not infer inherited names, pragma IDs, actions or enforcement. Native pragma remains authoritative. Reject unsupported column-list shapes rather than guess.
 - Unit regression includes composite, inline, unnamed, implicit references and quoted/default false positives. No catalog behavior change until correlation. EXEC-03: hosted verification pending.
+
+## AS-07s4 — Correlate explicit SQLite foreign key names
+
+- CORE/TYPE/DATA: retain native pragma order, IDs, actions and enforcement flags; correlate stored declarations by ASCII-insensitive local/target identity and explicit target column order. An implicit target is only a candidate; require a unique match in both directions, otherwise name remains null. Never use declaration position as native ID. No DML overhead, no action/deferrability inference, no destructive targeting guarantee.
+- Extend existing native FK DROP lifecycle fixture with catalog names before and absence after DROP; add inline/table-level, reversed native ordering and ambiguous implicit/explicit target fixture. Update public docs. Existing FK comparison behavior retained. EXEC-03: committed, exact-head hosted verification pending.
 
 ## Completion gate
 
