@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Tests\Unit;
 
 use Infocyph\DBLayer\Exceptions\SchemaException;
+use Infocyph\DBLayer\Schema\SQLiteForeignKeyDeclarations;
 use Infocyph\DBLayer\Schema\SQLiteTableDefinitionScanner;
 
 it('extracts explicit SQLite CHECK names and complete nested expressions in declaration order', function (): void {
@@ -76,3 +77,23 @@ it('splits SQLite table entries only at top-level separators', function (): void
 it('rejects truncated or empty SQLite table entries', function (string $sql): void {
     expect(fn(): array => SQLiteTableDefinitionScanner::entries($sql))->toThrow(SchemaException::class);
 })->with(['CREATE TABLE t (id INT,)', 'CREATE TABLE t (id INT DEFAULT (1)', 'CREATE TABLE t ()']);
+
+it('extracts explicit SQLite foreign key declarations without guessing inherited names', function (): void {
+    $sql = <<<'SQL'
+        CREATE TABLE t (
+            id INTEGER,
+            parent_id INTEGER CONSTRAINT "inline fk" REFERENCES parent(id),
+            alternate INTEGER CONSTRAINT non_fk CHECK (alternate >= 0) REFERENCES other,
+            label TEXT DEFAULT 'REFERENCES false_target',
+            CONSTRAINT [composite fk] FOREIGN KEY (id, parent_id) REFERENCES pair (a, b),
+            FOREIGN KEY (alternate) REFERENCES fallback
+        )
+        SQL;
+
+    expect(SQLiteForeignKeyDeclarations::read($sql))->toBe([
+        ['name' => 'inline fk', 'columns' => ['parent_id'], 'referencedTable' => 'parent', 'referencedColumns' => ['id']],
+        ['name' => null, 'columns' => ['alternate'], 'referencedTable' => 'other', 'referencedColumns' => []],
+        ['name' => 'composite fk', 'columns' => ['id', 'parent_id'], 'referencedTable' => 'pair', 'referencedColumns' => ['a', 'b']],
+        ['name' => null, 'columns' => ['alternate'], 'referencedTable' => 'fallback', 'referencedColumns' => []],
+    ]);
+});
