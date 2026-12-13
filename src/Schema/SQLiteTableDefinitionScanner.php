@@ -156,24 +156,24 @@ final class SQLiteTableDefinitionScanner
         while ($tokens->valid()) {
             $token = self::currentToken($tokens)['token'];
             $tokens->next();
-            if ($depth === 0 && ($token === ',' || $token === ')')) {
-                if ($entry === []) {
-                    throw SchemaException::invalid('Empty SQLite table entry.');
-                }
-                $entries[] = $entry;
-                if ($token === ')') {
-                    return $entries;
-                }
-                $entry = [];
+            if ($depth !== 0 || !in_array($token, [',', ')'], true)) {
+                $depth += match ($token) {
+                    '(' => 1,
+                    ')' => -1,
+                    default => 0,
+                };
+                $entry[] = $token;
 
                 continue;
             }
-            $depth += match ($token) {
-                '(' => 1,
-                ')' => -1,
-                default => 0,
-            };
-            $entry[] = $token;
+            if ($entry === []) {
+                throw SchemaException::invalid('Empty SQLite table entry.');
+            }
+            $entries[] = $entry;
+            if ($token === ')') {
+                return $entries;
+            }
+            $entry = [];
         }
 
         throw SchemaException::invalid('Unclosed SQLite table definition.');

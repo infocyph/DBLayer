@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s4 committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5 committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -565,6 +565,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - TYPE/CORE/FLOW-02: validate actual public array input before comparison, require a nonempty string expression, permit only boolean enabled/validated flags, reject unknown keys and malformed values with SchemaException. Preserve exact expression matching, nullable native metadata, existing name behavior and mismatch order. Broaden input PHPDoc to actual boundary, narrow via explicit validated assertions; no detector changes.
 - Native SQLite public API regression covers missing, mistyped, blank, null and unknown expectations plus a valid comparison. No query-path changes. EXEC-03: committed, exact-head verification pending.
+
+## AS-07s5 — Mandatory catalog QA remediation
+
+- Incoming head `fa17f55302506c41a32224eed9d4e3b49e8b0bd0`: [Security & Standards 49102183204](https://github.com/infocyph/DBLayer/actions/runs/49102183204) failed six QA and three analysis jobs; three benchmarks, preparation, clean install and [Documentation 49102182927](https://github.com/infocyph/DBLayer/actions/runs/49102182927) passed. PHP 8.6 stable Pest, Pint, PHPCS, Deptrac, Rector and other detectors passed; Comment Policy flagged the singular imported Declaration alias. PHPStan reported one readEntries complexity finding (13/12); Psalm passed. Intermediate runs cancelled, not passed.
+- FLOW-02/TYPE/STRUCT: flatten entry-scanning branches without changing delimiter/depth behavior; use explicit array-shape PHPDoc for the flagged declaration parameter. Preserve all tests, detector thresholds and scan scope. EXEC-03: exact-head hosted verification pending.
 
 ## Completion gate
 

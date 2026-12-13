@@ -50,7 +50,7 @@ final class SQLiteForeignKeyNames
 
     /**
      * @param non-empty-list<ForeignMember> $group
-     * @param Declaration $declaration
+     * @param array{name:?string,columns:list<string>,referencedTable:string,referencedColumns:list<string>} $declaration
      */
     private static function matches(array $group, array $declaration): bool
     {
