@@ -122,6 +122,10 @@ MySQL and MariaDB are intentionally excluded from the transaction-owned executor
 
 Exercise an executing observer changing the actual selected database between statement preparation and native primary-key removal on MySQL and MariaDB. Require rejection before mutation, restore the original namespace, verify the key is retained, then qualify successful explicit removal. Reuse the one namespace assertion closure for the full native ALTER batch rather than allocate it per statement. R15/A09 and A10 are one supported-contract hardening item, not two new acceptance requirements. Exact-head hosted verification pending.
 
+### R15 audit A11 — native ALTER analyzer remediation
+
+Incoming `422be869c0474a8b11e473c6e5e774e31d9be6ea`: Documentation 49138802421, Native Transport 49138802426, Downstream Smoke 49138802476, clean install and all three standard benchmarks passed. All three analysis jobs failed on two findings: executeMySqlFamilyAlter cognitive complexity 14/12 and tainted SQL in the test's dynamic namespace restoration. Separate the MariaDB generic CHECK dispatch at the existing backend selection boundary; ordinary native typed execution retains namespace proof, pretend, writer pinning and nonreplay. Restore the regression fixture using the existing configured writer reconnect instead of constructing dynamic USE SQL; assert actual restored database and unchanged primary key. No analyzer suppression, test weakening or new production types. QA and Release Performance were still running at inspection.
+
 ### Final completion policy
 
 R10 requires hosted verification of the explicit structural proof path; operator attestation remains a separate compatibility contract. R15 must record actual BC findings and PHPForge audit disposition. R16 is closed only after exact-head hosted qualification; do not claim release ready based on the previous green implementation revision alone. No automatic merge, tagging or publication. Do not reopen closed items absent an actionable defect or explicit change to the supported contract.

@@ -1500,9 +1500,10 @@ it('rejects MySQL-family native constraint removal after an observer changes the
             expect($changed)->toBeTrue();
         } finally {
             Events::forget('db.query.executing', $listener);
-            $writer->exec('USE `' . $database . '`');
+            $connection->reconnect(true);
         }
-        expect($schema->inspectPrimaryKeyColumns($name))->toBe(['id']);
+        expect(schemaNativeScalar($connection->getPdo(), 'SELECT DATABASE()'))->toBe($database)
+            ->and($schema->inspectPrimaryKeyColumns($name))->toBe(['id']);
         $schema->table($name, static fn(Blueprint $table) => $table->dropPrimary());
         expect($schema->inspectPrimaryKeyColumns($name))->toBe([]);
     } finally {
