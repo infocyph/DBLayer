@@ -23,15 +23,46 @@ final class SQLiteTableDefinitionScanner
      */
     public static function checks(string $sql): array
     {
-        $tokens = SQLiteDdlLexer::tokens($sql);
-        self::expectToken($tokens, 'CREATE');
-        self::expectToken($tokens, 'TABLE');
-        self::readName($tokens);
-        self::expectToken($tokens, '(');
+        $tokens = self::openBody($sql);
         $checks = self::readBody($tokens, $sql);
         self::validateTail($tokens);
 
         return $checks;
+    }
+
+    /** @throws SchemaException */
+    public static function decodeName(string $name): string
+    {
+        if ($name === '') {
+            throw SchemaException::invalid('Missing SQLite identifier.');
+        }
+        $quote = $name[0];
+        if ($quote === '[') {
+            return substr($name, 1, -1);
+        }
+        if (in_array($quote, ["'", '"', '`'], true)) {
+            return str_replace($quote . $quote, $quote, substr($name, 1, -1));
+        }
+        if (preg_match('/^[A-Za-z_\x80-\xff][A-Za-z0-9_$\x80-\xff]*$/D', $name) !== 1) {
+            throw SchemaException::invalid('Invalid SQLite identifier in stored definition.');
+        }
+
+        return $name;
+    }
+
+    /**
+     * Return table entries as token lists, preserving nested group boundaries.
+     *
+     * @return list<list<string>>
+     * @throws SchemaException
+     */
+    public static function entries(string $sql): array
+    {
+        $tokens = self::openBody($sql);
+        $entries = self::readEntries($tokens);
+        self::validateTail($tokens);
+
+        return $entries;
     }
 
     /**
@@ -59,6 +90,21 @@ final class SQLiteTableDefinitionScanner
             throw SchemaException::invalid('Unexpected SQLite table definition; expected ' . $expected);
         }
         $tokens->next();
+    }
+
+    /**
+     * @return TokenStream
+     * @throws SchemaException
+     */
+    private static function openBody(string $sql): Generator
+    {
+        $tokens = SQLiteDdlLexer::tokens($sql);
+        self::expectToken($tokens, 'CREATE');
+        self::expectToken($tokens, 'TABLE');
+        self::readName($tokens);
+        self::expectToken($tokens, '(');
+
+        return $tokens;
     }
 
     /**
@@ -92,6 +138,42 @@ final class SQLiteTableDefinitionScanner
                 $tokens->next();
             }
             $name = null;
+        }
+
+        throw SchemaException::invalid('Unclosed SQLite table definition.');
+    }
+
+    /**
+     * @param TokenStream $tokens
+     * @return list<list<string>>
+     * @throws SchemaException
+     */
+    private static function readEntries(Generator $tokens): array
+    {
+        $entries = [];
+        $entry = [];
+        $depth = 0;
+        while ($tokens->valid()) {
+            $token = self::currentToken($tokens)['token'];
+            $tokens->next();
+            if ($depth === 0 && ($token === ',' || $token === ')')) {
+                if ($entry === []) {
+                    throw SchemaException::invalid('Empty SQLite table entry.');
+                }
+                $entries[] = $entry;
+                if ($token === ')') {
+                    return $entries;
+                }
+                $entry = [];
+
+                continue;
+            }
+            $depth += match ($token) {
+                '(' => 1,
+                ')' => -1,
+                default => 0,
+            };
+            $entry[] = $token;
         }
 
         throw SchemaException::invalid('Unclosed SQLite table definition.');
@@ -137,18 +219,8 @@ final class SQLiteTableDefinitionScanner
         }
         $name = self::currentToken($tokens)['token'];
         $tokens->next();
-        $quote = $name[0];
-        if ($quote === '[') {
-            return substr($name, 1, -1);
-        }
-        if (in_array($quote, ["'", '"', '`'], true)) {
-            return str_replace($quote . $quote, $quote, substr($name, 1, -1));
-        }
-        if (preg_match('/^[A-Za-z_\x80-\xff][A-Za-z0-9_$\x80-\xff]*$/D', $name) !== 1) {
-            throw SchemaException::invalid('Invalid SQLite identifier in stored definition.');
-        }
 
-        return $name;
+        return self::decodeName($name);
     }
 
     /**

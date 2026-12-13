@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1 committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s2 committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–f committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -545,6 +545,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head `cb2a049682a17748ae332c6ca6ea54142cc05e49`: [Security & Standards 49100901542](https://github.com/infocyph/DBLayer/actions/runs/49100901542) and [Documentation 49100901248](https://github.com/infocyph/DBLayer/actions/runs/49100901248) passed. Six QA, three analysis, three standard benchmark, preparation and clean install jobs succeeded. AS-07u2 verified; security report and release jobs skipped by existing workflow conditions.
 - CORE/STRUCT/DATA/SEC: extract the already qualified namespace-wrapped, parameterized, writer-only SQLite stored table lookup for reuse by FK and column metadata; preserve failure on absent/unreadable definitions and CHECK behavior. Existing native CHECK regressions retained. No hot-path work or new dependency.
 - EXEC-03: exact-head hosted verification pending; named FK extraction/correlation and column metadata remain open.
+
+## AS-07s2 — Lexical SQLite table entry boundaries
+
+- CORE/TYPE/STRUCT: reuse existing header validation, token stream and identifier decoder for table entries; split only at depth zero and preserve nested tokens, quoted punctuation and ordering. Reject empty/unclosed entries, validate native table suffix. This is a schema-only prerequisite, not semantic FK or column interpretation.
+- Unit regressions cover quoted identifiers, nested defaults with commas, composite constraints and malformed entries. Existing CHECK behavior unchanged. No dependencies or query-path changes. EXEC-03: hosted verification pending.
 
 ## Completion gate
 

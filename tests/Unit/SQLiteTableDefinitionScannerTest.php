@@ -55,3 +55,24 @@ it('rejects unrecognized or unbalanced SQLite table definition boundaries', func
     'CREATE TABLE t (id INT CHECK id)',
     'CREATE TABLE t (id INT) unsupported',
 ]);
+
+it('splits SQLite table entries only at top-level separators', function (): void {
+    $sql = <<<'SQL'
+        CREATE TABLE t (
+            "a,b" TEXT DEFAULT (coalesce('x,y', 'z')),
+            id INT CONSTRAINT `fk``name` REFERENCES parent(id),
+            CONSTRAINT [other key] FOREIGN KEY (id, "a,b") REFERENCES other(id, value)
+        ) STRICT
+        SQL;
+
+    expect(SQLiteTableDefinitionScanner::entries($sql))->toBe([
+        ['"a,b"', 'TEXT', 'DEFAULT', '(', 'coalesce', '(', "'x,y'", ',', "'z'", ')', ')'],
+        ['id', 'INT', 'CONSTRAINT', '`fk``name`', 'REFERENCES', 'parent', '(', 'id', ')'],
+        ['CONSTRAINT', '[other key]', 'FOREIGN', 'KEY', '(', 'id', ',', '"a,b"', ')', 'REFERENCES', 'other', '(', 'id', ',', 'value', ')'],
+    ])->and(SQLiteTableDefinitionScanner::decodeName('`fk``name`'))->toBe('fk`name')
+        ->and(SQLiteTableDefinitionScanner::decodeName('[other key]'))->toBe('other key');
+});
+
+it('rejects truncated or empty SQLite table entries', function (string $sql): void {
+    expect(fn(): array => SQLiteTableDefinitionScanner::entries($sql))->toThrow(SchemaException::class);
+})->with(['CREATE TABLE t (id INT,)', 'CREATE TABLE t (id INT DEFAULT (1)', 'CREATE TABLE t ()']);
