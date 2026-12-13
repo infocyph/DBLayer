@@ -371,6 +371,7 @@ final readonly class MigrationRepository
         return $guard;
     }
 
+    /** @throws \Infocyph\DBLayer\Exceptions\ConnectionException */
     private function newNetworkRelation(): ?NetworkLedgerRelation
     {
         $driver = $this->connection->getDriverName();

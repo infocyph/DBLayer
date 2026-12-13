@@ -1136,6 +1136,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Native PostgreSQL regression replaces the ledger inside a migration callback after prior inventory reads, requires rejection and transactional restoration of the original ledger, then reruns successfully with the same runner. No application-query overhead.
 - Scope: identity comparison across operations, not an atomic metadata lock against an independent DDL session in the remaining proof-to-use window. MySQL-family stable identity, SQLite attachment identity and pool hygiene remain open. EXEC-03: committed; exact-head hosted qualification pending.
 
+## AS-11i10r1 — Mandatory analyzer contract remediation
+
+- Incoming `a8b37d28037b9dbf9c55ce7f05a4a1e9b1852dcc` [Security & Standards 49126243776](https://github.com/infocyph/DBLayer/actions/runs/49126243776): all six QA, three benchmarks, preparation, clean installation and Documentation passed. Three analysis jobs failed. Inspected PHP 8.6: one PHPStan always-true closure condition, one Psalm missing exception contract, nine Psalm SQL-taint traces from the qualified MySQL-family fixture through the compiler's raw table-string fallback.
+- TYPE: declare the driver resolution exception contract and use explicit shared mutable state for the two-phase runner replacement regression. The fixture still exercises both replacement and successful reuse; no expected-failure marker.
+- Remaining nine taint traces require structured FROM/raw-source separation rather than suppression or removal of qualified native coverage. EXEC-03: committed; exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
