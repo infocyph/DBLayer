@@ -220,19 +220,15 @@ final class SQLiteDriver extends AbstractPdoDriver
         if (!is_string($mode) || !in_array($mode, ['deferred', 'immediate', 'exclusive'], true)) {
             throw ConnectionException::invalidConfiguration('SQLite transaction_mode must be deferred, immediate or exclusive.');
         }
-        if (!defined('Pdo\\Sqlite::ATTR_TRANSACTION_MODE')) {
+        if (!defined(\Pdo\Sqlite::class . '::ATTR_TRANSACTION_MODE')) {
             if ($mode === 'deferred') {
                 return [];
             }
 
             throw ConnectionException::invalidConfiguration('SQLite immediate/exclusive transaction_mode requires PHP 8.5 or newer.');
         }
-        $attribute = constant('Pdo\\Sqlite::ATTR_TRANSACTION_MODE');
-        $value = constant('Pdo\\Sqlite::TRANSACTION_MODE_' . strtoupper($mode));
-        if (!is_int($attribute) || !is_int($value)) {
-            throw ConnectionException::invalidConfiguration('SQLite native transaction mode attributes are unavailable.');
-        }
-
+        $attribute = constant(\Pdo\Sqlite::class . '::ATTR_TRANSACTION_MODE');
+        $value = constant(\Pdo\Sqlite::class . '::TRANSACTION_MODE_' . strtoupper($mode));
         return [$attribute => $value];
     }
 }

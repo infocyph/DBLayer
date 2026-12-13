@@ -55,7 +55,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h24, AS-11i1–i2 committed) |
-| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1–a5 committed) |
+| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1–a6 committed) |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
 | AS-15 | Exact-head release qualification and compatibility/version decision | Pending |
@@ -937,6 +937,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/EXEC-03: independent file-backed connections with EXCLUSIVE owner and DEFERRED reader under verified rollback-journal mode. Require reader failure during exclusive begin, owner managed/native activity preserved, and successful reader after rollback. Older PHP explicitly exercises unsupported configuration rejection. Retain the existing concurrent DEFERRED reader fixture and IMMEDIATE writer-contention fixture; no claim that EXCLUSIVE blocks WAL readers.
 - Tests only. Exact-head hosted verification pending. Next audit network lock routing, claim eligibility/invalidation and recursive query bounds. MariaDB generic CHECK ownership remains open.
+
+## AS-12a6 — Mandatory SQLite transaction-mode and cache regression remediation
+
+- Incoming `6ecb4615992069da4997eea692c38f0d1bdc4b18`: [Security & Standards 49115040837](https://github.com/infocyph/DBLayer/actions/runs/49115040837) failed two analysis jobs (three identical PHPStan diagnostics on native integer constants; Psalm passed) and all six QA jobs. Inspected PHP 8.6 stable QA: 1599 Pest tests passed, one SQLite cache fixture failed because it still requested unsupported row locks; Rector requires class-constant spelling. All standard benchmarks, preparation, clean installation and Documentation passed.
+- TYPE/COMPAT/FLOW-02: retain native attribute availability guard and validated mode; remove redundant checks on native integer constants, use class-constant spelling required by Rector. Preserve PHP 8.4 rejection of non-deferred modes. Update the SQLite cache fixture to assert both unsupported lock modes fail, retain exact cache counter and uncached/streaming assertions. Network locking cache coverage follows under AS-12b.
+- EXEC-03: committed; exact-head hosted qualification pending. No detector relaxation.
 
 ## Completion gate
 
