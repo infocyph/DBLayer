@@ -178,13 +178,13 @@ final class MigrationRunner
             }
             $writer = $this->connection->getPdo();
             $this->assertNonTransactionalBoundary($writer);
-            $batch = $this->repository->interruptedBatch($migration, 'apply');
+            $batch = $this->repository->interruptedBatch($migration, 'apply', $writer);
             $this->checkpoint($handle);
             $this->assertNonTransactionalBoundary($writer);
             if ($completed) {
-                $this->repository->completeApply($migration, $batch);
+                $this->repository->completeApply($migration, $batch, $writer);
             } else {
-                $this->repository->clearInterruptedApply($migration, $batch);
+                $this->repository->clearInterruptedApply($migration, $batch, $writer);
             }
             $this->assertNonTransactionalBoundary($writer);
         });
@@ -205,13 +205,13 @@ final class MigrationRunner
             }
             $writer = $this->connection->getPdo();
             $this->assertNonTransactionalBoundary($writer);
-            $batch = $this->repository->interruptedBatch($migration, 'rollback');
+            $batch = $this->repository->interruptedBatch($migration, 'rollback', $writer);
             $this->checkpoint($handle);
             $this->assertNonTransactionalBoundary($writer);
             if ($completed) {
-                $this->repository->completeRollback($migration, $batch);
+                $this->repository->completeRollback($migration, $batch, $writer);
             } else {
-                $this->repository->restoreInterruptedRollback($migration, $batch);
+                $this->repository->restoreInterruptedRollback($migration, $batch, $writer);
             }
             $this->assertNonTransactionalBoundary($writer);
         });
@@ -325,7 +325,7 @@ final class MigrationRunner
             $migration->up($this->schema, $this->context($handle));
             $this->checkpoint($handle);
             $this->assertTransactionalBoundary($writer, $level);
-            $this->repository->log($migration->id(), $batch);
+            $this->repository->log($migration->id(), $batch, $writer);
             $this->assertTransactionalBoundary($writer, $level);
         };
 
@@ -335,12 +335,12 @@ final class MigrationRunner
             } else {
                 $writer = $this->connection->getPdo();
                 $this->assertNonTransactionalBoundary($writer);
-                $this->repository->beginApply($migration->id(), $batch);
+                $this->repository->beginApply($migration->id(), $batch, $writer);
                 $this->assertNonTransactionalBoundary($writer);
                 $migration->up($this->schema, $this->context($handle));
                 $this->checkpoint($handle);
                 $this->assertNonTransactionalBoundary($writer);
-                $this->repository->completeApply($migration->id(), $batch);
+                $this->repository->completeApply($migration->id(), $batch, $writer);
                 $this->assertNonTransactionalBoundary($writer);
             }
         } catch (Throwable $error) {
@@ -512,7 +512,7 @@ final class MigrationRunner
             $migration->down($this->schema, $this->context($handle));
             $this->checkpoint($handle);
             $this->assertTransactionalBoundary($writer, $level);
-            $this->repository->delete($migration->id());
+            $this->repository->delete($migration->id(), $writer);
             $this->assertTransactionalBoundary($writer, $level);
         };
 
@@ -522,12 +522,12 @@ final class MigrationRunner
             } else {
                 $writer = $this->connection->getPdo();
                 $this->assertNonTransactionalBoundary($writer);
-                $this->repository->beginRollback($migration->id(), $batch);
+                $this->repository->beginRollback($migration->id(), $batch, $writer);
                 $this->assertNonTransactionalBoundary($writer);
                 $migration->down($this->schema, $this->context($handle));
                 $this->checkpoint($handle);
                 $this->assertNonTransactionalBoundary($writer);
-                $this->repository->completeRollback($migration->id(), $batch);
+                $this->repository->completeRollback($migration->id(), $batch, $writer);
                 $this->assertNonTransactionalBoundary($writer);
             }
         } catch (Throwable $error) {

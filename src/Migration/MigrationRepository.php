@@ -171,17 +171,17 @@ final readonly class MigrationRepository
      * @return list<array{migration:string,batch:int,applied_at:string,operation:'apply'|'rollback'|null,intendedBatch:?int}>
      * @throws \Throwable
      */
-    public function interrupted(): array
+    public function interrupted(?PDO $writer = null): array
     {
-        $rows = array_filter($this->records(), static fn(array $row): bool => $row['batch'] <= 0);
+        $rows = array_filter($this->records($writer), static fn(array $row): bool => $row['batch'] <= 0);
 
         return array_values(array_map(static fn(array $row): array => $row + MigrationMarker::decode($row['batch']), $rows));
     }
 
     /** @throws \Throwable */
-    public function interruptedBatch(string $migration, string $operation): int
+    public function interruptedBatch(string $migration, string $operation, ?PDO $writer = null): int
     {
-        foreach ($this->interrupted() as $entry) {
+        foreach ($this->interrupted($writer) as $entry) {
             if ($entry['migration'] === $migration && $entry['operation'] === $operation && $entry['intendedBatch'] !== null) {
                 return $entry['intendedBatch'];
             }
@@ -304,7 +304,7 @@ final readonly class MigrationRepository
      * @return list<array{migration:string,batch:int,applied_at:string}>
      * @throws \Throwable
      */
-    private function records(): array
+    private function records(?PDO $writer = null): array
     {
         if (!$this->exists()) {
             return [];
@@ -315,7 +315,7 @@ final readonly class MigrationRepository
             ->select(['migration', 'batch', 'applied_at'])
             ->orderBy('batch')
             ->orderBy('migration');
-        $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings());
+        $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings(), $writer);
 
         return array_map(
             fn(array $row): array => [
