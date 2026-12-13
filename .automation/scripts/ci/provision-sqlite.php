@@ -10,4 +10,6 @@ if (getenv('GITHUB_ACTIONS') !== 'true' || getenv('GITHUB_JOB') !== 'run'
 }
 
 passthru('bash ' . escapeshellarg(__DIR__ . '/provision-sqlite.sh'), $status);
-exit($status);
+if ($status !== 0) {
+    throw new RuntimeException('SQLite CI provisioning failed with status ' . $status);
+}

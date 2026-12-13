@@ -251,6 +251,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Compiler tests for all five dialects, invalid limits and unsupported PG/SQLite bounded changes; reject bounded generated columns rather than discard enforcement. No claim of portable byte-exact equality, indexability across all sizes, strict truncation behavior, or correct binary binding yet. Native binding, strict session policy, FK/index equality and actual rejected writes remain pending.
 - CORE/TYPE/COMPAT/DATA/EXEC-03: initial DDL implementation committed; hosted verification pending.
 
+## AS-04j — Hosted SQLite provisioning evidence and PHPCS remediation
+
+- Incoming head `bb5136f994d7b120536a9136231f1be5be97c054`, [Security & Standards 49088758493](https://github.com/infocyph/DBLayer/actions/runs/49088758493): all six QA and all three analysis jobs failed; benchmarks, clean install and documentation passed. Inspected PHP 8.6 stable QA log confirms PDO SQLite 3.55.0 native ALTER verified, loader path propagated, Pest/Pint/Rector passed. PHPCS reports forbidden exit() in CI provisioning wrapper.
+- Replace exit with exception on nonzero shell status, ordinary return on success; fail closed without suppressions. Provisioning succeeded on inspected job; entire matrix evidence remains pending. PHPStan class and method complexity findings separately tracked in AS-06b.
+- EXEC-03: exact-head rerun pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
