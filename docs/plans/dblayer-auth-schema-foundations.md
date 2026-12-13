@@ -1017,6 +1017,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - TYPE/CORE: declare the cleanup exception contract. Replace internal-token assertions with public behavior: insert a marker in the replacement transaction, require it to remain visible after rejected operations, then roll it back and prove the original committed state remains. Preserve both native and managed transaction activity assertions.
 - EXEC-03: committed; exact-head qualification pending. No suppressions or public exposure of internal identifiers.
 
+## AS-12b3f — Shared-lock contention and non-replay qualification
+
+- DATA/EXEC-03: independent native network-engine sessions prove simultaneous shared-lock compatibility, conflicting write rejection while the owner holds its transaction, and successful write after release. Use native session lock timeouts rather than sleep-based timing.
+- Exercise materialized, streamed and unbuffered locking reads against a nonexistent table in autocommit with a retry policy that would otherwise accept every failure; require zero policy invocations, no managed/native transaction leak. SQLite unsupported locks are already qualified separately.
+- Tests only; exact-head hosted qualification pending. No release-readiness claim.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

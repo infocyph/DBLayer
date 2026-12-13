@@ -549,3 +549,73 @@ it('releases a PostgreSQL cursor-owned transaction when a declaration observer t
         dblayerDropTable($table, $name);
     }
 });
+
+it('holds shared locks against independent writers until transaction completion', function (string $driver): void {
+    $ownerName = 'shared_owner_' . $driver;
+    $contenderName = 'shared_contender_' . $driver;
+    dblayerAddConnectionForDriver($driver, $ownerName);
+    dblayerAddConnectionForDriver($driver, $contenderName);
+    $owner = DB::connection($ownerName);
+    $contender = DB::connection($contenderName);
+    $table = dblayerTable('shared_contention');
+    $owner->statement(sprintf('create table %s (id integer primary key, value integer not null)', $table));
+    $owner->table($table)->insert(['id' => 1, 'value' => 10]);
+
+    try {
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            $contender->statement('set innodb_lock_wait_timeout = 1');
+        } elseif ($driver === 'mssql') {
+            $contender->unprepared('set lock_timeout 250');
+        } else {
+            $contender->statement("set lock_timeout = '250ms'");
+        }
+
+        $owner->begin();
+        expect($owner->table($table)->where('id', '=', 1)->sharedLock()->get())->toHaveCount(1);
+
+        $contender->begin();
+        expect($contender->table($table)->where('id', '=', 1)->sharedLock()->get())->toHaveCount(1);
+        $contender->rollbackTransaction();
+
+        expect(fn(): int => $contender->table($table)->where('id', '=', 1)->update(['value' => 20]))
+            ->toThrow(ConnectionException::class)
+            ->and($owner->managedTransactionLevel())->toBe(1)
+            ->and($owner->getPdo()->inTransaction())->toBeTrue();
+
+        $owner->commitTransaction();
+        expect($contender->table($table)->where('id', '=', 1)->update(['value' => 20]))->toBe(1)
+            ->and($contender->table($table)->where('id', '=', 1)->value('value'))->toBe(20);
+    } finally {
+        if ($contender->managedTransactionLevel() > 0) {
+            $contender->rollbackTransaction();
+        }
+        if ($owner->managedTransactionLevel() > 0) {
+            $owner->rollbackTransaction();
+        }
+        dblayerDropTable($table, $ownerName);
+    }
+})->with(['mysql', 'mariadb', 'pgsql', 'mssql']);
+
+it('never replays a native locking read failure through a custom retry policy', function (string $driver): void {
+    $name = 'locking_retry_' . $driver;
+    dblayerAddConnectionForDriver($driver, $name);
+    $connection = DB::connection($name);
+    $table = dblayerTable('missing_lock_target');
+    $query = $connection->table($table)->lockForUpdate();
+    $attempts = 0;
+    $policy = static function () use (&$attempts): bool {
+        $attempts++;
+
+        return true;
+    };
+
+    $connection->withQueryRetryPolicy($policy, static function () use ($query): void {
+        expect(fn(): array => $query->get())->toThrow(ConnectionException::class)
+            ->and(fn(): array => iterator_to_array($query->stream()))->toThrow(ConnectionException::class)
+            ->and(fn(): array => iterator_to_array($query->unbufferedStream(fetchSize: 1)))->toThrow(ConnectionException::class);
+    });
+
+    expect($attempts)->toBe(0)
+        ->and($connection->managedTransactionLevel())->toBe(0)
+        ->and($connection->getPdo()->inTransaction())->toBeFalse();
+})->with(['mysql', 'mariadb', 'pgsql', 'mssql']);
