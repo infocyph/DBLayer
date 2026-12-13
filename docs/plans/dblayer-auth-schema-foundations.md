@@ -52,7 +52,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3, AS-07u5e1–e2, AS-07u5g1–g2, AS-07u5f1, AS-07u4g committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
-| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g3 committed; remaining network session policy open) |
+| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h4 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
@@ -793,6 +793,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: verify the actual transaction writer, original managed nesting level and native active transaction at callback entry, after callback and lease checkpoint, and after ledger mutation. Reject callbacks that prematurely commit or replace the original transaction before ledger completion. Preserve the existing transaction executor and exception wrapping.
 - Native SQLite regression intentionally commits callback DDL early and verifies failure rather than a successful ledger record; the already committed schema is not claimed rolled back. Caller-side irreversible mutations remain outside runner rollback guarantees. EXEC-03: committed; exact-head hosted verification pending.
+
+## AS-09g4 — Distinct PostgreSQL native restoration proof
+
+- Incoming `88d9ce2bbe186b2d5c98d436fa19bfc310312f90`: [Security & Standards 49110113763](https://github.com/infocyph/DBLayer/actions/runs/49110113763) three analysis failures; PHPStan still inferred repeated native calls as constant, Psalm passed. All three standard benchmarks, preparation, clean install and [Documentation 49110113476](https://github.com/infocyph/DBLayer/actions/runs/49110113476) passed; QA in progress at inspection.
+- DATA/TYPE: independently verify the restored exact origin role using a native boolean SQL predicate and explicit cursor cleanup, instead of repeating the original role inspection. Preserve verification without suppressing diagnostics. EXEC-03: exact-head qualification pending.
 
 ## Completion gate
 

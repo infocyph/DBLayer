@@ -57,8 +57,20 @@ final class PostgreSQLDriver extends AbstractPdoDriver
         if (self::originTriggersActive($pdo->query("SELECT current_setting('session_replication_role')"))) {
             return;
         }
-        if ($pdo->exec("SET SESSION session_replication_role = 'origin'") === false || !self::originTriggersActive($pdo->query("SELECT current_setting('session_replication_role')"))) {
-            throw new PDOException('PostgreSQL origin trigger enforcement is not active.');
+        if ($pdo->exec("SET SESSION session_replication_role = 'origin'") === false) {
+            throw new PDOException('Unable to restore PostgreSQL origin trigger enforcement.');
+        }
+        $verification = $pdo->query("SELECT current_setting('session_replication_role') = 'origin'");
+        if ($verification === false) {
+            throw new PDOException('Unable to verify restored PostgreSQL trigger role.');
+        }
+
+        try {
+            if (!in_array($verification->fetchColumn(), [true, 1, '1', 't'], true)) {
+                throw new PDOException('PostgreSQL origin trigger enforcement is not active.');
+            }
+        } finally {
+            $verification->closeCursor();
         }
     }
 
