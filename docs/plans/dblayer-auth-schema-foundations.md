@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h8 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h9 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -818,6 +818,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/EXEC-03: add MySQL and MariaDB fixtures that reconnect from the ledger UPDATE query-executing observer after callback DDL succeeds. Require the observer to fire, the migration to fail and the original interrupted apply marker to survive; no success or replacement-writer finalization. Existing callback replacement and recovery regressions retained.
 - Tests only; exact-head hosted verification pending. Initial inventory/namespace identity, same-handle transaction replacement and MariaDB generic CHECK ownership remain open.
+
+## AS-11h9 — Mandatory ledger style remediation
+
+- Incoming head `d7bcb796a0490aef26d02b9763dbd3d5767c3e93`: [Security & Standards 49110807164](https://github.com/infocyph/DBLayer/actions/runs/49110807164) five QA failures at inspection; PHP 8.6 stable Pest and all other detectors passed except Pint (one blank_line_before_statement in MigrationRepository). PHP 8.4 and 8.6 analysis passed, 8.5 still running; all three benchmarks and clean install passed. [Documentation 49110806633](https://github.com/infocyph/DBLayer/actions/runs/49110806633) passed.
+- STRUCT: restore required blank line before try; no behavior or detector change. EXEC-03: exact-head qualification pending.
 
 ## Completion gate
 

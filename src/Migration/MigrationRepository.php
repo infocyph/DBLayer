@@ -282,6 +282,7 @@ final readonly class MigrationRepository
     {
         $writer ??= $this->connection->getPdo();
         $compiled = $this->connection->getCompiler()->compile($payload);
+
         try {
             $affected = $this->connection->executePinnedLedgerMutation($compiled, $writer);
         } catch (Throwable $primary) {
