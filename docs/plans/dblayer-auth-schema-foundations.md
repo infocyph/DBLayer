@@ -257,6 +257,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Replace exit with exception on nonzero shell status, ordinary return on success; fail closed without suppressions. Provisioning succeeded on inspected job; entire matrix evidence remains pending. PHPStan class and method complexity findings separately tracked in AS-06b.
 - EXEC-03: exact-head rerun pending.
 
+## AS-06b — Storage-clause compiler cohesion
+
+- Prior PHPStan: compile() complexity 15, compileChange() 14, class complexity 95 (limits 12/80); Psalm passed. Move native binary/collation SQL and related invariants into one internal DDL-only storage compiler. Existing grammar and public API remain unchanged. No extra DML allocations, analyzer suppressions or test changes.
+- STRUCT/CORE/PERF/EXEC-03: exact-head analyzer evidence pending. Retain regression matrix and native write tests.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

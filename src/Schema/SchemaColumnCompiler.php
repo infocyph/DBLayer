@@ -16,9 +16,12 @@ final readonly class SchemaColumnCompiler
 
     private SchemaDialect $dialect;
 
+    private SchemaColumnStorage $storage;
+
     public function __construct(string|SchemaDialect $dialect)
     {
         $this->dialect = is_string($dialect) ? SchemaDialectRegistry::resolve($dialect) : $dialect;
+        $this->storage = new SchemaColumnStorage($this->dialect);
     }
 
     /**
@@ -32,7 +35,7 @@ final readonly class SchemaColumnCompiler
 
         return match ($column->type) {
             'bigInteger', 'integer', 'mediumInteger', 'smallInteger', 'tinyInteger' => $this->integerType($column),
-            'binary' => $this->binaryType($column),
+            'binary' => $this->storage->binaryType($column),
             'boolean' => match (true) {
                 $this->dialect->isMySqlFamily() => 'TINYINT(1)', $this->dialect->isSqlServer() => 'BIT', default => 'BOOLEAN',
             },
@@ -47,37 +50,7 @@ final readonly class SchemaColumnCompiler
         };
     }
 
-    /** @throws SchemaException */
-    private function binaryConstraint(ColumnDefinition $column): string
-    {
-        if ($column->type !== 'binary' || $column->length === null) {
-            return '';
-        }
-        $name = $this->wrap($column->name);
 
-        return match (true) {
-            $this->dialect->isPostgreSql() => sprintf(' CHECK (octet_length(%s) <= %d)', $name, $column->length),
-            $this->dialect->isSqlite() => sprintf(" CHECK (%s IS NULL OR (typeof(%s) = 'blob' AND length(%s) <= %d))", $name, $name, $name, $column->length),
-            default => '',
-        };
-    }
-
-    /** @throws SchemaException */
-    private function binaryType(ColumnDefinition $column): string
-    {
-        if ($column->length !== null) {
-            if ($column->length < 1 || $column->length > 8000) {
-                throw SchemaException::invalid('Bounded binary length must be between 1 and 8000 bytes.');
-            }
-            if ($this->dialect->isMySqlFamily() || $this->dialect->isSqlServer()) {
-                return sprintf('VARBINARY(%d)', $column->length);
-            }
-        }
-
-        return match (true) {
-            $this->dialect->isPostgreSql() => 'BYTEA', $this->dialect->isSqlServer() => 'VARBINARY(MAX)', default => 'BLOB',
-        };
-    }
 
     private function booleanDefault(bool $value): string
     {
@@ -118,26 +91,6 @@ final readonly class SchemaColumnCompiler
         };
     }
 
-    /** @throws SchemaException */
-    private function collation(ColumnDefinition $column): string
-    {
-        if ($column->collation === null) {
-            return '';
-        }
-        if (!in_array($column->type, ['char', 'string', 'text', 'tinyText', 'mediumText', 'longText'], true)) {
-            throw SchemaException::invalid('Explicit collation requires a character column.');
-        }
-        $name = $column->collation;
-        if (!$this->dialect->isPostgreSql()) {
-            Blueprint::assertUnqualifiedIdentifier($name);
-        }
-        $wrapped = $this->dialect->wrap($name);
-        if ($this->dialect->isMySqlFamily() || $this->dialect->isSqlServer()) {
-            return ' COLLATE ' . $name;
-        }
-
-        return ' COLLATE ' . $wrapped;
-    }
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
