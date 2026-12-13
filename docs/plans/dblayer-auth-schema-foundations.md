@@ -47,7 +47,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c verified; AS-01d–h committed) |
 | AS-02 | Composite FK and index validation | In progress (AS-02a–c verified; AS-02d committed) |
 | AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
-| AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–g committed) |
+| AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–c committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a committed) |
@@ -280,6 +280,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Use bound table-valued SQLite pragma_table_info rather than generic multi-result PRAGMA execution. Native namespace/visibility, catalog descriptors, cross-catalog errors and structural comparison remain pending. No swallowing nextRowset errors in the new single-result path.
 - Regression uses physically distinct SQLite in-memory writer/reader, non-associative configured fetch mode and sticky disabled. Assert real writer schema visible, reader unaffected, no sticky-write mutation. Normal DML gets one routing boolean; benchmark before release.
 - CORE/SEC/DATA/PERF/EXEC-03: committed, hosted verification pending.
+
+## AS-07b — Mandatory QA and analysis remediation
+
+- Incoming head `b908d9aa51dfa3ed06c19e4b8f2798d4dacb3c40`, [Security & Standards 49090154113](https://github.com/infocyph/DBLayer/actions/runs/49090154113): three analysis and six QA jobs failed; benchmarks, clean install and documentation passed. Inspected PHP 8.6 stable: PHPStan passed, Psalm reported two MissingThrowsDocblock diagnostics in binary test stream helper; Pest 1438 passed, one failed (SQL Server VARBINARY trailing-zero equality), Pint one blank-line-before-try issue; Rector passed.
+- Declare RuntimeException on test stream helper and normalize spacing in schema metadata reader. No suppressions or skipped tests. SQL Server observed equality mismatch is a separate storage contract finding (AS-06d), not a style issue.
+- EXEC-03: exact-head verification pending.
 
 ## Completion gate
 

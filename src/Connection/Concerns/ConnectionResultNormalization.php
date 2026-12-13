@@ -174,6 +174,7 @@ trait ConnectionResultNormalization
             false,
             function (PDO $pdo) use ($finalSql, $bindings, $sql): array {
                 $statement = $this->runStatement($pdo, $finalSql, $bindings, true, $sql);
+
                 try {
                     /** @var list<array<string,mixed>> $rows */
                     $rows = array_values($this->fetchAllRows($statement, PDO::FETCH_ASSOC));

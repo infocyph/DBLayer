@@ -529,6 +529,7 @@ it('creates and enforces the extended portable schema catalog on sqlite', functi
 
 /**
  * @return resource
+ * @throws RuntimeException
  */
 function schemaBinaryStream(string $bytes)
 {
