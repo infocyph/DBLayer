@@ -1,6 +1,6 @@
 # DBLayer — native schema integrity and portability
 
-Date: 2026-12-13. Baseline: DBLayer 6.4, main `0ea677fe13d5c757f99fa5ac1307912b415142fe`, initial planning head `a5f7736cbaf991979733c426f9f567867ad6878c`. Status: feature implementation complete within the documented supported contract; final release qualification and compatibility audit remain. No release version assigned.
+Date: 2026-12-13. Baseline: DBLayer 6.4, main `0ea677fe13d5c757f99fa5ac1307912b415142fe`, initial planning head `a5f7736cbaf991979733c426f9f567867ad6878c`. Status: feature implementation and whole-source structural audit complete within the documented supported contract; hosted qualification and release-version decision remain. No release version assigned.
 
 ## Scope and governing rules
 
@@ -36,14 +36,14 @@ V01–V13 remain verified as recorded in the archived tracker. Q01–Q04 are now
 | R12 | AS-12; DBL-AUTH-05,15 | Closed | AS-12a1–d3; five-engine contention/process winner regressions, strict native eligibility, writer/frame fencing, nonreplay and known native result/cache isolation; uncertain commit remains explicit reconciliation, not automatic retry. |
 | R13 | AS-12; DBL-AUTH-05,09 | Closed with operating restriction | AS-12a–e1; native independent writer contention and bounded cyclic recursive CTE with tenant/prefix isolation. No portable cycle prevention or graph consistency from recursion alone; application must serialize graph writes using native lock/transaction policy. |
 | R14 | AS-13 | Closed within supported contract | Existing green five-engine SchemaMigrationIntegrationTest, PinnedSchemaReadIntegrationTest, SchemaResetDependenciesIntegrationTest, MigrationEdgeCasesIntegrationTest, LockingIntegrationTest, AdvancedQueryFeaturesIntegrationTest, transaction/cache/pool regressions constitute integrated library qualification. No new duplicate harness. |
-| R15 | AS-00/14 | Open final gate | Risk-based PHPForge and public BC assessment documented below; upgrade guide added. Complete audit sign-off and maintainer version decision remain; no exhaustive full-source sign-off claimed. |
+| R15 | AS-00/14 | Audit performed; qualification/version pending | Whole-source structural pass, detailed changed-surface review and six remediation commits A01–A06 recorded below. Exact-head analyzer/runtime evidence belongs to R16; maintainer version decision remains. |
 | R16 | AS-15 | Open final gate | Original PR workflow triggers restored; verify all mandatory plus Native Transport, Release Performance, Downstream Smoke at exact candidate. No thresholds relaxed; no auto merge/tag/publication. |
 
 ### Current counts
 
 - 17 implementation milestones verified (V01–V13 and Q01–Q04).
 - 13 of 16 residual acceptance items closed (R01–R09, R11–R14); closures with restrictions are supported-contract dispositions, not additional code.
-- 2 residual items open: R15 (final audit/version assessment), R16 (exact-head qualification). R10 implementation awaiting hosted verification.
+- 2 residual items open: R15 (audit performed; version decision and qualification evidence pending), R16 (exact-head qualification). R10 implementation awaiting hosted verification.
 - Reconciliation itself added no feature; R10 subsequently added the bounded recovery proof path. No hidden native fallback, analyzer suppression or test weakening.
 
 ### Release workflow restoration
@@ -63,7 +63,7 @@ PHPForge review disposition (current engineering principles):
 | Performance | Native metadata checks limited to explicit inspection/claim, schema/migration and pool lifecycle boundaries; no new ordinary-query catalog reads. Exact release workload and soak remain R16. |
 | Runtime/public contracts | PHP 8.4 floor, additive signatures and explicit behavior breaks; upgrade guide, release version approval pending. |
 | Types/control flow | Structured validation, bounded inputs, fail-closed metadata, typed analyzer evidence at green ancestor; candidate analyzer checks pending. |
-| Classes/abstraction | Added catalog/lexer/constraint and transaction ownership components reflect separate native responsibilities; final complete source-level complexity/cohesion sign-off not claimed. |
+| Classes/abstraction | Whole-source structural scan and A01–A06 consolidation completed; retained native responsibilities documented below; exact-head analyzer evidence pending. |
 | Request/data loading | Preserve structured payloads, bound values, streaming ownership, cache bypass for locks. |
 | Collections/memory | Bounded scanner and traversal contracts, no unbounded recursive guarantee; exact worker soak R16. |
 | Security | Validated identifier dataflow, no new raw fallback, verified trust/enforcement and destructive authorization. |
@@ -72,7 +72,7 @@ PHPForge review disposition (current engineering principles):
 | Dependencies/configuration | Existing dependency ranges, current SQLite CI-only provisioning, explicit session and PDO configuration. |
 | Processes/operations | Durable interruption markers, leases, dedicated session restrictions, restored release workflows. |
 
-This is a risk-based changed-surface review and evidence reconciliation, not a claim that every line of the unchanged codebase was manually re-audited. R15's remaining conditions are complete audit sign-off and maintainer release-version decision; R16 owns all exact-head runtime and performance gates.
+The initial public compatibility review was risk-based. The subsequent R15 structural pass covers every production PHP source file, with detailed inspection of new and affected implementations. This is not an exhaustive manual proof of every unchanged execution path. R16 owns exact-head hosted runtime, analyzer and performance qualification.
 
 ### R15 audit A01 — transaction ownership lifetime
 
@@ -97,6 +97,14 @@ A03 Security & Standards 49136992469: all three standard benchmarks and clean in
 ### R15 audit A06 — shared catalog value validation
 
 STRUCT-04/05/08, TYPE/DATA: consolidate six repeated nullable flag/string methods across four independent catalog readers into one internal scalar boundary. Strictly preserve explicit null vs missing, numeric-string vs integer flags and rejection of malformed values. Add direct negative and positive contract tests. This one new internal helper is justified by actual reuse across four independent owners; it replaces six copies, not an abstraction for its own sake. Also remove per-primary-column temporary array boxing in SchemaIndexCatalog. No public API or normal-query I/O changes. Exact-head qualification pending.
+
+### R15 whole-source audit disposition
+
+- Scanned all 207 production PHP files at `d3cad12` (47,191 line entries, including terminal empty entries) for declaration/ownership structure, trivial single-use delegation, source size and TODO/FIXME/HACK markers. Inspected native writer/frame lifetimes, cursors, claims, pool guards, migration ledger and proof ownership, backend guarded DDL, catalog readers, SQLite lexical and FK declarations, schema predicates/storage and affected compiler/query paths in detail. Reconciled the new production types against the baseline.
+- A01–A06 versus incoming `0a6e944`: 22 production paths changed, +258/-395 lines (net -137); two internal files removed, one reused validation helper introduced, net production PHP file count 207 → 206. Added focused catalog validation tests. The six commits are `d3cad12`, `7ec01b7`, `6859971`, `11af7bc`, `93f1623`, `f937567`. No speculative new capabilities or public API removals.
+- Retain meaningful distinct native ownership, isolation, cursor cleanup, session identity, recovery marker and parser boundaries. Retain named retry/deadlock/formatting policies and actual identifier validation, rather than flattening all small methods. Do not split existing public facades purely by line count or consolidate unrelated dialect semantics. The new shared scalar helper replaces six duplicate methods in four catalog owners.
+- A01's original SQL Server encrypted uncertain-COMMIT failure is resolved on its hosted Native Transport run 49136468448 and subsequent A02/A03 transport runs. All A01 analyzers and three standard benchmarks passed; A03 exposed one PHPStan complexity regression, addressed by A05 without changing limits. The full A06 candidate remains subject to hosted verification. Intermediate canceled jobs do not constitute a pass.
+- Structural review/remediation is performed; no additional speculative audit backlog. R15 remains pending final qualification evidence and maintainer approval of the proposed 7.0.0 version. No throughput improvement is asserted without the matched R16 release-performance evidence.
 
 ### Final completion policy
 
