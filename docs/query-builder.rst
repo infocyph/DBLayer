@@ -98,7 +98,11 @@ repeat, as can keys containing NULL on engines where those values are
 distinct for uniqueness.
 
 PostgreSQL and SQLite use native conflict clauses rather than a preceding
-lookup or a no-op update. PostgreSQL targetless claims reject tables with
+lookup or a no-op update. PostgreSQL claims require origin replication role,
+validated foreign-key and CHECK constraints, and no row-level security on the
+target table. This conservative eligibility rule does not affect ordinary
+INSERTs or establish a complete existing-data integrity audit.
+PostgreSQL targetless claims reject tables with
 exclusion indexes because targetless native ON CONFLICT could otherwise
 suppress a non-unique exclusion violation.
 

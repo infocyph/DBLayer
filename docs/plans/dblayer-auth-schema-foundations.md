@@ -1210,6 +1210,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Extend existing native CHECK fixture to distinguish disabled, enabled-but-untrusted and trusted states. Add native FK fixture with both claim modes and successful trusted recovery. Document WITH CHECK CHECK remediation. Ordinary inserts are unchanged.
 - EXEC-03: committed; exact-head hosted qualification pending.
 
+## AS-12c2 — PostgreSQL validated constraint and policy eligibility
+
+- DATA: require native origin session replication role, validated FK/CHECK metadata and absence of table row-level security for both PostgreSQL claim modes. Native NOT VALID constraints can enforce future writes without certifying earlier rows; reject conservatively. RLS may change visible conflicts and cannot be treated as an ordinary unfiltered uniqueness contract.
+- Add native regression proving both modes reject NOT VALID FK, NOT VALID CHECK and enabled RLS even for otherwise valid input; explicit validation and policy removal restore eligibility. Document the stricter boundary without changing ordinary inserts.
+- EXEC-03: committed; exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

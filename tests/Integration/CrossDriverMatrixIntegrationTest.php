@@ -842,3 +842,35 @@ it('requires trusted SQL Server foreign keys for both atomic claim modes', funct
         $connection->disconnect();
     }
 });
+
+it('requires PostgreSQL validated constraints and rejects row-security claim targets', function (): void {
+    $connection = new Connection(ConnectionConfig::fromArray(dblayerRequireDriver('pgsql')), 'atomic-pg-trust');
+    $pdo = $connection->getPdo();
+    $pdo->exec('CREATE TABLE dblayer_claim_trust_parent (id INTEGER PRIMARY KEY)');
+    $pdo->exec('CREATE TABLE dblayer_claim_trust_child (id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL)');
+
+    try {
+        $pdo->exec('INSERT INTO dblayer_claim_trust_parent VALUES (1)');
+        $query = $connection->table('dblayer_claim_trust_child');
+        $values = ['id' => 1, 'parent_id' => 1];
+        $pdo->exec('ALTER TABLE dblayer_claim_trust_child ADD CONSTRAINT dblayer_claim_trust_fk FOREIGN KEY (parent_id) REFERENCES dblayer_claim_trust_parent(id) NOT VALID');
+        expect(fn(): bool => $query->insertIfAbsent($values, ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn(): bool => $query->insertIfAbsentAny($values))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        $pdo->exec('ALTER TABLE dblayer_claim_trust_child VALIDATE CONSTRAINT dblayer_claim_trust_fk');
+        $pdo->exec('ALTER TABLE dblayer_claim_trust_child ADD CONSTRAINT dblayer_claim_trust_ck CHECK (id > 0) NOT VALID');
+        expect(fn(): bool => $query->insertIfAbsent($values, ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn(): bool => $query->insertIfAbsentAny($values))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        $pdo->exec('ALTER TABLE dblayer_claim_trust_child VALIDATE CONSTRAINT dblayer_claim_trust_ck');
+        $pdo->exec('ALTER TABLE dblayer_claim_trust_child ENABLE ROW LEVEL SECURITY');
+        expect(fn(): bool => $query->insertIfAbsent($values, ['id']))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class)
+            ->and(fn(): bool => $query->insertIfAbsentAny($values))->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        $pdo->exec('ALTER TABLE dblayer_claim_trust_child DISABLE ROW LEVEL SECURITY');
+        expect($query->count())->toBe(0)
+            ->and($query->insertIfAbsent($values, ['id']))->toBeTrue()
+            ->and($query->insertIfAbsentAny($values))->toBeFalse();
+    } finally {
+        $pdo->exec('DROP TABLE IF EXISTS dblayer_claim_trust_child');
+        $pdo->exec('DROP TABLE IF EXISTS dblayer_claim_trust_parent');
+        $connection->disconnect();
+    }
+});

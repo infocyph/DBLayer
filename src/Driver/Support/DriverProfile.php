@@ -94,7 +94,9 @@ final class DriverProfile
         [$sql, $bindings] = match ($driver) {
             'pgsql' => [
                 "SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = pg_catalog.to_regclass(?) AND c.relkind = 'r' AND NOT c.relhasrules
-                AND pg_catalog.current_setting('session_replication_role') <> 'replica'
+                AND NOT c.relrowsecurity
+                AND pg_catalog.current_setting('session_replication_role') = 'origin'
+                AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k WHERE k.conrelid = c.oid AND k.contype IN ('c', 'f') AND NOT k.convalidated)
                 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND (NOT t.tgisinternal OR t.tgenabled NOT IN ('O', 'A')))"
                     . ($anyUnique ? ' AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indrelid = c.oid AND i.indisexclusion)
                     AND EXISTS (SELECT 1 FROM pg_catalog.pg_index u WHERE u.indrelid = c.oid AND u.indisunique AND u.indisvalid AND u.indisready AND u.indimmediate)' : ''),
