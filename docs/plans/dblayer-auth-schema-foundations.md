@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–b committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -679,6 +679,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 ## AS-07u5a — Preserve typed DROP command metadata across drivers
 
 - STRUCT/TYPE: extract typed command-to-statement suffix mapping from SQLite-specific execution into SchemaConstraintDropTargets for reuse by network guarded operations. Preserve compilation order and existing SQLite behavior; no network execution behavior changed yet. Primary-key targets remain a separate follow-up because unnamed default-name resolution is dialect-specific. EXEC-03: committed; exact-head verification pending.
+
+## AS-07u5b — Guard PostgreSQL CHECK/FK drops under native relation locks
+
+- DATA/CORE/SEC: route PostgreSQL typed CHECK/FK drops through the shared pinned managed transaction/savepoint. Require fresh statement snapshots (READ COMMITTED or PostgreSQL's equivalent READ UNCOMMITTED), resolve ordinary relation and OID, acquire ACCESS EXCLUSIVE lock on the exact qualified table, confirm unchanged relation identity, query pg_constraint by native name and require requested kind before compiling the qualified drop. Fail closed on missing/ambiguous/wrong-kind or unsupported isolation. Preserve no-replay pinned execution; no normal query changes.
+- Explicit primary-key drops, SQL Server/MariaDB generic constraint safety, independent network race qualification and live regression evidence remain open. EXEC-03: committed; exact-head verification pending.
 
 ## Completion gate
 

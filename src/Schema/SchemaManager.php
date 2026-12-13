@@ -305,11 +305,16 @@ final readonly class SchemaManager
         $blueprint = new Blueprint($table, false);
         $definition($blueprint);
         $statements = $this->grammar->compile($blueprint);
-        if ($this->grammar->driver() === 'sqlite') {
+        if (in_array($this->grammar->driver(), ['sqlite', 'pgsql'], true)) {
             $targets = SchemaConstraintDropTargets::targets($statements, $blueprint->commands());
             if ($targets !== []) {
                 [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
                 $this->withInvalidation([$table], function () use ($namespace, $physical, $statements, $targets): void {
+                    if ($this->grammar->driver() === 'pgsql') {
+                        PostgreSQLConstraintDrop::execute($this->connection, $namespace === null ? $physical : $namespace . '.' . $physical, $statements, $targets);
+
+                        return;
+                    }
                     SQLiteConstraintDrop::execute($this->connection, $namespace, $physical, $statements, $targets);
                 });
 
