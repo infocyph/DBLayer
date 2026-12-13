@@ -216,6 +216,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Compiler tests cover supported SQL, unsupported dialects, create-time and qualified column rejection; integration tests cover existing NULL rejection, successful change, rejected subsequent writes, reversal and data preservation.
 - No old-version emulation. Document the current SQLite requirement and native CHECK/NOT NULL matrix. Hosted evidence pending.
 
+## AS-04f — Current SQLite named foreign-key drop
+
+- Verified upstream 3.55.0 alter.c dropConstraintFunc allows CHECK, NOT NULL and named REFERENCES/FOREIGN constraints, but not PK/UNIQUE; native ADD FOREIGN KEY is absent from parser. Remove only SQLite DROP FOREIGN rejection, retain unsupported ADD/PK and no rebuild. Existing supportsAlterForeignKeys flag remains the ADD gate.
+- Five-dialect compiler coverage and actual SQLite test: FK blocks invalid inserts before drop, permits afterwards, existing rows/index and independent CHECK remain intact. No skips, old-version fallback or unsafe schema rewrite. Catalog proof of constraint kind before DROP remains an AS-07 concern.
+- Hosted runtime proof pending. CI must actually link current SQLite.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

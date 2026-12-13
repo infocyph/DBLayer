@@ -426,14 +426,22 @@ DDL Support Matrix
      - yes
      - yes
      - yes
-   * - Add/drop foreign key on existing table
+   * - Add foreign key on existing table
      - yes
      - yes
      - explicit unsupported error
+   * - Drop named foreign key on existing table
+     - yes
+     - yes
+     - yes (current SQLite)
    * - Transactional DDL
      - no guarantee
      - yes
      - yes
+
+Current SQLite supports dropping named foreign keys using native DROP CONSTRAINT.
+Adding a foreign key to an existing table remains unsupported. Specify the
+actual constraint name when dropping it.
 
 DBLayer emits native statements and fails explicitly when its grammar cannot
 represent an operation safely. It does not rebuild SQLite tables behind the

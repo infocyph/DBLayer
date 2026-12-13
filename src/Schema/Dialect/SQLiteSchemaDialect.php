@@ -44,16 +44,6 @@ final class SQLiteSchemaDialect extends SchemaDialect
         return parent::compileCreateIndex($leaf, $this->indexInTableSchema($table, $name), $columns, $unique);
     }
 
-    /**
-     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
-     */
-    #[\Override]
-    public function compileDropForeign(string $table, string $name): never
-    {
-        unset($table, $name);
-        $this->unsupported('drop foreign key');
-    }
-
     /** @throws \Infocyph\DBLayer\Exceptions\SchemaException */
     #[\Override]
     public function compileDropIndex(string $table, string $name): string

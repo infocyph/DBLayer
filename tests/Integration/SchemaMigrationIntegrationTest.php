@@ -590,6 +590,34 @@ it('alters native nullability while preserving existing column values', function
     }
 })->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['pgsql', 'sqlite'])));
 
+it('drops a named SQLite foreign key without rebuilding the table', function (): void {
+    $connection = schemaTestConnection();
+    $connection->getPdo()->exec('PRAGMA foreign_keys = ON');
+    $schema = new SchemaManager($connection);
+    $schema->create('parents', static fn(Blueprint $table) => $table->integer('id')->primary());
+    $schema->create('children', static function (Blueprint $table): void {
+        $table->integer('id')->primary();
+        $table->integer('parent_id');
+        $table->integer('quantity');
+        $table->foreign('parent_id', 'child_parent')->references('id')->on('parents');
+        $table->check('child_quantity', CheckPredicate::compare('quantity', '>=', 0));
+        $table->index('parent_id', 'child_parent_index');
+    });
+    expect($connection->table('parents')->insert(['id' => 1]))->toBeTrue()
+        ->and($connection->table('children')->insert(['id' => 1, 'parent_id' => 1, 'quantity' => 1]))->toBeTrue()
+        ->and(fn(): bool => $connection->table('children')->insert(['id' => 2, 'parent_id' => 2, 'quantity' => 1]))
+        ->toThrow(QueryException::class);
+
+    $schema->table('children', static fn(Blueprint $table) => $table->dropForeign('child_parent'));
+
+    expect($connection->table('children')->insert(['id' => 2, 'parent_id' => 2, 'quantity' => 1]))->toBeTrue()
+        ->and(fn(): bool => $connection->table('children')->insert(['id' => 3, 'parent_id' => 2, 'quantity' => -1]))
+        ->toThrow(QueryException::class);
+    expect($connection->table('children')->count())->toBe(2)
+        ->and($connection->select("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'child_parent_index'"))
+        ->toHaveCount(1);
+});
+
 it('enforces composite foreign keys and confines native cascades to the owning tenant', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'composite_foreign');
     $connection = DB::connection('composite_foreign');

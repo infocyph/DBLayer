@@ -105,9 +105,7 @@ it('compiles driver-specific alter and drop operations', function (
     $table->renameColumn('old_name', 'new_name');
     $table->dropIndex('accounts_email_index');
 
-    if ($driver !== 'sqlite') {
-        $table->dropForeign('accounts_tenant_foreign');
-    }
+    $table->dropForeign('accounts_tenant_foreign');
 
     $sql = implode(' ', (new SchemaGrammar($driver))->compile($table));
 
@@ -131,6 +129,7 @@ it('compiles driver-specific alter and drop operations', function (
         'DROP COLUMN "obsolete"',
         'RENAME COLUMN "old_name" TO "new_name"',
         'DROP INDEX "accounts_email_index"',
+        'DROP CONSTRAINT "accounts_tenant_foreign"',
     ]],
 ]);
 
@@ -435,11 +434,6 @@ it('rejects invalid schema definitions before execution', function (Closure $ope
     'sqlite add primary key' => static function (): void {
         $table = new Blueprint('items');
         $table->primary('id');
-        (new SchemaGrammar('sqlite'))->compile($table);
-    },
-    'sqlite drop foreign key' => static function (): void {
-        $table = new Blueprint('items');
-        $table->dropForeign('items_parent_id_foreign');
         (new SchemaGrammar('sqlite'))->compile($table);
     },
 ]);
