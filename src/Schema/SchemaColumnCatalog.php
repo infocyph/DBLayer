@@ -73,33 +73,16 @@ final class SchemaColumnCatalog
             'nativeType' => $type,
             'declaredNotNull' => $notNull === 1 || $notNull === '1',
             'nativeDefault' => $default === null ? null : (string) $default,
-            'collation' => self::nullableString($row, 'collation_name'),
-            'nativeIdentity' => self::nullableFlag($row, 'native_identity'),
+            'collation' => SchemaCatalogValue::nullableString($row, 'collation_name'),
+            'nativeIdentity' => SchemaCatalogValue::nullableFlag($row, 'native_identity'),
             'sqliteAutoincrement' => null,
-            'generated' => self::nullableFlag($row, 'generated_flag'),
-            'generatedExpression' => self::nullableString($row, 'generated_expression'),
+            'generated' => SchemaCatalogValue::nullableFlag($row, 'generated_flag'),
+            'generatedExpression' => SchemaCatalogValue::nullableString($row, 'generated_expression'),
             'characterMaximumLength' => self::nullableInteger($row, 'character_maximum_length'),
             'characterOctetLength' => self::nullableInteger($row, 'character_octet_length'),
             'numericPrecision' => self::nullableInteger($row, 'numeric_precision'),
             'numericScale' => self::nullableInteger($row, 'numeric_scale'),
         ];
-    }
-
-    /**
-     * @param array<string,mixed> $row
-     * @throws SchemaException
-     */
-    private static function nullableFlag(array $row, string $key): ?bool
-    {
-        if (!array_key_exists($key, $row) || !in_array($row[$key], [null, 0, 1, '0', '1'], true)) {
-            throw SchemaException::invalid(sprintf('Invalid catalog flag "%s".', $key));
-        }
-
-        return match ($row[$key]) {
-            null => null,
-            1, '1' => true,
-            default => false,
-        };
     }
 
     /**
@@ -120,19 +103,6 @@ final class SchemaColumnCatalog
         }
 
         return $value;
-    }
-
-    /**
-     * @param array<string,mixed> $row
-     * @throws SchemaException
-     */
-    private static function nullableString(array $row, string $key): ?string
-    {
-        if (!array_key_exists($key, $row) || ($row[$key] !== null && !is_string($row[$key]))) {
-            throw SchemaException::invalid(sprintf('Invalid catalog string "%s".', $key));
-        }
-
-        return $row[$key];
     }
 
     /**

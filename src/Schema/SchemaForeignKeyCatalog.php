@@ -51,48 +51,19 @@ final class SchemaForeignKeyCatalog
 
         return [
             'id' => self::requiredString($row, 'constraint_id'),
-            'name' => self::nullableString($row, 'constraint_name'),
+            'name' => SchemaCatalogValue::nullableString($row, 'constraint_name'),
             'ordinal' => $ordinal,
             'column' => self::requiredString($row, 'column_name'),
             'referencedNamespace' => self::requiredString($row, 'referenced_namespace'),
             'referencedTable' => self::requiredString($row, 'referenced_table'),
-            'referencedColumn' => self::nullableString($row, 'referenced_column'),
+            'referencedColumn' => SchemaCatalogValue::nullableString($row, 'referenced_column'),
             'onUpdate' => self::requiredString($row, 'update_action'),
             'onDelete' => self::requiredString($row, 'delete_action'),
-            'enabled' => self::nullableFlag($row, 'enabled_flag'),
-            'validated' => self::nullableFlag($row, 'validated_flag'),
+            'enabled' => SchemaCatalogValue::nullableFlag($row, 'enabled_flag'),
+            'validated' => SchemaCatalogValue::nullableFlag($row, 'validated_flag'),
         ];
     }
 
-    /**
-     * @param array<string,mixed> $row
-     * @throws SchemaException
-     */
-    private static function nullableFlag(array $row, string $key): ?bool
-    {
-        if (!array_key_exists($key, $row) || !in_array($row[$key], [null, 0, 1, '0', '1'], true)) {
-            throw SchemaException::invalid('Invalid foreign key catalog flag: ' . $key);
-        }
-
-        return match ($row[$key]) {
-            null => null,
-            1, '1' => true,
-            default => false,
-        };
-    }
-
-    /**
-     * @param array<string,mixed> $row
-     * @throws SchemaException
-     */
-    private static function nullableString(array $row, string $key): ?string
-    {
-        if (!array_key_exists($key, $row) || ($row[$key] !== null && !is_string($row[$key]))) {
-            throw SchemaException::invalid('Invalid foreign key catalog attribute: ' . $key);
-        }
-
-        return $row[$key];
-    }
 
     /**
      * @return array{string,list<string>}
@@ -187,7 +158,7 @@ final class SchemaForeignKeyCatalog
      */
     private static function requiredString(array $row, string $key): string
     {
-        $value = self::nullableString($row, $key);
+        $value = SchemaCatalogValue::nullableString($row, $key);
         if ($value === null || $value === '') {
             throw SchemaException::invalid('Missing foreign key catalog attribute: ' . $key);
         }

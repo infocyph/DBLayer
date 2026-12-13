@@ -94,6 +94,10 @@ STRUCT-02/04/05/08: SchemaWriterTransaction now owns the common guarded statemen
 
 A03 Security & Standards 49136992469: all three standard benchmarks and clean install passed, all three analysis jobs failed only PHPStan cognitive complexity for declarePostgresStreamCursor (14/12); Psalm passed. Native Transport 49136992075, Downstream Smoke 49136992051 and Documentation 49136992142 passed. Consolidate the exact same paired selected/current writer checks in the existing LockingReadScope, shared by materialized and PostgreSQL cursor reads. Nullsafe dispatch restores the original declaration control-flow shape, captures frame identity once, and preserves both ownership assertions. Explicit void preparation closures and conventional method ordering in A04 guard/declaration owners. No analyzer limits or tests changed. Exact-head verification pending.
 
+### R15 audit A06 — shared catalog value validation
+
+STRUCT-04/05/08, TYPE/DATA: consolidate six repeated nullable flag/string methods across four independent catalog readers into one internal scalar boundary. Strictly preserve explicit null vs missing, numeric-string vs integer flags and rejection of malformed values. Add direct negative and positive contract tests. This one new internal helper is justified by actual reuse across four independent owners; it replaces six copies, not an abstraction for its own sake. Also remove per-primary-column temporary array boxing in SchemaIndexCatalog. No public API or normal-query I/O changes. Exact-head qualification pending.
+
 ### Final completion policy
 
 R10 requires hosted verification of the explicit structural proof path; operator attestation remains a separate compatibility contract. R15 must record actual BC findings and PHPForge audit disposition. R16 is closed only after exact-head hosted qualification; do not claim release ready based on the previous green implementation revision alone. No automatic merge, tagging or publication. Do not reopen closed items absent an actionable defect or explicit change to the supported contract.

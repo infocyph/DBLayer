@@ -49,26 +49,9 @@ final class SchemaCheckCatalog
         return [
             'name' => $name,
             'expression' => $expression,
-            'enabled' => self::nullableFlag($row, 'enabled_flag'),
-            'validated' => self::nullableFlag($row, 'validated_flag'),
+            'enabled' => SchemaCatalogValue::nullableFlag($row, 'enabled_flag'),
+            'validated' => SchemaCatalogValue::nullableFlag($row, 'validated_flag'),
         ];
-    }
-
-    /**
-     * @param array<string,mixed> $row
-     * @throws SchemaException
-     */
-    private static function nullableFlag(array $row, string $key): ?bool
-    {
-        if (!array_key_exists($key, $row) || !in_array($row[$key], [null, 0, 1, '0', '1'], true)) {
-            throw SchemaException::invalid('Invalid CHECK catalog flag: ' . $key);
-        }
-
-        return match ($row[$key]) {
-            null => null,
-            1, '1' => true,
-            default => false,
-        };
     }
 
     /**

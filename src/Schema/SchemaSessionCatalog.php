@@ -34,27 +34,10 @@ final class SchemaSessionCatalog
         }
 
         return [
-            'foreignKeyChecks' => self::flag($rows[0], 'fk_flag'),
-            'checkConstraints' => self::flag($rows[0], 'check_flag'),
-            'uniqueChecks' => self::flag($rows[0], 'unique_flag'),
-            'originTriggers' => self::flag($rows[0], 'origin_flag'),
+            'foreignKeyChecks' => SchemaCatalogValue::nullableFlag($rows[0], 'fk_flag'),
+            'checkConstraints' => SchemaCatalogValue::nullableFlag($rows[0], 'check_flag'),
+            'uniqueChecks' => SchemaCatalogValue::nullableFlag($rows[0], 'unique_flag'),
+            'originTriggers' => SchemaCatalogValue::nullableFlag($rows[0], 'origin_flag'),
         ];
-    }
-
-    /**
-     * @param array<string,mixed> $row
-     * @throws SchemaException
-     */
-    private static function flag(array $row, string $key): ?bool
-    {
-        if (!array_key_exists($key, $row) || !in_array($row[$key], [null, 0, 1, '0', '1'], true)) {
-            throw SchemaException::invalid('Invalid session integrity flag: ' . $key);
-        }
-
-        return match ($row[$key]) {
-            null => null,
-            1, '1' => true,
-            default => false,
-        };
     }
 }

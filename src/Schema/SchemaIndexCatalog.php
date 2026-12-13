@@ -29,13 +29,13 @@ final class SchemaIndexCatalog
                 [$table, $namespace],
             );
 
-            return array_map(self::primaryColumnName(...), $rows);
+            return array_map(static fn(array $row): string => self::primaryColumnName($row['column_name'] ?? null), $rows);
         }
         $members = self::read($connection, $namespace, $table);
         $columns = [];
         foreach ($members as $member) {
             if ($member['primary'] && !$member['included']) {
-                $columns[] = self::primaryColumnName(['column_name' => $member['column']]);
+                $columns[] = self::primaryColumnName($member['column']);
             }
         }
 
@@ -119,13 +119,9 @@ final class SchemaIndexCatalog
         return $value;
     }
 
-    /**
-     * @param array<string,mixed> $row
-     * @throws SchemaException
-     */
-    private static function primaryColumnName(array $row): string
+    /** @throws SchemaException */
+    private static function primaryColumnName(mixed $name): string
     {
-        $name = $row['column_name'] ?? null;
         if (!is_string($name) || $name === '') {
             throw SchemaException::invalid('Incomplete primary key column metadata.');
         }
