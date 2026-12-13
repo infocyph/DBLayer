@@ -1262,6 +1262,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head: `1d6bd381ce299a01d5cf0b41f4c2d3bfb69b0041`. CORE/COMPAT: deeper inspection of Events::invokeListener confirms listener exceptions are already captured as diagnostics and do not propagate; supersede AS-12d2's unnecessary wrapper and incorrect exception expectation. Retain positive native insert/conflict result, diagnostic, one invocation and cache assertions. The final source preserves the original execution path.
 - EXEC-03: exact-head hosted qualification pending; no analyzer suppression, detector changes or weakened native assertions.
 
+## AS-12d3: qualify native claim lock failure without query retry
+
+- Incoming head: `1a39d59aa66f487b3716b4defa0d884646b2936e`. DATA/FLOW: independent file-backed SQLite writer holds an actual write transaction. Both claim modes with statement cache on/off must fail rather than consult custom retry policy; verify no leaked managed/native transaction, unchanged rows, successful explicit retry and subsequent duplicate. No production retry behavior changed.
+- EXEC-03: exact-head hosted qualification pending; no analyzer suppression, detector changes or weakened native assertions.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
