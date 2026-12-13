@@ -134,7 +134,7 @@ final class SchemaCheckCatalog
     {
         $catalog = SchemaDialectRegistry::resolve('sqlite')->wrap($namespace . '.sqlite_schema');
         $rows = $connection->selectSchemaRows(
-            "SELECT sql AS definition FROM " . $catalog . " WHERE type = 'table' AND name = ? COLLATE NOCASE",
+            'SELECT sql AS definition FROM ' . $catalog . " WHERE type = 'table' AND name = ? COLLATE NOCASE",
             [$table],
         );
         $definition = $rows[0]['definition'] ?? null;

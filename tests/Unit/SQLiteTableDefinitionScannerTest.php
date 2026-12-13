@@ -45,6 +45,10 @@ it('preserves duplicate explicit CHECK names and does not invent names for unnam
 it('rejects unrecognized or unbalanced SQLite table definition boundaries', function (string $sql): void {
     expect(fn(): array => SQLiteTableDefinitionScanner::checks($sql))->toThrow(SchemaException::class);
 })->with([
+    '',
+    'CREATE TABLE',
+    'CREATE TABLE t (id INT CHECK',
+    'CREATE TABLE t (id INT CONSTRAINT',
     'CREATE VIEW t AS SELECT 1',
     'CREATE VIRTUAL TABLE t USING fts5(a)',
     'CREATE TABLE t (id INT CHECK (id > 0)',

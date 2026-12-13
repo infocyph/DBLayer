@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–r committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u1 committed; AS-07u2 remediation committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–f committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -533,6 +533,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/COMPAT/EXEC-03: extend existing five-driver native ADD/DROP CHECK lifecycle fixture to assert catalog absence before and after failed ADD, named definition after successful ADD, and absence after DROP. Separate SQLite fixture verifies native rewritten column/table rename, preserved unnamed declaration, named CHECK drop and actual remaining write enforcement. Existing assertions retained; no runtime changes or skipped tests.
 - AS-07p–r implementation committed; AS-07s named FK/constraint extraction, AS-07t collation/generated/identity extraction, AS-07u remaining adversarial syntax and destructive kind proof still open. Hosted qualification pending at this revision.
+
+## AS-07u2 — Mandatory SQLite scanner quality remediation
+
+- Incoming head `20b0734e09d2edd6b724338e70d4ff3f96e2c571`: [Security & Standards 49099535643](https://github.com/infocyph/DBLayer/actions/runs/49099535643) six QA and three analysis jobs failed; three standard benchmarks, preparation, clean install and [Documentation 49099535459](https://github.com/infocyph/DBLayer/actions/runs/49099535459) passed. Inspected PHP 8.6 stable QA: Pest, syntax, PHPCS, Deptrac, Rector and other detectors passed; Pint one single_quote issue. PHPStan passed, Psalm reported 18 nullable/generator findings across SQLiteDdlLexer and SQLiteTableDefinitionScanner. Earlier intermediate runs cancelled, not passed.
+- TYPE/FLOW-02/STRUCT: retain anchored streaming tokenization; remove nullable regex capture mode, identify ignored captures by presence, use explicit non-null token accessor and accurate generator send type; preserve native lexical behavior and fail closed at exhaustion. Correct catalog string style. Extend malformed/truncated input cases. No detector, workflow, dependencies or normal query behavior changes.
+- EXEC-03: source corrections committed; exact-head hosted verification pending. AS-07s/t and remaining AS-07u remain open. No local test execution.
 
 ## Completion gate
 

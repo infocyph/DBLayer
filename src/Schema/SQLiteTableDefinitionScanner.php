@@ -12,8 +12,8 @@ use Infocyph\DBLayer\Exceptions\SchemaException;
  * Does not interpret or execute expressions.
  *
  * @internal
- * @phpstan-type TokenStream Generator<int,array{token:string,offset:int},void,void>
- * @psalm-type TokenStream = Generator<int,array{token:string,offset:int},void,void>
+ * @phpstan-type TokenStream Generator<int,array{token:string,offset:int},mixed,void>
+ * @psalm-type TokenStream = Generator<int,array{token:string,offset:int},mixed,void>
  */
 final class SQLiteTableDefinitionScanner
 {
@@ -35,12 +35,27 @@ final class SQLiteTableDefinitionScanner
     }
 
     /**
+     * @param Generator<int,array{token:string,offset:int}|null,mixed,void> $tokens
+     * @return array{token:string,offset:int}
+     * @throws SchemaException
+     */
+    private static function currentToken(Generator $tokens): array
+    {
+        $entry = $tokens->current();
+        if ($entry === null) {
+            throw SchemaException::invalid('Unexpected end of SQLite table definition.');
+        }
+
+        return $entry;
+    }
+
+    /**
      * @param TokenStream $tokens
      * @throws SchemaException
      */
     private static function expectToken(Generator $tokens, string $expected): void
     {
-        if (!$tokens->valid() || strtoupper($tokens->current()['token']) !== $expected) {
+        if (!$tokens->valid() || strtoupper(self::currentToken($tokens)['token']) !== $expected) {
             throw SchemaException::invalid('Unexpected SQLite table definition; expected ' . $expected);
         }
         $tokens->next();
@@ -56,7 +71,7 @@ final class SQLiteTableDefinitionScanner
         $checks = [];
         $name = null;
         while ($tokens->valid()) {
-            $token = strtoupper($tokens->current()['token']);
+            $token = strtoupper(self::currentToken($tokens)['token']);
             if ($token === ')') {
                 $tokens->next();
 
@@ -88,14 +103,18 @@ final class SQLiteTableDefinitionScanner
      */
     private static function readGroup(Generator $tokens, string $sql): string
     {
-        if (!$tokens->valid() || $tokens->current()['token'] !== '(') {
+        if (!$tokens->valid()) {
             throw SchemaException::invalid('Expected SQLite parenthesized expression.');
         }
-        $start = $tokens->current()['offset'] + 1;
+        $opening = self::currentToken($tokens);
+        if ($opening['token'] !== '(') {
+            throw SchemaException::invalid('Expected SQLite parenthesized expression.');
+        }
+        $start = $opening['offset'] + 1;
         $depth = 1;
         $tokens->next();
         while ($tokens->valid()) {
-            $entry = $tokens->current();
+            $entry = self::currentToken($tokens);
             $tokens->next();
             if ($entry['token'] === '(') {
                 $depth++;
@@ -116,7 +135,7 @@ final class SQLiteTableDefinitionScanner
         if (!$tokens->valid()) {
             throw SchemaException::invalid('Missing SQLite identifier.');
         }
-        $name = $tokens->current()['token'];
+        $name = self::currentToken($tokens)['token'];
         $tokens->next();
         $quote = $name[0];
         if ($quote === '[') {
@@ -140,7 +159,7 @@ final class SQLiteTableDefinitionScanner
     {
         $tail = [];
         while ($tokens->valid()) {
-            $tail[] = strtoupper($tokens->current()['token']);
+            $tail[] = strtoupper(self::currentToken($tokens)['token']);
             $tokens->next();
         }
         if (end($tail) === ';') {

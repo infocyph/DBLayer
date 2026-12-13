@@ -27,7 +27,7 @@ final class SQLiteDdlLexer
         REGEX;
 
     /**
-     * @return Generator<int,array{token:string,offset:int},void,void>
+     * @return Generator<int,array{token:string,offset:int},mixed,void>
      * @throws SchemaException
      */
     public static function tokens(string $sql): Generator
@@ -37,11 +37,11 @@ final class SQLiteDdlLexer
             throw SchemaException::invalid('NUL in SQLite table definition.');
         }
         for ($offset = 0; $offset < $length;) {
-            if (preg_match(self::TOKEN, $sql, $match, PREG_UNMATCHED_AS_NULL, $offset) !== 1) {
+            if (preg_match(self::TOKEN, $sql, $match, 0, $offset) !== 1) {
                 throw SchemaException::invalid('Unrecognized SQLite DDL token at byte ' . $offset);
             }
             $token = $match[0];
-            if ($match['ignored'] === null) {
+            if (!isset($match['ignored'])) {
                 yield ['token' => $token, 'offset' => $offset];
             }
             $offset += strlen($token);
