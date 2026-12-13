@@ -98,8 +98,6 @@ abstract class AbstractMySqlSchemaDialect extends SchemaDialect
     #[\Override]
     public function wrap(string $identifier): string
     {
-        $identifier = \Infocyph\DBLayer\Schema\Blueprint::validatedIdentifier($identifier);
-
-        return implode('.', array_map(static fn(string $part): string => '`' . $part . '`', explode('.', $identifier)));
+        return implode('.', array_map(static fn(string $part): string => '`' . $part . '`', $this->validatedIdentifierParts($identifier)));
     }
 }

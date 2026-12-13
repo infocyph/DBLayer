@@ -156,9 +156,7 @@ abstract class SchemaDialect
      */
     public function wrap(string $identifier): string
     {
-        $identifier = Blueprint::validatedIdentifier($identifier);
-
-        return implode('.', array_map(static fn(string $part): string => '"' . $part . '"', explode('.', $identifier)));
+        return implode('.', array_map(static fn(string $part): string => '"' . $part . '"', $this->validatedIdentifierParts($identifier)));
     }
 
     /**
@@ -167,5 +165,24 @@ abstract class SchemaDialect
     protected function unsupported(string $operation): never
     {
         throw SchemaException::unsupported($this->name(), $operation);
+    }
+
+    /**
+     * @return non-empty-list<string>
+     * @throws SchemaException
+     */
+    protected function validatedIdentifierParts(string $identifier): array
+    {
+        $parts = explode('.', Blueprint::validatedIdentifier($identifier));
+        $maxLength = $this->maxIdentifierLength();
+        if ($maxLength !== null) {
+            foreach ($parts as $part) {
+                if (strlen($part) > $maxLength) {
+                    throw SchemaException::invalid(sprintf('Schema identifier "%s" exceeds the %d-byte limit for %s.', $part, $maxLength, $this->name()));
+                }
+            }
+        }
+
+        return $parts;
     }
 }

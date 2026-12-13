@@ -44,7 +44,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | Batch | Scope | Status |
 | --- | --- | --- |
 | AS-00 | Baseline audit, dependencies, PR and hosted checks | In progress |
-| AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a/b committed; CI pending) |
+| AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c committed; CI pending) |
 | AS-02 | Composite FK and index validation | In progress (AS-02a committed; CI pending) |
 | AS-03 | Minimal CHECK definition and validation | Pending |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | Pending |
@@ -102,6 +102,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming head: `7f753d742ec8326546772527c6324741f4f177a1`. Prior revision PHP 8.4 prefer-lowest QA job [150986770724](https://github.com/infocyph/DBLayer/actions/runs/49084480958/job/150986770724) reported one Pint ordered_class_elements finding in SchemaGrammar; Rector passed.
 - Relocated the private validation methods into alphabetical order, preserving all logic and tests. FLOW-02/COMPAT-03: correction committed, no style rules changed; hosted verification pending.
+
+## AS-01c — Explicit identifier length validation
+
+- Incoming head: `942c32783641fd30107f6c60b3e5d8f2924a815b`. Shared schema-dialect validation rejects overlong individual identifier segments before quoting. PostgreSQL 63, MySQL/MariaDB 64, SQL Server 128; SQLite has no added artificial limit. Existing ASCII identifier contract means byte and character length coincide. Generated names still use existing shortening; explicit names are never silently truncated.
+- Regression covers exact limit, oversized table/column/index/schema segment on four bounded dialects. Physical prefix handling is exercised through the shared wrap boundary; SQL Server sp_rename string paths, context-specific names, actual server capabilities and collision policy remain separately pending. No change to DML compiler or runtime.
+- COMPAT-02, TYPE-01, DATA-01, SEC-01, EXEC-03: rejects previously accepted invalid/truncated schema identifiers; this is a compatibility-sensitive correctness fix and must be documented in release notes. Hosted CI pending.
 
 ## Completion gate
 

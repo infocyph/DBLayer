@@ -302,6 +302,35 @@ it('allows keys on existing columns in alter blueprints', function (string $driv
     expect((new SchemaGrammar($driver))->compile($table))->toHaveCount(1);
 })->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql']);
 
+it('rejects overlong explicit schema identifiers without truncating them', function (string $driver, int $limit): void {
+    $grammar = new SchemaGrammar($driver);
+    $maximum = str_repeat('a', $limit);
+    $overlong = $maximum . 'b';
+
+    $table = new Blueprint($maximum, true);
+    $table->integer($maximum);
+    expect($grammar->compile($table))->toHaveCount(1);
+
+    $invalidTable = new Blueprint($overlong, true);
+    $invalidTable->integer('id');
+    expect(fn(): array => $grammar->compile($invalidTable))->toThrow(SchemaException::class);
+
+    $invalidColumn = new Blueprint('items', true);
+    $invalidColumn->integer($overlong);
+    expect(fn(): array => $grammar->compile($invalidColumn))->toThrow(SchemaException::class);
+
+    $invalidIndex = new Blueprint('items', true);
+    $invalidIndex->integer('id');
+    $invalidIndex->index('id', $overlong);
+    expect(fn(): array => $grammar->compile($invalidIndex))->toThrow(SchemaException::class);
+    expect(fn(): string => $grammar->compileDrop($overlong . '.items'))->toThrow(SchemaException::class);
+})->with([
+    'mysql' => ['mysql', 64],
+    'mariadb' => ['mariadb', 64],
+    'pgsql' => ['pgsql', 63],
+    'mssql' => ['mssql', 128],
+]);
+
 it('bounds generated mysql index names to the vendor limit', function (): void {
     $table = new Blueprint('extremely_long_table_name_used_for_index_name_generation', true);
     $table->integer('extremely_long_column_name_used_for_index_generation')->index();

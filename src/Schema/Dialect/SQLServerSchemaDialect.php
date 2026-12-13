@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Schema\Dialect;
 
 use Infocyph\DBLayer\Exceptions\SchemaException;
-use Infocyph\DBLayer\Schema\Blueprint;
 
 final class SQLServerSchemaDialect extends SchemaDialect
 {
@@ -134,8 +133,6 @@ final class SQLServerSchemaDialect extends SchemaDialect
     #[\Override]
     public function wrap(string $identifier): string
     {
-        $identifier = Blueprint::validatedIdentifier($identifier);
-
-        return implode('.', array_map(static fn(string $part): string => '[' . $part . ']', explode('.', $identifier)));
+        return implode('.', array_map(static fn(string $part): string => '[' . $part . ']', $this->validatedIdentifierParts($identifier)));
     }
 }
