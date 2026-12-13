@@ -353,11 +353,15 @@ final readonly class MigrationRepository
             throw new MigrationException('Migration ledger lost its original physical writer.');
         }
         $namespace = $this->ownedNamespace ?? MigrationNamespace::capture($this->connection, $writer);
-        $guard = function () use ($namespace, $writer): void {
+        $driver = $this->connection->getDriverName();
+        $table = TablePrefixMapper::physicalTable($this->table, $this->connection->getTablePrefix());
+        $postgres = $driver === 'pgsql' ? new PostgreSQLLedgerTarget() : null;
+        $guard = function () use ($namespace, $writer, $driver, $table, $postgres): void {
             $namespace->assertCurrent($this->connection, $writer);
-            if ($this->connection->getDriverName() === 'sqlite') {
-                SQLiteLedgerTarget::assertSafe($writer, TablePrefixMapper::physicalTable($this->table, $this->connection->getTablePrefix()));
+            if ($driver === 'sqlite') {
+                SQLiteLedgerTarget::assertSafe($writer, $table);
             }
+            $postgres?->assertCurrent($writer, $table);
         };
         $guard();
 

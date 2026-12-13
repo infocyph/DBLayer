@@ -1110,6 +1110,13 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - TYPE/CORE: PDO::FETCH_ASSOC returns an associative row or false, so remove the unreachable type branch while retaining field validation. Check original writer identity even for SQLite's empty namespace query, before a native target proof. Make temporary namespace predicate precedence explicit.
 - EXEC-03: committed; exact-head hosted qualification pending. No detector or scanner changes.
 
+## AS-11i7 — PostgreSQL ledger relation identity and temporary-target fencing
+
+- DATA/CORE: resolve the actual PostgreSQL ledger relation using parameterized pg_catalog.to_regclass and quoted native identifiers. Require permanent logged ordinary/partitioned tables; reject temporary, unlogged, views and other object kinds. Once an existing relation is resolved, retain its OID across the repository operation and reject replacement/disappearance before native SQL or at post-execution checks. An initially absent relation may become present for ledger creation.
+- Native tests cover a pre-existing temporary shadow, explicit qualified access to the permanent ledger, and a same-search-path observer renaming the original table and creating a replacement. Require both ledgers unchanged by the rejected INSERT.
+- Incoming AS-11i6 PHP 8.4 stable QA passed Pest, Rector and Pint; failed only PHPCS boolean-precedence check already corrected by AS-11i6r1.
+- Scope: per-repository-operation OID fence, not an atomic relation lock against independent DDL or stable identity over the entire runner. MySQL-family and SQL Server target fencing remain open. EXEC-03: committed; exact-head qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

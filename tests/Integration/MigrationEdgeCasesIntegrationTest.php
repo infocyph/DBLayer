@@ -963,3 +963,50 @@ it('requires explicit qualification for SQLite attached database migration ledge
         ->and(fn() => $unqualified->ensureExists())->toThrow(MigrationException::class, 'shadowed')
         ->and($attached->applied())->toBe(['attached' => 1]);
 });
+
+it('rejects PostgreSQL temporary ledger targets and same-namespace relation replacement', function (): void {
+    $connection = new Connection(
+        \Infocyph\DBLayer\Connection\ConnectionConfig::fromArray(dblayerRequireDriver('pgsql')),
+        'ledger_relation_identity',
+    );
+    $pdo = $connection->getPdo();
+    $schema = dblayerTable('ledger_identity_schema');
+    $name = dblayerTable('ledger_identity_rows');
+    $old = dblayerTable('ledger_identity_old');
+    $repository = new MigrationRepository($connection, $name);
+    $permanent = new MigrationRepository($connection, $schema . '.' . $name);
+    $pdo->exec("CREATE SCHEMA $schema");
+
+    try {
+        $pdo->exec("SET search_path TO $schema");
+        $permanent->ensureExists();
+        $permanent->log('original', 1);
+        $pdo->exec("CREATE TEMP TABLE $name (migration TEXT PRIMARY KEY, batch INTEGER, applied_at TEXT)");
+        try {
+            expect(fn(): array => $repository->all())->toThrow(MigrationException::class, 'permanent logged table')
+                ->and(fn() => $repository->log('shadow', 2))->toThrow(MigrationException::class, 'permanent logged table')
+                ->and($permanent->applied())->toBe(['original' => 1]);
+        } finally {
+            $pdo->exec("DROP TABLE pg_temp.$name");
+        }
+
+        $listener = static function (QueryExecuting $event) use ($connection, $pdo, $schema, $name, $old): void {
+            if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT') && str_contains($event->sql, $name)) {
+                $pdo->exec("ALTER TABLE $schema.$name RENAME TO $old");
+                $pdo->exec("CREATE TABLE $schema.$name (migration TEXT PRIMARY KEY, batch INTEGER, applied_at TIMESTAMP)");
+            }
+        };
+        Events::listen('db.query.executing', $listener);
+        try {
+            expect(fn() => $repository->log('replacement', 2))->toThrow(MigrationException::class, 'original relation identity');
+        } finally {
+            Events::forget('db.query.executing', $listener);
+        }
+
+        expect($permanent->all())->toBe([])
+            ->and(new MigrationRepository($connection, $schema . '.' . $old)->applied())->toBe(['original' => 1]);
+    } finally {
+        $pdo->exec('RESET search_path');
+        $pdo->exec("DROP SCHEMA IF EXISTS $schema CASCADE");
+    }
+});
