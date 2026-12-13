@@ -1718,8 +1718,15 @@ it('restores the managed SQLite level when another reader blocks a guarded ALTER
         $reader->beginTransaction();
         try {
             expect((int) schemaNativeScalar($reader, 'SELECT COUNT(*) FROM blocked_drop'))->toBe(0);
-            expect(fn() => $schema->table('blocked_drop', static fn(Blueprint $table) => $table->dropCheck('positive')))->toThrow(Throwable::class)
-                ->and($connection->managedTransactionLevel())->toBe(0)
+            try {
+                $schema->table('blocked_drop', static fn(Blueprint $table) => $table->dropCheck('positive'));
+                \PHPUnit\Framework\Assert::fail('Expected SQLite busy failure.');
+            } catch (ConnectionException $failure) {
+                expect($failure->nativeDriverCode())->toBe(5);
+            } catch (PDOException $failure) {
+                expect($failure->errorInfo[1] ?? null)->toBe(5);
+            }
+            expect($connection->managedTransactionLevel())->toBe(0)
                 ->and($writer->inTransaction())->toBeFalse();
         } finally {
             $reader->rollBack();
