@@ -1154,6 +1154,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Native regressions add an attachment during an executing observer and redirect an existing attached ledger to a different database file under the same alias. Require rejection and preservation of original/replacement ledger data. Update migration documentation.
 - Limitation: identical detach/reattach metadata (same file path or indistinguishable memory databases) is not a portable identity certificate; no claim of atomic concurrent DDL ownership. EXEC-03: committed; exact-head qualification pending.
 
+## AS-11i11r1 — Close structured identifier alias taint path and analyzer complexity
+
+- Incoming `017bdd0f7ba915c949baf51bfa947acb6d74388f` [Security & Standards 49127388020](https://github.com/infocyph/DBLayer/actions/runs/49127388020): three analysis failures, PHP 8.6 lowest QA failed (log does not expose a usable diagnostic at inspection), remaining QA still running; all benchmarks, clean install and Documentation passed. PHP 8.6 analysis: three PHPStan findings (builder/payload complexity and fixture condition), 18 Psalm findings (17 taint traces through the legacy inline alias dispatch, one redundant fixture condition).
+- SEC: remove the legacy inline table-string alias fallback entirely. Structured table names require plain qualified identifiers; aliases use the existing explicit tableAlias/as API. Retain validated component quoting and explicit rawSource support. No raw fallback, taint annotation or scanner changes.
+- STRUCT/TYPE: extract CTE payload compilation and source-shape validation into existing dedicated components; use an iterator of explicit test phases rather than statically inferred constant state. Exact-head hosted qualification pending; QA failure reason still to be inspected.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

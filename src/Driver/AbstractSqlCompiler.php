@@ -450,15 +450,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
     /** @throws LogicException */
     private function wrapTableIdentifier(string $table): string
     {
-        $table = trim($table);
-        $alias = null;
-        if (preg_match('/^([^\s]+)\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*)$/iD', $table, $matches) === 1) {
-            $table = $matches[1];
-            $alias = $matches[2];
-        }
+        $table = QueryPayload::validatedIdentifier(trim($table));
         $physical = isset($this->virtualTables[$table]) ? $table : TablePrefixMapper::physicalTable($table, $this->tablePrefix);
-        $wrapped = implode('.', array_map($this->wrapIdentifier(...), explode('.', QueryPayload::validatedIdentifier($physical))));
 
-        return $alias === null ? $wrapped : $wrapped . ' AS ' . $this->wrapIdentifier($alias);
+        return implode('.', array_map($this->wrapIdentifier(...), explode('.', QueryPayload::validatedIdentifier($physical))));
     }
 }

@@ -1118,15 +1118,16 @@ it('retains original PostgreSQL ledger relation identity across a complete runne
     $old = dblayerTable('runner_ledger_old');
     $qualified = $schema . '.' . $ledger;
     $repository = new MigrationRepository($connection, $qualified);
-    $replace = new stdClass();
-    $replace->enabled = true;
+    $replace = new ArrayIterator([true, false]);
     $pdo->exec("CREATE SCHEMA $schema");
 
     try {
         $repository->ensureExists();
         $repository->log('original', 1);
         $migration = migrationEdgeDefinition('replacement_probe', static function () use ($pdo, $schema, $ledger, $old, $replace): void {
-            if ($replace->enabled) {
+            $enabled = $replace->current();
+            $replace->next();
+            if ($enabled === true) {
                 $pdo->exec("ALTER TABLE $schema.$ledger RENAME TO $old");
                 $pdo->exec("CREATE TABLE $schema.$ledger (migration TEXT PRIMARY KEY, batch INTEGER, applied_at TIMESTAMP)");
             }
@@ -1137,7 +1138,6 @@ it('retains original PostgreSQL ledger relation identity across a complete runne
             ->and(new SchemaManager($connection)->hasTable($schema . '.' . $old))->toBeFalse()
             ->and($pdo->inTransaction())->toBeFalse();
 
-        $replace->enabled = false;
         expect($runner->run())->toBe(['replacement_probe'])
             ->and($repository->applied())->toBe(['original' => 1, 'replacement_probe' => 2]);
     } finally {

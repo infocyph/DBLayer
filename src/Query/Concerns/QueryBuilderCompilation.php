@@ -109,16 +109,6 @@ trait QueryBuilderCompilation
             }
         }
 
-        $ctePayloads = [];
-        foreach ($this->ctes as $cte) {
-            $query = $cte['query'];
-            $ctePayloads[] = [
-                'name' => $cte['name'],
-                'query' => $query instanceof self ? $query->toPayload() : $query,
-                'recursive' => $cte['recursive'],
-            ];
-        }
-
         $unionPayloads = [];
         foreach ($this->unions as $union) {
             $unionPayloads[] = [
@@ -144,12 +134,31 @@ trait QueryBuilderCompilation
             bindings: $this->getBindings(),
             containsRawFragments: $this->containsRawFragments,
             distinct: $this->distinct,
-            ctes: $ctePayloads,
+            ctes: $this->compileCtePayloads(),
             tableAlias: $this->fromAlias,
             sourceQuery: $this->fromSubquery instanceof self ? $this->fromSubquery->toPayload() : null,
             preparedWheres: $wherePayloads,
             rawWheres: $this->rawWheres,
             rawSource: is_string($this->fromSubquery) ? $this->fromSubquery : null,
         );
+    }
+
+    /**
+     * @return list<array{name:string,query:string|QueryPayload,recursive:bool}>
+     * @throws \LogicException
+     */
+    private function compileCtePayloads(): array
+    {
+        $ctePayloads = [];
+        foreach ($this->ctes as $cte) {
+            $query = $cte['query'];
+            $ctePayloads[] = [
+                'name' => $cte['name'],
+                'query' => $query instanceof self ? $query->toPayload() : $query,
+                'recursive' => $cte['recursive'],
+            ];
+        }
+
+        return $ctePayloads;
     }
 }
