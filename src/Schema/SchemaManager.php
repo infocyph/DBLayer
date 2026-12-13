@@ -305,17 +305,17 @@ final readonly class SchemaManager
         $blueprint = new Blueprint($table, false);
         $definition($blueprint);
         $statements = $this->grammar->compile($blueprint);
-        if (in_array($this->grammar->driver(), ['sqlite', 'pgsql'], true)) {
-            $targets = SchemaConstraintDropTargets::targets($statements, $blueprint->commands(), $this->grammar->driver() === 'pgsql');
+        if (in_array($this->grammar->driver(), ['sqlite', 'pgsql', 'mssql'], true)) {
+            $targets = SchemaConstraintDropTargets::targets($statements, $blueprint->commands(), $this->grammar->driver() !== 'sqlite');
             if ($targets !== []) {
                 [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
                 $this->withInvalidation([$table], function () use ($namespace, $physical, $statements, $targets): void {
-                    if ($this->grammar->driver() === 'pgsql') {
-                        PostgreSQLConstraintDrop::execute($this->connection, $namespace === null ? $physical : $namespace . '.' . $physical, $statements, $targets);
-
-                        return;
-                    }
-                    SQLiteConstraintDrop::execute($this->connection, $namespace, $physical, $statements, $targets);
+                    $identity = $namespace === null ? $physical : $namespace . '.' . $physical;
+                    match ($this->grammar->driver()) {
+                        'pgsql' => PostgreSQLConstraintDrop::execute($this->connection, $identity, $statements, $targets),
+                        'mssql' => SQLServerConstraintDrop::execute($this->connection, $identity, $statements, $targets),
+                        default => SQLiteConstraintDrop::execute($this->connection, $namespace, $physical, $statements, $targets),
+                    };
                 });
 
                 return;
