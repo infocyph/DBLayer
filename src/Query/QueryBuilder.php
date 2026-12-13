@@ -1332,9 +1332,8 @@ class QueryBuilder
     {
         $this->type ??= 'select';
 
-        return $this->connection->stream(
-            $this->toSelectSql(),
-            $this->getBindings(),
+        return $this->connection->streamCompiled(
+            $this->executor->compileSelect($this),
             $fetchMode,
         );
     }
@@ -1491,9 +1490,8 @@ class QueryBuilder
     {
         $this->type ??= 'select';
 
-        return $this->connection->unbufferedStream(
-            $this->toSelectSql(),
-            $this->getBindings(),
+        return $this->connection->streamCompiled(
+            $this->executor->compileSelect($this),
             $fetchMode,
             $fetchSize,
         );

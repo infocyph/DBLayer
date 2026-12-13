@@ -963,6 +963,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Add five-engine compiler regression including SQLite rejection and compiler reuse after each child compilation. Syntax qualification does not imply that every lock/subquery combination is supported by every native engine; runtime coverage follows.
 - EXEC-03: committed; exact-head hosted qualification pending.
 
+## AS-12b2b — Carry structured locking intent through streaming
+
+- DATA/CORE: builder streams retain the compiled SELECT instead of flattening it to raw SQL and discarding intent. Buffered locking streams use typed writer execution, with the existing SQL validation, query budget, event and cursor lifecycle. Ordinary buffered streams still use the existing fast generator. Unbuffered MySQL/MariaDB choose the writer for buffering configuration, PostgreSQL declares its native cursor on the writer, and SQL Server uses its incremental writer statement path.
+- COMPAT: raw stream entry points retain existing signatures and SQL classification. No blanket cross-engine cursor or transaction-lifetime claim; explicit transaction ownership and protection against observer handle/frame replacement during deferred streaming remain to be qualified. Raw SQL is not automatically inferred to be a locking read.
+- EXEC-03: committed; native route, read accounting and contention tests follow. Exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

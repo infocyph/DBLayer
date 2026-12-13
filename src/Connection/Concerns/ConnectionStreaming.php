@@ -7,6 +7,8 @@ namespace Infocyph\DBLayer\Connection\Concerns;
 use Generator;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
+use Infocyph\DBLayer\Query\Core\CompiledQuery;
+use Infocyph\DBLayer\Query\Core\QueryType;
 use PDO;
 use Pdo\Mysql;
 use PDOException;
@@ -76,6 +78,35 @@ trait ConnectionStreaming
     }
 
     /**
+     * Open a structured SELECT stream without discarding compiled locking intent.
+     *
+     * @internal
+     * @return Generator<mixed>
+     * @throws \Throwable
+     */
+    public function streamCompiled(CompiledQuery $query, ?int $fetchMode = null, ?int $fetchSize = null): Generator
+    {
+        if ($query->type !== QueryType::SELECT) {
+            throw ConnectionException::invalidConfiguration('Compiled streams require a SELECT query.');
+        }
+        if ($fetchSize !== null) {
+            return $this->unbufferedStreamWithIntent($query->sql, $query->bindings, $fetchMode, $fetchSize, $query->lockingRead);
+        }
+        if (!$query->lockingRead) {
+            return $this->stream($query->sql, $query->bindings, $fetchMode);
+        }
+
+        return $this->streamGenerator(
+            $query->sql,
+            $query->bindings,
+            $fetchMode,
+            $this->runwireBinding(),
+            $this->runtimeReuseGeneration,
+            true,
+        );
+    }
+
+    /**
      * Stream without a full client-side result buffer where the driver supports it.
      *
      * MySQL and MariaDB temporarily disable PDO-MySQL buffering. PostgreSQL uses
@@ -94,6 +125,22 @@ trait ConnectionStreaming
         ?int $fetchMode = null,
         int $fetchSize = 1000,
     ): Generator {
+        return $this->unbufferedStreamWithIntent($sql, $bindings, $fetchMode, $fetchSize, false);
+    }
+
+    /**
+     * @param array<int|string,mixed> $bindings
+     * @return Generator<mixed>
+     * @throws QueryException
+     * @throws ConnectionException
+     */
+    private function unbufferedStreamWithIntent(
+        string $sql,
+        array $bindings,
+        ?int $fetchMode,
+        int $fetchSize,
+        bool $forceWriter,
+    ): Generator {
         if ($fetchSize <= 0) {
             throw QueryException::invalidLimit($fetchSize);
         }
@@ -108,6 +155,7 @@ trait ConnectionStreaming
                 $fetchMode,
                 $runwireBinding,
                 $reuseGeneration,
+                $forceWriter,
             ),
             'pgsql' => $this->postgresUnbufferedStream(
                 $sql,
@@ -116,6 +164,7 @@ trait ConnectionStreaming
                 $fetchSize,
                 $runwireBinding,
                 $reuseGeneration,
+                $forceWriter,
             ),
             'mssql', 'sqlite' => $this->streamGenerator(
                 $sql,
@@ -123,6 +172,7 @@ trait ConnectionStreaming
                 $fetchMode,
                 $runwireBinding,
                 $reuseGeneration,
+                $forceWriter,
             ),
             default => throw ConnectionException::invalidConfiguration(
                 "Driver [{$this->getDriverName()}] has no declared unbuffered streaming strategy.",
@@ -189,7 +239,7 @@ trait ConnectionStreaming
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
      */
-    private function declarePostgresStreamCursor(string $cursor, string $sql, array $bindings): array
+    private function declarePostgresStreamCursor(string $cursor, string $sql, array $bindings, bool $forceWriter): array
     {
         $finalSql = $this->prepareSqlForExecution($sql, $bindings);
         if ($this->pretending) {
@@ -225,6 +275,7 @@ trait ConnectionStreaming
 
                 return [$pdo, $ownsTransaction];
             },
+            forceWriter: $forceWriter,
         );
     }
 
@@ -290,11 +341,12 @@ trait ConnectionStreaming
         ?int $fetchMode,
         ?array $runwireBinding,
         int $reuseGeneration,
+        bool $forceWriter,
     ): Generator {
         $this->assertStreamGeneration($reuseGeneration);
         $pdo = $this->runWithRunwireBinding(
             $runwireBinding,
-            fn(): PDO => $this->getReadPdo(),
+            fn(): PDO => $forceWriter ? $this->getPdo() : $this->getReadPdo(),
         );
         $attribute = Mysql::ATTR_USE_BUFFERED_QUERY;
         $wasBuffered = (bool) $pdo->getAttribute($attribute);
@@ -307,6 +359,7 @@ trait ConnectionStreaming
                 $fetchMode,
                 $runwireBinding,
                 $reuseGeneration,
+                $forceWriter,
             );
         } finally {
             $pdo->setAttribute($attribute, $wasBuffered);
@@ -333,8 +386,14 @@ trait ConnectionStreaming
      * @throws \LogicException
      * @throws \Throwable
      */
-    private function openStreamStatement(string $sql, array $bindings, ?array $runwireBinding): PDOStatement
+    private function openStreamStatement(string $sql, array $bindings, ?array $runwireBinding, bool $forceWriter): PDOStatement
     {
+        if ($forceWriter) {
+            return $this->runWithRunwireBinding(
+                $runwireBinding,
+                fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, false, forceWriter: true),
+            );
+        }
         if ($runwireBinding === null) {
             return $this->execute($sql, $bindings);
         }
@@ -364,6 +423,7 @@ trait ConnectionStreaming
         int $fetchSize,
         ?array $runwireBinding,
         int $reuseGeneration,
+        bool $forceWriter,
     ): Generator {
         $cursor = $this->nextPostgresStreamCursor();
         $startedAt = microtime(true);
@@ -376,7 +436,7 @@ trait ConnectionStreaming
             $this->assertStreamGeneration($reuseGeneration);
             [$pdo, $ownsTransaction] = $this->runWithRunwireBinding(
                 $runwireBinding,
-                fn(): array => $this->declarePostgresStreamCursor($cursor, $sql, $bindings),
+                fn(): array => $this->declarePostgresStreamCursor($cursor, $sql, $bindings, $forceWriter),
             );
 
             if (!$pdo instanceof PDO) {
@@ -531,6 +591,7 @@ trait ConnectionStreaming
         ?int $fetchMode,
         ?array $runwireBinding,
         int $reuseGeneration,
+        bool $forceWriter = false,
     ): Generator {
         $startedAt = microtime(true);
         $statement = null;
@@ -539,7 +600,7 @@ trait ConnectionStreaming
 
         try {
             $this->assertStreamGeneration($reuseGeneration);
-            $statement = $this->openStreamStatement($sql, $bindings, $runwireBinding);
+            $statement = $this->openStreamStatement($sql, $bindings, $runwireBinding, $forceWriter);
             $statementId = spl_object_id($statement);
             $this->activeStatementCursors[$statementId] = $statement;
             $mode = $fetchMode ?? $this->fetchMode;
