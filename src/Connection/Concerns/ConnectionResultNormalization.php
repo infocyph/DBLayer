@@ -160,8 +160,7 @@ trait ConnectionResultNormalization
                 $bindings,
                 false,
                 function (PDO $pdo) use ($sql, $finalSql, $bindings, $scope): PDOStatement {
-                    $scope->assertCurrent($pdo, $this->managedTransactionToken());
-                    $scope->assertCurrent($this->pdo, $this->managedTransactionToken());
+                    $scope->assertSelected($pdo, $this->pdo, $this->managedTransactionToken());
 
                     try {
                         $statement = $this->runStatement($pdo, $finalSql, $bindings, true, $sql);

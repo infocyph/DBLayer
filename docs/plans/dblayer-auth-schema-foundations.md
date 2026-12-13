@@ -90,6 +90,10 @@ STRUCT-05/07/11, PERF/OBS: reuse the existing nonreplay native failure accountin
 
 STRUCT-02/04/05/08: SchemaWriterTransaction now owns the common guarded statement loop used by PostgreSQL, SQL Server and SQLite, including writer/frame checks before the proof and again after a proof that can execute SQL/observers. Non-target statements no longer perform identical back-to-back assertions. Native lock SQL, isolation rules, target-kind proof and rollback behavior remain backend-specific. Merge SQLite FK declaration parsing and its name-correlation algorithm into one internal owner; remove SQLiteForeignKeyNames. Preserve bidirectional ambiguity checks and native row ordering. Existing five-engine guard/catalog regressions remain unchanged; exact-head CI pending.
 
+### R15 audit A05 — mandatory complexity remediation
+
+A03 Security & Standards 49136992469: all three standard benchmarks and clean install passed, all three analysis jobs failed only PHPStan cognitive complexity for declarePostgresStreamCursor (14/12); Psalm passed. Native Transport 49136992075, Downstream Smoke 49136992051 and Documentation 49136992142 passed. Consolidate the exact same paired selected/current writer checks in the existing LockingReadScope, shared by materialized and PostgreSQL cursor reads. Nullsafe dispatch restores the original declaration control-flow shape, captures frame identity once, and preserves both ownership assertions. Explicit void preparation closures and conventional method ordering in A04 guard/declaration owners. No analyzer limits or tests changed. Exact-head verification pending.
+
 ### Final completion policy
 
 R10 requires hosted verification of the explicit structural proof path; operator attestation remains a separate compatibility contract. R15 must record actual BC findings and PHPForge audit disposition. R16 is closed only after exact-head hosted qualification; do not claim release ready based on the previous green implementation revision alone. No automatic merge, tagging or publication. Do not reopen closed items absent an actionable defect or explicit change to the supported contract.

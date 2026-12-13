@@ -18,22 +18,6 @@ use Infocyph\DBLayer\Exceptions\SchemaException;
 final class SQLiteForeignKeyDeclarations
 {
     /**
-     * @return list<Declaration>
-     * @throws SchemaException
-     */
-    public static function read(string $sql): array
-    {
-        $declarations = [];
-        foreach (SQLiteTableDefinitionScanner::entries($sql) as $entry) {
-            foreach (self::referencePositions($entry) as $position) {
-                $declarations[] = self::declaration($entry, $position);
-            }
-        }
-
-        return $declarations;
-    }
-
-    /**
      * @param list<ForeignMember> $members
      * @param list<Declaration> $declarations
      * @return list<ForeignMember>
@@ -64,6 +48,22 @@ final class SQLiteForeignKeyDeclarations
         unset($member);
 
         return $members;
+    }
+
+    /**
+     * @return list<Declaration>
+     * @throws SchemaException
+     */
+    public static function read(string $sql): array
+    {
+        $declarations = [];
+        foreach (SQLiteTableDefinitionScanner::entries($sql) as $entry) {
+            foreach (self::referencePositions($entry) as $position) {
+                $declarations[] = self::declaration($entry, $position);
+            }
+        }
+
+        return $declarations;
     }
 
     /**
@@ -132,6 +132,24 @@ final class SQLiteForeignKeyDeclarations
     }
 
     /**
+     * @param non-empty-list<ForeignMember> $group
+     * @param array{name:?string,columns:list<string>,referencedTable:string,referencedColumns:list<string>} $declaration
+     */
+    private static function matches(array $group, array $declaration): bool
+    {
+        if (strtolower($group[0]['referencedTable']) !== strtolower($declaration['referencedTable'])
+            || array_map(strtolower(...), array_column($group, 'column')) !== array_map(strtolower(...), $declaration['columns'])) {
+            return false;
+        }
+        if ($declaration['referencedColumns'] === []) {
+            return true;
+        }
+        $native = array_map(static fn(?string $name): ?string => $name === null ? null : strtolower($name), array_column($group, 'referencedColumn'));
+
+        return $native === array_map(strtolower(...), $declaration['referencedColumns']);
+    }
+
+    /**
      * @param list<string> $tokens
      * @return list<int>
      */
@@ -151,23 +169,5 @@ final class SQLiteForeignKeyDeclarations
         }
 
         return $positions;
-    }
-
-    /**
-     * @param non-empty-list<ForeignMember> $group
-     * @param array{name:?string,columns:list<string>,referencedTable:string,referencedColumns:list<string>} $declaration
-     */
-    private static function matches(array $group, array $declaration): bool
-    {
-        if (strtolower($group[0]['referencedTable']) !== strtolower($declaration['referencedTable'])
-            || array_map(strtolower(...), array_column($group, 'column')) !== array_map(strtolower(...), $declaration['columns'])) {
-            return false;
-        }
-        if ($declaration['referencedColumns'] === []) {
-            return true;
-        }
-        $native = array_map(static fn(?string $name): ?string => $name === null ? null : strtolower($name), array_column($group, 'referencedColumn'));
-
-        return $native === array_map(strtolower(...), $declaration['referencedColumns']);
     }
 }

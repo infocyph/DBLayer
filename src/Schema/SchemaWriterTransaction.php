@@ -14,14 +14,6 @@ use Throwable;
 /** @internal */
 final class SchemaWriterTransaction
 {
-    /** @throws Throwable */
-    private static function assertWriter(Connection $connection, PDO $writer, \stdClass $token): void
-    {
-        if (!$connection->isConnected() || $connection->getPdo() !== $writer || !$writer->inTransaction() || $connection->managedTransactionToken() !== $token) {
-            throw SchemaException::invalid('Guarded schema change lost its transaction writer.');
-        }
-    }
-
     /**
      * @param non-empty-list<string> $statements
      * @param array<int,array{type:string,name:string}> $targets
@@ -58,6 +50,14 @@ final class SchemaWriterTransaction
             }
 
             throw $primary;
+        }
+    }
+
+    /** @throws Throwable */
+    private static function assertWriter(Connection $connection, PDO $writer, \stdClass $token): void
+    {
+        if (!$connection->isConnected() || $connection->getPdo() !== $writer || !$writer->inTransaction() || $connection->managedTransactionToken() !== $token) {
+            throw SchemaException::invalid('Guarded schema change lost its transaction writer.');
         }
     }
 

@@ -25,7 +25,9 @@ final class SQLServerConstraintDrop
             $statements,
             $targets,
             static fn(PDO $writer, array $target): string => self::guardedStatement($connection, $writer, $table, $target),
-            static fn(PDO $writer) => self::assertIsolation($connection, $writer),
+            static function (PDO $writer) use ($connection): void {
+                self::assertIsolation($connection, $writer);
+            },
         );
     }
 

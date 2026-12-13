@@ -32,6 +32,13 @@ final class LockingReadScope
         }
     }
 
+    /** @throws ConnectionException */
+    public function assertSelected(PDO $selected, ?PDO $writer, ?stdClass $frame): void
+    {
+        $this->assertCurrent($selected, $frame);
+        $this->assertCurrent($writer, $frame);
+    }
+
     public function closeRetainedStatement(): void
     {
         try {

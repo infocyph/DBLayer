@@ -208,11 +208,7 @@ trait ConnectionStreaming
             $bindings,
             false,
             function (PDO $pdo) use ($declareSql, $bindings, $scope, $state): void {
-                if ($scope !== null) {
-                    $frame = $this->managedTransactionToken();
-                    $scope->assertCurrent($pdo, $frame);
-                    $scope->assertCurrent($this->pdo, $frame);
-                }
+                $scope?->assertSelected($pdo, $this->pdo, $this->managedTransactionToken());
                 $ownsTransaction = !$pdo->inTransaction();
 
                 try {
