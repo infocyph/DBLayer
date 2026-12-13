@@ -6,6 +6,7 @@ namespace Infocyph\DBLayer\Tests\Unit;
 
 use Infocyph\DBLayer\Exceptions\SchemaException;
 use Infocyph\DBLayer\Schema\SQLiteForeignKeyDeclarations;
+use Infocyph\DBLayer\Schema\SQLiteNamedConstraints;
 use Infocyph\DBLayer\Schema\SQLiteTableDefinitionScanner;
 
 it('extracts explicit SQLite CHECK names and complete nested expressions in declaration order', function (): void {
@@ -108,4 +109,26 @@ it('retains original SQLite entry byte offsets across comments and quoted text',
             expect(substr($sql, $token['offset'], strlen($token['token'])))->toBe($token['token']);
         }
     }
+});
+
+it('inventories all explicit SQLite constraint names and distinguishes their kinds', function (): void {
+    $sql = <<<'SQL'
+        CREATE TABLE t (
+            id INTEGER CONSTRAINT named_pk PRIMARY KEY,
+            value TEXT CONSTRAINT same NOT NULL CONSTRAINT named_unique UNIQUE,
+            parent_id INTEGER CONSTRAINT "fk name" REFERENCES parent(id),
+            description TEXT DEFAULT 'CONSTRAINT fake CHECK',
+            CONSTRAINT Same CHECK (length(description) > 0),
+            CONSTRAINT [other fk] FOREIGN KEY (parent_id) REFERENCES other(id)
+        )
+        SQL;
+
+    expect(SQLiteNamedConstraints::read($sql))->toBe([
+        ['name' => 'named_pk', 'kind' => 'PRIMARY'],
+        ['name' => 'same', 'kind' => 'NOT'],
+        ['name' => 'named_unique', 'kind' => 'UNIQUE'],
+        ['name' => 'fk name', 'kind' => 'REFERENCES'],
+        ['name' => 'Same', 'kind' => 'CHECK'],
+        ['name' => 'other fk', 'kind' => 'FOREIGN'],
+    ]);
 });

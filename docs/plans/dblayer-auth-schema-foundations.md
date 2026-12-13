@@ -50,8 +50,8 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 committed) |
-| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a committed) |
+| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
@@ -615,6 +615,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/TYPE/DATA/COMPAT: add nullable sqliteAutoincrement descriptor and comparison attribute, separate from nativeIdentity. SQLite 3.55 [native grammar](https://github.com/sqlite/sqlite/blob/version-3.55.0/src/parse.y) uses the reserved AUTOINCR token for inline and table-level primary keys and does not include it in identifier fallback. Detect the exact unquoted lexical keyword in stored table entries; publish true only for a native rowid-alias identity column. Other SQLite columns false, other engines null. No sequence-state or gapless-ID claim.
 - Extend native identity fixture with table-level AUTOINCREMENT and quoted identifier/default false positives; verify drift mismatch versus ordinary identity. Update descriptor documentation. This is an additive public metadata field, not a DDL or query-path behavior change. EXEC-03: committed; hosted verification pending.
+
+## AS-07u3a — SQLite explicit constraint-kind inventory
+
+- Incoming head `8433600ded0e3e81cdb63ccb1bfb59f12ef7599f`: [Security & Standards 49103603871](https://github.com/infocyph/DBLayer/actions/runs/49103603871) and [Documentation 49103603673](https://github.com/infocyph/DBLayer/actions/runs/49103603673) passed; six QA, three analysis, three benchmarks, preparation and clean install succeeded. Existing conditional release and security report skipped. AS-07s/t and AS-08h/i implemented revisions qualified.
+- CORE/DATA/STRUCT: inventory all explicit top-level CONSTRAINT declarations and kind tokens, preserving duplicates and unknown kinds. Quoted names decoded, expressions/default literals ignored. Native SQLite [alter.c](https://github.com/sqlite/sqlite/blob/version-3.55.0/src/alter.c) uses generic DROP CONSTRAINT by name; typed destructive guard must not rely solely on the requested kind catalog.
+- Unit regression covers inline and table constraints, other kinds, duplicate case-folded names and literal false positives. No destructive execution behavior changed in this prerequisite. EXEC-03: exact-head verification pending.
 
 ## Completion gate
 
