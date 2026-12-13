@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Infocyph\DBLayer\Schema;
+
+use Generator;
+use Infocyph\DBLayer\Exceptions\SchemaException;
+
+/**
+ * Extract explicitly declared CHECKs from native SQLite CREATE TABLE text.
+ * Does not interpret or execute expressions.
+ *
+ * @internal
+ * @phpstan-type TokenStream Generator<int,array{token:string,offset:int},void,void>
+ * @psalm-type TokenStream = Generator<int,array{token:string,offset:int},void,void>
+ */
+final class SQLiteTableDefinitionScanner
+{
+    /**
+     * @return list<array{name:?string,expression:string}>
+     * @throws SchemaException
+     */
+    public static function checks(string $sql): array
+    {
+        $tokens = SQLiteDdlLexer::tokens($sql);
+        self::expectToken($tokens, 'CREATE');
+        self::expectToken($tokens, 'TABLE');
+        self::readName($tokens);
+        self::expectToken($tokens, '(');
+        $checks = self::readBody($tokens, $sql);
+        self::validateTail($tokens);
+
+        return $checks;
+    }
+
+    /**
+     * @param TokenStream $tokens
+     * @throws SchemaException
+     */
+    private static function expectToken(Generator $tokens, string $expected): void
+    {
+        if (!$tokens->valid() || strtoupper($tokens->current()['token']) !== $expected) {
+            throw SchemaException::invalid('Unexpected SQLite table definition; expected ' . $expected);
+        }
+        $tokens->next();
+    }
+
+    /**
+     * @param TokenStream $tokens
+     * @return list<array{name:?string,expression:string}>
+     * @throws SchemaException
+     */
+    private static function readBody(Generator $tokens, string $sql): array
+    {
+        $checks = [];
+        $name = null;
+        while ($tokens->valid()) {
+            $token = strtoupper($tokens->current()['token']);
+            if ($token === ')') {
+                $tokens->next();
+
+                return $checks;
+            }
+            if ($token === 'CONSTRAINT') {
+                $tokens->next();
+                $name = self::readName($tokens);
+
+                continue;
+            }
+            if ($token === 'CHECK') {
+                $tokens->next();
+                $checks[] = ['name' => $name, 'expression' => self::readGroup($tokens, $sql)];
+            } elseif ($token === '(') {
+                self::readGroup($tokens, $sql);
+            } else {
+                $tokens->next();
+            }
+            $name = null;
+        }
+
+        throw SchemaException::invalid('Unclosed SQLite table definition.');
+    }
+
+    /**
+     * @param TokenStream $tokens
+     * @throws SchemaException
+     */
+    private static function readGroup(Generator $tokens, string $sql): string
+    {
+        if (!$tokens->valid() || $tokens->current()['token'] !== '(') {
+            throw SchemaException::invalid('Expected SQLite parenthesized expression.');
+        }
+        $start = $tokens->current()['offset'] + 1;
+        $depth = 1;
+        $tokens->next();
+        while ($tokens->valid()) {
+            $entry = $tokens->current();
+            $tokens->next();
+            if ($entry['token'] === '(') {
+                $depth++;
+            } elseif ($entry['token'] === ')' && --$depth === 0) {
+                return trim(substr($sql, $start, $entry['offset'] - $start));
+            }
+        }
+
+        throw SchemaException::invalid('Unclosed SQLite parenthesized expression.');
+    }
+
+    /**
+     * @param TokenStream $tokens
+     * @throws SchemaException
+     */
+    private static function readName(Generator $tokens): string
+    {
+        if (!$tokens->valid()) {
+            throw SchemaException::invalid('Missing SQLite identifier.');
+        }
+        $name = $tokens->current()['token'];
+        $tokens->next();
+        $quote = $name[0];
+        if ($quote === '[') {
+            return substr($name, 1, -1);
+        }
+        if (in_array($quote, ["'", '"', '`'], true)) {
+            return str_replace($quote . $quote, $quote, substr($name, 1, -1));
+        }
+        if (preg_match('/^[A-Za-z_\x80-\xff][A-Za-z0-9_$\x80-\xff]*$/D', $name) !== 1) {
+            throw SchemaException::invalid('Invalid SQLite identifier in stored definition.');
+        }
+
+        return $name;
+    }
+
+    /**
+     * @param TokenStream $tokens
+     * @throws SchemaException
+     */
+    private static function validateTail(Generator $tokens): void
+    {
+        $tail = [];
+        while ($tokens->valid()) {
+            $tail[] = strtoupper($tokens->current()['token']);
+            $tokens->next();
+        }
+        if (end($tail) === ';') {
+            array_pop($tail);
+        }
+        if (!in_array($tail, [[], ['STRICT'], ['WITHOUT', 'ROWID'],
+            ['STRICT', ',', 'WITHOUT', 'ROWID'], ['WITHOUT', 'ROWID', ',', 'STRICT']], true)) {
+            throw SchemaException::invalid('Unsupported SQLite table definition suffix.');
+        }
+    }
+}

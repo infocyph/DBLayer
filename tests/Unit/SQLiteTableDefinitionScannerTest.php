@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Infocyph\DBLayer\Tests\Unit;
+
+use Infocyph\DBLayer\Exceptions\SchemaException;
+use Infocyph\DBLayer\Schema\SQLiteTableDefinitionScanner;
+
+it('extracts explicit SQLite CHECK names and complete nested expressions in declaration order', function (): void {
+    $sql = <<<'SQL'
+        CREATE TABLE "a(b)" (
+            id INTEGER PRIMARY KEY,
+            quantity INTEGER CHECK (quantity >= 0) CHECK (quantity < 100),
+            description TEXT DEFAULT 'CHECK (ignored)',
+            "CHECK" TEXT,
+            computed INTEGER GENERATED ALWAYS AS (length(description)) VIRTUAL,
+            CONSTRAINT "price""valid" CHECK (round(coalesce(quantity, 0), 2) >= 0),
+            CONSTRAINT [status valid] CHECK (description IN ('active)', 'it''s ok')),
+            CONSTRAINT 'check name' CHECK (CASE WHEN quantity > 0 THEN 1 ELSE 0 END),
+            CONSTRAINT `other``name` CHECK (quantity /* ) CHECK ( */ >= 0)
+        ) STRICT
+        SQL;
+
+    expect(SQLiteTableDefinitionScanner::checks($sql))->toBe([
+        ['name' => null, 'expression' => 'quantity >= 0'],
+        ['name' => null, 'expression' => 'quantity < 100'],
+        ['name' => 'price"valid', 'expression' => 'round(coalesce(quantity, 0), 2) >= 0'],
+        ['name' => 'status valid', 'expression' => "description IN ('active)', 'it''s ok')"],
+        ['name' => 'check name', 'expression' => 'CASE WHEN quantity > 0 THEN 1 ELSE 0 END'],
+        ['name' => 'other`name', 'expression' => 'quantity /* ) CHECK ( */ >= 0'],
+    ]);
+});
+
+it('preserves duplicate explicit CHECK names and does not invent names for unnamed checks', function (): void {
+    expect(SQLiteTableDefinitionScanner::checks('CREATE TABLE t (id INT CONSTRAINT n CHECK (id > 0) CHECK (id < 5), CONSTRAINT n CHECK (id <> 3))'))
+        ->toBe([
+            ['name' => 'n', 'expression' => 'id > 0'],
+            ['name' => null, 'expression' => 'id < 5'],
+            ['name' => 'n', 'expression' => 'id <> 3'],
+        ])
+        ->and(SQLiteTableDefinitionScanner::checks("CREATE TABLE t (id INTEGER PRIMARY KEY, txt TEXT DEFAULT 'CHECK') WITHOUT ROWID"))->toBe([]);
+});
+
+it('rejects unrecognized or unbalanced SQLite table definition boundaries', function (string $sql): void {
+    expect(fn(): array => SQLiteTableDefinitionScanner::checks($sql))->toThrow(SchemaException::class);
+})->with([
+    'CREATE VIEW t AS SELECT 1',
+    'CREATE VIRTUAL TABLE t USING fts5(a)',
+    'CREATE TABLE t (id INT CHECK (id > 0)',
+    'CREATE TABLE t (id INT CHECK id)',
+    'CREATE TABLE t (id INT) unsupported',
+]);

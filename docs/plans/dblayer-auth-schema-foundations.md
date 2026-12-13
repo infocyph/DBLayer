@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–p committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–q committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–f committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -517,6 +517,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Maintainer approved SQLite-specific lexical scanner, no general SQL parser/dependency/FFI. Consulted upstream SQLite 3.55 parse.y and build.c: CHECK is not a fallback identifier keyword; column/table CHECK grammar uses parenthesized expressions; quoted names and comments must be respected. Native constraint-name parser state can persist within a column; distinguish explicit syntactic declaration from native diagnostic name, do not use this extractor for destructive name targeting without separate qualification.
 - CORE/TYPE/STRUCT/PERF: streaming anchored token recognition, byte offsets, doubled quote handling, bracket/backtick identifiers, SQLite line/block comments, non-ASCII bare identifiers, fail closed for incomplete quotes/comments/NUL. No global SQL inspector reuse (different dialect semantics), no DML overhead. Unit fixtures cover lexical offsets and adversarial invalid input.
 - AS-07q extraction, AS-07r writer integration, AS-07s named FK/constraint metadata, AS-07t collation/generated/identity, AS-07u lifecycle/adversarial qualification remain tracked. EXEC-03: committed, hosted verification pending.
+
+## AS-07q — Explicit SQLite CHECK extraction
+
+- CORE/TYPE/STRUCT/PERF: consume lexer stream at table-body depth only; balanced groups skip default/generated/type expressions and preserve exact inner CHECK text. Decode explicit quoted constraint names; unnamed names remain null and duplicates preserved. Recognize native ordinary CREATE TABLE header and STRICT/WITHOUT ROWID suffixes; malformed or unsupported boundaries throw. Do not parse expression semantics or infer native diagnostic names.
+- Tests cover nested expressions, CASE, quotes/comments, false positives in default/identifier/generated clauses, duplicate and unnamed constraints, and unsupported/truncated definitions. No query path changes or new dependencies. Integration and live ALTER lifecycle remain AS-07r/u. EXEC-03: hosted verification pending.
 
 ## Completion gate
 
