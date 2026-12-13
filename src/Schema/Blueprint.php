@@ -76,9 +76,13 @@ final class Blueprint
     }
 
     /** @throws SchemaException */
-    public function binary(string $name): ColumnDefinition
+    public function binary(string $name, ?int $length = null): ColumnDefinition
     {
-        return $this->addColumn('binary', $name);
+        if ($length !== null && ($length < 1 || $length > 8000)) {
+            throw SchemaException::invalid('Bounded binary length must be between 1 and 8000 bytes.');
+        }
+
+        return $this->addColumn('binary', $name, $length);
     }
 
     /** @throws SchemaException */

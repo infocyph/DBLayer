@@ -17,6 +17,9 @@ trait CompilesColumnDefinitions
         $this->validateAutoIncrement($column);
         $this->validateTemporalModifiers($column);
         $collation = $this->collation($column);
+        if ($column->type === 'binary' && $column->length !== null && $column->generatedExpression !== null) {
+            throw SchemaException::unsupported($this->dialect->name(), 'bounded generated binary column');
+        }
         if ($this->isSqliteAutoIncrement($column)) {
             return $this->wrap($column->name) . ' INTEGER PRIMARY KEY AUTOINCREMENT';
         }
@@ -28,7 +31,7 @@ trait CompilesColumnDefinitions
             return $this->wrap($column->name) . $this->generated($column);
         }
         $sql = $this->wrap($column->name) . ' ' . $this->compileType($column) . $this->unsigned($column) . $collation
-            . ($column->autoIncrement && $this->dialect->isSqlServer() ? ' IDENTITY(1,1)' : '') . $this->choiceConstraint($column);
+            . ($column->autoIncrement && $this->dialect->isSqlServer() ? ' IDENTITY(1,1)' : '') . $this->choiceConstraint($column) . $this->binaryConstraint($column);
         if ($column->generatedExpression !== null) {
             return $sql . $this->generated($column);
         }
@@ -65,6 +68,10 @@ trait CompilesColumnDefinitions
         }
         if ($column->autoIncrement || $column->generatedExpression !== null) {
             throw SchemaException::unsupported($this->dialect->name(), 'change auto-increment or generated column');
+        }
+
+        if ($column->type === 'binary' && $column->length !== null) {
+            throw SchemaException::unsupported($this->dialect->name(), 'change bounded binary column without explicit CHECK lifecycle');
         }
 
         $wrappedColumn = $this->wrap($column->name);

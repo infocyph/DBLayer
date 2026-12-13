@@ -389,6 +389,26 @@ a portable guarantee of byte-exact equality, especially for trailing spaces.
 Use the appropriate native type and comparison semantics. SQLite cannot
 change an existing column's collation through a general column alteration.
 
+Bounded Binary Storage
+----------------------
+
+``binary(name)`` retains its existing unbounded mapping. Specify a length
+from 1 to 8000 bytes with ``binary(name, length)`` for bounded storage.
+MySQL, MariaDB and SQL Server use VARBINARY; PostgreSQL uses BYTEA with an
+octet-length check; SQLite uses BLOB with a storage-class and length check.
+
+.. code-block:: php
+
+   $table->binary('key_bytes', 32);
+
+The length is a storage bound, not a guarantee of indexability at that
+size, strict write rejection under every session setting, or portable
+byte-exact comparison. Bind actual binary values rather than relying on
+implicit text conversions. Binary binding, native enforcement and exact
+equality are qualified separately. PostgreSQL and SQLite bounded-column
+changes require explicit constraint migration; no implicit rebuild or
+constraint replacement is performed.
+
 DDL Support Matrix
 ------------------
 

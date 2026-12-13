@@ -49,7 +49,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–g committed) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a committed) |
-| AS-06 | Bounded binary keys and binding | Pending |
+| AS-06 | Bounded binary keys and binding | In progress (AS-06a committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | Pending |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
@@ -244,6 +244,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Add ColumnDefinition::collation(name) and shared CREATE/full ALTER character-column compilation, preserving default behavior. PostgreSQL supports qualified collation identifiers, other engines use validated unqualified names. Native server validates existence/encoding; computed SQL Server columns and noncharacter types reject explicit modifiers.
 - Five-dialect CREATE and four-dialect ALTER compiler tests; invalid types, unsafe names, and namespace rejection coverage. No byte-exact promise from collation naming; runtime equality, index behavior, and exact binary contract remain pending. SQLite general change() remains unsupported.
 - TYPE/SEC/DATA/COMPAT/EXEC-03: source/tests/docs committed, hosted proof pending.
+
+## AS-06a — Bounded native binary column definitions
+
+- Optional binary length (1–8000 bytes), preserve unbounded default. MySQL/MariaDB/SQL Server VARBINARY(n), PostgreSQL BYTEA with octet_length CHECK, SQLite BLOB with typeof and byte length CHECK (NULL allowed according to column nullability).
+- Compiler tests for all five dialects, invalid limits and unsupported PG/SQLite bounded changes; reject bounded generated columns rather than discard enforcement. No claim of portable byte-exact equality, indexability across all sizes, strict truncation behavior, or correct binary binding yet. Native binding, strict session policy, FK/index equality and actual rejected writes remain pending.
+- CORE/TYPE/COMPAT/DATA/EXEC-03: initial DDL implementation committed; hosted verification pending.
 
 ## Completion gate
 

@@ -358,6 +358,29 @@ it('retains native collation in supported full column changes', function (string
     ['mssql', 'Latin1_General_100_BIN2', 'COLLATE Latin1_General_100_BIN2'],
 ]);
 
+it('compiles bounded binary storage without changing unbounded binary', function (string $driver, string $bounded, string $unbounded): void {
+    $table = new Blueprint('items', true);
+    $table->binary('key_bytes', 32)->nullable();
+    $table->binary('payload');
+    $sql = (new SchemaGrammar($driver))->compile($table)[0];
+    expect($sql)->toContain($bounded)->toContain($unbounded);
+})->with([
+    ['mysql', '`key_bytes` VARBINARY(32)', '`payload` BLOB'],
+    ['mariadb', '`key_bytes` VARBINARY(32)', '`payload` BLOB'],
+    ['pgsql', '"key_bytes" BYTEA CHECK (octet_length("key_bytes") <= 32)', '"payload" BYTEA'],
+    ['sqlite', '"key_bytes" BLOB CHECK ("key_bytes" IS NULL OR (typeof("key_bytes") = \'blob\' AND length("key_bytes") <= 32))', '"payload" BLOB'],
+    ['mssql', '[key_bytes] VARBINARY(32)', '[payload] VARBINARY(MAX)'],
+]);
+
+it('rejects invalid binary lengths and unsupported bounded binary changes', function (): void {
+    expect(fn() => (new Blueprint('items'))->binary('key_bytes', 0))->toThrow(SchemaException::class)
+        ->and(fn() => (new Blueprint('items'))->binary('key_bytes', 8001))->toThrow(SchemaException::class);
+    $alter = new Blueprint('items');
+    $alter->binary('key_bytes', 32)->change();
+    expect(fn(): array => (new SchemaGrammar('pgsql'))->compile($alter))->toThrow(SchemaException::class)
+        ->and(fn(): array => (new SchemaGrammar('sqlite'))->compile($alter))->toThrow(SchemaException::class);
+});
+
 it('reports transactional ddl support explicitly', function (): void {
     expect((new SchemaGrammar('mysql'))->supportsTransactionalDdl())->toBeFalse()
         ->and((new SchemaGrammar('pgsql'))->supportsTransactionalDdl())->toBeTrue()
