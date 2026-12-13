@@ -132,19 +132,9 @@ final class SchemaCheckCatalog
      */
     private static function readSqlite(Connection $connection, string $namespace, string $table): array
     {
-        $catalog = SchemaDialectRegistry::resolve('sqlite')->wrap($namespace . '.sqlite_schema');
-        $rows = $connection->selectSchemaRows(
-            'SELECT sql AS definition FROM ' . $catalog . " WHERE type = 'table' AND name = ? COLLATE NOCASE",
-            [$table],
-        );
-        $definition = $rows[0]['definition'] ?? null;
-        if (count($rows) !== 1 || !is_string($definition) || $definition === '') {
-            throw SchemaException::invalid('SQLite ordinary table definition is absent or unreadable.');
-        }
-
         return array_map(
             static fn(array $check): array => $check + ['enabled' => null, 'validated' => null],
-            SQLiteTableDefinitionScanner::checks($definition),
+            SQLiteTableDefinitionScanner::checks(SQLiteStoredTable::definition($connection, $namespace, $table)),
         );
     }
 }
