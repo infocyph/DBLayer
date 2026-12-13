@@ -39,26 +39,70 @@ Historical finding IDs below are preserved for traceability; the prefix AUTH doe
 
 Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f7736cbaf991979733c426f9f567867ad6878c/src/Schema/SchemaGrammar.php), [SchemaManager](https://github.com/infocyph/DBLayer/blob/a5f7736cbaf991979733c426f9f567867ad6878c/src/Schema/SchemaManager.php), [SchemaDialect](https://github.com/infocyph/DBLayer/blob/a5f7736cbaf991979733c426f9f567867ad6878c/src/Schema/Dialect/SchemaDialect.php), [Column compiler](https://github.com/infocyph/DBLayer/blob/a5f7736cbaf991979733c426f9f567867ad6878c/src/Schema/SchemaColumnCompiler.php), [DriverProfile](https://github.com/infocyph/DBLayer/blob/a5f7736cbaf991979733c426f9f567867ad6878c/src/Driver/Support/DriverProfile.php), [MigrationRunner](https://github.com/infocyph/DBLayer/blob/a5f7736cbaf991979733c426f9f567867ad6878c/src/Migration/MigrationRunner.php), [migration failure test](https://github.com/infocyph/DBLayer/blob/a5f7736cbaf991979733c426f9f567867ad6878c/tests/Integration/MigrationEdgeCasesIntegrationTest.php#L286), [SQLite compiler](https://github.com/infocyph/DBLayer/blob/a5f7736cbaf991979733c426f9f567867ad6878c/src/Driver/SQLite/SQLiteCompiler.php#L30).
 
-## Execution queue
+## Live acceptance tracker (authoritative)
 
-| Batch | Scope | Status |
+Reconciled at `2534b028226a18f837c2544cacc759d966d7a050`. The old AS-00–15 workstreams and historical sub-batch entries are evidence references, not a pending-task count. This replaces the stale execution queue without removing original acceptance requirements. Counts refer to the stable acceptance IDs below, not commits or broad workstreams.
+
+- Verified implementation milestones: **13** (covered by the latest fully green ancestor; not a certificate of untested residual scope).
+- Implemented, awaiting full hosted verification: **4** (do not reimplement unless CI fails).
+- Remaining actionable acceptance items: **16** (includes final audit and release gates).
+- Superseded implementation attempt: AS-12d2 is replaced by AS-12d2r1; count Q02 once.
+- Open PR review threads: **0** at inspection. Latest fully green ancestor `9aef5f5658552119c64017e38576a496df1808e1`: [Security & Standards 49131830877](https://github.com/infocyph/DBLayer/actions/runs/49131830877), [Documentation 49131830269](https://github.com/infocyph/DBLayer/actions/runs/49131830269). All six QA, three analysis, three benchmarks, preparation, clean install and documentation succeeded. Current implementation head `2534b028226a18f837c2544cacc759d966d7a050`: [Security & Standards 49134731904](https://github.com/infocyph/DBLayer/actions/runs/49134731904) has three QA still running and no observed failures; [Documentation 49134731674](https://github.com/infocyph/DBLayer/actions/runs/49134731674) passed. No final exact-head claim.
+
+### Verified implementation milestones
+
+| ID | Workstream | Completed acceptance subset | Evidence |
+| --- | --- | --- | --- |
+| V01 | AS-00 | Baseline repository/PR, dependency range resolution and required CI matrix established | AS-00; PR 43; six QA, three analysis, clean install and docs |
+| V02 | AS-01/02 | Standard identifier bounds and position validation; prefix-aware generated names, blueprint collision rejection, CREATE key arity/order/SET NULL validation | AS-01a–j; AS-02a–f |
+| V03 | AS-03 | Structured CHECK construction: scalar/column, null, membership and boolean composition; compiler validation | AS-03a–d; native semantic gaps tracked R03 |
+| V04 | AS-04/07 | Native CHECK lifecycle and guarded typed constraint drop; current SQLite native ALTER and lexer/catalog support | AS-04a–j; AS-07u3–u5; residual metadata semantics R06–R07 |
+| V05 | AS-05 | Explicit native character collation and case-sensitive indexed lookup qualification | AS-05a–b |
+| V06 | AS-06 | Bounded binary definitions, native binding, length-discriminated uniqueness, exact stored octets and composite FK equality | AS-06a–f; residual truncation/return boundary R05 |
+| V07 | AS-07 | Writer-authoritative associative catalog reads and native column, index, PK, FK, CHECK inspection including SQLite extraction | AS-07a–u5; residual completeness R06 |
+| V08 | AS-08 | Typed subset comparisons and invalid expectation rejection, including named FK disambiguation | AS-08a–i3 |
+| V09 | AS-09 | Native enforcement initialization/restoration, observable pool baselines, backend identity and persistence rejection | AS-09a–h6; residual isolation R08–R09 |
+| V10 | AS-10 | Authorized bulk reset, prefix rejection, scoped inventory, visible FK preflight, pinned execution, enforcement restoration and partial-DDL invalidation | AS-10a–f/p1–p3 |
+| V11 | AS-11 | Durable apply/rollback markers, explicit operator recovery, writer/frame/namespace fencing and batch overflow rejection | AS-11a–i12; residual proof R10 |
+| V12 | AS-12 | SQLite transaction modes, writer-routed structured locking, cache bypass and deferred stream/frame protection | AS-12a1–b3f |
+| V13 | AS-12 | SQL Server trusted and PostgreSQL validated claim constraints, pre-execution claim writer/frame fence | AS-12c1–d1r1 |
+
+### Awaiting verification (Q)
+
+| ID | Batch | Acceptance |
 | --- | --- | --- |
-| AS-00 | Baseline audit, dependencies, PR and hosted checks | In progress |
-| AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c verified; AS-01d–h committed) |
-| AS-02 | Composite FK and index validation | In progress (AS-02a–c verified; AS-02d committed) |
-| AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
-| AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
-| AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
-| AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3, AS-07u5e1–e2, AS-07u5g1–g2, AS-07u5f1, AS-07u4g committed) |
-| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600; AS-08i3 committed) |
-| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; AS-09h1–h3 verified at 73ad0ae; AS-09h4–h6 committed; remaining network session policy open) |
-| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h24, AS-11i1–i12 and remediations committed) |
-| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1–a6, AS-12b1–b3f and remediations, AS-12c1–c2, AS-12d1–d3 and AS-12e1 committed; further recursive and concurrency qualification open) |
-| AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
-| AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
-| AS-15 | Exact-head release qualification and compatibility/version decision | Pending |
+| Q01 | AS-07u5f10 | MariaDB PDO option normalization; verify no remaining diagnostic |
+| Q02 | AS-12d2/d2r1 | Executed listener diagnostic isolation, known result and cache visibility |
+| Q03 | AS-12d3 | Independent-writer claim contention, no retry and explicit recovery |
+| Q04 | AS-12e1 | Five-engine bounded recursive self-loop/cycle, prefix and tenant isolation |
+
+### Remaining acceptance queue (R)
+
+| ID | Original scope | Exit condition |
+| --- | --- | --- |
+| R01 | AS-01 / DBL-AUTH-04a,b,g; 12,13 | Resolve residual identifier/catalog ownership and logical/physical prefix ambiguity; test same-name objects and case-folded collisions; document explicit-name compatibility and custom PostgreSQL identifier limits. |
+| R02 | AS-02 / DBL-AUTH-04c | Finish native composite SET NULL/primary membership and ALTER existing-column enforcement qualification, or record explicit engine rejection. |
+| R03 | AS-04 / DBL-AUTH-01 | Complete remaining native CHECK acceptance: UNKNOWN/NULL, default and enum interaction, disabled/untrusted enforcement, native version capability and rollback; reuse existing tests where sufficient. |
+| R04 | AS-05 / DBL-AUTH-02 | Qualify native padding, Unicode and NUL comparison, index/join/FK and ALTER behavior; define explicit unsupported exact-character equality cases. |
+| R05 | AS-06 / DBL-AUTH-06 | Qualify bare bounded-binary overflow/truncation under native modes, PDO return normalization and supported indexed byte limits; document unsupported cases. |
+| R06 | AS-07 / DBL-AUTH-03,07,08,14 | Close catalog completeness/visibility, base table/view and identity consistency; verify multi-read writer/namespace changes fail closed, including absent/unreadable distinctions. |
+| R07 | AS-08 / DBL-AUTH-03,11 | Finish semantic comparison contract: CHECK normalization or explicit exact-text boundary; index direction/collation/expression/null and FK deferrability/MATCH expectations as supported; reject unknown requested attributes, avoid claim catalog regressions. |
+| R08 | AS-09 / DBL-AUTH-04d | MySQL/MariaDB temporary/advisory-lock residue policy; qualify reliable detection/reset/discard or explicitly constrain supported pool usage. |
+| R09 | AS-09 / DBL-AUTH-04d | SQL Server temporary/application-lock and reader topology isolation; document externally pooled/proxy and raw native state boundaries, qualify fail-closed behavior. |
+| R10 | AS-11 / DBL-AUTH-04e | Require explicit structural recovery proof for verified adoption; qualify interruption/lease/log/down failures and native ledger identity limits. Preserve explicit operator-attestation distinction. |
+| R11 | AS-10 / DBL-AUTH-04f,10,16 | Finish scoped reset authorization and external dependency/case/visibility boundaries; verify partial failures, restoration or discard, and transaction-aware cache handling. |
+| R12 | AS-12 / DBL-AUTH-05,15 | Finish claim eligibility matrix and native uncertainty/transaction retry qualification; preserve known outcome, no unsafe replay and specialized performance. |
+| R13 | AS-12 / DBL-AUTH-05,09 | Qualify concurrent graph mutation and transaction serialization; document native recursion and branching resource bounds. No generic graph subsystem. |
+| R14 | AS-13 | Integrated native five-engine generic DDL/DML and schema drift qualification; acceptance cross-check for R01–R13. |
+| R15 | AS-00/14 | Complete remaining whole-codebase review, PHPForge evidence/dispositions, dependency compatibility and public BC/documentation audit; zero actionable analyzer/review findings. |
+| R16 | AS-15 | Restore deferred workflow triggers; exact-head mandatory and optional qualification, performance and compatibility/version decision; no automatic merge or release. |
+
+### Execution and closure policy
+
+- Start with Q01–Q04 CI reconciliation; record exact tested revision, workflow and outcome. Then prioritize R12/R13, R08/R09, R10/R11, R01–R07, R14–R16. Do not keep opening exploratory sub-batches when a bounded acceptance item can be closed.
+- Every logical implementation commit references at least one live acceptance ID and updates its disposition. Move an R item to Q only when its exit condition is implemented; move Q to V only with sufficient hosted evidence. If evidence from an existing test already meets an exit condition, cite it and close the item without code churn. If an item is genuinely unsupported, record the precise compatibility/safety boundary and explicit disposition; do not silently delete scope.
+- Report opening and closing R/Q/V counts, IDs moved, failures, and newly discovered items with rationale. A remediation or superseded commit is not an additional completion. Preserve stable IDs; never renumber the queue. Keep historical AS entries below as evidence only; their old pending text reflects the date of that entry, not current status.
+- This is a reconciled baseline, not directly comparable to the prior informal ten-workstream list. The next change must show actual ID movement, or explicitly say no acceptance item closed.
 
 ## AS-00 evidence and review backlog
 
