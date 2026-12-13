@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; remaining catalog limitations open) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–f committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -505,6 +505,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/TYPE/DATA: compare named native CHECK expression text and optional enabled/validated flags. Missing/unknown state is a difference; ambiguous names and empty expression reject. Never execute expectation text or claim semantic equivalence. SQLite catalog remains explicitly unsupported in this batch. No DML overhead.
 - Extend native CHECK fixture to compare exact expression, changed expression, absent name and unavailable enabled state. Existing invalid-write assertions retained. Semantic expression normalization and SQLite extraction remain open; hosted evidence pending (EXEC-03).
+
+## AS-07o — SQLite implicit FK target resolution
+
+- CORE/TYPE/DATA: resolve implicit referenced columns against the native target primary key in the same SQLite namespace, requiring matching key arity and native ordinal. Missing targets or incompatible key counts preserve null; explicitly referenced column names are unaffected. Do not infer names or enforcement from this resolution.
+- Native fixture covers implicit composite target, mismatched arity, missing target and structural comparison. No ordinary DML overhead. SQLite CHECK-definition extraction and named FK metadata remain open. Hosted evidence pending (EXEC-03).
 
 ## Completion gate
 

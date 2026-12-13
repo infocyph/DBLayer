@@ -506,8 +506,9 @@ Native Foreign Key Inspection
 ``SchemaManager::inspectForeignKeyColumns(table)`` returns ordered foreign
 key members with a catalog grouping ID, name where available, referenced
 namespace/table/column, referential actions, and observable enabled and
-validated state. SQLite's pragma does not expose constraint names or
-implicitly referenced primary-key column names; those fields are null.
+validated state. SQLite's pragma does not expose constraint names. Implicit
+primary-key target columns are resolved in the same namespace when the
+native primary key has matching arity; unresolved targets remain null.
 PostgreSQL validation and SQL Server enabled/trusted metadata do not
 establish effective session enforcement. Unknown state remains null.
 Do not use a catalog grouping ID as a stable cross-migration identifier.

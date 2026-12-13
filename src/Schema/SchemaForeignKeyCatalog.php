@@ -155,15 +155,20 @@ final class SchemaForeignKeyCatalog
             ],
             'sqlite' => [
                 <<<'SQL'
-                SELECT CAST(id AS TEXT) AS constraint_id, NULL AS constraint_name,
-                       seq + 1 AS member_ordinal, "from" AS column_name,
-                       ? AS referenced_namespace, "table" AS referenced_table, "to" AS referenced_column,
-                       on_update AS update_action, on_delete AS delete_action,
+                SELECT CAST(f.id AS TEXT) AS constraint_id, NULL AS constraint_name,
+                       f.seq + 1 AS member_ordinal, f."from" AS column_name,
+                       ? AS referenced_namespace, f."table" AS referenced_table,
+                       COALESCE(f."to", p.name) AS referenced_column,
+                       f.on_update AS update_action, f.on_delete AS delete_action,
                        NULL AS enabled_flag, NULL AS validated_flag
-                FROM pragma_foreign_key_list(?, ?)
-                ORDER BY id, seq
+                FROM pragma_foreign_key_list(?, ?) AS f
+                LEFT JOIN pragma_table_xinfo(f."table", ?) AS p
+                  ON f."to" IS NULL AND p.pk = f.seq + 1
+                 AND (SELECT COUNT(*) FROM pragma_table_xinfo(f."table", ?) WHERE pk > 0)
+                     = (SELECT COUNT(*) FROM pragma_foreign_key_list(?, ?) AS g WHERE g.id = f.id)
+                ORDER BY f.id, f.seq
                 SQL,
-                [$namespace, $table, $namespace],
+                [$namespace, $table, $namespace, $namespace, $namespace, $table, $namespace],
             ],
             default => throw SchemaException::unsupported($driver, 'inspect foreign key columns'),
         };

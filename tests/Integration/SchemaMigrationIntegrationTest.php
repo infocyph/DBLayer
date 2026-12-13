@@ -776,6 +776,28 @@ it('records SQL Server trailing zero equality for ordinary VARBINARY unique keys
     }
 })->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['mssql'])));
 
+it('resolves implicit SQLite foreign key targets only for matching primary key arity', function (): void {
+    $connection = schemaTestConnection();
+    $pdo = $connection->getPdo();
+    $pdo->exec('CREATE TABLE implicit_parent (tenant_id INTEGER, item_id INTEGER, PRIMARY KEY (tenant_id, item_id))');
+    $pdo->exec('CREATE TABLE implicit_child (tenant_id INTEGER, item_id INTEGER, FOREIGN KEY (tenant_id, item_id) REFERENCES implicit_parent)');
+    $pdo->exec('CREATE TABLE invalid_child (item_id INTEGER REFERENCES implicit_parent)');
+    $pdo->exec('CREATE TABLE missing_child (item_id INTEGER REFERENCES absent_parent)');
+    $schema = new SchemaManager($connection);
+
+    expect(array_column($schema->inspectForeignKeyColumns('implicit_child'), 'referencedColumn'))->toBe(['tenant_id', 'item_id'])
+        ->and(array_column($schema->inspectForeignKeyColumns('invalid_child'), 'referencedColumn'))->toBe([null])
+        ->and(array_column($schema->inspectForeignKeyColumns('missing_child'), 'referencedColumn'))->toBe([null])
+        ->and($schema->compareForeignKeyColumns('implicit_child', [
+            'columns' => ['tenant_id', 'item_id'],
+            'referencedColumns' => ['tenant_id', 'item_id'],
+            'referencedNamespace' => 'main',
+            'referencedTable' => 'implicit_parent',
+            'onUpdate' => 'NO ACTION',
+            'onDelete' => 'NO ACTION',
+        ]))->toBe([]);
+});
+
 it('inspects SQLite rowid primary keys without inventing physical indexes', function (): void {
     $schema = new SchemaManager(schemaTestConnection());
     $schema->create('rowid_items', static fn(Blueprint $table) => $table->integer('id')->primary());
