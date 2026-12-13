@@ -1442,6 +1442,14 @@ it('guards SQLite typed drops in the actual shadowing or qualified namespace', f
         ->and($schema->inspectColumns('items')[0]['declaredNotNull'])->toBeTrue();
 });
 
+it('rejects a foreign PDO for pinned schema catalog reads', function (): void {
+    $connection = schemaTestConnection();
+    $writer = $connection->getPdo();
+    $other = new PDO('sqlite::memory:');
+    expect($connection->selectSchemaRows('SELECT 1 AS value', [], $writer))->toBe([['value' => 1]])
+        ->and(fn(): array => $connection->selectSchemaRows('SELECT 1 AS value', [], $other))->toThrow(\Infocyph\DBLayer\Exceptions\ConnectionException::class);
+});
+
 it('rejects guarded SQLite drops inside a caller-owned native transaction', function (): void {
     $connection = schemaTestConnection();
     $schema = new SchemaManager($connection);

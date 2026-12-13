@@ -61,35 +61,66 @@ trait ConnectionSchemaOperations
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Throwable
      */
-    public function selectSchemaRows(string $sql, array $bindings = []): array
+    public function selectSchemaRows(string $sql, array $bindings = [], ?PDO $writer = null): array
     {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): array => $this->selectSchemaRows($sql, $bindings));
+            return $this->runWithRunwireBinding($binding, fn(): array => $this->selectSchemaRows($sql, $bindings, $writer));
         }
         $this->assertExpectedQueryType($sql, QueryType::SELECT);
         if ($this->pretending) {
             throw ConnectionException::invalidConfiguration('Authoritative schema inspection requires real database execution.');
         }
+        $this->assertSchemaReadWriter($writer);
         $finalSql = $this->prepareSqlForExecution($sql, $bindings, SqlOrigin::RAW);
 
         return $this->executeWithRetry(
             $finalSql,
             $bindings,
             false,
-            function (PDO $pdo) use ($finalSql, $bindings, $sql): array {
-                $statement = $this->runStatement($pdo, $finalSql, $bindings, true, $sql);
+            function (PDO $pdo) use ($finalSql, $bindings, $sql, $writer): array {
+                $this->assertSchemaReadWriter($writer, $pdo);
 
                 try {
-                    /** @var list<array<string,mixed>> $rows */
-                    $rows = array_values($this->fetchAllRows($statement, PDO::FETCH_ASSOC));
+                    return $this->fetchSchemaResult($pdo, $finalSql, $bindings, $sql);
+                } catch (PDOException $failure) {
+                    if ($writer === null) {
+                        throw $failure;
+                    }
+                    $this->stats['errors']++;
+                    $this->recordPretend($finalSql, $bindings);
 
-                    return $rows;
-                } finally {
-                    $statement->closeCursor();
+                    throw ConnectionException::queryFailed($finalSql, $failure->getMessage(), $failure);
                 }
             },
             forceWriter: true,
         );
+    }
+
+    /** @throws ConnectionException */
+    private function assertSchemaReadWriter(?PDO $writer, ?PDO $selected = null): void
+    {
+        if ($writer !== null && ($this->pdo !== $writer || ($selected !== null && $selected !== $writer))) {
+            throw ConnectionException::invalidConfiguration('Pinned schema inspection requires its original real writer.');
+        }
+    }
+
+    /**
+     * @param array<int|string,mixed> $bindings
+     * @return list<array<string,mixed>>
+     * @throws Throwable
+     */
+    private function fetchSchemaResult(PDO $pdo, string $finalSql, array $bindings, string $sql): array
+    {
+        $statement = $this->runStatement($pdo, $finalSql, $bindings, true, $sql);
+
+        try {
+            /** @var list<array<string,mixed>> $rows */
+            $rows = array_values($this->fetchAllRows($statement, PDO::FETCH_ASSOC));
+
+            return $rows;
+        } finally {
+            $statement->closeCursor();
+        }
     }
 }

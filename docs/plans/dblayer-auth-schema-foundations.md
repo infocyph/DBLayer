@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -646,6 +646,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming head `5ca3e1ac869155ff5c9705a952ba558d8cf2175b`: [Security & Standards 49104658264](https://github.com/infocyph/DBLayer/actions/runs/49104658264) failed six QA jobs; all three analysis and benchmark jobs, preparation, clean installation and [Documentation 49104657911](https://github.com/infocyph/DBLayer/actions/runs/49104657911) passed. PHP 8.6 stable QA Pint reported one file with ordering/separation findings; other gates passed.
 - STRUCT: order SQLiteConstraintDrop methods alphabetically within visibility/static groups per PHPForge Pint configuration, normalize separation. No behavioral or detector changes. EXEC-03: exact-head verification pending.
+
+## AS-07u4a — Pinned schema catalog read boundary
+
+- DATA/CORE: add optional physical PDO pin to writer-only schema catalog reads; verify wrapper identity before dispatch and selected handle within the operation. For pinned reads, convert native PDO failure before the retry boundary; unpinned catalog reads retain existing retry semantics. Keep raw SQL policy and associative fetch behavior. Extract result fetching without changing DML.
+- Native regression covers correct writer and foreign PDO rejection. Normalize guarded ALTER EOF separation. Guard integration remains AS-07u4b. EXEC-03: exact-head hosted verification pending.
 
 ## Completion gate
 
