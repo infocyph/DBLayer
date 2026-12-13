@@ -95,9 +95,9 @@ final readonly class SchemaManager
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
      */
-    public function create(string $table, callable $definition): void
+    public function create(string $table, callable $definition, ?PDO $writer = null): void
     {
-        $this->execute($this->build($table, true, $definition), [$table]);
+        $this->execute($this->build($table, true, $definition), [$table], $writer);
     }
 
     /**
@@ -185,12 +185,12 @@ final readonly class SchemaManager
      * @throws \LogicException
      * @throws \Throwable
      */
-    public function hasTable(string $table): bool
+    public function hasTable(string $table, ?PDO $writer = null): bool
     {
         Blueprint::assertIdentifier($table);
         [$namespace, $table] = $this->splitQualifiedTable($this->physicalTable($table));
         $query = $this->grammar->tableExistsQuery($namespace, $table, $this->connection->getDatabaseName());
-        $rows = $this->readSchemaRows($query['sql'], $query['bindings']);
+        $rows = $this->connection->selectSchemaRows($query['sql'], $query['bindings'], $writer);
         if ($query['key'] === null) {
             return $rows !== [];
         }
@@ -408,11 +408,15 @@ final readonly class SchemaManager
      * @param list<string> $tables
      * @throws \Throwable
      */
-    private function execute(array $statements, array $tables): void
+    private function execute(array $statements, array $tables, ?PDO $writer = null): void
     {
-        $this->withInvalidation($tables, function () use ($statements): void {
+        $this->withInvalidation($tables, function () use ($statements, $writer): void {
             foreach ($statements as $statement) {
-                $this->connection->statement($statement);
+                if ($writer !== null) {
+                    $this->connection->executePinnedSchemaStatement($statement, $writer);
+                } else {
+                    $this->connection->statement($statement);
+                }
             }
         });
     }

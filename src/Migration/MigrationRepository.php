@@ -38,9 +38,9 @@ final readonly class MigrationRepository
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
      */
-    public function all(): array
+    public function all(?PDO $writer = null): array
     {
-        $rows = $this->records();
+        $rows = $this->records($writer);
         foreach ($rows as $row) {
             if ($row['batch'] <= 0) {
                 throw new MigrationException(sprintf('Migration "%s" has an interrupted or invalid ledger entry; explicit recovery is required.', $row['migration']));
@@ -61,11 +61,11 @@ final readonly class MigrationRepository
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
      */
-    public function applied(): array
+    public function applied(?PDO $writer = null): array
     {
         $applied = [];
 
-        foreach ($this->all() as $row) {
+        foreach ($this->all($writer) as $row) {
             $applied[$row['migration']] = $row['batch'];
         }
 
@@ -138,9 +138,9 @@ final readonly class MigrationRepository
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
      */
-    public function ensureExists(): void
+    public function ensureExists(?PDO $writer = null): void
     {
-        if ($this->exists()) {
+        if ($this->exists($writer)) {
             return;
         }
 
@@ -149,7 +149,7 @@ final readonly class MigrationRepository
             $table->integer('batch');
             $table->timestamp('applied_at')->useCurrent();
             $table->index(['batch', 'migration']);
-        });
+        }, $writer);
     }
 
     /**
@@ -160,9 +160,9 @@ final readonly class MigrationRepository
      * @throws \LogicException
      * @throws \Throwable
      */
-    public function exists(): bool
+    public function exists(?PDO $writer = null): bool
     {
-        return new SchemaManager($this->connection)->hasTable($this->table);
+        return new SchemaManager($this->connection)->hasTable($this->table, $writer);
     }
 
     /**
@@ -213,10 +213,10 @@ final readonly class MigrationRepository
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \Throwable
      */
-    public function nextBatch(): int
+    public function nextBatch(?PDO $writer = null): int
     {
         $query = $this->connection->table($this->table)->selectRaw('MAX(batch) AS maximum_batch');
-        $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings());
+        $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings(), $writer);
         if (count($rows) !== 1 || !array_key_exists('maximum_batch', $rows[0])) {
             throw new MigrationException('Invalid migration ledger batch metadata.');
         }
@@ -307,7 +307,7 @@ final readonly class MigrationRepository
      */
     private function records(?PDO $writer = null): array
     {
-        if (!$this->exists()) {
+        if (!$this->exists($writer)) {
             return [];
         }
 
