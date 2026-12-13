@@ -172,6 +172,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Safe initial string subset excludes backslash/NUL (avoid mode-sensitive SQL literal escapes); apostrophes doubled, SQL Server Unicode prefix and dialect boolean values. Full string handling, IN and boolean composition, trusted expressions, constraint namespace conflicts and native lifecycle/enforcement/version capability remain pending; no runtime guarantee from compilation.
 - Five-dialect compiler coverage plus invalid operator, nonfinite numeric, missing column, duplicate name and unsupported ALTER checks. CORE-01/TYPE-01/SEC-01/DATA-01/EXEC-03: initial implementation committed, hosted verification pending.
 
+## AS-03b — CHECK predicate QA style remediation
+
+- Incoming `73324e656353deeb31b17e3741a8d8d83325524d`: [Security & Standards 49086171189](https://github.com/infocyph/DBLayer/actions/runs/49086171189) all analysis, clean install and benchmark jobs passed; six QA jobs failed. Inspected PHP 8.6 stable log: Pint flagged CheckPredicate.php (single_quote, braces_position and truncated additional rule name); Pest and Rector passed. Documentation succeeded.
+- Normalize literal quoting and use a nonempty constructor as the single left-column validation boundary. No predicate capability removed or analyzer/style gate weakened. Exact-head verification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

@@ -15,21 +15,24 @@ final readonly class CheckPredicate
 {
     private const array OPERATORS = ['=', '<>', '!=', '<', '<=', '>', '>='];
 
+    /** @throws SchemaException */
     private function __construct(
         private string $column,
         private string $operator,
         private bool|float|int|string|null $value,
         private bool $columnValue = false,
-    ) {}
+    ) {
+        Blueprint::assertUnqualifiedIdentifier($column);
+    }
 
     /** @throws SchemaException */
     public static function compare(string $column, string $operator, bool|float|int|string $value): self
     {
-        self::validateComparison($column, $operator);
+        self::validateComparison($operator);
         if (is_float($value) && !is_finite($value)) {
             throw SchemaException::invalid('CHECK numeric values must be finite.');
         }
-        if (is_string($value) && (str_contains($value, "\\") || str_contains($value, "\0"))) {
+        if (is_string($value) && (str_contains($value, '\\') || str_contains($value, "\0"))) {
             throw SchemaException::invalid('CHECK string values cannot contain backslashes or NUL bytes.');
         }
 
@@ -39,7 +42,7 @@ final readonly class CheckPredicate
     /** @throws SchemaException */
     public static function compareColumns(string $column, string $operator, string $other): self
     {
-        self::validateComparison($column, $operator);
+        self::validateComparison($operator);
         Blueprint::assertUnqualifiedIdentifier($other);
 
         return new self($column, $operator, $other, true);
@@ -48,8 +51,6 @@ final readonly class CheckPredicate
     /** @throws SchemaException */
     public static function isNull(string $column, bool $negated = false): self
     {
-        Blueprint::assertUnqualifiedIdentifier($column);
-
         return new self($column, $negated ? 'IS NOT NULL' : 'IS NULL', null);
     }
 
@@ -74,9 +75,8 @@ final readonly class CheckPredicate
     }
 
     /** @throws SchemaException */
-    private static function validateComparison(string $column, string $operator): void
+    private static function validateComparison(string $operator): void
     {
-        Blueprint::assertUnqualifiedIdentifier($column);
         if (!in_array($operator, self::OPERATORS, true)) {
             throw SchemaException::invalid('Unsupported CHECK comparison operator.');
         }
