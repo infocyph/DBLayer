@@ -184,3 +184,27 @@ outer beginning notification follows the level update. The committed
 notification follows all after-commit callbacks (including query-cache
 invalidation), and is still emitted if one of those callbacks fails. A
 committed event indicates native commit, not success of every callback.
+
+SQLite write transaction mode
+-----------------------------
+
+SQLite does not support row-level SELECT locks. On PHP 8.5 and newer, set
+``transaction_mode`` to ``immediate`` in the SQLite connection configuration
+to acquire the database write reservation when PDO begins a managed transaction.
+Use a separately named connection for write-intensive operations when readers
+should keep the default deferred mode. ``exclusive`` is also supported and can
+block readers in rollback-journal mode. Explicit non-deferred modes are rejected
+on runtimes without the native PDO attribute; no raw SQL transaction emulation
+is used. The named option takes precedence over the same native PDO option.
+
+.. code-block:: php
+
+   DB::addConnection([
+       'driver' => 'sqlite',
+       'database' => '/path/to/database.sqlite',
+       'transaction_mode' => 'immediate',
+   ], 'sqlite_writer');
+
+   DB::transaction(function ($connection): void {
+       // Read and write without a separate row-lock clause.
+   }, 1, 'sqlite_writer');

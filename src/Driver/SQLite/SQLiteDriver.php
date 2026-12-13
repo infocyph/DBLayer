@@ -148,6 +148,8 @@ final class SQLiteDriver extends AbstractPdoDriver
             ],
         );
 
+        self::transactionModeOptions($config);
+
         $security = $config['security'] ?? [];
         if (is_array($security) && ($security['require_tls'] ?? null) !== null) {
             throw ConnectionException::invalidConfiguration(
@@ -161,6 +163,18 @@ final class SQLiteDriver extends AbstractPdoDriver
                 $driver,
             );
         }
+    }
+
+    /**
+     * @param array<int,mixed> $options
+     * @param array<string,mixed> $config
+     * @return array<int,mixed>
+     * @throws ConnectionException
+     */
+    #[\Override]
+    protected function applyDerivedOptions(#[\SensitiveParameter] array $options, #[\SensitiveParameter] array $config): array
+    {
+        return self::transactionModeOptions($config) + parent::applyDerivedOptions($options, $config);
     }
 
     /**
@@ -190,5 +204,35 @@ final class SQLiteDriver extends AbstractPdoDriver
     protected function initializePdo(PDO $pdo): void
     {
         self::restoreConstraintEnforcement($pdo);
+    }
+
+    /**
+     * @param array<string,mixed> $config
+     * @return array<int,int>
+     * @throws ConnectionException
+     */
+    private static function transactionModeOptions(array $config): array
+    {
+        $mode = $config['transaction_mode'] ?? 'deferred';
+        if (!in_array($mode, ['deferred', 'immediate', 'exclusive'], true)) {
+            throw ConnectionException::invalidConfiguration('SQLite transaction_mode must be deferred, immediate or exclusive.');
+        }
+        if (!array_key_exists('transaction_mode', $config)) {
+            return [];
+        }
+        if (!defined('Pdo\\Sqlite::ATTR_TRANSACTION_MODE')) {
+            if ($mode === 'deferred') {
+                return [];
+            }
+
+            throw ConnectionException::invalidConfiguration('SQLite immediate/exclusive transaction_mode requires PHP 8.5 or newer.');
+        }
+        $attribute = constant('Pdo\\Sqlite::ATTR_TRANSACTION_MODE');
+        $value = constant('Pdo\\Sqlite::TRANSACTION_MODE_' . strtoupper($mode));
+        if (!is_int($attribute) || !is_int($value)) {
+            throw ConnectionException::invalidConfiguration('SQLite native transaction mode attributes are unavailable.');
+        }
+
+        return [$attribute => $value];
     }
 }

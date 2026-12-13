@@ -55,7 +55,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h24, AS-11i1–i2 committed) |
-| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1 committed) |
+| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1–a2 committed) |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
 | AS-15 | Exact-head release qualification and compatibility/version decision | Pending |
@@ -917,6 +917,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/DATA/COMPAT: SQLite does not implement SELECT row locks; compiler now rejects update/shared lock requests rather than silently dropping the requested guarantee. Keep network dialects unchanged. Update native locking fixture and runnable example, document atomic write or explicit write transaction alternative. [SQLite native transaction semantics](https://sqlite.org/lang_transaction.html).
 - Intentional behavioral incompatibility: existing SQLite callers requesting row locks must migrate. Default deferred transactions remain unchanged. EXEC-03: exact-head verification pending.
+
+## AS-12a2 — Native opt-in SQLite transaction mode
+
+- CORE/DATA: expose SQLite connection transaction_mode (deferred/immediate/exclusive), map directly to PHP 8.5+ PDO SQLite native attribute. Default remains deferred; reject unsupported explicit non-deferred modes on PHP 8.4 instead of emulating via raw BEGIN SQL or changing minimum supported PHP. Explicit named option overrides native option. Document database-wide write reservation and EXCLUSIVE reader behavior. [PHP native mode documentation](https://www.php.net/manual/en/migration85.new-features.php).
+- EXEC-03: committed; native independent-connection contention qualification follows.
 
 ## Completion gate
 
