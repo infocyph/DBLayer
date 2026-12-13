@@ -161,6 +161,19 @@ final readonly class SchemaManager
     }
 
     /**
+     * Inspect ordered foreign key members and native constraint state.
+     *
+     * @return list<array{id:string,name:?string,ordinal:int,column:string,referencedNamespace:string,referencedTable:string,referencedColumn:?string,onUpdate:string,onDelete:string,enabled:?bool,validated:?bool}>
+     * @throws \Throwable
+     */
+    public function inspectForeignKeyColumns(string $table): array
+    {
+        $columns = $this->inspectColumns($table);
+
+        return SchemaForeignKeyCatalog::read($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+    }
+
+    /**
      * Inspect physical index members (not a full uniqueness certificate).
      *
      * @return list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}>

@@ -1003,6 +1003,17 @@ it('enforces composite foreign keys and confines native cascades to the owning t
                 ->on($parent)->onDelete('cascade')->onUpdate('cascade');
         });
 
+        $members = $schema->inspectForeignKeyColumns($child);
+        expect(array_column($members, 'column'))->toBe(['tenant_id', 'order_id'])
+            ->and(array_column($members, 'referencedColumn'))->toBe(['tenant_id', 'order_id'])
+            ->and(array_column($members, 'referencedTable'))->toBe([$parent, $parent])
+            ->and(array_column($members, 'ordinal'))->toBe([1, 2])
+            ->and(array_column($members, 'onDelete'))->toBe(['CASCADE', 'CASCADE'])
+            ->and(array_column($members, 'onUpdate'))->toBe(['CASCADE', 'CASCADE'])
+            ->and($members[0]['id'])->toBe($members[1]['id'])
+            ->and($members[0]['validated'])->toBe(in_array($driver, ['pgsql', 'mssql'], true) ? true : null)
+            ->and($schema->inspectForeignKeyColumns($parent))->toBe([]);
+
         expect($connection->table($parent)->insert([
             ['tenant_id' => 1, 'order_id' => 7],
             ['tenant_id' => 2, 'order_id' => 7],
