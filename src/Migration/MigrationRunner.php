@@ -77,12 +77,14 @@ final class MigrationRunner
     {
         $this->authorize('fresh', $authorized);
 
-        return $this->withOwnership(function (?LockHandle $handle): array {
+        return $this->withOwnership(function (?LockHandle $handle, PDO $writer): array {
+            $this->assertWriter($writer);
             $this->schema->dropAllTables(true);
             $this->checkpoint($handle);
-            $this->repository->ensureExists();
+            $this->assertWriter($writer);
+            $this->repository->ensureExists($writer);
 
-            return $this->applyPending($handle);
+            return $this->applyPending($handle, $writer);
         });
     }
 
@@ -140,11 +142,11 @@ final class MigrationRunner
     {
         $this->authorize('refresh', $authorized);
 
-        return $this->withOwnership(function (?LockHandle $handle): array {
-            $this->revertRows($this->repository->all(), $handle);
-            $this->repository->ensureExists();
+        return $this->withOwnership(function (?LockHandle $handle, PDO $writer): array {
+            $this->revertRows($this->repository->all($writer), $handle, $writer);
+            $this->repository->ensureExists($writer);
 
-            return $this->applyPending($handle);
+            return $this->applyPending($handle, $writer);
         });
     }
 
@@ -160,7 +162,7 @@ final class MigrationRunner
     {
         $this->authorize('reset', $authorized);
 
-        return $this->withOwnership(fn(?LockHandle $handle): array => $this->revertRows($this->repository->all(), $handle));
+        return $this->withOwnership(fn(?LockHandle $handle, PDO $writer): array => $this->revertRows($this->repository->all($writer), $handle, $writer));
     }
 
     /**
@@ -172,11 +174,10 @@ final class MigrationRunner
     public function resolveInterruptedApply(string $migration, bool $completed, callable|bool $authorized = false): void
     {
         $this->authorize('resolve-interrupted-apply', $authorized);
-        $this->withOwnership(function (?LockHandle $handle) use ($migration, $completed): void {
+        $this->withOwnership(function (?LockHandle $handle, PDO $writer) use ($migration, $completed): void {
             if ($this->schema->supportsTransactionalDdl() || !isset($this->migrations[$migration])) {
                 throw new MigrationException('Interrupted apply resolution requires a registered nontransactional migration.');
             }
-            $writer = $this->connection->getPdo();
             $this->assertNonTransactionalBoundary($writer);
             $batch = $this->repository->interruptedBatch($migration, 'apply', $writer);
             $this->checkpoint($handle);
@@ -199,11 +200,10 @@ final class MigrationRunner
     public function resolveInterruptedRollback(string $migration, bool $completed, callable|bool $authorized = false): void
     {
         $this->authorize('resolve-interrupted-rollback', $authorized);
-        $this->withOwnership(function (?LockHandle $handle) use ($migration, $completed): void {
+        $this->withOwnership(function (?LockHandle $handle, PDO $writer) use ($migration, $completed): void {
             if ($this->schema->supportsTransactionalDdl() || !isset($this->migrations[$migration])) {
                 throw new MigrationException('Interrupted rollback resolution requires a registered nontransactional migration.');
             }
-            $writer = $this->connection->getPdo();
             $this->assertNonTransactionalBoundary($writer);
             $batch = $this->repository->interruptedBatch($migration, 'rollback', $writer);
             $this->checkpoint($handle);
@@ -230,11 +230,11 @@ final class MigrationRunner
             return [];
         }
 
-        return $this->withOwnership(function (?LockHandle $handle) use ($batches): array {
-            $applied = $this->repository->all();
+        return $this->withOwnership(function (?LockHandle $handle, PDO $writer) use ($batches): array {
+            $applied = $this->repository->all($writer);
             $selected = $this->selectLatestBatches($applied, $batches);
 
-            return $this->revertRows($selected, $handle);
+            return $this->revertRows($selected, $handle, $writer);
         });
     }
 
@@ -253,13 +253,13 @@ final class MigrationRunner
             throw new \InvalidArgumentException('Migration batch must be positive.');
         }
 
-        return $this->withOwnership(function (?LockHandle $handle) use ($batch): array {
+        return $this->withOwnership(function (?LockHandle $handle, PDO $writer) use ($batch): array {
             $selected = array_filter(
-                $this->repository->all(),
+                $this->repository->all($writer),
                 static fn(array $row): bool => $row['batch'] === $batch,
             );
 
-            return $this->revertRows(array_values($selected), $handle);
+            return $this->revertRows(array_values($selected), $handle, $writer);
         });
     }
 
@@ -272,10 +272,10 @@ final class MigrationRunner
      */
     public function run(bool $step = false): array
     {
-        return $this->withOwnership(function (?LockHandle $handle) use ($step): array {
-            $this->repository->ensureExists();
+        return $this->withOwnership(function (?LockHandle $handle, PDO $writer) use ($step): array {
+            $this->repository->ensureExists($writer);
 
-            return $this->applyPending($handle, $step);
+            return $this->applyPending($handle, $writer, $step);
         });
     }
 
@@ -316,10 +316,9 @@ final class MigrationRunner
     /**
      * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      */
-    private function apply(Migration $migration, int $batch, ?LockHandle $handle): void
+    private function apply(Migration $migration, int $batch, ?LockHandle $handle, PDO $writer): void
     {
-        $operation = function () use ($migration, $batch, $handle): void {
-            $writer = $this->connection->getPdo();
+        $operation = function () use ($migration, $batch, $handle, $writer): void {
             $level = $this->connection->managedTransactionLevel();
             $this->assertTransactionalBoundary($writer, $level);
             $migration->up($this->schema, $this->context($handle));
@@ -330,10 +329,10 @@ final class MigrationRunner
         };
 
         try {
+            $this->assertWriter($writer);
             if ($this->schema->supportsTransactionalDdl()) {
                 $this->connection->transaction(static fn() => $operation());
             } else {
-                $writer = $this->connection->getPdo();
                 $this->assertNonTransactionalBoundary($writer);
                 $this->repository->beginApply($migration->id(), $batch, $writer);
                 $this->assertNonTransactionalBoundary($writer);
@@ -360,10 +359,10 @@ final class MigrationRunner
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
      */
-    private function applyPending(?LockHandle $handle, bool $step = false): array
+    private function applyPending(?LockHandle $handle, PDO $writer, bool $step = false): array
     {
-        $applied = $this->repository->applied();
-        $batch = $this->repository->nextBatch();
+        $applied = $this->repository->applied($writer);
+        $batch = $this->repository->nextBatch($writer);
         $ran = [];
 
         foreach ($this->migrations as $id => $migration) {
@@ -372,7 +371,7 @@ final class MigrationRunner
             }
 
             $this->checkpoint($handle);
-            $this->apply($migration, $batch, $handle);
+            $this->apply($migration, $batch, $handle, $writer);
             $ran[] = $id;
 
             if ($step) {
@@ -503,10 +502,9 @@ final class MigrationRunner
     /**
      * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      */
-    private function revert(Migration $migration, int $batch, ?LockHandle $handle): void
+    private function revert(Migration $migration, int $batch, ?LockHandle $handle, PDO $writer): void
     {
-        $operation = function () use ($migration, $handle): void {
-            $writer = $this->connection->getPdo();
+        $operation = function () use ($migration, $handle, $writer): void {
             $level = $this->connection->managedTransactionLevel();
             $this->assertTransactionalBoundary($writer, $level);
             $migration->down($this->schema, $this->context($handle));
@@ -517,10 +515,10 @@ final class MigrationRunner
         };
 
         try {
+            $this->assertWriter($writer);
             if ($this->schema->supportsTransactionalDdl()) {
                 $this->connection->transaction(static fn() => $operation());
             } else {
-                $writer = $this->connection->getPdo();
                 $this->assertNonTransactionalBoundary($writer);
                 $this->repository->beginRollback($migration->id(), $batch, $writer);
                 $this->assertNonTransactionalBoundary($writer);
@@ -540,14 +538,14 @@ final class MigrationRunner
      * @return list<string>
      * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      */
-    private function revertRows(array $rows, ?LockHandle $handle): array
+    private function revertRows(array $rows, ?LockHandle $handle, PDO $writer): array
     {
         $planned = $this->resolveRevertManifest($rows);
         $rolledBack = [];
 
         foreach ($planned as $id => $entry) {
             $this->checkpoint($handle);
-            $this->revert($entry['migration'], $entry['batch'], $handle);
+            $this->revert($entry['migration'], $entry['batch'], $handle, $writer);
             $rolledBack[] = $id;
         }
 
@@ -577,16 +575,17 @@ final class MigrationRunner
 
     /**
      * @template TResult
-     * @param Closure(?LockHandle):TResult $operation
+     * @param Closure(?LockHandle,PDO):TResult $operation
      * @return TResult
      * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      * @throws \Throwable
      */
     private function withOwnership(Closure $operation): mixed
     {
-        $this->assertNonTransactionalBoundary();
+        $writer = $this->connection->getPdo();
+        $this->assertNonTransactionalBoundary($writer);
         if ($this->locks === null) {
-            return $operation(null);
+            return $operation(null, $writer);
         }
 
         $handle = $this->locks->acquire($this->lockKey, $this->lockWaitSeconds, $this->leaseSeconds);
@@ -595,7 +594,9 @@ final class MigrationRunner
         }
 
         try {
-            $result = $operation($handle);
+            $this->assertWriter($writer);
+            $result = $operation($handle, $writer);
+            $this->assertWriter($writer);
         } catch (Throwable $primary) {
             try {
                 $this->locks->release($handle);

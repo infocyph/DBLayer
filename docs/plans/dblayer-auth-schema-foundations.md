@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h10 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h11 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -828,6 +828,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: optional physical writer on schema table existence and CREATE execution; pass through repository existence, initial ledger creation, inventory, applied rows and next batch reads. Existing unpinned public schema calls retain their normal path. Pinned CREATE uses existing no-replay schema executor and invalidation.
 - Runner-wide writer capture and propagation follow. Physical namespace identity and concurrent DDL coordination are separate concerns. EXEC-03: committed; exact-head qualification pending.
+
+## AS-11h11 — Preserve one writer across a mutating migration operation
+
+- DATA/CORE: capture physical writer at ownership entry, carry through lock acquisition, ledger initialization, inventory, batch selection, callbacks, rollback manifests and recovery. Reject writer replacement before starting a migration; avoid recapturing a replacement between migrations. Read-only status and pretend remain independent. Fresh reset has its own pinned execution boundary and is checked before and after.
+- Existing lock release cleanup retained. Native namespace changes on the same PDO and arbitrary callback transaction replacement remain distinct limitations. EXEC-03: committed; hosted qualification pending.
 
 ## Completion gate
 
