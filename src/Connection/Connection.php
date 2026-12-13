@@ -10,6 +10,7 @@ use Infocyph\DBLayer\Connection\Concerns\ConnectionInternals;
 use Infocyph\DBLayer\Connection\Concerns\ConnectionMonitoring;
 use Infocyph\DBLayer\Connection\Concerns\ConnectionResultNormalization;
 use Infocyph\DBLayer\Connection\Concerns\ConnectionRunwire;
+use Infocyph\DBLayer\Connection\Concerns\ConnectionSchemaOperations;
 use Infocyph\DBLayer\Connection\Concerns\ConnectionStreaming;
 use Infocyph\DBLayer\Driver\Contracts\DriverInterface;
 use Infocyph\DBLayer\Driver\Contracts\QueryCompilerInterface;
@@ -54,6 +55,7 @@ final class Connection
     use ConnectionMonitoring;
     use ConnectionResultNormalization;
     use ConnectionRunwire;
+    use ConnectionSchemaOperations;
     use ConnectionStreaming;
 
     /**
@@ -799,6 +801,12 @@ final class Connection
         return $this->transactionManager?->level($this) ?? 0;
     }
 
+    /** @internal */
+    public function managedTransactionToken(): ?\stdClass
+    {
+        return $this->transactionManager?->token($this);
+    }
+
     /**
      * Merge SQL query comment context map.
      *
@@ -921,6 +929,7 @@ final class Connection
             try {
                 if ($isWrite) {
                     $this->pdo = null;
+                    $this->effectiveWriterConfig = null;
                     $this->clearStatementCacheBucket(true);
                     $this->connect();
                 } else {
@@ -1550,42 +1559,9 @@ final class Connection
         array $bindings,
         QueryType $type,
         SqlOrigin $origin = SqlOrigin::RAW,
+        bool $forceWriter = false,
     ): PDOStatement {
-        return $this->executeTypedStatement($sql, $bindings, $type !== QueryType::SELECT, $origin);
-    }
-
-    /**
-     * Execute statement using known read/write intent.
-     *
-     * @param array<int|string,mixed> $bindings
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
-     * @throws \Throwable
-     */
-    private function executeTypedStatement(
-        string $sql,
-        array $bindings,
-        bool $isWrite,
-        SqlOrigin $origin = SqlOrigin::RAW,
-    ): PDOStatement {
-        $binding = $this->runwireOperationBinding();
-        if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin));
-        }
-
-        $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
-        if ($this->pretending) {
-            $this->recordPretendExecution($finalSql, $bindings);
-
-            return $this->createPretendStatement($isWrite);
-        }
-
-        return $this->executeWithRetry(
-            $finalSql,
-            $bindings,
-            $isWrite,
-            fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite, $sql),
-        );
+        return $this->executeTypedStatement($sql, $bindings, $type !== QueryType::SELECT, $origin, $forceWriter);
     }
 
     /**
@@ -1606,6 +1582,7 @@ final class Connection
         callable $operation,
         bool $atomicClaim = false,
         array $claimCacheTags = [],
+        bool $forceWriter = false,
     ): mixed {
         if (
             $isWrite
@@ -1635,6 +1612,7 @@ final class Connection
                 $attempts,
                 $atomicClaim,
                 $claimCacheTags,
+                $forceWriter,
             );
             $success = true;
 
@@ -1673,8 +1651,9 @@ final class Connection
         array $bindings,
         QueryType $type,
         SqlOrigin $origin = SqlOrigin::RAW,
+        bool $forceWriter = false,
     ): array {
-        $statement = $this->executeKnownType($sql, $bindings, $type, $origin);
+        $statement = $this->executeKnownType($sql, $bindings, $type, $origin, $forceWriter);
 
         /** @var array<int,array<string,mixed>> $rows */
         $rows = $this->fetchAllRows($statement, $this->fetchMode);

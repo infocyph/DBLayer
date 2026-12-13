@@ -97,5 +97,10 @@
         },
         "optimize-autoloader": true,
         "sort-packages": true
+    },
+    "scripts": {
+        "post-update-cmd": [
+            "@php .automation/scripts/ci/provision-sqlite.php"
+        ]
     }
 }

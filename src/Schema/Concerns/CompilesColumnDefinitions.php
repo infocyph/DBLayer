@@ -16,14 +16,16 @@ trait CompilesColumnDefinitions
     {
         $this->validateAutoIncrement($column);
         $this->validateTemporalModifiers($column);
+        $collation = $this->storage->collation($column);
+        $this->storage->validateGenerated($column);
         if ($this->isSqliteAutoIncrement($column)) {
             return $this->wrap($column->name) . ' INTEGER PRIMARY KEY AUTOINCREMENT';
         }
         if ($this->dialect->isSqlServer() && $column->generatedExpression !== null) {
             return $this->wrap($column->name) . $this->generated($column);
         }
-        $sql = $this->wrap($column->name) . ' ' . $this->compileType($column) . $this->unsigned($column)
-            . ($column->autoIncrement && $this->dialect->isSqlServer() ? ' IDENTITY(1,1)' : '') . $this->choiceConstraint($column);
+        $sql = $this->wrap($column->name) . ' ' . $this->compileType($column) . $this->unsigned($column) . $collation
+            . ($column->autoIncrement && $this->dialect->isSqlServer() ? ' IDENTITY(1,1)' : '') . $this->choiceConstraint($column) . $this->storage->binaryConstraint($column);
         if ($column->generatedExpression !== null) {
             return $sql . $this->generated($column);
         }
@@ -54,7 +56,7 @@ trait CompilesColumnDefinitions
                 'ALTER TABLE %s ALTER COLUMN %s %s %s',
                 $wrappedTable,
                 $this->wrap($column->name),
-                $this->compileType($column),
+                $this->compileType($column) . $this->storage->collation($column),
                 $column->nullable ? 'NULL' : 'NOT NULL',
             )];
         }
@@ -62,9 +64,11 @@ trait CompilesColumnDefinitions
             throw SchemaException::unsupported($this->dialect->name(), 'change auto-increment or generated column');
         }
 
+        $this->storage->validatePostgresChange($column);
+
         $wrappedColumn = $this->wrap($column->name);
         $statements = [
-            sprintf('ALTER TABLE %s ALTER COLUMN %s TYPE %s', $wrappedTable, $wrappedColumn, $this->compileType($column)),
+            sprintf('ALTER TABLE %s ALTER COLUMN %s TYPE %s', $wrappedTable, $wrappedColumn, $this->compileType($column) . $this->storage->collation($column)),
             sprintf(
                 'ALTER TABLE %s ALTER COLUMN %s %s NOT NULL',
                 $wrappedTable,

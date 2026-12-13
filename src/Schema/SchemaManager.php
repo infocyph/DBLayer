@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Schema;
 
 use Infocyph\DBLayer\Connection\Connection;
+use Infocyph\DBLayer\Driver\Support\TablePrefixMapper;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Exceptions\SchemaException;
+use PDO;
 use Throwable;
 
 final readonly class SchemaManager
@@ -21,12 +23,73 @@ final readonly class SchemaManager
         $this->grammar = new SchemaGrammar($connection->getDriverName(), $connection->getTablePrefix());
     }
 
+    /**
+     * Compare exact native CHECK text and explicitly requested catalog flags.
+     *
+     * @param array<array-key,mixed> $expected
+     * @return list<array{attribute:string,expected:string|bool,actual:string|bool|null}>
+     * @throws \Throwable
+     */
+    public function compareCheck(string $table, string $name, array $expected): array
+    {
+        return SchemaCheckComparison::compare($this->inspectChecks($table), $name, $expected);
+    }
+
+    /**
+     * Compare explicit native column attributes; unknown metadata is a difference.
+     *
+     * @param array<array-key,mixed> $expected
+     * @return list<array{column:string,attribute:string,reason:'missing'|'unknown'|'mismatch',expected:string|int|bool,actual:string|int|bool|null}>
+     * @throws \Throwable
+     */
+    public function compareColumns(string $table, array $expected): array
+    {
+        return SchemaColumnComparison::compare($this->inspectColumns($table), $expected);
+    }
+
+    /**
+     * Compare one unambiguous ordered foreign key definition.
+     *
+     * @param array<array-key,mixed> $expected
+     * @return list<array{attribute:string,expected:list<string|bool>,actual:list<string|bool|null>|null}>
+     * @throws \Throwable
+     */
+    public function compareForeignKeyColumns(string $table, array $expected): array
+    {
+        return SchemaForeignKeyComparison::compare($this->inspectForeignKeyColumns($table), $expected);
+    }
+
+    /**
+     * Compare a named simple index's observable key definition.
+     *
+     * @param array<array-key,mixed> $expected
+     * @return list<array{attribute:string,expected:bool|list<string|null>,actual:bool|list<string|null>|null}>
+     * @throws \Throwable
+     */
+    public function compareIndexColumns(string $table, string $index, array $expected, bool $unique = false, bool $requireUsable = false): array
+    {
+        return SchemaKeyComparison::index($this->inspectIndexColumns($table), $index, $expected, $unique, $requireUsable);
+    }
+
+    /**
+     * Compare ordered logical primary key columns, including an empty key.
+     *
+     * @param array<array-key,mixed> $expected
+     * @return list<array{attribute:string,expected:list<string>,actual:list<string>}>
+     * @throws \Throwable
+     */
+    public function comparePrimaryKeyColumns(string $table, array $expected): array
+    {
+        return SchemaKeyComparison::primary($this->inspectPrimaryKeyColumns($table), $expected);
+    }
+
     public function connection(): Connection
     {
         return $this->connection;
     }
 
     /**
+     * @param (\Closure():void)|null $assertNamespace
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -34,10 +97,9 @@ final readonly class SchemaManager
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
      */
-    public function create(string $table, callable $definition): void
+    public function create(string $table, callable $definition, ?PDO $writer = null, ?\Closure $assertNamespace = null): void
     {
-        $this->execute($this->build($table, true, $definition));
-        $this->invalidateTables([$table]);
+        $this->execute($this->build($table, true, $definition), [$table], $writer, $assertNamespace);
     }
 
     /**
@@ -50,8 +112,7 @@ final readonly class SchemaManager
      */
     public function drop(string $table): void
     {
-        $this->connection->statement($this->grammar->compileDrop($table));
-        $this->invalidateTables([$table]);
+        $this->execute([$this->grammar->compileDrop($table)], [$table]);
     }
 
     /**
@@ -63,29 +124,24 @@ final readonly class SchemaManager
         if (!$authorized) {
             throw MigrationException::destructiveDenied('drop-all-tables');
         }
-        $tables = $this->tables();
+        if ($this->connection->getTablePrefix() !== '') {
+            throw SchemaException::invalid('Bulk schema reset requires an unprefixed dedicated connection; use explicit migrations for prefixed tables.');
+        }
+        $session = SchemaResetSession::capture($this->connection);
+        $namespace = $this->bulkResetNamespace($session->writer());
+        $tables = $this->readTables($session->writer(), $namespace);
         if ($tables === []) {
             return;
         }
-        foreach ($this->grammar->beforeDropAllStatements() as $statement) {
-            $this->connection->statement($statement);
-        }
+        $targets = $this->bulkDropTargets($tables, $namespace);
+        $statements = $this->grammar->compileBulkDrop($targets);
+        $dependencies = SchemaResetDependencies::prepare($this->connection, $targets, $session->writer());
+        $preparation = $this->grammar->driver() === 'mssql' ? $dependencies : $this->grammar->beforeDropAllStatements();
+        $session->assertPinned($this->connection);
 
-        try {
-            foreach ($tables as $table) {
-                $this->connection->statement($this->grammar->compileDrop($table, true) . $this->grammar->dropTableSuffix());
-            }
-        } catch (Throwable $primary) {
-            try {
-                $this->restoreForeignKeyChecks();
-            } catch (Throwable $cleanup) {
-                throw MigrationException::cleanupAlsoFailed($primary, $cleanup);
-            }
-
-            throw $primary;
-        }
-        $this->restoreForeignKeyChecks();
-        $this->invalidateTables($tables);
+        $this->withInvalidation([...$tables, ...$targets], function () use ($statements, $session, $preparation): void {
+            $this->executeBulkReset($statements, $session, $preparation);
+        });
     }
 
     /**
@@ -98,8 +154,7 @@ final readonly class SchemaManager
      */
     public function dropIfExists(string $table): void
     {
-        $this->connection->statement($this->grammar->compileDrop($table, true));
-        $this->invalidateTables([$table]);
+        $this->execute([$this->grammar->compileDrop($table, true)], [$table]);
     }
 
     /**
@@ -113,10 +168,10 @@ final readonly class SchemaManager
     public function hasColumn(string $table, string $column): bool
     {
         Blueprint::assertIdentifier($table);
-        Blueprint::assertIdentifier($column);
+        Blueprint::assertUnqualifiedIdentifier($column);
         [$namespace, $table] = $this->splitQualifiedTable($this->physicalTable($table));
         $query = $this->grammar->columnExistsQuery($namespace, $table, $column, $this->connection->getDatabaseName());
-        $rows = $this->readSchemaRows($query['sql'], $query['bindings']);
+        $rows = $this->connection->selectSchemaRows($query['sql'], $query['bindings']);
         if ($query['key'] === null) {
             return $rows !== [];
         }
@@ -125,6 +180,7 @@ final readonly class SchemaManager
     }
 
     /**
+     * @param (\Closure():void)|null $assertNamespace
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
@@ -132,17 +188,95 @@ final readonly class SchemaManager
      * @throws \LogicException
      * @throws \Throwable
      */
-    public function hasTable(string $table): bool
+    public function hasTable(string $table, ?PDO $writer = null, ?\Closure $assertNamespace = null): bool
     {
         Blueprint::assertIdentifier($table);
         [$namespace, $table] = $this->splitQualifiedTable($this->physicalTable($table));
         $query = $this->grammar->tableExistsQuery($namespace, $table, $this->connection->getDatabaseName());
-        $rows = $this->readSchemaRows($query['sql'], $query['bindings']);
+        $rows = $this->connection->selectSchemaRows($query['sql'], $query['bindings'], $writer, $assertNamespace);
         if ($query['key'] === null) {
             return $rows !== [];
         }
 
         return $this->containsSchemaValue($rows, $query['key'], $query['value']);
+    }
+
+    /**
+     * Inspect native CHECK definitions, including explicit SQLite declarations.
+     *
+     * @return list<array{name:?string,expression:string,enabled:?bool,validated:?bool}>
+     * @throws \Throwable
+     */
+    public function inspectChecks(string $table): array
+    {
+        $columns = $this->inspectColumns($table);
+
+        return SchemaCheckCatalog::read($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+    }
+
+    /**
+     * Inspect native column metadata for an ordinary table. SQLite resolves
+     * unqualified names in native search order; qualify for exact identity.
+     *
+     * @return non-empty-list<array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,sqliteAutoincrement:?bool,generated:?bool,generatedExpression:?string,characterMaximumLength:?int,characterOctetLength:?int,numericPrecision:?int,numericScale:?int}>
+     * @throws \Throwable
+     */
+    public function inspectColumns(string $table): array
+    {
+        Blueprint::assertIdentifier($table);
+        [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
+
+        return SchemaColumnCatalog::read($this->connection, $namespace, $physical);
+    }
+
+    /**
+     * Inspect ordered foreign key members and native constraint state.
+     *
+     * @return list<array{id:string,name:?string,ordinal:int,column:string,referencedNamespace:string,referencedTable:string,referencedColumn:?string,onUpdate:string,onDelete:string,enabled:?bool,validated:?bool}>
+     * @throws \Throwable
+     */
+    public function inspectForeignKeyColumns(string $table): array
+    {
+        $columns = $this->inspectColumns($table);
+
+        return SchemaForeignKeyCatalog::read($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+    }
+
+    /**
+     * Inspect physical index members (not a full uniqueness certificate).
+     *
+     * @return list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}>
+     * @throws \Throwable
+     */
+    public function inspectIndexColumns(string $table): array
+    {
+        $columns = $this->inspectColumns($table);
+
+        return SchemaIndexCatalog::read($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+    }
+
+    /**
+     * Inspect the logical primary key in declared key order.
+     *
+     * @return list<string>
+     * @throws \Throwable
+     */
+    public function inspectPrimaryKeyColumns(string $table): array
+    {
+        $columns = $this->inspectColumns($table);
+
+        return SchemaIndexCatalog::primaryColumns($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+    }
+
+    /**
+     * Inspect current writer session integrity controls, not a table certificate.
+     *
+     * @return array{foreignKeyChecks:?bool,checkConstraints:?bool,uniqueChecks:?bool,originTriggers:?bool}
+     * @throws \Throwable
+     */
+    public function inspectSessionIntegrity(): array
+    {
+        return SchemaSessionCatalog::read($this->connection);
     }
 
     /**
@@ -155,8 +289,7 @@ final readonly class SchemaManager
      */
     public function rename(string $from, string $to): void
     {
-        $this->connection->statement($this->grammar->compileRename($from, $to));
-        $this->invalidateTables([$from, $to]);
+        $this->execute([$this->grammar->compileRename($from, $to)], [$from, $to]);
     }
 
     public function supportsTransactionalDdl(): bool
@@ -174,8 +307,20 @@ final readonly class SchemaManager
      */
     public function table(string $table, callable $definition): void
     {
-        $this->execute($this->build($table, false, $definition));
-        $this->invalidateTables([$table]);
+        $blueprint = new Blueprint($table, false);
+        $definition($blueprint);
+        $statements = $this->grammar->compile($blueprint);
+        $targets = $this->guardedDropTargets($statements, $blueprint->commands());
+        if ($targets !== []) {
+            [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
+            $this->withInvalidation([$table], function () use ($namespace, $physical, $statements, $targets): void {
+                $identity = $namespace === null ? $physical : $namespace . '.' . $physical;
+                $this->executeGuardedAlter($namespace, $physical, $identity, $statements, $targets);
+            });
+
+            return;
+        }
+        $this->execute($statements, [$table]);
     }
 
     /**
@@ -189,18 +334,7 @@ final readonly class SchemaManager
      */
     public function tables(): array
     {
-        $query = $this->grammar->tablesQuery($this->connection->getDatabaseName());
-        $key = $query['key'];
-        $tables = [];
-        foreach ($this->readSchemaRows($query['sql'], $query['bindings']) as $row) {
-            $name = $row[$key] ?? null;
-            if (!is_string($name)) {
-                throw SchemaException::invalid(sprintf('Database returned an invalid table name for key "%s".', $key));
-            }
-            $tables[] = $name;
-        }
-
-        return $tables;
+        return $this->readTables();
     }
 
     /**
@@ -225,6 +359,44 @@ final readonly class SchemaManager
     }
 
     /**
+     * @param list<string> $tables
+     * @return list<string>
+     * @throws Throwable
+     */
+    private function bulkDropTargets(array $tables, ?string $namespace): array
+    {
+        if ($namespace === null) {
+            return $tables;
+        }
+        foreach ($tables as $table) {
+            Blueprint::assertUnqualifiedIdentifier($table);
+        }
+
+        return array_map(static fn(string $table): string => $namespace . '.' . $table, $tables);
+    }
+
+    /** @throws Throwable */
+    private function bulkResetNamespace(PDO $writer): ?string
+    {
+        $namespace = match ($this->grammar->driver()) {
+            'sqlite' => 'main',
+            'pgsql' => $this->connection->selectSchemaRows('SELECT current_schema() AS namespace_name', [], $writer)[0]['namespace_name'] ?? null,
+            'mysql', 'mariadb' => $this->connection->getDatabaseName(),
+            'mssql' => null,
+            default => throw SchemaException::invalid('Unknown bulk schema reset scope.'),
+        };
+        if ($this->grammar->driver() === 'mssql') {
+            return null;
+        }
+        if (!is_string($namespace) || $namespace === '') {
+            throw SchemaException::invalid('Cannot resolve bulk schema reset namespace.');
+        }
+        Blueprint::assertUnqualifiedIdentifier($namespace);
+
+        return $namespace;
+    }
+
+    /**
      * @param list<array<string,mixed>> $rows
      */
     private function containsSchemaValue(array $rows, string $key, mixed $value): bool
@@ -234,15 +406,134 @@ final readonly class SchemaManager
 
     /**
      * @param non-empty-list<string> $statements
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @param list<string> $tables
+     * @param (\Closure():void)|null $assertNamespace
      * @throws \Throwable
      */
-    private function execute(array $statements): void
+    private function execute(array $statements, array $tables, ?PDO $writer = null, ?\Closure $assertNamespace = null): void
     {
-        foreach ($statements as $statement) {
-            $this->connection->statement($statement);
+        $this->withInvalidation($tables, function () use ($statements, $writer, $assertNamespace): void {
+            foreach ($statements as $statement) {
+                if ($writer !== null) {
+                    $this->connection->executePinnedSchemaStatement($statement, $writer, $assertNamespace);
+                } else {
+                    $this->connection->statement($statement);
+                }
+            }
+        });
+    }
+
+    /**
+     * @param list<string> $statements
+     * @param list<string> $preparation
+     * @throws Throwable
+     */
+    private function executeBulkReset(array $statements, SchemaResetSession $session, array $preparation): void
+    {
+        try {
+            foreach ($preparation as $statement) {
+                $session->execute($this->connection, $statement);
+            }
+            $session->assertPreparation();
+            foreach ($statements as $statement) {
+                $session->execute($this->connection, $statement);
+            }
+        } catch (Throwable $primary) {
+            try {
+                $session->restore();
+            } catch (Throwable $cleanup) {
+                throw MigrationException::cleanupAlsoFailed($primary, $cleanup);
+            }
+
+            throw $primary;
         }
+        $session->restore();
+    }
+
+    /**
+     * @param non-empty-list<string> $statements
+     * @param array<int,array{type:string,name:string}> $targets
+     * @throws Throwable
+     */
+    private function executeGuardedAlter(?string $namespace, string $physical, string $identity, array $statements, array $targets): void
+    {
+        if ($this->grammar->driver() === 'pgsql') {
+            PostgreSQLConstraintDrop::execute($this->connection, $identity, $statements, $targets);
+
+            return;
+        }
+        if ($this->grammar->driver() === 'mssql') {
+            SQLServerConstraintDrop::execute($this->connection, $identity, $statements, $targets);
+
+            return;
+        }
+        if ($this->grammar->driver() === 'mariadb' && array_any($targets, static fn(array $target): bool => $target['type'] === 'dropCheck')) {
+            if (count($statements) !== 1 || !isset($targets[0])) {
+                throw SchemaException::invalid('MariaDB guarded CHECK removal must be a standalone ALTER operation.');
+            }
+            $this->connection->executeMariaDBCheckDrop($namespace, $physical, $targets[0]['name']);
+
+            return;
+        }
+        if (in_array($this->grammar->driver(), ['mysql', 'mariadb'], true)) {
+            $this->executeMySqlFamilyAlter($namespace, $statements);
+
+            return;
+        }
+        SQLiteConstraintDrop::execute($this->connection, $namespace, $physical, $statements, $targets);
+    }
+
+    /**
+     * @param non-empty-list<string> $statements
+     * @throws Throwable
+     */
+    private function executeMySqlFamilyAlter(?string $namespace, array $statements): void
+    {
+        if ($this->connection->isPretending()) {
+            foreach ($statements as $statement) {
+                $this->connection->statement($statement);
+            }
+
+            return;
+        }
+        $writer = $this->connection->getPdo();
+        $database = $namespace === null ? $this->connection->mysqlSchemaNamespace($writer) : null;
+        $assertNamespace = $database === null ? null : function () use ($writer, $database): void {
+            if ($this->connection->mysqlSchemaNamespace($writer) !== $database) {
+                throw SchemaException::invalid('Native constraint removal lost its original database namespace.');
+            }
+        };
+        foreach ($statements as $statement) {
+            $this->connection->executePinnedSchemaStatement($statement, $writer, $assertNamespace);
+        }
+    }
+
+    /**
+     * Alter commands follow column, index and new constraint statements.
+     *
+     * @param non-empty-list<string> $statements
+     * @param list<array{type:string,from?:string,to?:string,name?:string}> $commands
+     * @return array<int,array{type:string,name:string}>
+     */
+    private function guardedDropTargets(array $statements, array $commands): array
+    {
+        $kinds = match ($this->grammar->driver()) {
+            'sqlite' => ['dropCheck', 'dropForeign'],
+            'pgsql', 'mssql', 'mysql', 'mariadb' => ['dropCheck', 'dropForeign', 'dropPrimary'],
+            default => [],
+        };
+        if ($kinds === []) {
+            return [];
+        }
+        $offset = count($statements) - count($commands);
+        $targets = [];
+        foreach ($commands as $index => $command) {
+            if (in_array($command['type'], $kinds, true)) {
+                $targets[$offset + $index] = ['type' => $command['type'], 'name' => $command['name'] ?? ''];
+            }
+        }
+
+        return $targets;
     }
 
     /**
@@ -262,41 +553,29 @@ final readonly class SchemaManager
 
     private function physicalTable(string $table): string
     {
-        $prefix = $this->connection->getTablePrefix();
-        if ($prefix === '' || str_contains($table, '.')) {
-            return $table;
-        }
-
-        return str_starts_with($table, $prefix) ? $table : $prefix . $table;
+        return TablePrefixMapper::physicalTable($table, $this->connection->getTablePrefix());
     }
 
     /**
-     * @param array<int|string,mixed> $bindings
-     * @return list<array<string,mixed>>
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
-     * @throws \Infocyph\Runwire\Exception\CancelledException
-     * @throws \LogicException
-     * @throws \Throwable
+     * @return list<string>
+     * @throws Throwable
      */
-    private function readSchemaRows(string $sql, array $bindings): array
+    private function readTables(?PDO $writer = null, ?string $namespace = null): array
     {
-        $rows = $this->connection->selectResultSets($sql, $bindings)[0] ?? [];
-
-        /** @var list<array<string,mixed>> $rows */
-        return $rows;
-    }
-
-    /**
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
-     * @throws \Throwable
-     */
-    private function restoreForeignKeyChecks(): void
-    {
-        foreach ($this->grammar->afterDropAllStatements() as $statement) {
-            $this->connection->statement($statement);
+        $query = $namespace !== null && $this->grammar->driver() === 'pgsql'
+            ? ['sql' => 'SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = ?', 'bindings' => [$namespace], 'key' => 'tablename']
+            : $this->grammar->tablesQuery($this->connection->getDatabaseName());
+        $key = $query['key'];
+        $tables = [];
+        foreach ($this->connection->selectSchemaRows($query['sql'], $query['bindings'], $writer) as $row) {
+            $name = $row[$key] ?? null;
+            if (!is_string($name)) {
+                throw SchemaException::invalid(sprintf('Database returned an invalid table name for key "%s".', $key));
+            }
+            $tables[] = $name;
         }
+
+        return $tables;
     }
 
     /** @return array{0:string|null,1:string} */
@@ -309,5 +588,25 @@ final readonly class SchemaManager
         $name = array_pop($parts);
 
         return [implode('.', $parts), $name];
+    }
+
+    /**
+     * @param list<string> $tables
+     * @throws Throwable
+     */
+    private function withInvalidation(array $tables, callable $operation): void
+    {
+        try {
+            $operation();
+        } catch (Throwable $primary) {
+            try {
+                $this->invalidateTables($tables);
+            } catch (Throwable $cleanup) {
+                throw MigrationException::cleanupAlsoFailed($primary, $cleanup);
+            }
+
+            throw $primary;
+        }
+        $this->invalidateTables($tables);
     }
 }

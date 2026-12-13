@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Schema;
 
+use Infocyph\DBLayer\Driver\Support\TablePrefixMapper;
 use Infocyph\DBLayer\Exceptions\SchemaException;
 use Infocyph\DBLayer\Schema\Dialect\SchemaDialect;
 use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
@@ -46,7 +47,26 @@ final readonly class SchemaGrammar
      */
     public function compile(Blueprint $blueprint): array
     {
+        $this->validateObjectNames($blueprint);
+
         return $blueprint->creating ? $this->compileCreate($blueprint) : $this->compileAlter($blueprint);
+    }
+
+    /**
+     * @param list<string> $tables
+     * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
+    public function compileBulkDrop(array $tables): array
+    {
+        if ($tables === []) {
+            return [];
+        }
+        if ($this->dialect->isPostgreSql()) {
+            return ['DROP TABLE IF EXISTS ' . implode(', ', array_map($this->wrapTable(...), $tables)) . ' RESTRICT'];
+        }
+
+        return array_map(fn(string $table): string => $this->compileDrop($table, true), $tables);
     }
 
     /**
@@ -121,6 +141,9 @@ final readonly class SchemaGrammar
             }
             $statements[] = sprintf('ALTER TABLE %s ADD %s', $this->wrapTable($blueprint->table), $this->compileForeignConstraint($blueprint->table, $foreign));
         }
+        foreach ($blueprint->checks() as $name => $predicate) {
+            $statements[] = $this->dialect->compileAddCheck($this->physicalTable($blueprint->table), $this->compileCheckConstraint($name, $predicate));
+        }
         foreach ($blueprint->commands() as $command) {
             $statements[] = $this->compileCommand($blueprint->table, $command);
         }
@@ -151,22 +174,30 @@ final readonly class SchemaGrammar
         return $statements;
     }
 
+    /** @throws SchemaException */
+    private function compileCheckConstraint(string $name, CheckPredicate $predicate): string
+    {
+        return sprintf('CONSTRAINT %s CHECK (%s)', $this->wrap($name), $predicate->compile($this->dialect));
+    }
+
     /**
      * @param array{type:string,from?:string,to?:string,name?:string} $command
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
     private function compileCommand(string $table, array $command): string
     {
-        $wrappedTable = $this->wrapTable($table);
+        $physical = $this->physicalTable($table);
+        $wrappedTable = $this->wrap($physical);
 
         return match ($command['type']) {
+            'dropNotNull', 'setNotNull' => $this->dialect->compileAlterNullability($physical, $command['name'] ?? '', $command['type'] === 'dropNotNull'),
+            'dropCheck' => $this->dialect->compileDropCheck($physical, $command['name'] ?? ''),
             'dropColumn' => sprintf('ALTER TABLE %s DROP COLUMN %s', $wrappedTable, $this->wrap($command['name'] ?? '')),
-            'renameColumn' => $this->dialect->compileRenameColumn($this->physicalTable($table), $command['from'] ?? '', $command['to'] ?? ''),
-            'dropIndex' => $this->compileDropIndex($table, $command['name'] ?? ''),
-            'dropPrimary' => $this->compileDropPrimary($table, $command['name'] ?? null),
-            'dropUnique' => $this->compileDropIndex($table, $command['name'] ?? ''),
-            'dropForeign' => $this->compileDropForeign($table, $command['name'] ?? ''),
-            'renameIndex' => $this->compileRenameIndex($table, $command['from'] ?? '', $command['to'] ?? ''),
+            'renameColumn' => $this->dialect->compileRenameColumn($physical, $command['from'] ?? '', $command['to'] ?? ''),
+            'dropIndex', 'dropUnique' => $this->dialect->compileDropIndex($physical, $command['name'] ?? ''),
+            'dropPrimary' => $this->dialect->compileDropPrimary($physical, $command['name'] ?? null),
+            'dropForeign' => $this->dialect->compileDropForeign($physical, $command['name'] ?? ''),
+            'renameIndex' => $this->dialect->compileRenameIndex($physical, $command['from'] ?? '', $command['to'] ?? ''),
             default => throw SchemaException::invalid(sprintf('Unknown schema command "%s".', $command['type'])),
         };
     }
@@ -177,12 +208,7 @@ final readonly class SchemaGrammar
      */
     private function compileCreate(Blueprint $blueprint): array
     {
-        if ($blueprint->columns() === []) {
-            throw SchemaException::invalid('A new table requires at least one column.');
-        }
-        if (array_any($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->change)) {
-            throw SchemaException::invalid('Columns cannot be marked change() while creating a table.');
-        }
+        $this->validateCreateDefinition($blueprint);
         $definitions = array_map($this->columnCompiler->compile(...), $blueprint->columns());
         $primaryCount = count(array_filter($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->primary))
             + count(array_filter($blueprint->indexes(), static fn(array $index): bool => $index['type'] === 'primary'));
@@ -201,6 +227,9 @@ final readonly class SchemaGrammar
         foreach ($blueprint->foreignKeys() as $foreign) {
             $definitions[] = $this->compileForeignConstraint($blueprint->table, $foreign);
         }
+        foreach ($blueprint->checks() as $name => $predicate) {
+            $definitions[] = $this->compileCheckConstraint($name, $predicate);
+        }
         $statements = [sprintf('CREATE TABLE %s (%s)', $this->wrapTable($blueprint->table), implode(', ', $definitions))];
         foreach ($this->effectiveIndexes($blueprint) as $index) {
             if ($index['type'] !== 'primary') {
@@ -217,33 +246,10 @@ final readonly class SchemaGrammar
      */
     private function compileCreateIndex(string $table, array $columns, bool $unique, ?string $name): string
     {
+        $this->validateKeyColumns($columns);
         $resolvedName = $name ?? $this->defaultIndexName($table, $columns, $unique ? 'unique' : 'index');
 
-        return sprintf('CREATE %sINDEX %s ON %s (%s)', $unique ? 'UNIQUE ' : '', $this->wrap($resolvedName), $this->wrapTable($table), $this->wrapList($columns));
-    }
-
-    /**
-     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
-     */
-    private function compileDropForeign(string $table, string $name): string
-    {
-        return $this->dialect->compileDropForeign($this->physicalTable($table), $name);
-    }
-
-    /**
-     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
-     */
-    private function compileDropIndex(string $table, string $name): string
-    {
-        return $this->dialect->compileDropIndex($this->physicalTable($table), $name);
-    }
-
-    /**
-     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
-     */
-    private function compileDropPrimary(string $table, ?string $name): string
-    {
-        return $this->dialect->compileDropPrimary($this->physicalTable($table), $name);
+        return $this->dialect->compileCreateIndex($this->physicalTable($table), $resolvedName, $columns, $unique);
     }
 
     /**
@@ -255,10 +261,13 @@ final readonly class SchemaGrammar
             throw SchemaException::invalid('A foreign key must define its referenced table with on().');
         }
         Blueprint::assertIdentifier($foreign->referencedTable);
-        foreach ($foreign->referencedColumns as $column) {
-            Blueprint::assertIdentifier($column);
+        $this->validateKeyColumns($foreign->columns);
+        $this->validateKeyColumns($foreign->referencedColumns);
+        if (count($foreign->columns) !== count($foreign->referencedColumns)) {
+            throw SchemaException::invalid('Foreign key column counts must match.');
         }
         $name = $foreign->name ?? $this->defaultIndexName($table, $foreign->columns, 'foreign');
+        Blueprint::assertUnqualifiedIdentifier($name);
         $sql = sprintf('CONSTRAINT %s FOREIGN KEY (%s) REFERENCES %s (%s)', $this->wrap($name), $this->wrapList($foreign->columns), $this->wrapTable($foreign->referencedTable), $this->wrapList($foreign->referencedColumns));
         if ($foreign->onDelete !== null) {
             $sql .= ' ON DELETE ' . $this->foreignAction($foreign->onDelete);
@@ -270,29 +279,28 @@ final readonly class SchemaGrammar
         return $sql;
     }
 
-    /** @param list<string> $columns */
+    /**
+     * @param list<string> $columns
+     * @throws SchemaException
+     */
     private function compilePrimaryConstraint(array $columns, ?string $name, ?string $table = null): string
     {
+        $this->validateKeyColumns($columns);
         if ($name === null && $table !== null) {
             $name = $this->dialect->defaultPrimaryName($this->physicalTable($table));
+        }
+        if ($name !== null) {
+            Blueprint::assertUnqualifiedIdentifier($name);
         }
         $prefix = $name === null ? '' : 'CONSTRAINT ' . $this->wrap($name) . ' ';
 
         return sprintf('%sPRIMARY KEY (%s)', $prefix, $this->wrapList($columns));
     }
 
-    /**
-     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
-     */
-    private function compileRenameIndex(string $table, string $from, string $to): string
-    {
-        return $this->dialect->compileRenameIndex($this->physicalTable($table), $from, $to);
-    }
-
     /** @param list<string> $columns */
     private function defaultIndexName(string $table, array $columns, string $type): string
     {
-        $name = strtolower(str_replace('.', '_', $table) . '_' . implode('_', $columns) . '_' . $type);
+        $name = strtolower(str_replace('.', '_', $this->physicalTable($table)) . '_' . implode('_', $columns) . '_' . $type);
         $maxLength = $this->dialect->maxIdentifierLength();
         if ($maxLength !== null && strlen($name) > $maxLength) {
             $hash = '_' . substr(hash('xxh3', $name), 0, 8);
@@ -332,11 +340,88 @@ final readonly class SchemaGrammar
 
     private function physicalTable(string $table): string
     {
-        if ($this->tablePrefix !== '' && !str_contains($table, '.') && !str_starts_with($table, $this->tablePrefix)) {
-            return $this->tablePrefix . $table;
-        }
+        return TablePrefixMapper::physicalTable($table, $this->tablePrefix);
+    }
 
-        return $table;
+    /**
+     * @param list<string> $declared
+     * @throws SchemaException
+     */
+    private function validateCheckColumns(Blueprint $blueprint, array $declared): void
+    {
+        foreach ($blueprint->checks() as $predicate) {
+            foreach ($predicate->columns() as $column) {
+                if (!in_array($column, $declared, true)) {
+                    throw SchemaException::invalid(sprintf('Unknown CHECK column "%s".', $column));
+                }
+            }
+        }
+    }
+
+    /** @throws SchemaException */
+    private function validateCreateDefinition(Blueprint $blueprint): void
+    {
+        if ($blueprint->columns() === []) {
+            throw SchemaException::invalid('A new table requires at least one column.');
+        }
+        if (array_any($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->change)) {
+            throw SchemaException::invalid('Columns cannot be marked change() while creating a table.');
+        }
+        $columnNames = array_map(static fn(ColumnDefinition $column): string => $column->name, $blueprint->columns());
+        $this->validateCheckColumns($blueprint, $columnNames);
+        $nullableColumns = array_map(
+            static fn(ColumnDefinition $column): string => $column->name,
+            array_filter($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->nullable && !$column->primary),
+        );
+        foreach ($blueprint->indexes() as $index) {
+            $this->validateKeyColumns($index['columns'], $columnNames);
+            if ($index['type'] === 'primary') {
+                $nullableColumns = array_diff($nullableColumns, $index['columns']);
+            }
+        }
+        foreach ($blueprint->foreignKeys() as $foreign) {
+            $this->validateKeyColumns($foreign->columns, $columnNames);
+            if (($foreign->onDelete === 'SET NULL' || $foreign->onUpdate === 'SET NULL')
+                && array_diff($foreign->columns, $nullableColumns) !== []) {
+                throw SchemaException::invalid('SET NULL requires nullable foreign key columns.');
+            }
+        }
+    }
+
+    /**
+     * @param list<string> $columns
+     * @param list<string>|null $declared
+     * @throws SchemaException
+     */
+    private function validateKeyColumns(array $columns, ?array $declared = null): void
+    {
+        if ($columns === [] || count(array_unique($columns)) !== count($columns)) {
+            throw SchemaException::invalid('Key columns must be nonempty and distinct.');
+        }
+        foreach ($columns as $column) {
+            Blueprint::assertUnqualifiedIdentifier($column);
+            if ($declared !== null && !in_array($column, $declared, true)) {
+                throw SchemaException::invalid(sprintf('Invalid key column "%s".', $column));
+            }
+        }
+    }
+
+    /** @throws SchemaException */
+    private function validateObjectNames(Blueprint $blueprint): void
+    {
+        $indexes = [];
+        foreach ($this->effectiveIndexes($blueprint) as $index) {
+            if ($index['type'] !== 'primary') {
+                $indexes[] = $index['name'] ?? $this->defaultIndexName($blueprint->table, $index['columns'], $index['type']);
+            }
+        }
+        $foreignKeys = array_map(
+            fn(ForeignKeyDefinition $foreign): string => $foreign->name ?? $this->defaultIndexName($blueprint->table, $foreign->columns, 'foreign'),
+            $blueprint->foreignKeys(),
+        );
+        if (count(array_unique($indexes)) !== count($indexes) || count(array_unique($foreignKeys)) !== count($foreignKeys)) {
+            throw SchemaException::invalid('Duplicate schema object names; use distinct explicit index or foreign key names.');
+        }
     }
 
     /**

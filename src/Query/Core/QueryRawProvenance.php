@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Query\Core;
 
 use Infocyph\DBLayer\Query\Expression;
+use LogicException;
 use Stringable;
 
 /**
@@ -14,6 +15,20 @@ use Stringable;
  */
 final class QueryRawProvenance
 {
+    /** @throws LogicException */
+    public static function assertSource(QueryType $type, ?string $table, ?string $tableAlias, ?QueryPayload $sourceQuery, ?string $rawSource): void
+    {
+        if ($tableAlias !== null && trim($tableAlias) === '') {
+            throw new LogicException('QueryPayload tableAlias must be null or non-empty.');
+        }
+        if ($sourceQuery !== null && $tableAlias === null) {
+            throw new LogicException('QueryPayload structured source requires tableAlias.');
+        }
+        if ($rawSource !== null && ($type !== QueryType::SELECT || $table !== null || $sourceQuery !== null || $tableAlias === null || trim($rawSource) === '')) {
+            throw new LogicException('QueryPayload raw source requires a non-empty SELECT source and alias, without a table or structured source.');
+        }
+    }
+
     /**
      * @param list<string|Expression|WindowExpression> $columns
      * @param list<array<string,mixed>> $wheres

@@ -21,7 +21,9 @@ abstract class AbstractMySqlSchemaDialect extends SchemaDialect
     #[\Override]
     public function columnExistsQuery(?string $namespace, string $table, string $column, string $database): array
     {
-        return ['sql' => 'SELECT 1 FROM information_schema.columns WHERE table_schema = ? AND table_name = ? AND column_name = ? LIMIT 1', 'bindings' => [$namespace ?? $database, $table, $column], 'key' => null, 'value' => null];
+        unset($database);
+
+        return ['sql' => "SELECT 1 FROM information_schema.columns AS c JOIN information_schema.tables AS t ON t.table_schema = c.table_schema AND t.table_name = c.table_name WHERE c.table_schema = COALESCE(?, DATABASE()) AND c.table_name = ? AND c.column_name = ? AND t.table_type = 'BASE TABLE' LIMIT 1", 'bindings' => [$namespace, $table, $column], 'key' => null, 'value' => null];
     }
 
     /**
@@ -83,7 +85,9 @@ abstract class AbstractMySqlSchemaDialect extends SchemaDialect
     #[\Override]
     public function tableExistsQuery(?string $namespace, string $table, string $database): array
     {
-        return ['sql' => 'SELECT 1 FROM information_schema.tables WHERE table_schema = ? AND table_name = ? LIMIT 1', 'bindings' => [$namespace ?? $database, $table], 'key' => null, 'value' => null];
+        unset($database);
+
+        return ['sql' => "SELECT 1 FROM information_schema.tables WHERE table_schema = COALESCE(?, DATABASE()) AND table_name = ? AND table_type = 'BASE TABLE' LIMIT 1", 'bindings' => [$namespace, $table], 'key' => null, 'value' => null];
     }
 
     #[\Override]
@@ -98,8 +102,6 @@ abstract class AbstractMySqlSchemaDialect extends SchemaDialect
     #[\Override]
     public function wrap(string $identifier): string
     {
-        $identifier = \Infocyph\DBLayer\Schema\Blueprint::validatedIdentifier($identifier);
-
-        return implode('.', array_map(static fn(string $part): string => '`' . $part . '`', explode('.', $identifier)));
+        return implode('.', array_map(static fn(string $part): string => '`' . $part . '`', $this->validatedIdentifierParts($identifier)));
     }
 }

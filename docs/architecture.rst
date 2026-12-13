@@ -33,7 +33,7 @@ These components are intentionally separate:
   connection instance: managed transactions/savepoints, sticky-write state,
   deadlines/cancellation, query comments, executor, statement cache, and the
   optional CacheLayer-backed result cache.
-- ``Pool`` owns reusable connections and DBLayer's native reset/health/lifetime
+- ``Pool`` owns reusable connections and DBLayer's native integrity/health/lifetime
   policy before reuse.
 - ``PoolManager`` owns checkout bookkeeping; ``ConnectionLease`` proves the
   active checkout generation for persistent/interleaved runtimes. The pool
@@ -153,6 +153,32 @@ behavior, or schema dialect. Schema DDL follows the same separation through one
 resolved engine-specific dialect. Microsoft SQL Server likewise owns its T-SQL
 compiler, parameter ceiling, savepoint behavior, connection options, and schema
 dialect instead of adding ``mssql`` switches throughout the generic builder.
+
+Schema and migration execution
+------------------------------
+
+``SchemaManager`` compiles structured blueprints through a resolved native
+schema dialect. The same prefix mapper is shared with structured query
+compilation; native catalog readers expose observable metadata and typed
+subset comparisons, not a universal schema-equivalence certificate.
+
+Guarded CHECK/FK/primary-key removals preserve native differences:
+
+- PostgreSQL, SQL Server and current SQLite share transaction-owned guarded
+  statement orchestration for supported drops, with native constraint-kind
+  proof and engine-specific locks or isolation requirements.
+- MySQL and MariaDB native typed drops use a pinned writer without unsafe
+  retry and verify the database namespace for unqualified statements. They
+  do not promise transactional DDL rollback.
+- MariaDB CHECK removal uses a distinct nonpersistent writer on the same
+  backend, a WRITE lock, and native CHECK proof before generic DROP CONSTRAINT.
+
+Migration execution uses durable interruption markers for nontransactional
+DDL and rechecks writer/lease ownership before ledger transitions. An optional
+read-only structural verification callback can prove the chosen recovery state.
+The application remains responsible for quiescent deployment schema changes.
+Ordinary queries do not pay schema catalog costs; atomic claims perform their
+own live native eligibility preflight. See :doc:`schema-migrations`.
 
 Runtime Modules
 ---------------

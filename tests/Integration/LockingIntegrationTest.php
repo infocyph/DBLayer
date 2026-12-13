@@ -5,7 +5,12 @@ declare(strict_types=1);
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuting;
+use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
+use Infocyph\DBLayer\Exceptions\QueryException;
+use Infocyph\DBLayer\Query\QueryBuilder;
 use PHPUnit\Framework\Assert;
 
 it('compiles lock clauses according to each SQL dialect', function (string $driver): void {
@@ -13,17 +18,14 @@ it('compiles lock clauses according to each SQL dialect', function (string $driv
     dblayerAddConnectionForDriver($driver, $connectionName);
     $schemaDriver = dblayerConnectionDriver($connectionName);
 
-    $updateSql = strtolower(DB::table('users', $connectionName)->lockForUpdate()->toSql());
-    $sharedSql = strtolower(DB::table('users', $connectionName)->sharedLock()->toSql());
-
     if ($schemaDriver === 'sqlite') {
-        expect($updateSql)->not->toContain('for update');
-        expect($updateSql)->not->toContain('share');
-        expect($sharedSql)->not->toContain('for share');
-        expect($sharedSql)->not->toContain('share mode');
+        expect(fn(): string => DB::table('users', $connectionName)->lockForUpdate()->toSql())->toThrow(LogicException::class, 'does not support row-level lock')
+            ->and(fn(): string => DB::table('users', $connectionName)->sharedLock()->toSql())->toThrow(LogicException::class, 'does not support row-level lock');
 
         return;
     }
+    $updateSql = strtolower(DB::table('users', $connectionName)->lockForUpdate()->toSql());
+    $sharedSql = strtolower(DB::table('users', $connectionName)->sharedLock()->toSql());
 
     if ($schemaDriver === 'mssql') {
         expect($updateSql)->toContain('with (updlock, rowlock)')
@@ -59,6 +61,15 @@ it('executes lockForUpdate flows inside transactions on available drivers', func
         'value' => 10,
     ]);
 
+    if ($schemaDriver === 'sqlite') {
+        DB::transaction(static function (Connection $connection) use ($table): void {
+            expect(fn(): mixed => $connection->table($table)->lockForUpdate()->first())->toThrow(LogicException::class)
+                ->and(fn(): array => $connection->table($table)->sharedLock()->get())->toThrow(LogicException::class);
+            expect($connection->table($table)->count())->toBe(1);
+        }, 1, $connectionName);
+
+        return;
+    }
     DB::transaction(static function (Connection $connection) use ($table): void {
         $row = $connection->table($table)
             ->where('id', '=', 1)
@@ -176,6 +187,82 @@ it('surfaces write-lock contention across concurrent connections', function (str
         DB::statement(sprintf('drop table if exists %s', $table), [], 'writer_one');
     }
 })->with('dblayer_drivers');
+
+it('reserves SQLite write ownership at native immediate transaction begin', function (): void {
+    $config = ['driver' => 'sqlite', 'database' => ':memory:', 'transaction_mode' => 'immediate'];
+    if (!defined('Pdo\\Sqlite::ATTR_TRANSACTION_MODE')) {
+        expect(fn(): ConnectionConfig => ConnectionConfig::fromArray($config))->toThrow(ConnectionException::class, 'requires PHP 8.5');
+        return;
+    }
+    $file = tempnam(sys_get_temp_dir(), 'dblayer-immediate-');
+    Assert::assertIsString($file);
+    $config['database'] = $file;
+    $config['options'] = [PDO::ATTR_TIMEOUT => 0];
+    $owner = new Connection(ConnectionConfig::fromArray($config), 'immediate_owner');
+    $contender = new Connection(ConnectionConfig::fromArray($config), 'immediate_contender');
+
+    try {
+        $owner->statement('CREATE TABLE reserved_rows (id INTEGER PRIMARY KEY)');
+        $contender->getPdo();
+        $owner->begin();
+        expect($owner->managedTransactionLevel())->toBe(1)
+            ->and($owner->getPdo()->inTransaction())->toBeTrue();
+        expect(fn() => $contender->begin())->toThrow(PDOException::class)
+            ->and($contender->managedTransactionLevel())->toBe(0)
+            ->and($contender->getPdo()->inTransaction())->toBeFalse();
+        $owner->table('reserved_rows')->insert(['id' => 1]);
+        $owner->commitTransaction();
+        $contender->transaction(static function (Connection $active): void {
+            $active->table('reserved_rows')->insert(['id' => 2]);
+        });
+        expect($owner->table('reserved_rows')->orderBy('id')->pluck('id'))->toBe([1, 2]);
+    } finally {
+        $owner->disconnect();
+        $contender->disconnect();
+        unlink($file);
+    }
+});
+
+it('holds an exclusive SQLite reader barrier in rollback journal mode', function (): void {
+    $config = ['driver' => 'sqlite', 'database' => ':memory:', 'transaction_mode' => 'exclusive'];
+    if (!defined('Pdo\\Sqlite::ATTR_TRANSACTION_MODE')) {
+        expect(fn(): ConnectionConfig => ConnectionConfig::fromArray($config))->toThrow(ConnectionException::class, 'requires PHP 8.5');
+        return;
+    }
+    $file = tempnam(sys_get_temp_dir(), 'dblayer-exclusive-');
+    Assert::assertIsString($file);
+    $config['database'] = $file;
+    $config['options'] = [PDO::ATTR_TIMEOUT => 0];
+    $owner = new Connection(ConnectionConfig::fromArray($config), 'exclusive_owner');
+    $reader = new Connection(ConnectionConfig::fromArray(array_replace($config, ['transaction_mode' => 'deferred'])), 'exclusive_reader');
+
+    try {
+        $owner->statement('CREATE TABLE exclusive_rows (id INTEGER PRIMARY KEY)');
+        $owner->statement('INSERT INTO exclusive_rows (id) VALUES (1)');
+        $journal = $owner->getPdo()->query('PRAGMA journal_mode = DELETE');
+        Assert::assertInstanceOf(PDOStatement::class, $journal);
+        try {
+            expect($journal->fetchColumn())->toBe('delete');
+        } finally {
+            $journal->closeCursor();
+        }
+        expect($reader->scalar('SELECT COUNT(*) FROM exclusive_rows'))->toBe(1);
+        $owner->begin();
+        try {
+            expect(fn(): mixed => $reader->scalar('SELECT COUNT(*) FROM exclusive_rows'))->toThrow(ConnectionException::class);
+            expect($owner->managedTransactionLevel())->toBe(1)
+                ->and($owner->getPdo()->inTransaction())->toBeTrue();
+        } finally {
+            $owner->rollbackTransaction();
+        }
+        expect($reader->scalar('SELECT COUNT(*) FROM exclusive_rows'))->toBe(1)
+            ->and($owner->managedTransactionLevel())->toBe(0);
+    } finally {
+        $owner->disconnect();
+        $reader->disconnect();
+        unlink($file);
+    }
+});
 
 it('allows concurrent SQLite readers with the default deferred transaction mode', function (): void {
     $databaseFile = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
@@ -321,3 +408,216 @@ it('elects exactly one atomic claim winner across initialized independent proces
         dblayerRemoveTestPath($directory);
     }
 })->with('dblayer_drivers')->with(['integer', 'text', 'any']);
+
+it('propagates structured child lock intent without contaminating later compilations', function (string $driver): void {
+    $name = 'nested_lock_compile_' . $driver;
+    dblayerAddConnectionForDriver($driver, $name);
+    $compiler = DB::connection($name)->getCompiler();
+    $child = DB::table('users', $name)->lockForUpdate();
+    $derived = DB::table('users', $name)->fromSub($child, 'locked_users');
+    $cte = DB::table('locked_users', $name)->with('locked_users', $child);
+    $exists = DB::table('users', $name)->whereExists(static function (QueryBuilder $query): void {
+        $query->from('users')->sharedLock();
+    });
+    $joined = DB::table('users', $name)->joinSub($child, 'locked_users', 'users.id', '=', 'locked_users.id');
+    $union = DB::table('users', $name)->union($child);
+
+    foreach ([$derived, $cte, $exists, $joined, $union] as $query) {
+        if ($driver === 'sqlite') {
+            expect(fn(): string => $compiler->compile($query->toPayload())->sql)->toThrow(LogicException::class);
+        } else {
+            expect($compiler->compile($query->toPayload())->lockingRead)->toBeTrue();
+        }
+
+        expect($compiler->compile(DB::table('users', $name)->toPayload())->lockingRead)->toBeFalse();
+    }
+
+    $predicate = DB::table('users', $name)->whereNested(static function (QueryBuilder $query): void {
+        $query->where('id', '=', 1)->sharedLock();
+    });
+    expect(fn(): string => $compiler->compile($predicate->toPayload())->sql)->toThrow(LogicException::class, 'Nested WHERE predicates');
+})->with('dblayer_drivers');
+
+it('rejects deferred locking iterators after managed frame replacement', function (string $driver): void {
+    $name = 'deferred_lock_frame_' . $driver;
+    dblayerAddConnectionForDriver($driver, $name);
+    $connection = DB::connection($name);
+    $table = dblayerTable('deferred_lock');
+    $connection->statement(sprintf('create table %s (id integer primary key)', $table));
+    $connection->table($table)->insert(['id' => 1]);
+    $query = $connection->table($table)->lockForUpdate();
+
+    if ($driver === 'sqlite') {
+        expect(fn(): Generator => $query->stream())->toThrow(LogicException::class)
+            ->and(fn(): Generator => $query->unbufferedStream())->toThrow(LogicException::class);
+
+        return;
+    }
+
+    $connection->begin();
+    try {
+        $stream = $query->stream();
+        $unbuffered = $query->unbufferedStream(fetchSize: 1);
+        $connection->commitTransaction();
+        $connection->begin();
+        $connection->table($table)->insert(['id' => 2]);
+
+        expect(fn(): array => iterator_to_array($stream))->toThrow(ConnectionException::class, 'original writer or managed transaction frame')
+            ->and(fn(): array => iterator_to_array($unbuffered))->toThrow(ConnectionException::class, 'original writer or managed transaction frame')
+            ->and($connection->managedTransactionLevel())->toBe(1)
+            ->and($connection->getPdo()->inTransaction())->toBeTrue()
+            ->and($connection->table($table)->count())->toBe(2);
+        $connection->rollbackTransaction();
+        expect($connection->table($table)->count())->toBe(1);
+    } finally {
+        if ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+        dblayerDropTable($table, $name);
+    }
+})->with('dblayer_drivers');
+
+it('rejects materialized locking reads when an executing observer replaces the managed frame', function (string $driver): void {
+    $name = 'lock_observer_frame_' . $driver;
+    dblayerAddConnectionForDriver($driver, $name);
+    $connection = DB::connection($name);
+    $table = dblayerTable('observer_lock');
+    $connection->statement(sprintf('create table %s (id integer primary key)', $table));
+    $connection->table($table)->insert(['id' => 1]);
+    $query = $connection->table($table)->sharedLock();
+
+    if ($driver === 'sqlite') {
+        expect(fn(): array => $query->get())->toThrow(LogicException::class);
+
+        return;
+    }
+
+    $connection->begin();
+    $replaced = false;
+    $listener = static function (QueryExecuting $event) use ($connection, $table, &$replaced): void {
+        if ($event->connection === $connection && !$replaced && str_contains($event->sql, $table)) {
+            $replaced = true;
+            $connection->commitTransaction();
+            $connection->begin();
+            $connection->table($table)->insert(['id' => 2]);
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+
+    try {
+        expect(fn(): array => $query->get())->toThrow(QueryException::class, 'original writer or managed transaction frame')
+            ->and($replaced)->toBeTrue()
+            ->and($connection->getPdo()->inTransaction())->toBeTrue()
+            ->and($connection->managedTransactionLevel())->toBe(1)
+            ->and($connection->table($table)->count())->toBe(2);
+        $connection->rollbackTransaction();
+        expect($connection->table($table)->count())->toBe(1);
+    } finally {
+        Events::forget('db.query.executing', $listener);
+        if ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+        dblayerDropTable($table, $name);
+    }
+})->with('dblayer_drivers');
+
+it('releases a PostgreSQL cursor-owned transaction despite a failing declaration observer', function (): void {
+    $name = 'pgsql_cursor_observer';
+    dblayerAddConnectionForDriver('pgsql', $name);
+    $connection = DB::connection($name);
+    $table = dblayerTable('cursor_observer');
+    $connection->statement(sprintf('create table %s (id integer primary key)', $table));
+    $connection->table($table)->insert(['id' => 1]);
+
+    $listener = static function (QueryExecuted $event) use ($connection, $table): void {
+        if ($event->connection === $connection && str_contains($event->sql, $table)) {
+            throw new RuntimeException('cursor observer failure');
+        }
+    };
+    Events::listen('db.query.executed', $listener);
+
+    try {
+        $iterator = $connection->table($table)->lockForUpdate()->unbufferedStream(fetchSize: 1);
+        expect(iterator_to_array($iterator))->toHaveCount(1)
+            ->and(array_column(Events::getDiagnostics(), 'error'))->toContain('cursor observer failure')
+            ->and($connection->getPdo()->inTransaction())->toBeFalse()
+            ->and($connection->managedTransactionLevel())->toBe(0);
+    } finally {
+        Events::forget('db.query.executed', $listener);
+        if ($connection->getPdo()->inTransaction()) {
+            $connection->getPdo()->rollBack();
+        }
+        expect($connection->table($table)->count())->toBe(1);
+        dblayerDropTable($table, $name);
+    }
+});
+
+it('holds shared locks against independent writers until transaction completion', function (string $driver): void {
+    $ownerName = 'shared_owner_' . $driver;
+    $contenderName = 'shared_contender_' . $driver;
+    dblayerAddConnectionForDriver($driver, $ownerName);
+    dblayerAddConnectionForDriver($driver, $contenderName);
+    $owner = DB::connection($ownerName);
+    $contender = DB::connection($contenderName);
+    $table = dblayerTable('shared_contention');
+    $owner->statement(sprintf('create table %s (id integer primary key, value integer not null)', $table));
+    $owner->table($table)->insert(['id' => 1, 'value' => 10]);
+
+    try {
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            $contender->statement('set innodb_lock_wait_timeout = 1');
+        } elseif ($driver === 'mssql') {
+            $contender->unprepared('set lock_timeout 250');
+        } else {
+            $contender->statement("set lock_timeout = '250ms'");
+        }
+
+        $owner->begin();
+        expect($owner->table($table)->where('id', '=', 1)->sharedLock()->get())->toHaveCount(1);
+
+        $contender->begin();
+        expect($contender->table($table)->where('id', '=', 1)->sharedLock()->get())->toHaveCount(1);
+        $contender->rollbackTransaction();
+
+        expect(fn(): int => $contender->table($table)->where('id', '=', 1)->update(['value' => 20]))
+            ->toThrow(QueryException::class)
+            ->and($owner->managedTransactionLevel())->toBe(1)
+            ->and($owner->getPdo()->inTransaction())->toBeTrue();
+
+        $owner->commitTransaction();
+        expect($contender->table($table)->where('id', '=', 1)->update(['value' => 20]))->toBe(1)
+            ->and($contender->table($table)->where('id', '=', 1)->value('value'))->toBe(20);
+    } finally {
+        if ($contender->managedTransactionLevel() > 0) {
+            $contender->rollbackTransaction();
+        }
+        if ($owner->managedTransactionLevel() > 0) {
+            $owner->rollbackTransaction();
+        }
+        dblayerDropTable($table, $ownerName);
+    }
+})->with(['mysql', 'mariadb', 'pgsql', 'mssql']);
+
+it('never replays a native locking read failure through a custom retry policy', function (string $driver): void {
+    $name = 'locking_retry_' . $driver;
+    dblayerAddConnectionForDriver($driver, $name);
+    $connection = DB::connection($name);
+    $table = dblayerTable('missing_lock_target');
+    $query = $connection->table($table)->lockForUpdate();
+    $attempts = 0;
+    $policy = static function () use (&$attempts): bool {
+        $attempts++;
+
+        return true;
+    };
+
+    $connection->withQueryRetryPolicy($policy, static function () use ($query): void {
+        expect(fn(): array => $query->get())->toThrow(QueryException::class)
+            ->and(fn(): array => iterator_to_array($query->stream()))->toThrow(ConnectionException::class)
+            ->and(fn(): array => iterator_to_array($query->unbufferedStream(fetchSize: 1)))->toThrow(ConnectionException::class);
+    });
+
+    expect($attempts)->toBe(0)
+        ->and($connection->managedTransactionLevel())->toBe(0)
+        ->and($connection->getPdo()->inTransaction())->toBeFalse();
+})->with(['mysql', 'mariadb', 'pgsql', 'mssql']);

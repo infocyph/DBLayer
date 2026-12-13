@@ -76,8 +76,28 @@ Every operation uses the selected connection and its configured table prefix.
    * - ``dropAllTables(authorized)``
      - Drop all user tables only when passed explicit ``true``.
 
-``dropAllTables()`` is a low-level destructive primitive. Console/Foundation
-must perform environment and operator confirmation before authorizing it.
+``dropAllTables()`` is a low-level destructive primitive for a dedicated,
+unprefixed connection. It rejects prefixed connections rather than inferring
+ownership from names. SQLite targets main tables, not temporary or attached
+tables; PostgreSQL targets the current schema; MySQL/MariaDB target the
+configured database; SQL Server targets visible user tables in its database.
+Bulk reset rejects an active native or managed transaction. For SQLite and
+MySQL-family connections, it captures and restores the original foreign key
+check setting on the original physical writer, including on preparation or
+drop failure. A changed writer or unverified session state fails explicitly. Reset
+statements use the original writer and never enter a custom native retry
+policy; pre-execution observer replacement is rejected before the DDL.
+Confirm the environment and operator authorization before using it. PostgreSQL drops the selected tables in one native RESTRICT statement,
+allowing dependencies within the group while rejecting dependent objects
+outside it. MySQL/MariaDB reject visible incoming foreign keys from outside the target
+set. SQL Server prepares only foreign keys owned by selected tables, and
+rejects visible incoming foreign keys from outside that set. These checks
+require sufficient catalog privileges and exclusion of concurrent DDL;
+use explicit migrations for shared schemas and databases.
+Schema operations conservatively invalidate affected query-cache tags even
+when execution fails after an attempted statement; earlier DDL may have
+persisted. Managed transaction invalidation still follows commit ownership.
+Compilation errors before execution do not trigger this cleanup.
 
 Identifier Storage and Generation
 ---------------------------------
@@ -321,9 +341,296 @@ Alter-table commands are ``dropColumn()``, ``renameColumn()``, ``dropIndex()``,
 Convenience methods are ``rememberToken()``, ``dropRememberToken()``,
 ``dropTimestamps()``, and ``dropSoftDeletes()``.
 
-Unnamed index and foreign-key names are deterministic. Name a constraint
+Unnamed index and foreign-key names are deterministic. Newly generated names
+include the physical table prefix, when configured. Existing database objects
+are not renamed: migrations dropping or renaming previously installed indexes
+or constraints must continue to use their actual stored names. Explicit names
+and unprefixed generated names retain their existing behavior. When names
+collide within one blueprint, specify distinct explicit names. Cross-table
+and existing-object conflicts are still resolved by the database catalog.
+Qualified table names and names already starting with the configured prefix
+are treated as physical names; use distinct logical leaf names where this
+legacy convention would otherwise be ambiguous. Use explicit stored names
+for custom constraint names rather than inferring them.
+Name a constraint
 explicitly when a later migration must drop or rename it, especially across
 database engines.
+
+Named CHECK Constraints
+-----------------------
+
+Use structured predicates for named constraints, for example:
+
+.. code-block:: php
+
+   use Infocyph\DBLayer\Schema\CheckPredicate;
+
+   $table->check('quantity_valid', CheckPredicate::allOf(
+       CheckPredicate::compare('quantity', '>=', 0),
+       CheckPredicate::negate(CheckPredicate::in('quantity', [99, 100])),
+   ));
+
+Predicates support scalar comparisons, column comparisons, membership,
+null tests, and logical composition via ``allOf()``, ``anyOf()`` and
+``negate()``. Membership uses a nonempty list of scalar values. SQL UNKNOWN
+is not converted to FALSE: use an explicit null test or NOT NULL column
+if NULL must be rejected. Backslashes and NUL bytes in string literals
+are currently rejected rather than compiled using mode-dependent escaping.
+
+For MySQL, MariaDB, PostgreSQL, SQLite and SQL Server, use ``check()`` in an alter
+blueprint to add a named constraint and ``dropCheck(name)`` to remove it.
+SQLite requires the current native ALTER CHECK support (introduced in 3.53.0).
+No compatibility rebuild is attempted for older SQLite libraries. The PHP PDO
+SQLite library must itself support the native syntax.
+CHECK compilation does not itself verify server version or per-constraint
+enforcement. DBLayer initializes and verifies supported native session
+integrity controls; inspect them with ``inspectSessionIntegrity()`` and inspect
+individual CHECK constraints with ``inspectChecks(table)``. Use native
+enforcing versions and sufficient catalog privileges. See :doc:`limitations`
+for the boundaries of these checks.
+
+Native Nullability Alteration
+-----------------------------
+
+PostgreSQL and current SQLite support standalone ``setNotNull(column)`` and
+``dropNotNull(column)`` in an alter blueprint. The database validates existing
+rows when adding NOT NULL. SQLite requires native ALTER COLUMN support
+introduced in 3.53.0. These commands do not change the column type, default,
+or other attributes. MySQL, MariaDB and SQL Server require a complete column
+definition for this operation; use the existing column change API instead.
+
+Explicit Column Collation
+-------------------------
+
+Character columns accept ``collation(name)`` to select a native database
+collation. PostgreSQL accepts schema-qualified names; other engines use a
+single native identifier. Existing default collation behavior is unchanged.
+
+.. code-block:: php
+
+   $table->string('label', 100)->collation('utf8mb4_bin');
+
+The collation must exist on the target server and be compatible with the
+column type and encoding. A binary-named or case-sensitive collation is not
+a portable guarantee of byte-exact equality, especially for trailing spaces.
+Use the appropriate native type and comparison semantics. SQLite cannot
+change an existing column's collation through a general column alteration.
+
+Bounded Binary Storage
+----------------------
+
+``binary(name)`` retains its existing unbounded mapping. Specify a length
+from 1 to 8000 bytes with ``binary(name, length)`` for bounded storage.
+MySQL, MariaDB and SQL Server use VARBINARY; PostgreSQL uses BYTEA with an
+octet-length check; SQLite uses BLOB with a storage-class and length check.
+
+.. code-block:: php
+
+   $table->binary('key_bytes', 32);
+
+The length is a storage bound, not a guarantee of indexability at that
+size, strict write rejection under every session setting, or portable
+byte-exact comparison. Bind actual binary values rather than relying on
+implicit text conversions. Existing resource bindings use native PDO LOB
+parameters (with SQL Server binary encoding where available). Use a fresh,
+rewound stream for each independent operation and close it afterwards.
+Resource bindings are not ordinary text bindings; native enforcement and
+exact equality are qualified separately. PostgreSQL and SQLite bounded-column
+changes require explicit constraint migration; no implicit rebuild or
+constraint replacement is performed.
+
+Length-qualified binary keys
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+SQL Server's ordinary VARBINARY unique index treats trailing zero bytes as
+padding for equality (observed in hosted QA). For a portable variable-length
+binary key, use a non-null byte length discriminator, a native CHECK that
+verifies it, and a composite unique index:
+
+.. code-block:: php
+
+   $table->binary('key_bytes', 32);
+   $table->integer('key_length');
+   $table->check('key_length_valid',
+       CheckPredicate::byteLengthEquals('key_bytes', 'key_length'));
+   $table->unique(['key_length', 'key_bytes']);
+
+Supply the actual byte length and a binary stream on every write and use both
+columns for equality lookups and foreign keys. This CHECK is intended for
+binary data (SQLite length() counts bytes on BLOBs, not on text). Both columns
+must be NOT NULL for this key contract. Native runtime qualification covers
+stored bytes, oversized length-qualified
+writes, unique keys and composite foreign keys on all five supported engines.
+This does not change the database's ordinary binary equality rules.
+
+Native Column Inspection
+------------------------
+
+``SchemaManager::inspectColumns(table)`` returns ordered native column
+descriptors for an ordinary table, including the actual namespace, table
+and column name, native ordinal, native type, declared NOT NULL flag and
+native default representation. It also exposes native collation name,
+identity/auto-increment flag, generated-column flag and native generation
+expression when available. A null metadata attribute is not proof that a
+feature is absent. SQLite reads explicit column COLLATE declarations from
+stored DDL (implicit default collations remain null); expression and index
+collations do not count as column declarations. Generated columns identified
+by table_xinfo expose the stored inner AS expression, with outer whitespace
+trimmed; no expression equivalence is inferred. SQLite nativeIdentity
+identifies rowid-alias INTEGER primary keys using native table and index
+metadata, not a keyword guess. Both ordinary rowid aliases and AUTOINCREMENT
+aliases are identity columns. The separate ``sqliteAutoincrement`` flag
+identifies explicit AUTOINCREMENT allocation on the native identity column;
+it is false for other SQLite columns and null on other engines. This flag
+does not report the current sqlite_sequence value or guarantee gapless IDs. PostgreSQL serial sequence defaults
+are distinct from native identity columns. Character maximum length,
+character octet length, numeric precision and scale are native catalog
+attributes when exposed by the server. Null means unavailable or not
+applicable; SQLite's declared type text is not a length or precision
+constraint. It uses the writer and is independent of
+the caller's fetch mode. Missing or invisible tables fail explicitly.
+
+SQLite resolves unqualified names in native order (temp, main, then
+attached databases in attachment order). Qualify names for exact identity.
+A shadowing view is not an ordinary table. PostgreSQL and SQL Server
+resolve the native table identity; MySQL/MariaDB use the current database
+when no namespace is supplied. Existence helpers exclude views. MySQL-family
+temporary tables remain outside information_schema inspection. The declared nullability flag does not infer implicit primary-key
+semantics, and the default representation is not normalized across engines.
+The initial column inspection API is not a full schema comparison or
+constraint-enforcement certificate.
+
+Native Index Member Inspection
+------------------------------
+
+``SchemaManager::inspectIndexColumns(table)`` returns native physical index
+members, ordered by index and native member ordinal, with uniqueness,
+primary, included-member, partial-index, usable-state and prefix-length
+attributes. An expression member may have no column name. Usable state is
+unknown when this catalog reader cannot establish it.
+
+SQLite rowid primary keys without a separate index are not index members.
+Use ``inspectPrimaryKeyColumns(table)`` for the ordered logical primary
+key, including SQLite rowid aliases; an empty list denotes no visible primary
+key. Index direction, expression text, collation and predicate text remain
+separate inspection concerns. The table identity
+is resolved first on the writer; the reads are not a transactional catalog
+snapshot, so prevent concurrent DDL when relying on inspection results.
+This API is not a uniqueness or readiness certificate.
+
+Native Foreign Key Inspection
+-----------------------------
+
+``SchemaManager::inspectForeignKeyColumns(table)`` returns ordered foreign
+key members with a catalog grouping ID, name where available, referenced
+namespace/table/column, referential actions, and observable enabled and
+validated state. SQLite's pragma does not expose constraint names directly.
+Explicit inline and table-level names are correlated from stored DDL using
+ordered local and target column identity, never pragma declaration order.
+Ambiguous or unnamed groups retain a null name. Implicit
+primary-key target columns are resolved in the same namespace when the
+native primary key has matching arity; unresolved targets remain null.
+PostgreSQL validation and SQL Server enabled/trusted metadata do not
+establish effective session enforcement. Unknown state remains null.
+Do not use a catalog grouping ID as a stable cross-migration identifier.
+
+Native CHECK Inspection
+-----------------------
+
+``SchemaManager::inspectChecks(table)`` returns native CHECK definitions
+and observable enabled/validated attributes. MySQL, MariaDB, PostgreSQL
+and SQL Server expose catalog rows; SQLite reads the resolved physical
+writer's sqlite_schema.sql and extracts CHECK declarations using a
+SQLite-specific lexical scanner. SQLite expressions preserve the native
+inner expression text (outer whitespace trimmed). The name is null for
+an unnamed declaration; duplicate explicit names remain distinct rows.
+Names are syntactic declarations, not inferred SQLite diagnostic names.
+Unsupported or unreadable table definitions fail explicitly. Expression
+text is not a portable canonical form. SQLite per-constraint flags are
+null; inspectSessionIntegrity() exposes the separate session switch.
+
+Session Integrity Inspection
+----------------------------
+
+``SchemaManager::inspectSessionIntegrity()`` reads native writer session
+controls without changing them. It reports foreign key, CHECK and unique
+check switches where available, plus PostgreSQL's origin-trigger mode.
+Null means this control is not available through the session reader;
+SQL Server enforcement is represented in the individual constraint
+catalog instead. These switches are not a guarantee that a particular
+constraint exists, is enabled, is trusted, or has validated existing rows.
+Read and use this state on the same leased connection without intervening
+session changes.
+
+New and reconnected SQLite PDO handles now enable and verify foreign key
+and CHECK enforcement before use. This is a correctness-sensitive change:
+applications that relied on SQLite's historically disabled foreign keys
+must repair orphaned data and explicitly manage any intentional temporary
+enforcement changes. Existing data is not retroactively validated.
+The pool restores these invariants on already-open SQLite handles before
+reuse; a failed restoration discards the wrapper through the existing pool
+sanitation failure path. This does not repair invalid rows written while
+checks were deliberately disabled.
+
+Column Drift Diagnostics
+------------------------
+
+``SchemaManager::compareColumns(table, expected)`` compares an explicit
+subset of native column descriptor attributes, returning deterministic
+differences with column, attribute, reason, expected and actual values.
+
+.. code-block:: php
+
+   $differences = $schema->compareColumns('items', [
+       'label' => ['declaredNotNull' => true, 'characterMaximumLength' => 32],
+   ]);
+
+Reasons are missing, unknown and mismatch. Null catalog attributes cannot
+prove the requested value; unknown is a difference, not a match. Invalid
+expectation names or types and absent table metadata throw. Native type
+and expression expectations use exact catalog representations, not SQL
+semantic equivalence. Extra columns and unrequested attributes are not
+checked. An empty result means only the requested attributes matched.
+
+``comparePrimaryKeyColumns(table, expected)`` compares the complete ordered
+logical primary key, including SQLite rowid aliases. An empty expected list
+requests no visible primary key. Column order matters; this does not certify
+physical index usability or effective enforcement.
+
+``compareIndexColumns(table, index, expected, unique, requireUsable)`` checks
+a named simple index's ordered key columns and uniqueness, rejects included
+members, partial indexes and prefix lengths, and optionally requires known
+usable state. Missing indexes and unknown requested usability are differences.
+Index direction, collation, expression semantics, uniqueness NULL behavior
+and effective write enforcement are not certified by this comparison.
+
+Foreign Key Drift Diagnostics
+-----------------------------
+
+``compareForeignKeyColumns(table, expected)`` selects a single native
+foreign key by its ordered local columns. Expectations specify columns,
+referencedColumns, referencedNamespace, referencedTable, onUpdate and
+onDelete; optionally name, enabled and validated. Referential actions
+use native uppercase catalog values. Ambiguous matching groups throw unless an explicitly expected native name
+uniquely identifies one group; an unknown or ambiguous name cannot establish
+identity.
+Missing groups, different targets or actions and unknown requested
+constraint states produce differences. SQLite can match ordered pairs
+without exposing constraint names. An unknown implicit target column
+does not match a named target expectation. No session enforcement or
+deferrability equivalence is inferred.
+
+CHECK Drift Diagnostics
+-----------------------
+
+``compareCheck(table, name, expected)`` compares a named native CHECK
+against an explicit expression string and optional enabled and validated
+flags. A missing constraint or unknown requested flag is a difference.
+The expression must match the server's catalog text exactly; it is never
+executed and is not normalized into a cross-dialect semantic expression.
+SQLite named declarations participate in exact-text comparison; ambiguous
+names reject. Unnamed declarations can be inspected but cannot be selected
+by name. Effective session state remains a separate observation.
 
 DDL Support Matrix
 ------------------
@@ -347,6 +654,14 @@ DDL Support Matrix
      - modify column
      - alter type/null/default
      - explicit unsupported error
+   * - Standalone set/drop NOT NULL
+     - use full column change
+     - yes
+     - yes (current SQLite)
+   * - Named CHECK add/drop
+     - yes
+     - yes
+     - yes (current SQLite)
    * - Create/drop normal and unique index
      - yes
      - yes
@@ -371,14 +686,61 @@ DDL Support Matrix
      - yes
      - yes
      - yes
-   * - Add/drop foreign key on existing table
+   * - Add foreign key on existing table
      - yes
      - yes
      - explicit unsupported error
+   * - Drop named foreign key on existing table
+     - yes
+     - yes
+     - yes (current SQLite)
    * - Transactional DDL
      - no guarantee
      - yes
      - yes
+
+Current SQLite supports dropping named foreign keys using native DROP CONSTRAINT.
+SchemaManager guards typed SQLite CHECK/FK drops using a unique matching
+explicit constraint name across all kinds on the resolved writer inside a
+managed transaction/savepoint. Wrong-kind, ambiguous and missing names are
+rejected. PostgreSQL CHECK/FK/primary-key drops also require a unique native constraint
+kind on the resolved table, holding an ACCESS EXCLUSIVE relation lock in a
+managed transaction/savepoint until the transaction ends. PostgreSQL requires
+READ COMMITTED (or its equivalent READ UNCOMMITTED) for fresh catalog
+snapshots; higher isolation levels are rejected for these operations.
+An omitted primary-key name retains the conventional table_pkey name;
+a different actual name must be provided explicitly. A same-named CHECK
+or other non-primary constraint cannot satisfy the primary-key proof.
+SQL Server CHECK/FK/primary-key drops require READ COMMITTED isolation
+and an ordinary disk-based table. They acquire a transaction-held exclusive
+table lock with TABLOCKX and HOLDLOCK before verifying the native object
+identity and constraint kind. Memory-optimized tables and other isolation
+levels are rejected for these operations.
+MySQL CHECK/FK/primary-key removal and MariaDB FK/primary-key removal
+use native constraint-specific commands, not generic DROP CONSTRAINT.
+These ALTER batches execute once on the original writer and verify the
+selected database before each unqualified statement. They do not promise
+transactional rollback: a native implicit commit or partial ALTER batch
+requires inspection before another attempt. MySQL-family primary keys use
+the native PRIMARY key identity, not a caller-supplied constraint name.
+
+MariaDB typed CHECK removal requires a standalone ALTER on a permanent InnoDB
+table and an idle writer. It uses a distinct nonpersistent same-backend
+session, an explicit WRITE lock, and a unique native CHECK constraint proof.
+Caller temporary tables, ambiguous names and mixed ALTER commands are
+rejected. The private session is discarded instead of releasing caller locks.
+SQL preview remains offline and does not certify a live target.
+
+Session integrity is initialized before publishing SQLite, MySQL, MariaDB and
+PostgreSQL handles and restored on pool release. MySQL-family foreign key
+and unique checks (plus MariaDB CHECK controls) are enabled and verified;
+PostgreSQL's origin trigger role is verified, and replica mode is reset to
+origin when necessary. A failed restoration causes pool discard rather than
+reuse. This does not repair existing invalid data, certify individual
+constraints, or reset every arbitrary session setting.
+Adding a foreign key to an existing table remains unsupported on SQLite only.
+The other four built-in engines use native ALTER statements. Specify the
+actual stored constraint name when dropping it.
 
 DBLayer emits native statements and fails explicitly when its grammar cannot
 represent an operation safely. It does not rebuild SQLite tables behind the
@@ -530,9 +892,57 @@ Atomicity and Failure Recovery
 
 PostgreSQL and SQLite execute each migration and its ledger write in one
 transaction. MySQL/MariaDB DDL may implicitly commit, so DBLayer executes the
-migration without claiming atomic rollback. A failure identifies the migration
-and preserves the original exception. Inspect the database, repair or
-idempotently complete partial DDL, then rerun with the same identifier.
+migration without claiming atomic rollback. A nontransactional apply writes
+a durable ledger marker (negative intended batch) before invoking up(), and
+changes it to a positive applied batch only after success. An interrupted
+marker blocks ordinary status, run, preview and rollback; inspect it with
+``MigrationRunner::interrupted()``. The applied_at field on the marker is
+its start time. Never treat it as an applied migration. Recovery requires
+operator verification of actual schema and data; automatic replay is unsafe.
+After independently verifying that the migration completed, call
+``resolveInterruptedApply(id, true, true)`` to record its original intended
+batch. After restoring a safe pre-migration state, call
+``resolveInterruptedApply(id, false, true)`` to clear the marker and permit
+a subsequent normal run. The third argument is explicit authorization
+(or an authorization callback). Resolution does not run migration callbacks
+or infer application-specific schema correctness. To require an explicit
+structural proof during recovery, supply a fourth argument, a read-only
+closure accepting the runner's SchemaManager and returning true only when
+the chosen final schema and data state is verified. The closure executes
+under the runner's existing writer and lease ownership, before any ledger
+transition; false or an exception retains the interruption marker. Both
+ownership and the lease are rechecked before finalization.
+
+.. code-block:: php
+
+   $runner->resolveInterruptedApply(
+       $migrationId,
+       true,
+       true,
+       static fn(SchemaManager $schema): bool =>
+           $schema->inspectPrimaryKeyColumns('items') === ['id'],
+   );
+
+Use the same fourth argument for rollback resolution. The example checks
+only one structural attribute; a real proof must cover all affected
+objects and data. The original three-argument operator-attestation API
+remains available. Neither path synchronizes arbitrary concurrent DDL;
+keep deployment schema changes quiescent.
+
+Nontransactional mutation requires an autocommit connection. MySQL and
+MariaDB native session autocommit must be enabled, not merely outside an
+active transaction; DBLayer checks the setting before execution and apply
+finalization. Nontransactional down() also records a durable marker before execution.
+The marker uses a separate negative range to distinguish rollback from apply
+without changing the existing signed INTEGER ledger schema. The supported
+batch range for new nontransactional markers is 1 through 1073741823.
+``interrupted()`` exposes operation and intendedBatch (null for invalid
+markers). After verifying a completed rollback, call
+``resolveInterruptedRollback(id, true, true)`` to remove the marker; after
+restoring the previously applied state call it with false as the second
+argument to restore the original applied batch. Neither operation runs a
+migration callback. Both accept the optional fourth verification closure.
+Rollback markers preserve the original applied_at timestamp.
 
 Never edit an already-deployed migration. Add a new migration for the repair.
 Before destructive deployment:
@@ -596,3 +1006,24 @@ active seed execution finishes or fails, including during after-commit callbacks
 DBLayer has no ORM, so model factories, mass-assignment bypasses, and model-event
 muting remain application or ORM concerns. Production confirmation belongs to
 the Console/Foundation command boundary rather than this execution library.
+
+Migration session namespace ownership
+-------------------------------------
+
+A mutating migration run captures the physical writer and checks its native
+session namespace at execution boundaries. For PostgreSQL this includes the
+effective search path and configured search path; for MySQL and MariaDB it
+includes the selected database, for SQL Server the database and default
+schema, and for SQLite the ordered permanent database attachment names and
+native file paths. Keep these stable throughout the operation. A detected change rejects
+completion; transactional DDL can roll back where ownership is intact.
+Nontransactional DDL requires inspection and explicit recovery.
+
+This is not an atomic namespace lock. Do not change native namespace settings,
+create shadowing temporary ledger tables, or manipulate native transaction
+state inside migration callbacks or query observers. Use qualified identifiers
+where appropriate. SQLite rejects temporary or nonordinary ledger targets
+and requires explicitly qualified attached-database ledgers. Attachment
+metadata cannot distinguish a detach and reattach that produces the same
+native name and file path (including indistinguishable in-memory attachments).
+These identity checks do not acquire a native metadata lock.

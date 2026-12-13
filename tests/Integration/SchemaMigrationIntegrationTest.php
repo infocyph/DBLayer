@@ -7,6 +7,9 @@ use Infocyph\CacheLayer\Cache\Lock\LockHandle;
 use Infocyph\CacheLayer\Cache\Lock\LockProviderInterface;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuting;
+use Infocyph\DBLayer\Events\Events;
+use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Exceptions\SchemaException;
@@ -15,8 +18,53 @@ use Infocyph\DBLayer\Migration\MigrationContext;
 use Infocyph\DBLayer\Migration\MigrationRunner;
 use Infocyph\DBLayer\Migration\SeedRunner;
 use Infocyph\DBLayer\Schema\Blueprint;
+use Infocyph\DBLayer\Schema\CheckPredicate;
 use Infocyph\DBLayer\Schema\SchemaGrammar;
 use Infocyph\DBLayer\Schema\SchemaManager;
+
+/** @throws RuntimeException */
+function schemaNativeScalar(PDO $pdo, string $sql): string|int
+{
+    $statement = $pdo->query($sql);
+    if ($statement === false) {
+        throw new RuntimeException('Native test query failed.');
+    }
+
+    try {
+        $value = $statement->fetchColumn();
+        if (!is_string($value) && !is_int($value)) {
+            throw new RuntimeException('Native test query returned an unexpected scalar.');
+        }
+
+        return $value;
+    } finally {
+        $statement->closeCursor();
+    }
+}
+
+function schemaExpectConstraintDdlFailure(Closure $operation, string $driver, bool $notNull = false): void
+{
+    try {
+        $operation();
+    } catch (ConnectionException $failure) {
+        if ($driver === 'pgsql') {
+            expect($failure->nativeSqlState())->toBe($notNull ? '23502' : '23514');
+        } else {
+            $code = $failure->nativeDriverCode();
+            expect($code)->not->toBeNull();
+            expect(match ($driver) {
+                'sqlite' => in_array($code, [19, 275, 1299], true),
+                'mysql' => $code === 3819,
+                'mariadb' => $code === 4025,
+                'mssql' => $code === 547,
+                default => false,
+            })->toBeTrue();
+        }
+
+        return;
+    }
+    \PHPUnit\Framework\Assert::fail('Expected a native constraint violation during DDL.');
+}
 
 function schemaTestMigration(
     string $id,
@@ -121,6 +169,77 @@ it('creates alters inspects renames and drops sqlite schemas', function (): void
 
     $schema->dropIfExists('users');
     expect($schema->hasTable('users'))->toBeFalse();
+});
+
+it('distinguishes tables from views when inspecting native schema existence', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'table_identity');
+    $connection = DB::connection('table_identity');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('table_identity');
+    $view = dblayerTable('view_identity');
+    $pdo = $connection->getPdo();
+
+    $schema->create($name, static fn(Blueprint $table) => $table->integer('id'));
+    try {
+        $pdo->exec('CREATE VIEW ' . $view . ' AS SELECT id FROM ' . $name);
+        try {
+            expect($schema->hasTable($name))->toBeTrue()
+                ->and($schema->hasColumn($name, 'id'))->toBeTrue()
+                ->and($schema->hasTable($view))->toBeFalse()
+                ->and($schema->hasColumn($view, 'id'))->toBeFalse();
+        } finally {
+            $pdo->exec('DROP VIEW ' . $view);
+        }
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
+it('resolves SQLite column descriptors in native namespace search order', function (): void {
+    $connection = schemaTestConnection();
+    $pdo = $connection->getPdo();
+    $pdo->exec("ATTACH DATABASE ':memory:' AS aux");
+    $pdo->exec('CREATE TABLE aux.items (aux_id INTEGER)');
+    $schema = new SchemaManager($connection);
+
+    expect($schema->hasTable('items'))->toBeTrue()
+        ->and($schema->inspectColumns('items')[0]['namespace'])->toBe('aux')
+        ->and($schema->hasColumn('items', 'aux_id'))->toBeTrue();
+    $pdo->exec('CREATE TABLE main.items (main_id INTEGER)');
+    expect($schema->inspectColumns('items')[0]['name'])->toBe('main_id');
+    $pdo->exec('CREATE TEMP TABLE items (temp_id INTEGER)');
+    expect($schema->inspectColumns('items')[0]['name'])->toBe('temp_id')
+        ->and($schema->inspectColumns('main.items')[0]['name'])->toBe('main_id')
+        ->and($schema->inspectColumns('aux.items')[0]['name'])->toBe('aux_id')
+        ->and($schema->hasColumn('items', 'temp_id'))->toBeTrue()
+        ->and($schema->hasColumn('items', 'main_id'))->toBeFalse();
+    $pdo->exec('DROP TABLE temp.items');
+    $pdo->exec('CREATE TEMP VIEW items AS SELECT 1 AS view_id');
+    expect($schema->hasTable('items'))->toBeFalse()
+        ->and(fn(): array => $schema->inspectColumns('items'))->toThrow(SchemaException::class)
+        ->and($schema->hasTable('main.items'))->toBeTrue();
+});
+
+it('isolates SQLite indexes and table renames across attached schemas', function (): void {
+    $connection = schemaTestConnection();
+    $connection->getPdo()->exec("ATTACH DATABASE ':memory:' AS aux");
+    $schema = new SchemaManager($connection);
+
+    foreach (['main.items', 'aux.items'] as $name) {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id');
+            $table->unique('id', 'items_id_unique');
+        });
+    }
+
+    $schema->table('aux.items', static fn(Blueprint $table) => $table->dropUnique('items_id_unique'));
+    expect($connection->select("SELECT name FROM main.sqlite_master WHERE type = 'index' AND name = 'items_id_unique'"))->toHaveCount(1)
+        ->and($connection->select("SELECT name FROM aux.sqlite_master WHERE type = 'index' AND name = 'items_id_unique'"))->toBe([]);
+
+    $schema->rename('aux.items', 'aux.renamed');
+    expect($schema->hasTable('main.items'))->toBeTrue()
+        ->and($schema->hasTable('aux.items'))->toBeFalse()
+        ->and($schema->hasTable('aux.renamed'))->toBeTrue();
 });
 
 it('compiles driver-specific column types and rejects unsafe ddl', function (string $driver): void {
@@ -479,12 +598,1479 @@ it('creates and enforces the extended portable schema catalog on sqlite', functi
     ]))->toThrow(QueryException::class);
 });
 
+/**
+ * @return resource
+ * @throws RuntimeException
+ */
+function schemaBinaryStream(string $bytes)
+{
+    $stream = fopen('php://memory', 'w+b');
+    if ($stream === false) {
+        throw new RuntimeException('Cannot open binary test stream.');
+    }
+    if (fwrite($stream, $bytes) !== strlen($bytes) || !rewind($stream)) {
+        fclose($stream);
+        throw new RuntimeException('Cannot prepare binary test stream.');
+    }
+
+    return $stream;
+}
+
+it('preserves byte distinctions using length-qualified bounded binary keys and native LOB bindings', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'binary_matrix');
+    $connection = DB::connection('binary_matrix');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('binary_keys');
+    $values = ["A", "a", "A ", "A\0", "\xFF\x00"];
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->binary('key_bytes', 16);
+            $table->integer('key_length');
+            $table->check('key_length_valid', CheckPredicate::byteLengthEquals('key_bytes', 'key_length'));
+            $table->unique(['key_length', 'key_bytes']);
+        });
+        foreach ($values as $index => $bytes) {
+            $stream = schemaBinaryStream($bytes);
+            try {
+                expect($connection->table($name)->insert(['id' => $index + 1, 'key_bytes' => $stream, 'key_length' => strlen($bytes)]))->toBeTrue();
+            } finally {
+                fclose($stream);
+            }
+        }
+        foreach ($values as $bytes) {
+            $stream = schemaBinaryStream($bytes);
+            try {
+                expect($connection->table($name)->where('key_length', strlen($bytes))->where('key_bytes', $stream)->count())->toBe(1);
+            } finally {
+                fclose($stream);
+            }
+        }
+        $duplicate = schemaBinaryStream($values[0]);
+        try {
+            expect(fn(): bool => $connection->table($name)->insert(['id' => 99, 'key_bytes' => $duplicate, 'key_length' => strlen($values[0])]))
+                ->toThrow(QueryException::class);
+        } finally {
+            fclose($duplicate);
+        }
+        $invalid = schemaBinaryStream('A');
+        try {
+            expect(fn(): bool => $connection->table($name)->insert(['id' => 100, 'key_bytes' => $invalid, 'key_length' => 3]))
+                ->toThrow(QueryException::class);
+        } finally {
+            fclose($invalid);
+        }
+        expect($connection->table($name)->count())->toBe(count($values));
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
+it('verifies stored binary octets and rejects oversized length-qualified writes', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'binary_roundtrip');
+    $connection = DB::connection('binary_roundtrip');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('binary_roundtrip');
+    $constraint = dblayerTable('binary_length_valid');
+    $bytes = "\xFF\x00A ";
+    $hex = match ($driver) {
+        'pgsql' => "encode(key_bytes, 'hex')",
+        'mssql' => 'CONVERT(varchar(32), key_bytes, 2)',
+        default => 'hex(key_bytes)',
+    };
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($constraint): void {
+            $table->integer('id')->primary();
+            $table->binary('key_bytes', 4);
+            $table->integer('key_length');
+            $table->check($constraint, CheckPredicate::byteLengthEquals('key_bytes', 'key_length'));
+        });
+        $valid = schemaBinaryStream($bytes);
+        try {
+            expect($connection->table($name)->insert(['id' => 1, 'key_bytes' => $valid, 'key_length' => strlen($bytes)]))->toBeTrue();
+        } finally {
+            fclose($valid);
+        }
+        $storedHex = $connection->scalar(sprintf('SELECT %s FROM %s WHERE id = ?', $hex, $name), [1]);
+        \PHPUnit\Framework\Assert::assertIsString($storedHex);
+        expect(strtolower($storedHex))->toBe(bin2hex($bytes));
+
+        $oversized = schemaBinaryStream($bytes . 'X');
+        try {
+            expect(fn(): bool => $connection->table($name)->insert(['id' => 2, 'key_bytes' => $oversized, 'key_length' => 5]))
+                ->toThrow(QueryException::class);
+        } finally {
+            fclose($oversized);
+        }
+        expect($connection->table($name)->count())->toBe(1);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
+it('enforces byte-exact length-qualified composite foreign keys', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'binary_foreign');
+    $connection = DB::connection('binary_foreign');
+    $schema = new SchemaManager($connection);
+    $parent = dblayerTable('binary_parent');
+    $child = dblayerTable('binary_child');
+    $parentCheck = dblayerTable('parent_length_valid');
+    $childCheck = dblayerTable('child_length_valid');
+
+    try {
+        $schema->create($parent, static function (Blueprint $table) use ($parentCheck): void {
+            $table->binary('key_bytes', 16);
+            $table->integer('key_length');
+            $table->check($parentCheck, CheckPredicate::byteLengthEquals('key_bytes', 'key_length'));
+            $table->primary(['key_length', 'key_bytes']);
+        });
+        $schema->create($child, static function (Blueprint $table) use ($parent, $childCheck): void {
+            $table->integer('id')->primary();
+            $table->binary('key_bytes', 16);
+            $table->integer('key_length');
+            $table->check($childCheck, CheckPredicate::byteLengthEquals('key_bytes', 'key_length'));
+            $table->foreign(['key_length', 'key_bytes'])->references(['key_length', 'key_bytes'])->on($parent)->onDelete('cascade');
+        });
+
+        foreach (['A', "A\0"] as $index => $bytes) {
+            $parentStream = schemaBinaryStream($bytes);
+            $childStream = schemaBinaryStream($bytes);
+            try {
+                expect($connection->table($parent)->insert(['key_length' => strlen($bytes), 'key_bytes' => $parentStream]))->toBeTrue()
+                    ->and($connection->table($child)->insert(['id' => $index + 1, 'key_length' => strlen($bytes), 'key_bytes' => $childStream]))->toBeTrue();
+            } finally {
+                fclose($parentStream);
+                fclose($childStream);
+            }
+        }
+
+        $orphan = schemaBinaryStream("A\0\0");
+        try {
+            expect(fn(): bool => $connection->table($child)->insert(['id' => 3, 'key_length' => 3, 'key_bytes' => $orphan]))
+                ->toThrow(QueryException::class);
+        } finally {
+            fclose($orphan);
+        }
+
+        $deleted = schemaBinaryStream('A');
+        try {
+            expect($connection->table($parent)->where('key_length', 1)->where('key_bytes', $deleted)->delete())->toBe(1);
+        } finally {
+            fclose($deleted);
+        }
+        expect(array_map(dblayerTestInt(...), $connection->table($child)->pluck('id')))->toBe([2])
+            ->and($connection->table($parent)->count())->toBe(1);
+    } finally {
+        $schema->dropIfExists($child);
+        $schema->dropIfExists($parent);
+    }
+})->with('dblayer_drivers');
+
+it('records SQL Server trailing zero equality for ordinary VARBINARY unique keys', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'binary_padding');
+    $connection = DB::connection('binary_padding');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('binary_padding');
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->binary('key_bytes', 16)->unique();
+        });
+        $first = schemaBinaryStream('A');
+        try {
+            expect($connection->table($name)->insert(['id' => 1, 'key_bytes' => $first]))->toBeTrue();
+        } finally {
+            fclose($first);
+        }
+        $second = schemaBinaryStream("A\0");
+        try {
+            expect(fn(): bool => $connection->table($name)->insert(['id' => 2, 'key_bytes' => $second]))
+                ->toThrow(QueryException::class);
+        } finally {
+            fclose($second);
+        }
+        expect($connection->table($name)->count())->toBe(1);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['mssql'])));
+
+it('resolves implicit SQLite foreign key targets only for matching primary key arity', function (): void {
+    $connection = schemaTestConnection();
+    $pdo = $connection->getPdo();
+    $pdo->exec('CREATE TABLE implicit_parent (tenant_id INTEGER, item_id INTEGER, PRIMARY KEY (tenant_id, item_id))');
+    $pdo->exec('CREATE TABLE implicit_child (tenant_id INTEGER, item_id INTEGER, FOREIGN KEY (tenant_id, item_id) REFERENCES implicit_parent)');
+    $pdo->exec('CREATE TABLE invalid_child (item_id INTEGER REFERENCES implicit_parent)');
+    $pdo->exec('CREATE TABLE missing_child (item_id INTEGER REFERENCES absent_parent)');
+    $schema = new SchemaManager($connection);
+
+    expect(array_column($schema->inspectForeignKeyColumns('implicit_child'), 'referencedColumn'))->toBe(['tenant_id', 'item_id'])
+        ->and(array_column($schema->inspectForeignKeyColumns('invalid_child'), 'referencedColumn'))->toBe([null])
+        ->and(array_column($schema->inspectForeignKeyColumns('missing_child'), 'referencedColumn'))->toBe([null])
+        ->and($schema->compareForeignKeyColumns('implicit_child', [
+            'columns' => ['tenant_id', 'item_id'],
+            'referencedColumns' => ['tenant_id', 'item_id'],
+            'referencedNamespace' => 'main',
+            'referencedTable' => 'implicit_parent',
+            'onUpdate' => 'NO ACTION',
+            'onDelete' => 'NO ACTION',
+        ]))->toBe([]);
+});
+
+it('rejects malformed ordered key expectations before comparing native descriptors', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE key_expectations (id INTEGER PRIMARY KEY, label TEXT)');
+    $connection->statement('CREATE INDEX key_label ON key_expectations (label)');
+    foreach ([[1], [null], [['id']], ['id', 'id'], ['key' => 'id']] as $expected) {
+        expect(fn(): array => $schema->comparePrimaryKeyColumns('key_expectations', $expected))->toThrow(SchemaException::class)
+            ->and(fn(): array => $schema->compareIndexColumns('key_expectations', 'key_label', $expected))->toThrow(SchemaException::class);
+    }
+    expect($schema->comparePrimaryKeyColumns('key_expectations', ['id']))->toBe([])
+        ->and($schema->compareIndexColumns('key_expectations', 'key_label', ['label']))->toBe([]);
+});
+
+it('rejects malformed foreign key expectations with a schema exception', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE fk_expectation_parent (id INTEGER PRIMARY KEY)');
+    $connection->statement('CREATE TABLE fk_expectation_child (parent_id INTEGER REFERENCES fk_expectation_parent(id))');
+    $valid = [
+        'columns' => ['parent_id'],
+        'referencedColumns' => ['id'],
+        'referencedNamespace' => 'main',
+        'referencedTable' => 'fk_expectation_parent',
+        'onUpdate' => 'NO ACTION',
+        'onDelete' => 'NO ACTION',
+    ];
+    foreach ([[], array_replace($valid, ['columns' => 'parent_id']),
+        array_replace($valid, ['referencedColumns' => [null]]),
+        array_replace($valid, ['referencedTable' => 123]),
+        $valid + ['enabled' => null], $valid + ['unknown' => true]] as $expected) {
+        expect(fn(): array => $schema->compareForeignKeyColumns('fk_expectation_child', $expected))->toThrow(SchemaException::class);
+    }
+    expect($schema->compareForeignKeyColumns('fk_expectation_child', $valid))->toBe([]);
+});
+
+it('disambiguates structurally different SQLite foreign keys by explicit native name', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE fk_named_first (id INTEGER PRIMARY KEY)');
+    $connection->statement('CREATE TABLE fk_named_second (id INTEGER PRIMARY KEY)');
+    $connection->statement(<<<'SQL'
+        CREATE TABLE fk_named_child (
+            parent_id INTEGER,
+            CONSTRAINT first_fk FOREIGN KEY (parent_id) REFERENCES fk_named_first(id),
+            CONSTRAINT second_fk FOREIGN KEY (parent_id) REFERENCES fk_named_second(id)
+        )
+        SQL);
+    $expected = [
+        'columns' => ['parent_id'],
+        'referencedColumns' => ['id'],
+        'referencedNamespace' => 'main',
+        'referencedTable' => 'fk_named_first',
+        'onUpdate' => 'NO ACTION',
+        'onDelete' => 'NO ACTION',
+    ];
+    expect(fn(): array => $schema->compareForeignKeyColumns('fk_named_child', $expected))->toThrow(SchemaException::class)
+        ->and($schema->compareForeignKeyColumns('fk_named_child', $expected + ['name' => 'first_fk']))->toBe([])
+        ->and(fn(): array => $schema->compareForeignKeyColumns('fk_named_child', $expected + ['name' => 'missing_fk']))->toThrow(SchemaException::class);
+});
+
+it('inspects SQLite rowid primary keys without inventing physical indexes', function (): void {
+    $schema = new SchemaManager(schemaTestConnection());
+    $schema->create('rowid_items', static fn(Blueprint $table) => $table->integer('id')->primary());
+    $schema->create('no_primary', static fn(Blueprint $table) => $table->integer('id'));
+
+    expect($schema->inspectPrimaryKeyColumns('rowid_items'))->toBe(['id'])
+        ->and($schema->inspectIndexColumns('rowid_items'))->toBe([])
+        ->and($schema->inspectPrimaryKeyColumns('no_primary'))->toBe([])
+        ->and($schema->comparePrimaryKeyColumns('rowid_items', ['id']))->toBe([])
+        ->and($schema->comparePrimaryKeyColumns('no_primary', []))->toBe([]);
+});
+
+it('enforces SQLite foreign keys by default on new and reconnected handles', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    expect($schema->inspectSessionIntegrity()['foreignKeyChecks'])->toBeTrue()
+        ->and($schema->inspectSessionIntegrity()['checkConstraints'])->toBeTrue();
+
+    $schema->create('integrity_parents', static fn(Blueprint $table) => $table->integer('id')->primary());
+    $schema->create('integrity_children', static function (Blueprint $table): void {
+        $table->integer('parent_id');
+        $table->foreign('parent_id')->references('id')->on('integrity_parents');
+    });
+    expect(fn(): bool => $connection->table('integrity_children')->insert(['parent_id' => 1]))
+        ->toThrow(QueryException::class);
+
+    $connection->getPdo()->exec('PRAGMA foreign_keys = OFF');
+    $connection->getPdo()->exec('PRAGMA ignore_check_constraints = ON');
+    $connection->reconnect(true);
+    expect($schema->inspectSessionIntegrity()['foreignKeyChecks'])->toBeTrue()
+        ->and($schema->inspectSessionIntegrity()['checkConstraints'])->toBeTrue();
+});
+
+it('reports native session integrity controls without inferring unknown flags', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'session_integrity');
+    $connection = DB::connection('session_integrity');
+    $schema = new SchemaManager($connection);
+    $state = $schema->inspectSessionIntegrity();
+
+    expect(array_keys($state))->toBe(['foreignKeyChecks', 'checkConstraints', 'uniqueChecks', 'originTriggers']);
+    if ($driver === 'sqlite') {
+        $pdo = $connection->getPdo();
+        $pdo->exec('PRAGMA foreign_keys = OFF');
+        $pdo->exec('PRAGMA ignore_check_constraints = ON');
+        try {
+            expect($schema->inspectSessionIntegrity())->toBe([
+                'foreignKeyChecks' => false,
+                'checkConstraints' => false,
+                'uniqueChecks' => null,
+                'originTriggers' => null,
+            ]);
+            $pdo->exec('PRAGMA foreign_keys = ON');
+            $pdo->exec('PRAGMA ignore_check_constraints = OFF');
+            expect($schema->inspectSessionIntegrity()['foreignKeyChecks'])->toBeTrue()
+                ->and($schema->inspectSessionIntegrity()['checkConstraints'])->toBeTrue();
+        } finally {
+            $pdo->exec('PRAGMA foreign_keys = ' . ($state['foreignKeyChecks'] === true ? 'ON' : 'OFF'));
+            $pdo->exec('PRAGMA ignore_check_constraints = ' . ($state['checkConstraints'] === true ? 'OFF' : 'ON'));
+        }
+    } elseif ($driver === 'mysql' || $driver === 'mariadb') {
+        expect($state['foreignKeyChecks'])->toBeTrue()
+            ->and($state['uniqueChecks'])->toBeTrue()
+            ->and($state['checkConstraints'])->toBe($driver === 'mariadb' ? true : null);
+        $pdo = $connection->getPdo();
+        $pdo->exec('SET SESSION foreign_key_checks = 0');
+        try {
+            expect($schema->inspectSessionIntegrity()['foreignKeyChecks'])->toBeFalse();
+        } finally {
+            $pdo->exec('SET SESSION foreign_key_checks = 1');
+        }
+    } elseif ($driver === 'pgsql') {
+        expect($state['originTriggers'])->toBeTrue()
+            ->and($state['foreignKeyChecks'])->toBeNull();
+    } else {
+        expect(array_values($state))->toBe([null, null, null, null]);
+    }
+})->with('dblayer_drivers');
+
+it('inspects ordered physical composite index members across native catalogs', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'index_catalog');
+    $connection = DB::connection('index_catalog');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('index_catalog');
+    $index = dblayerTable('index_ordered');
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($index): void {
+            $table->integer('first_id');
+            $table->integer('second_id');
+            $table->string('label', 32);
+            $table->primary(['first_id', 'second_id']);
+            $table->unique(['label', 'second_id'], $index);
+        });
+
+        $members = $schema->inspectIndexColumns($name);
+        $unique = array_values(array_filter($members, static fn(array $member): bool => $member['index'] === $index));
+        $primary = array_values(array_filter($members, static fn(array $member): bool => $member['primary']));
+        expect(array_column($unique, 'column'))->toBe(['label', 'second_id'])
+            ->and(array_column($unique, 'ordinal'))->toBe([1, 2])
+            ->and(array_column($unique, 'unique'))->toBe([true, true])
+            ->and(array_column($unique, 'partial'))->toBe([false, false])
+            ->and(array_column($primary, 'column'))->toBe(['first_id', 'second_id'])
+            ->and($schema->inspectPrimaryKeyColumns($name))->toBe(['first_id', 'second_id'])
+            ->and($schema->comparePrimaryKeyColumns($name, ['first_id', 'second_id']))->toBe([])
+            ->and($schema->comparePrimaryKeyColumns($name, ['second_id', 'first_id']))->toBe([
+                ['attribute' => 'primaryKeyColumns', 'expected' => ['second_id', 'first_id'], 'actual' => ['first_id', 'second_id']],
+            ])
+            ->and(fn(): array => $schema->comparePrimaryKeyColumns($name, ['first_id', 'first_id']))->toThrow(SchemaException::class)
+            ->and(fn(): array => $schema->comparePrimaryKeyColumns($name, ['first' => 'first_id', 'second' => 'second_id']))->toThrow(SchemaException::class);
+        expect($schema->compareIndexColumns($name, $index, ['label', 'second_id'], true))->toBe([])
+            ->and($schema->compareIndexColumns($name, $index, ['second_id', 'label'], false))->toBe([
+                ['attribute' => 'indexColumns', 'expected' => ['second_id', 'label'], 'actual' => ['label', 'second_id']],
+                ['attribute' => 'unique', 'expected' => false, 'actual' => true],
+            ])
+            ->and($schema->compareIndexColumns($name, 'absent_index', ['label']))->toBe([
+                ['attribute' => 'indexColumns', 'expected' => ['label'], 'actual' => null],
+            ])
+            ->and($schema->compareIndexColumns($name, $index, ['label', 'second_id'], true, true))->toBe(
+                in_array($driver, ['pgsql', 'mssql'], true) ? [] : [
+                    ['attribute' => 'usable', 'expected' => true, 'actual' => null],
+                ],
+            );
+    } finally {
+        $schema->dropIfExists($name);
+    }
+    expect(fn(): array => $schema->inspectIndexColumns($name))->toThrow(SchemaException::class);
+})->with('dblayer_drivers');
+
+it('reports deterministic column differences without treating unknown metadata as a match', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'column_comparison');
+    $connection = DB::connection('column_comparison');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('column_comparison');
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->string('label', 32)->nullable();
+        });
+        expect($schema->compareColumns($name, ['label' => ['declaredNotNull' => false]]))->toBe([]);
+        $differences = $schema->compareColumns($name, [
+            'missing_column' => ['ordinal' => 3],
+            'label' => ['declaredNotNull' => true, 'characterMaximumLength' => 64],
+        ]);
+        expect($differences)->toBe([
+            ['column' => 'label', 'attribute' => 'characterMaximumLength', 'reason' => $driver === 'sqlite' ? 'unknown' : 'mismatch', 'expected' => 64, 'actual' => $driver === 'sqlite' ? null : 32],
+            ['column' => 'label', 'attribute' => 'declaredNotNull', 'reason' => 'mismatch', 'expected' => true, 'actual' => false],
+            ['column' => 'missing_column', 'attribute' => 'ordinal', 'reason' => 'missing', 'expected' => 3, 'actual' => null],
+        ])->and(fn(): array => $schema->compareColumns($name, ['label' => ['unsupported' => true]]))->toThrow(SchemaException::class);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+    expect(fn(): array => $schema->compareColumns($name, ['label' => ['ordinal' => 2]]))->toThrow(SchemaException::class);
+})->with('dblayer_drivers');
+
+it('rejects malformed column comparison expectation containers', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE column_expectations (id INTEGER PRIMARY KEY)');
+    foreach ([[], ['id' => null], ['id' => 'ordinal'], ['id' => []], [0 => ['ordinal' => 1]],
+        ['id' => [0 => 1]], ['id' => ['ordinal' => '1']]] as $expected) {
+        expect(fn(): array => $schema->compareColumns('column_expectations', $expected))->toThrow(SchemaException::class);
+    }
+    expect($schema->compareColumns('column_expectations', ['id' => ['ordinal' => 1]]))->toBe([]);
+});
+
+it('inspects authoritative native ordinary table column descriptors', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'column_catalog');
+    $connection = DB::connection('column_catalog');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('column_catalog');
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->id();
+            $table->string('label', 32)->nullable();
+            $table->integer('quantity')->default(7);
+            $table->decimal('amount', 12, 2);
+        });
+        $columns = $schema->inspectColumns($name);
+        expect(array_column($columns, 'name'))->toBe(['id', 'label', 'quantity', 'amount'])
+            ->and(array_column($columns, 'ordinal'))->toBe([1, 2, 3, 4])
+            ->and($columns[1]['table'])->toBe($name)
+            ->and($columns[1]['namespace'])->not->toBeEmpty()
+            ->and($columns[1]['nativeType'])->not->toBeEmpty()
+            ->and($columns[1]['declaredNotNull'])->toBeFalse()
+            ->and($columns[2]['declaredNotNull'])->toBeTrue()
+            ->and($columns[2]['nativeDefault'])->toContain('7')
+            ->and($columns[1]['generated'])->toBeFalse()
+            ->and($columns[1]['characterMaximumLength'])->toBe($driver === 'sqlite' ? null : 32)
+            ->and($columns[3]['numericPrecision'])->toBe($driver === 'sqlite' ? null : 12)
+            ->and($columns[3]['numericScale'])->toBe($driver === 'sqlite' ? null : 2)
+            ->and($columns[1]['collation'] === null)->toBe($driver === 'sqlite')
+            ->and($columns[0]['nativeIdentity'])->toBe(match ($driver) {
+                'sqlite' => true,
+                'pgsql' => false, // BIGSERIAL is a sequence default, not native identity.
+                default => true,
+            });
+    } finally {
+        $schema->dropIfExists($name);
+    }
+    expect(fn(): array => $schema->inspectColumns($name))->toThrow(SchemaException::class);
+})->with('dblayer_drivers');
+
+it('reads explicit SQLite column collations without confusing expression and index clauses', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement(<<<'SQL'
+        CREATE TABLE collation_declarations (
+            id INTEGER PRIMARY KEY,
+            label TEXT COLLATE NOCASE,
+            "quoted,column" TEXT COLLATE "RTRIM",
+            plain TEXT CHECK (plain COLLATE NOCASE <> ''),
+            generated TEXT AS (label COLLATE RTRIM),
+            UNIQUE (plain COLLATE NOCASE)
+        )
+        SQL);
+    $columns = array_column($schema->inspectColumns('collation_declarations'), 'collation', 'name');
+    expect($columns)->toBe([
+        'id' => null,
+        'label' => 'NOCASE',
+        'quoted,column' => 'RTRIM',
+        'plain' => null,
+        'generated' => null,
+    ])->and($schema->compareColumns('collation_declarations', ['label' => ['collation' => 'NOCASE']]))->toBe([]);
+});
+
+it('reads native SQLite generated expressions with original nested text', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement(<<<'SQL'
+        CREATE TABLE generated_declarations (
+            id INTEGER PRIMARY KEY,
+            label TEXT DEFAULT ('AS (ignored)'),
+            short TEXT AS (printf('%s,)', label /* preserve */)) VIRTUAL,
+            full TEXT GENERATED ALWAYS AS (upper(coalesce(label, ''))) STORED
+        )
+        SQL);
+    $columns = array_column($schema->inspectColumns('generated_declarations'), null, 'name');
+    expect($columns['label']['generated'])->toBeFalse()
+        ->and($columns['label']['generatedExpression'])->toBeNull()
+        ->and($columns['short']['generated'])->toBeTrue()
+        ->and($columns['short']['generatedExpression'])->toBe("printf('%s,)', label /* preserve */)")
+        ->and($columns['full']['generated'])->toBeTrue()
+        ->and($columns['full']['generatedExpression'])->toBe("upper(coalesce(label, ''))")
+        ->and($schema->compareColumns('generated_declarations', ['full' => ['generatedExpression' => "upper(coalesce(label, ''))"]]))->toBe([]);
+});
+
+it('distinguishes SQLite rowid identity aliases from ordinary primary keys', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $definitions = [
+        'identity_plain' => '(id INTEGER PRIMARY KEY, label TEXT)',
+        'identity_auto' => '(id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT)',
+        'identity_desc' => '(id INTEGER PRIMARY KEY DESC, label TEXT)',
+        'identity_int' => '(id INT PRIMARY KEY, label TEXT)',
+        'identity_composite' => '(id INTEGER, label TEXT, PRIMARY KEY (id, label))',
+        'identity_without' => '(id INTEGER PRIMARY KEY, label TEXT) WITHOUT ROWID',
+        'identity_table_pk' => '(id INTEGER, label TEXT, PRIMARY KEY (id DESC))',
+        'identity_table_auto' => '(id INTEGER, label TEXT, PRIMARY KEY (id AUTOINCREMENT))',
+        'identity_quoted_auto' => '(id INTEGER PRIMARY KEY, "AUTOINCREMENT" TEXT DEFAULT \'AUTOINCREMENT\')',
+    ];
+    foreach ($definitions as $table => $definition) {
+        $connection->statement('CREATE TABLE ' . $table . ' ' . $definition);
+        $columns = $schema->inspectColumns($table);
+        expect($columns[0]['nativeIdentity'])->toBe(in_array($table, ['identity_plain', 'identity_auto', 'identity_table_pk', 'identity_table_auto', 'identity_quoted_auto'], true))
+            ->and($columns[1]['nativeIdentity'])->toBeFalse()
+            ->and($columns[0]['sqliteAutoincrement'])->toBe(in_array($table, ['identity_auto', 'identity_table_auto'], true))
+            ->and($columns[1]['sqliteAutoincrement'])->toBeFalse();
+    }
+    expect($schema->compareColumns('identity_auto', ['id' => ['nativeIdentity' => true, 'sqliteAutoincrement' => true]]))->toBe([])
+        ->and($schema->compareColumns('identity_plain', ['id' => ['sqliteAutoincrement' => true]]))->toBe([
+            ['column' => 'id', 'attribute' => 'sqliteAutoincrement', 'reason' => 'mismatch', 'expected' => true, 'actual' => false],
+        ]);
+});
+
+it('uses explicit case-sensitive native collations in indexed character columns', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'collation_matrix');
+    $connection = DB::connection('collation_matrix');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('collation_items');
+    $collation = match ($driver) {
+        'mysql', 'mariadb' => 'utf8mb4_bin',
+        'pgsql' => 'pg_catalog.C',
+        'sqlite' => 'BINARY',
+        'mssql' => 'Latin1_General_100_BIN2',
+        default => throw new LogicException('Unsupported test driver.'),
+    };
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($collation): void {
+            $table->integer('id')->primary();
+            $table->string('label', 32)->collation($collation)->unique();
+        });
+        expect($connection->table($name)->insert([
+            ['id' => 1, 'label' => 'Alpha'],
+            ['id' => 2, 'label' => 'alpha'],
+        ]))->toBeTrue();
+        expect($connection->table($name)->where('label', 'Alpha')->count())->toBe(1)
+            ->and($connection->table($name)->where('label', 'alpha')->count())->toBe(1)
+            ->and(fn(): bool => $connection->table($name)->insert(['id' => 3, 'label' => 'Alpha']))
+            ->toThrow(QueryException::class);
+        expect($connection->table($name)->count())->toBe(2);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
+it('qualifies MariaDB explicit metadata locking across an implicit-commit CHECK drop', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'maria_drop_owner');
+    dblayerAddConnectionForDriver('mariadb', 'maria_drop_contender');
+    $owner = DB::connection('maria_drop_owner');
+    $contender = DB::connection('maria_drop_contender');
+    $schema = new SchemaManager($owner);
+    $name = dblayerTable('maria_lock_check');
+    $check = dblayerTable('maria_lock_positive');
+    $pdo = $owner->getPdo();
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($check): void {
+            $table->integer('id')->primary();
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+        $contender->statement('SET SESSION lock_wait_timeout = 1');
+        expect(schemaNativeScalar($pdo, 'SELECT @@session.autocommit'))->toBeIn([1, '1'])
+            ->and(schemaNativeScalar($pdo, 'SELECT @@session.innodb_table_locks'))->toBeIn([1, '1']);
+        $pdo->exec('SET SESSION autocommit = 0');
+        try {
+            $pdo->exec('LOCK TABLES ' . $name . ' WRITE');
+            try {
+                expect(array_column($schema->inspectChecks($name), 'name'))->toBe([$check]);
+                expect(fn(): bool => $contender->statement('ALTER TABLE ' . $name . ' DROP CONSTRAINT ' . $check))
+                    ->toThrow(ConnectionException::class);
+                $pdo->exec('ALTER TABLE ' . $name . ' DROP CONSTRAINT ' . $check);
+                expect($schema->inspectChecks($name))->toBe([]);
+                expect(fn(): bool => $contender->statement('ALTER TABLE ' . $name . ' ADD COLUMN blocked INT'))
+                    ->toThrow(ConnectionException::class);
+            } finally {
+                $pdo->exec('UNLOCK TABLES');
+            }
+        } finally {
+            $pdo->exec('SET SESSION autocommit = 1');
+        }
+        expect(schemaNativeScalar($pdo, 'SELECT @@session.autocommit'))->toBeIn([1, '1'])
+            ->and($schema->inspectChecks($name))->toBe([]);
+        expect($contender->statement('ALTER TABLE ' . $name . ' ADD COLUMN blocked INT'))->toBeTrue()
+            ->and($schema->hasColumn($name, 'blocked'))->toBeTrue();
+    } finally {
+        $schema->dropIfExists($name);
+    }
+});
+
+it('exposes MariaDB session-local temporary table shadowing in native catalog metadata', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'maria_shadow_owner');
+    dblayerAddConnectionForDriver('mariadb', 'maria_shadow_contender');
+    $owner = DB::connection('maria_shadow_owner')->getPdo();
+    $contender = DB::connection('maria_shadow_contender')->getPdo();
+    $table = dblayerTable('maria_shadow');
+    $catalog = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '" . $table . "' AND table_type = 'TEMPORARY'";
+
+    $owner->exec('CREATE TABLE ' . $table . ' (id INTEGER PRIMARY KEY)');
+    try {
+        expect(schemaNativeScalar($owner, $catalog))->toBeIn([0, '0']);
+        $owner->exec('CREATE TEMPORARY TABLE ' . $table . ' (id INTEGER PRIMARY KEY)');
+        try {
+            $owner->exec('INSERT INTO ' . $table . ' (id) VALUES (2)');
+            expect(schemaNativeScalar($owner, $catalog))->toBeIn([1, '1'])
+                ->and(schemaNativeScalar($contender, $catalog))->toBeIn([0, '0'])
+                ->and(schemaNativeScalar($owner, 'SELECT id FROM ' . $table))->toBeIn([2, '2'])
+                ->and(schemaNativeScalar($contender, 'SELECT COUNT(*) FROM ' . $table))->toBeIn([0, '0']);
+        } finally {
+            $owner->exec('DROP TEMPORARY TABLE ' . $table);
+        }
+        expect(schemaNativeScalar($owner, $catalog))->toBeIn([0, '0']);
+    } finally {
+        $owner->exec('DROP TABLE ' . $table);
+    }
+});
+
+it('demonstrates MariaDB external table-lock ownership without an active native transaction', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'maria_external_lock_owner');
+    dblayerAddConnectionForDriver('mariadb', 'maria_external_lock_contender');
+    $owner = DB::connection('maria_external_lock_owner')->getPdo();
+    $contender = DB::connection('maria_external_lock_contender');
+    $table = dblayerTable('maria_external_lock');
+
+    $owner->exec('CREATE TABLE ' . $table . ' (id INTEGER PRIMARY KEY) ENGINE=MyISAM');
+    try {
+        $contender->statement('SET SESSION lock_wait_timeout = 1');
+        $owner->exec('LOCK TABLES ' . $table . ' WRITE');
+        try {
+            expect(schemaNativeScalar($owner, 'SELECT @@session.autocommit'))->toBeIn([1, '1'])
+                ->and(schemaNativeScalar($owner, 'SELECT @@session.in_transaction'))->toBeIn([0, '0'])
+                ->and($owner->inTransaction())->toBeFalse()
+                ->and(fn(): bool => $contender->statement('ALTER TABLE ' . $table . ' ADD COLUMN blocked INT'))
+                ->toThrow(ConnectionException::class);
+        } finally {
+            $owner->exec('UNLOCK TABLES');
+        }
+        expect($contender->statement('ALTER TABLE ' . $table . ' ADD COLUMN blocked INT'))->toBeTrue();
+    } finally {
+        $owner->exec('DROP TABLE ' . $table);
+    }
+});
+
+it('guards MariaDB CHECK removal without dropping other constraint kinds', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'maria_typed_drop');
+    $connection = DB::connection('maria_typed_drop');
+    $schema = new SchemaManager($connection);
+    $parent = dblayerTable('maria_typed_parent');
+    $child = dblayerTable('maria_typed_child');
+    $check = dblayerTable('maria_typed_check');
+    $fk = dblayerTable('maria_typed_fk');
+    $unique = dblayerTable('maria_typed_unique');
+
+    try {
+        $schema->create($parent, static fn(Blueprint $table) => $table->integer('id')->primary());
+        $schema->create($child, static function (Blueprint $table) use ($parent, $check, $fk, $unique): void {
+            $table->integer('id')->primary();
+            $table->integer('parent_id')->nullable();
+            $table->integer('label');
+            $table->unique('label', $unique);
+            $table->foreign('parent_id', $fk)->references('id')->on($parent);
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+
+        foreach ([$fk, $unique, 'PRIMARY', 'missing_check'] as $wrong) {
+            expect(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropCheck($wrong)))
+                ->toThrow(SchemaException::class, 'missing, ambiguous or belongs to another kind');
+        }
+        expect(fn() => $schema->table($child, static function (Blueprint $table) use ($check): void {
+            $table->integer('extra')->nullable();
+            $table->dropCheck($check);
+        }))->toThrow(SchemaException::class, 'standalone ALTER')
+            ->and($schema->hasColumn($child, 'extra'))->toBeFalse()
+            ->and(array_column($schema->inspectChecks($child), 'name'))->toBe([$check])
+            ->and(array_column($schema->inspectForeignKeyColumns($child), 'name'))->toBe([$fk])
+            ->and($schema->inspectPrimaryKeyColumns($child))->toBe(['id'])
+            ->and(array_column($schema->inspectIndexColumns($child), 'index'))->toContain($unique);
+
+        $writer = $connection->getPdo();
+        $database = $connection->getDatabaseName();
+        expect(schemaNativeScalar($writer, 'SELECT DATABASE()'))->toBe($database);
+        $schema->table($database . '.' . $child, static fn(Blueprint $table) => $table->dropCheck($check));
+
+        expect($schema->inspectChecks($child))->toBe([])
+            ->and(array_column($schema->inspectForeignKeyColumns($child), 'name'))->toBe([$fk])
+            ->and(array_column($schema->inspectIndexColumns($child), 'index'))->toContain($unique)
+            ->and($connection->getPdo())->toBe($writer)
+            ->and(schemaNativeScalar($writer, 'SELECT @@SESSION.autocommit'))->toBeIn([1, '1'])
+            ->and($writer->inTransaction())->toBeFalse();
+    } finally {
+        $schema->dropIfExists($child);
+        $schema->dropIfExists($parent);
+    }
+});
+
+it('rejects MariaDB guarded CHECK removal against a temporary shadow or active transaction', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'maria_guard_shadow');
+    $connection = DB::connection('maria_guard_shadow');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('maria_guard_shadow');
+    $check = dblayerTable('maria_guard_positive');
+    $writer = $connection->getPdo();
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($check): void {
+            $table->integer('id')->primary();
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+        $writer->exec('CREATE TEMPORARY TABLE ' . $name . ' (id INTEGER PRIMARY KEY)');
+        try {
+            expect(fn() => $schema->table($name, static fn(Blueprint $table) => $table->dropCheck($check)))
+                ->toThrow(SchemaException::class);
+        } finally {
+            $writer->exec('DROP TEMPORARY TABLE ' . $name);
+        }
+        $connection->begin();
+        try {
+            expect(fn() => $schema->table($name, static fn(Blueprint $table) => $table->dropCheck($check)))
+                ->toThrow(SchemaException::class)
+                ->and($connection->managedTransactionLevel())->toBe(1);
+        } finally {
+            $connection->rollbackTransaction();
+        }
+        expect(array_column($schema->inspectChecks($name), 'name'))->toBe([$check])
+            ->and($writer->inTransaction())->toBeFalse();
+        $schema->table($name, static fn(Blueprint $table) => $table->dropCheck($check));
+        expect($schema->inspectChecks($name))->toBe([]);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+});
+
+it('preserves MariaDB caller-owned explicit locks when a private guarded drop cannot proceed', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'maria_guard_owner');
+    dblayerAddConnectionForDriver('mariadb', 'maria_guard_other');
+    $connection = DB::connection('maria_guard_owner');
+    $other = DB::connection('maria_guard_other');
+    $writer = $connection->getPdo();
+    $schema = new SchemaManager($connection);
+    $target = dblayerTable('maria_guard_target');
+    $check = dblayerTable('maria_guard_check');
+    $locked = dblayerTable('maria_guard_caller_lock');
+
+    try {
+        $schema->create($target, static function (Blueprint $table) use ($check): void {
+            $table->integer('id')->primary();
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+        $writer->exec('CREATE TABLE ' . $locked . ' (id INTEGER PRIMARY KEY) ENGINE=MyISAM');
+        $other->statement('SET SESSION lock_wait_timeout = 1');
+        $writer->exec('SET SESSION lock_wait_timeout = 1');
+        $writer->exec('LOCK TABLES ' . $locked . ' WRITE');
+        try {
+            // Whether the caller catalog is readable under this lock is server-dependent.
+            // Neither a successful private drop nor a rejected preflight may release it.
+            try {
+                $schema->table($target, static fn(Blueprint $table) => $table->dropCheck($check));
+            } catch (SchemaException|ConnectionException) {
+            }
+            expect(fn(): bool => $other->statement('ALTER TABLE ' . $locked . ' ADD COLUMN blocked INTEGER'))
+                ->toThrow(ConnectionException::class)
+                ->and(schemaNativeScalar($writer, 'SELECT @@SESSION.autocommit'))->toBeIn([1, '1']);
+        } finally {
+            $writer->exec('UNLOCK TABLES');
+        }
+        expect($other->statement('ALTER TABLE ' . $locked . ' ADD COLUMN blocked INTEGER'))->toBeTrue();
+    } finally {
+        $schema->dropIfExists($target);
+        $schema->dropIfExists($locked);
+    }
+});
+
+it('rejects network guarded constraint drops while an independent writer owns a conflicting lock', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'guard_lock_owner');
+    dblayerAddConnectionForDriver($driver, 'guard_lock_contender');
+    $owner = DB::connection('guard_lock_owner');
+    $contender = DB::connection('guard_lock_contender');
+    $schema = new SchemaManager($owner);
+    $guarded = new SchemaManager($contender);
+    $name = dblayerTable('guard_lock_items');
+    $check = dblayerTable('guard_lock_positive');
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($check): void {
+            $table->integer('id')->primary();
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+        expect($owner->table($name)->insert(['id' => 1]))->toBeTrue();
+        if ($driver === 'pgsql') {
+            $contender->statement("SET lock_timeout = '250ms'");
+        } elseif (in_array($driver, ['mysql', 'mariadb'], true)) {
+            $contender->statement('SET SESSION lock_wait_timeout = 1');
+        } else {
+            $contender->unprepared('SET LOCK_TIMEOUT 250');
+        }
+        $owner->begin();
+        try {
+            $owner->statement('UPDATE ' . $name . ' SET id = 2 WHERE id = 1');
+            $retryCalls = 0;
+            try {
+                $contender->withQueryRetryPolicy(
+                    static function () use (&$retryCalls): bool {
+                        $retryCalls++;
+
+                        return false;
+                    },
+                    static fn() => $guarded->table($name, static fn(Blueprint $table) => $table->dropCheck($check)),
+                );
+                \PHPUnit\Framework\Assert::fail('Expected a native lock timeout.');
+            } catch (ConnectionException $failure) {
+                if ($driver === 'pgsql') {
+                    expect($failure->nativeSqlState())->toBe('55P03');
+                } else {
+                    expect($failure->nativeDriverCode())->toBe($driver === 'mssql' ? 1222 : 1205);
+                }
+            }
+            expect($retryCalls)->toBe(0)
+                ->and($owner->managedTransactionLevel())->toBe(1)
+                ->and($contender->managedTransactionLevel())->toBe(0);
+        } finally {
+            $owner->rollbackTransaction();
+        }
+        expect(array_column($guarded->inspectChecks($name), 'name'))->toBe([$check])
+            ->and($owner->table($name)->count())->toBe(1);
+        $guarded->table($name, static fn(Blueprint $table) => $table->dropCheck($check));
+        expect($guarded->inspectChecks($name))->toBe([]);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(['pgsql', 'mssql', 'mysql', 'mariadb']);
+
+it('rejects MySQL-family native constraint removal after an observer changes the namespace', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'native_drop_namespace');
+    $connection = DB::connection('native_drop_namespace');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('native_drop_namespace_items');
+    $writer = $connection->getPdo();
+    $database = schemaNativeScalar($writer, 'SELECT DATABASE()');
+    if (!is_string($database)) {
+        throw new RuntimeException('Expected a selected native database.');
+    }
+    Blueprint::assertUnqualifiedIdentifier($database);
+    $schema->create($name, static fn(Blueprint $table) => $table->integer('id')->primary());
+    $changed = false;
+    $listener = static function (QueryExecuting $event) use ($connection, $writer, &$changed): void {
+        if ($event->connection === $connection && str_contains(strtoupper($event->sql), 'DROP PRIMARY KEY')) {
+            $changed = $writer->exec('USE information_schema') !== false;
+        }
+    };
+
+    try {
+        Events::listen('db.query.executing', $listener);
+        try {
+            expect(fn() => $schema->table($name, static fn(Blueprint $table) => $table->dropPrimary()))
+                ->toThrow(SchemaException::class, 'lost its original database namespace');
+            expect($changed)->toBeTrue();
+        } finally {
+            Events::forget('db.query.executing', $listener);
+            $connection->reconnect(true);
+        }
+        expect(schemaNativeScalar($connection->getPdo(), 'SELECT DATABASE()'))->toBe($database)
+            ->and($schema->inspectPrimaryKeyColumns($name))->toBe(['id']);
+        $schema->table($name, static fn(Blueprint $table) => $table->dropPrimary());
+        expect($schema->inspectPrimaryKeyColumns($name))->toBe([]);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(['mysql', 'mariadb']);
+
+it('guards SQL Server typed constraint drops and preserves other constraint kinds', function (): void {
+    dblayerAddConnectionForDriver('mssql', 'mssql_guarded_drop');
+    $connection = DB::connection('mssql_guarded_drop');
+    $schema = new SchemaManager($connection);
+    $parent = dblayerTable('guarded_ms_parent');
+    $child = dblayerTable('guarded_ms_child');
+    $pk = dblayerTable('guarded_ms_pk');
+    $fk = dblayerTable('guarded_ms_fk');
+    $check = dblayerTable('guarded_ms_check');
+
+    try {
+        $schema->create($parent, static fn(Blueprint $table) => $table->integer('id')->primary());
+        $schema->create($child, static function (Blueprint $table) use ($parent, $pk, $fk, $check): void {
+            $table->integer('id');
+            $table->primary('id', $pk);
+            $table->integer('parent_id')->nullable();
+            $table->foreign('parent_id', $fk)->references('id')->on($parent);
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+        expect(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropForeign($check)))->toThrow(SchemaException::class)
+            ->and(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropCheck($fk)))->toThrow(SchemaException::class)
+            ->and(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropPrimary($check)))->toThrow(SchemaException::class)
+            ->and($schema->inspectPrimaryKeyColumns($child))->toBe(['id'])
+            ->and(array_column($schema->inspectChecks($child), 'name'))->toBe([$check])
+            ->and(array_column($schema->inspectForeignKeyColumns($child), 'name'))->toBe([$fk])
+            ->and($connection->managedTransactionLevel())->toBe(0);
+        $schema->table($child, static function (Blueprint $table) use ($check, $fk, $pk): void {
+            $table->dropCheck($check);
+            $table->dropForeign($fk);
+            $table->dropPrimary($pk);
+        });
+        expect($schema->inspectChecks($child))->toBe([])
+            ->and($schema->inspectForeignKeyColumns($child))->toBe([])
+            ->and($schema->inspectPrimaryKeyColumns($child))->toBe([])
+            ->and($connection->managedTransactionLevel())->toBe(0);
+    } finally {
+        $schema->dropIfExists($child);
+        $schema->dropIfExists($parent);
+    }
+});
+
+it('guards PostgreSQL explicit and default primary-key constraint names', function (): void {
+    dblayerAddConnectionForDriver('pgsql', 'pg_guarded_primary');
+    $connection = DB::connection('pg_guarded_primary');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('guarded_pg_pk');
+    $pk = dblayerTable('guarded_pg_actual_pk');
+    $default = $name . '_pkey';
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($pk, $default): void {
+            $table->integer('id');
+            $table->primary('id', $pk);
+            $table->check($default, CheckPredicate::compare('id', '>', 0));
+        });
+        expect(fn() => $schema->table($name, static fn(Blueprint $table) => $table->dropPrimary($default)))->toThrow(SchemaException::class)
+            ->and(fn() => $schema->table($name, static fn(Blueprint $table) => $table->dropPrimary()))->toThrow(SchemaException::class)
+            ->and($schema->inspectPrimaryKeyColumns($name))->toBe(['id'])
+            ->and(array_column($schema->inspectChecks($name), 'name'))->toBe([$default]);
+        $schema->table($name, static fn(Blueprint $table) => $table->dropPrimary($pk));
+        expect($schema->inspectPrimaryKeyColumns($name))->toBe([])
+            ->and(array_column($schema->inspectChecks($name), 'name'))->toBe([$default]);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+});
+
+it('guards PostgreSQL generic constraint drops by their native kind', function (): void {
+    dblayerAddConnectionForDriver('pgsql', 'pg_guarded_drop');
+    $connection = DB::connection('pg_guarded_drop');
+    $schema = new SchemaManager($connection);
+    $parent = dblayerTable('guarded_pg_parent');
+    $child = dblayerTable('guarded_pg_child');
+    $fk = dblayerTable('guarded_pg_fk');
+    $check = dblayerTable('guarded_pg_check');
+
+    try {
+        $schema->create($parent, static fn(Blueprint $table) => $table->integer('id')->primary());
+        $schema->create($child, static function (Blueprint $table) use ($parent, $fk, $check): void {
+            $table->integer('id')->primary();
+            $table->integer('parent_id')->nullable();
+            $table->foreign('parent_id', $fk)->references('id')->on($parent);
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+        expect(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropForeign($check)))->toThrow(SchemaException::class)
+            ->and(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropCheck($fk)))->toThrow(SchemaException::class)
+            ->and(array_column($schema->inspectChecks($child), 'name'))->toBe([$check])
+            ->and(array_column($schema->inspectForeignKeyColumns($child), 'name'))->toBe([$fk])
+            ->and($connection->managedTransactionLevel())->toBe(0);
+        $connection->begin();
+        try {
+            $connection->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+            expect(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropCheck($check)))->toThrow(SchemaException::class)
+                ->and($connection->managedTransactionLevel())->toBe(1)
+                ->and($schema->inspectChecks($child))->toHaveCount(1);
+        } finally {
+            $connection->rollbackTransaction();
+        }
+        $schema->table($child, static function (Blueprint $table) use ($check, $fk): void {
+            $table->dropCheck($check);
+            $table->dropForeign($fk);
+        });
+        expect($schema->inspectChecks($child))->toBe([])
+            ->and($schema->inspectForeignKeyColumns($child))->toBe([])
+            ->and($connection->managedTransactionLevel())->toBe(0);
+    } finally {
+        $schema->dropIfExists($child);
+        $schema->dropIfExists($parent);
+    }
+});
+
+it('enforces named CHECK constraints on writes and preserves SQL unknown semantics', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'named_check_create');
+    $connection = DB::connection('named_check_create');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('checked_items');
+    $constraint = dblayerTable('quantity_valid');
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($constraint): void {
+            $table->integer('id')->primary();
+            $table->integer('quantity')->nullable();
+            $table->integer('minimum');
+            $table->check($constraint, CheckPredicate::allOf(
+                CheckPredicate::compareColumns('quantity', '>=', 'minimum'),
+                CheckPredicate::negate(CheckPredicate::in('quantity', [99, 100])),
+            ));
+        });
+
+        $checks = $schema->inspectChecks($name);
+        expect(array_column($checks, 'name'))->toBe([$constraint])
+            ->and($checks[0]['expression'])->toContain('quantity')
+            ->and($checks[0]['enabled'])->toBe(in_array($driver, ['mysql', 'mssql'], true) ? true : null)
+            ->and($checks[0]['validated'])->toBe(in_array($driver, ['pgsql', 'mssql'], true) ? true : null);
+
+        $expression = $checks[0]['expression'];
+        expect($schema->compareCheck($name, $constraint, ['expression' => $expression]))->toBe([])
+            ->and($schema->compareCheck($name, $constraint, ['expression' => '1 = 1']))->toBe([
+                ['attribute' => 'expression', 'expected' => '1 = 1', 'actual' => $expression],
+            ])
+            ->and($schema->compareCheck($name, 'absent_check', ['expression' => $expression]))->toBe([
+                ['attribute' => 'expression', 'expected' => $expression, 'actual' => null],
+            ])
+            ->and($schema->compareCheck($name, $constraint, ['expression' => $expression, 'enabled' => true]))->toBe(
+                in_array($driver, ['mysql', 'mssql'], true) ? [] : [
+                    ['attribute' => 'enabled', 'expected' => true, 'actual' => null],
+                ],
+            );
+
+        expect($connection->table($name)->insert([
+            ['id' => 1, 'quantity' => 5, 'minimum' => 3],
+            ['id' => 2, 'quantity' => null, 'minimum' => 3],
+        ]))->toBeTrue();
+        expect(fn(): bool => $connection->table($name)->insert(['id' => 3, 'quantity' => 2, 'minimum' => 3]))
+            ->toThrow(QueryException::class)
+            ->and(fn(): bool => $connection->table($name)->insert(['id' => 4, 'quantity' => 99, 'minimum' => 3]))
+            ->toThrow(QueryException::class)
+            ->and(fn(): int => $connection->table($name)->where('id', 1)->update(['quantity' => 1]))
+            ->toThrow(QueryException::class);
+        expect($connection->table($name)->count())->toBe(2);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
+it('extracts native SQLite CHECK definitions with quoted names and namespace isolation', function (): void {
+    $connection = schemaTestConnection();
+    $pdo = $connection->getPdo();
+    $pdo->exec("ATTACH DATABASE ':memory:' AS auxiliary");
+    $pdo->exec(<<<'SQL'
+        CREATE TABLE main.checked_native (
+            id INTEGER PRIMARY KEY,
+            quantity INTEGER CHECK (quantity >= 0),
+            description TEXT DEFAULT 'CHECK (ignored)',
+            "CHECK" TEXT,
+            computed INTEGER GENERATED ALWAYS AS (length(description)) VIRTUAL,
+            CONSTRAINT "quoted ""name" CHECK (round(coalesce(quantity, 0), 2) >= 0),
+            CONSTRAINT [with space] CHECK (description IN ('active)', 'it''s ok'))
+        ) STRICT
+        SQL);
+    $pdo->exec('CREATE TEMP TABLE checked_native (quantity INTEGER CHECK (quantity > 10))');
+    $pdo->exec('CREATE TABLE auxiliary.checked_native (quantity INTEGER CHECK (quantity > 20))');
+    $schema = new SchemaManager($connection);
+
+    expect($schema->inspectChecks('checked_native'))->toBe([
+        ['name' => null, 'expression' => 'quantity > 10', 'enabled' => null, 'validated' => null],
+    ])->and($schema->inspectChecks('auxiliary.checked_native'))->toBe([
+        ['name' => null, 'expression' => 'quantity > 20', 'enabled' => null, 'validated' => null],
+    ])->and($schema->inspectChecks('main.checked_native'))->toBe([
+        ['name' => null, 'expression' => 'quantity >= 0', 'enabled' => null, 'validated' => null],
+        ['name' => 'quoted "name', 'expression' => 'round(coalesce(quantity, 0), 2) >= 0', 'enabled' => null, 'validated' => null],
+        ['name' => 'with space', 'expression' => "description IN ('active)', 'it''s ok')", 'enabled' => null, 'validated' => null],
+    ])->and($schema->compareCheck('main.checked_native', 'quoted "name', [
+        'expression' => 'round(coalesce(quantity, 0), 2) >= 0',
+    ]))->toBe([]);
+});
+
+it('rejects malformed CHECK drift expectations at the public schema boundary', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE expectation_checks (id INTEGER CONSTRAINT positive CHECK (id > 0))');
+
+    foreach ([[], ['expression' => 1], ['expression' => ' '], ['expression' => 'id > 0', 'enabled' => 1],
+        ['expression' => 'id > 0', 'validated' => null], ['expression' => 'id > 0', 'unknown' => true]] as $expected) {
+        expect(fn(): array => $schema->compareCheck('expectation_checks', 'positive', $expected))->toThrow(SchemaException::class);
+    }
+    expect($schema->compareCheck('expectation_checks', 'positive', ['expression' => 'id > 0']))->toBe([]);
+});
+
+it('preserves duplicate explicit SQLite CHECK names and rejects ambiguous comparison', function (): void {
+    $connection = schemaTestConnection();
+    $connection->getPdo()->exec('CREATE TABLE ambiguous_checks (id INT, CONSTRAINT repeated CHECK (id > 0), CONSTRAINT repeated CHECK (id < 10))');
+    $schema = new SchemaManager($connection);
+
+    expect(array_column($schema->inspectChecks('ambiguous_checks'), 'name'))->toBe(['repeated', 'repeated'])
+        ->and(fn(): array => $schema->compareCheck('ambiguous_checks', 'repeated', ['expression' => 'id > 0']))
+        ->toThrow(SchemaException::class, 'Ambiguous');
+});
+
+it('validates existing rows when adding CHECK and permits writes after dropping it', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'named_check_alter');
+    $connection = DB::connection('named_check_alter');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('checked_alter');
+    $constraint = dblayerTable('quantity_positive');
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->integer('quantity');
+        });
+        $add = static function (Blueprint $table) use ($constraint): void {
+            $table->check($constraint, CheckPredicate::compare('quantity', '>=', 0));
+        };
+        expect($schema->inspectChecks($name))->toBe([])
+            ->and($connection->table($name)->insert(['id' => 1, 'quantity' => -1]))->toBeTrue();
+        schemaExpectConstraintDdlFailure(fn() => $schema->table($name, $add), $driver);
+        expect($schema->inspectChecks($name))->toBe([]);
+        $connection->table($name)->where('id', 1)->update(['quantity' => 1]);
+        $schema->table($name, $add);
+        $checks = $schema->inspectChecks($name);
+        expect(array_column($checks, 'name'))->toBe([$constraint])
+            ->and($checks[0]['expression'])->toContain('quantity');
+        expect(fn(): bool => $connection->table($name)->insert(['id' => 2, 'quantity' => -1]))
+            ->toThrow(QueryException::class);
+        $schema->table($name, static fn(Blueprint $table) => $table->dropCheck($constraint));
+        expect($schema->inspectChecks($name))->toBe([])
+            ->and($connection->table($name)->insert(['id' => 2, 'quantity' => -1]))->toBeTrue();
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
+it('alters native nullability while preserving existing column values', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'native_nullability');
+    $connection = DB::connection('native_nullability');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('nullable_items');
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->integer('quantity')->nullable();
+        });
+        $connection->table($name)->insert(['id' => 1, 'quantity' => null]);
+        schemaExpectConstraintDdlFailure(fn() => $schema->table($name, static fn(Blueprint $table) => $table->setNotNull('quantity')), $driver, true);
+        $connection->table($name)->where('id', 1)->update(['quantity' => 5]);
+        $schema->table($name, static fn(Blueprint $table) => $table->setNotNull('quantity'));
+        expect(fn(): bool => $connection->table($name)->insert(['id' => 2, 'quantity' => null]))
+            ->toThrow(QueryException::class);
+        $schema->table($name, static fn(Blueprint $table) => $table->dropNotNull('quantity'));
+        expect($connection->table($name)->insert(['id' => 2, 'quantity' => null]))->toBeTrue()
+            ->and(dblayerTestInt($connection->table($name)->where('id', 1)->value('quantity')))->toBe(5);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['pgsql', 'sqlite'])));
+
+it('reads rewritten SQLite CHECK declarations after native rename and drop', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $pdo = $connection->getPdo();
+    $pdo->exec(<<<'SQL'
+        CREATE TABLE renamed_checks (
+            quantity INTEGER CHECK (quantity < 100),
+            description TEXT DEFAULT 'CHECK (quantity)',
+            CONSTRAINT valid_quantity CHECK (coalesce(quantity, 0) >= 0)
+        )
+        SQL);
+    $pdo->exec('ALTER TABLE renamed_checks RENAME COLUMN quantity TO amount');
+    $schema->rename('renamed_checks', 'current_checks');
+    $checks = $schema->inspectChecks('current_checks');
+    expect(array_column($checks, 'name'))->toBe([null, 'valid_quantity'])
+        ->and($checks[0]['expression'])->toContain('amount')
+        ->and($checks[1]['expression'])->toContain('amount')
+        ->and($schema->compareCheck('current_checks', 'valid_quantity', [
+            'expression' => $checks[1]['expression'],
+        ]))->toBe([]);
+
+    $schema->table('current_checks', static fn(Blueprint $table) => $table->dropCheck('valid_quantity'));
+    expect($schema->inspectChecks('current_checks'))->toBe([$checks[0]])
+        ->and($connection->table('current_checks')->insert(['amount' => -1]))->toBeTrue()
+        ->and(fn(): bool => $connection->table('current_checks')->insert(['amount' => 100]))
+        ->toThrow(QueryException::class);
+});
+
+it('rejects wrong-kind and ambiguous SQLite constraint drops without changing the schema', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE guarded_parent (id INTEGER PRIMARY KEY)');
+    $connection->statement(<<<'SQL'
+        CREATE TABLE guarded_child (
+            id INTEGER PRIMARY KEY,
+            parent_id INTEGER,
+            quantity INTEGER CONSTRAINT duplicate NOT NULL,
+            CONSTRAINT Duplicate CHECK (quantity > 0),
+            CONSTRAINT valid_quantity CHECK (quantity < 100),
+            CONSTRAINT parent_fk FOREIGN KEY (parent_id) REFERENCES guarded_parent(id)
+        )
+        SQL);
+    expect(fn() => $schema->table('guarded_child', static fn(Blueprint $table) => $table->dropForeign('valid_quantity')))->toThrow(SchemaException::class)
+        ->and(fn() => $schema->table('guarded_child', static fn(Blueprint $table) => $table->dropCheck('parent_fk')))->toThrow(SchemaException::class)
+        ->and(fn() => $schema->table('guarded_child', static fn(Blueprint $table) => $table->dropCheck('duplicate')))->toThrow(SchemaException::class)
+        ->and(fn() => $schema->table('guarded_child', static fn(Blueprint $table) => $table->dropCheck('missing')))->toThrow(SchemaException::class)
+        ->and(array_column($schema->inspectChecks('guarded_child'), 'name'))->toBe(['Duplicate', 'valid_quantity'])
+        ->and(array_column($schema->inspectForeignKeyColumns('guarded_child'), 'name'))->toBe(['parent_fk'])
+        ->and($connection->managedTransactionLevel())->toBe(0);
+
+    $schema->table('guarded_child', static fn(Blueprint $table) => $table->dropCheck('VALID_QUANTITY'));
+    expect(array_column($schema->inspectChecks('guarded_child'), 'name'))->toBe(['Duplicate']);
+});
+
+it('rolls back mixed SQLite ALTER commands when a typed constraint drop fails', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE guarded_mixed (id INTEGER CONSTRAINT positive CHECK (id > 0))');
+    expect(fn() => $schema->table('guarded_mixed', static function (Blueprint $table): void {
+        $table->integer('extra')->nullable();
+        $table->dropCheck('positive');
+        $table->dropForeign('missing_fk');
+    }))->toThrow(SchemaException::class);
+    expect($schema->hasColumn('guarded_mixed', 'extra'))->toBeFalse()
+        ->and(array_column($schema->inspectChecks('guarded_mixed'), 'name'))->toBe(['positive'])
+        ->and($connection->managedTransactionLevel())->toBe(0)
+        ->and(fn(): bool => $connection->table('guarded_mixed')->insert(['id' => -1]))->toThrow(QueryException::class);
+});
+
+it('isolates a guarded SQLite constraint drop in an existing managed transaction', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE guarded_nested (id INTEGER CONSTRAINT positive CHECK (id > 0))');
+    $connection->begin();
+    try {
+        expect($connection->table('guarded_nested')->insert(['id' => 1]))->toBeTrue();
+        expect(fn() => $schema->table('guarded_nested', static function (Blueprint $table): void {
+            $table->dropCheck('positive');
+            $table->dropForeign('missing_fk');
+        }))->toThrow(SchemaException::class);
+        expect($connection->managedTransactionLevel())->toBe(1)
+            ->and(array_column($schema->inspectChecks('guarded_nested'), 'name'))->toBe(['positive'])
+            ->and($connection->table('guarded_nested')->count())->toBe(1);
+        $schema->table('guarded_nested', static fn(Blueprint $table) => $table->dropCheck('positive'));
+        expect($connection->managedTransactionLevel())->toBe(1)
+            ->and($schema->inspectChecks('guarded_nested'))->toBe([]);
+    } finally {
+        $connection->rollbackTransaction();
+    }
+    expect(array_column($schema->inspectChecks('guarded_nested'), 'name'))->toBe(['positive'])
+        ->and($connection->table('guarded_nested')->count())->toBe(0);
+});
+
+it('guards SQLite typed drops in the actual shadowing or qualified namespace', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->getPdo()->exec("ATTACH DATABASE ':memory:' AS aux");
+    $connection->statement('CREATE TABLE main.items (id INTEGER CONSTRAINT same_name CHECK (id > 0))');
+    $connection->statement('CREATE TABLE aux.items (id INTEGER CONSTRAINT same_name CHECK (id > 1))');
+    $connection->statement('CREATE TEMP TABLE items (id INTEGER CONSTRAINT same_name NOT NULL)');
+    expect(fn() => $schema->table('items', static fn(Blueprint $table) => $table->dropCheck('same_name')))->toThrow(SchemaException::class)
+        ->and($schema->inspectChecks('main.items'))->toHaveCount(1)
+        ->and($schema->inspectChecks('aux.items'))->toHaveCount(1);
+    $schema->table('aux.items', static fn(Blueprint $table) => $table->dropCheck('same_name'));
+    expect($schema->inspectChecks('aux.items'))->toBe([])
+        ->and($schema->inspectChecks('main.items'))->toHaveCount(1)
+        ->and($schema->inspectColumns('items')[0]['declaredNotNull'])->toBeTrue();
+});
+
+it('cannot apply a SQLite constraint proof from a stale WAL schema snapshot', function (): void {
+    $file = tempnam(sys_get_temp_dir(), 'dblayer-guard-');
+    expect($file)->not->toBeFalse();
+    DB::purge();
+    DB::addConnection(['driver' => 'sqlite', 'database' => $file]);
+    $connection = DB::connection();
+    $schema = new SchemaManager($connection);
+    try {
+        $writer = $connection->getPdo();
+        expect(strtolower((string) schemaNativeScalar($writer, 'PRAGMA journal_mode = WAL')))->toBe('wal');
+        $writer->exec('PRAGMA busy_timeout = 0');
+        $connection->statement('CREATE TABLE stale_parent (id INTEGER PRIMARY KEY)');
+        $connection->statement('CREATE TABLE stale_child (id INTEGER CONSTRAINT target_kind CHECK (id > 0))');
+        $other = new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $other->exec('PRAGMA busy_timeout = 0');
+
+        $connection->begin();
+        try {
+            expect(array_column($schema->inspectChecks('stale_child'), 'name'))->toBe(['target_kind']);
+            $other->beginTransaction();
+            $other->exec('DROP TABLE stale_child');
+            $other->exec('CREATE TABLE stale_child (id INTEGER CONSTRAINT target_kind REFERENCES stale_parent(id))');
+            $other->commit();
+
+            expect(fn() => $schema->table('stale_child', static fn(Blueprint $table) => $table->dropCheck('target_kind')))->toThrow(ConnectionException::class)
+                ->and($connection->managedTransactionLevel())->toBe(1);
+        } finally {
+            $connection->rollbackTransaction();
+        }
+        expect($schema->inspectChecks('stale_child'))->toBe([])
+            ->and(array_column($schema->inspectForeignKeyColumns('stale_child'), 'name'))->toBe(['target_kind']);
+    } finally {
+        DB::purge();
+        unlink($file);
+    }
+});
+
+it('restores the managed SQLite level when another reader blocks a guarded ALTER commit', function (): void {
+    $file = tempnam(sys_get_temp_dir(), 'dblayer-commit-');
+    expect($file)->not->toBeFalse();
+    DB::purge();
+    DB::addConnection(['driver' => 'sqlite', 'database' => $file]);
+    $connection = DB::connection();
+    $schema = new SchemaManager($connection);
+    try {
+        $writer = $connection->getPdo();
+        expect(strtolower((string) schemaNativeScalar($writer, 'PRAGMA journal_mode = DELETE')))->toBe('delete');
+        $writer->exec('PRAGMA busy_timeout = 0');
+        $connection->statement('CREATE TABLE blocked_drop (id INTEGER CONSTRAINT positive CHECK (id > 0))');
+        $reader = new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $reader->beginTransaction();
+        try {
+            expect((int) schemaNativeScalar($reader, 'SELECT COUNT(*) FROM blocked_drop'))->toBe(0);
+            try {
+                $schema->table('blocked_drop', static fn(Blueprint $table) => $table->dropCheck('positive'));
+                \PHPUnit\Framework\Assert::fail('Expected SQLite busy failure.');
+            } catch (ConnectionException $failure) {
+                expect($failure->nativeDriverCode())->toBe(5);
+            } catch (PDOException $failure) {
+                expect($failure->errorInfo[1] ?? null)->toBe(5);
+            }
+            expect($connection->managedTransactionLevel())->toBe(0)
+                ->and($writer->inTransaction())->toBeFalse();
+        } finally {
+            $reader->rollBack();
+        }
+        expect(array_column($schema->inspectChecks('blocked_drop'), 'name'))->toBe(['positive']);
+    } finally {
+        DB::purge();
+        unlink($file);
+    }
+});
+
+it('does not execute or clean up a guarded SQLite drop on a replacement managed frame', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE guarded_frame (id INTEGER CONSTRAINT positive CHECK (id > 0))');
+    $replaced = false;
+    $listener = static function (QueryExecuting $event) use ($connection, &$replaced): void {
+        if ($event->connection === $connection && !$replaced && str_contains(strtolower($event->sql), 'drop constraint')) {
+            $replaced = true;
+            $connection->commitTransaction();
+            $connection->begin();
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+
+    try {
+        expect(fn() => $schema->table('guarded_frame', static fn(Blueprint $table) => $table->dropCheck('positive')))
+            ->toThrow(MigrationException::class);
+        expect($replaced)->toBeTrue()
+            ->and($connection->managedTransactionLevel())->toBe(1)
+            ->and(array_column($schema->inspectChecks('guarded_frame'), 'name'))->toBe(['positive']);
+    } finally {
+        Events::forget('db.query.executing', $listener);
+        if ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+    }
+});
+
+it('rejects guarded SQLite drops inside a caller-owned native transaction', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE native_owner (id INTEGER CONSTRAINT positive CHECK (id > 0))');
+    $pdo = $connection->getPdo();
+    $pdo->beginTransaction();
+    try {
+        expect(fn() => $schema->table('native_owner', static fn(Blueprint $table) => $table->dropCheck('positive')))->toThrow(SchemaException::class)
+            ->and($pdo->inTransaction())->toBeTrue()
+            ->and($schema->inspectChecks('native_owner'))->toHaveCount(1);
+    } finally {
+        $pdo->rollBack();
+    }
+});
+
+it('drops a named SQLite foreign key without rebuilding the table', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $schema->create('parents', static fn(Blueprint $table) => $table->integer('id')->primary());
+    $schema->create('children', static function (Blueprint $table): void {
+        $table->integer('id')->primary();
+        $table->integer('parent_id');
+        $table->integer('quantity');
+        $table->foreign('parent_id', 'child_parent')->references('id')->on('parents');
+        $table->check('child_quantity', CheckPredicate::compare('quantity', '>=', 0));
+        $table->index('parent_id', 'child_parent_index');
+    });
+    expect($connection->table('parents')->insert(['id' => 1]))->toBeTrue()
+        ->and($connection->table('children')->insert(['id' => 1, 'parent_id' => 1, 'quantity' => 1]))->toBeTrue()
+        ->and(fn(): bool => $connection->table('children')->insert(['id' => 2, 'parent_id' => 2, 'quantity' => 1]))
+        ->toThrow(QueryException::class);
+
+    expect(array_column($schema->inspectForeignKeyColumns('children'), 'name'))->toBe(['child_parent']);
+
+    $schema->table('children', static fn(Blueprint $table) => $table->dropForeign('child_parent'));
+    expect($schema->inspectForeignKeyColumns('children'))->toBe([]);
+
+    expect($connection->table('children')->insert(['id' => 2, 'parent_id' => 2, 'quantity' => 1]))->toBeTrue()
+        ->and(fn(): bool => $connection->table('children')->insert(['id' => 3, 'parent_id' => 2, 'quantity' => -1]))
+        ->toThrow(QueryException::class);
+    expect($connection->table('children')->count())->toBe(2)
+        ->and($connection->select("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'child_parent_index'"))
+        ->toHaveCount(1);
+});
+
+it('correlates SQLite named foreign keys without assuming native declaration order', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE parent_a (id INTEGER PRIMARY KEY)');
+    $connection->statement('CREATE TABLE parent_b (id INTEGER PRIMARY KEY)');
+    $connection->statement(<<<'SQL'
+        CREATE TABLE native_names (
+            a INTEGER CONSTRAINT "inline name" REFERENCES parent_a(id),
+            b INTEGER,
+            c INTEGER REFERENCES parent_a,
+            CONSTRAINT table_name FOREIGN KEY (b) REFERENCES parent_b(id),
+            CONSTRAINT duplicate_one FOREIGN KEY (c) REFERENCES parent_a(id)
+        )
+        SQL);
+    $members = $schema->inspectForeignKeyColumns('native_names');
+    $names = [];
+    foreach ($members as $member) {
+        $names[$member['column']][] = $member['name'];
+    }
+    expect($names['a'])->toBe(['inline name'])
+        ->and($names['b'])->toBe(['table_name'])
+        ->and($names['c'])->toBe([null, null]);
+});
+
 it('enforces composite foreign keys and confines native cascades to the owning tenant', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'composite_foreign');
     $connection = DB::connection('composite_foreign');
-    if ($driver === 'sqlite') {
-        $connection->getPdo()->exec('PRAGMA foreign_keys = ON');
-    }
 
     $schema = new SchemaManager($connection);
     $parent = dblayerTable('composite_parent');
@@ -503,6 +2089,41 @@ it('enforces composite foreign keys and confines native cascades to the owning t
             $table->foreign(['tenant_id', 'order_id'])->references(['tenant_id', 'order_id'])
                 ->on($parent)->onDelete('cascade')->onUpdate('cascade');
         });
+
+        $members = $schema->inspectForeignKeyColumns($child);
+        expect(array_column($members, 'column'))->toBe(['tenant_id', 'order_id'])
+            ->and(array_column($members, 'referencedColumn'))->toBe(['tenant_id', 'order_id'])
+            ->and(array_column($members, 'referencedTable'))->toBe([$parent, $parent])
+            ->and(array_column($members, 'ordinal'))->toBe([1, 2])
+            ->and(array_column($members, 'onDelete'))->toBe(['CASCADE', 'CASCADE'])
+            ->and(array_column($members, 'onUpdate'))->toBe(['CASCADE', 'CASCADE'])
+            ->and($members[0]['id'])->toBe($members[1]['id'])
+            ->and($members[0]['validated'])->toBe(in_array($driver, ['pgsql', 'mssql'], true) ? true : null)
+            ->and($schema->inspectForeignKeyColumns($parent))->toBe([]);
+
+        $expected = [
+            'columns' => ['tenant_id', 'order_id'],
+            'referencedColumns' => ['tenant_id', 'order_id'],
+            'referencedNamespace' => $schema->inspectColumns($parent)[0]['namespace'],
+            'referencedTable' => $parent,
+            'onUpdate' => 'CASCADE',
+            'onDelete' => 'CASCADE',
+        ];
+        expect($schema->compareForeignKeyColumns($child, $expected))->toBe([])
+            ->and($schema->compareForeignKeyColumns($child, array_replace($expected, ['referencedColumns' => ['order_id', 'tenant_id']])))->toBe([
+                ['attribute' => 'referencedColumn', 'expected' => ['order_id', 'tenant_id'], 'actual' => ['tenant_id', 'order_id']],
+            ])
+            ->and($schema->compareForeignKeyColumns($child, array_replace($expected, ['onDelete' => 'RESTRICT'])))->toBe([
+                ['attribute' => 'onDelete', 'expected' => ['RESTRICT', 'RESTRICT'], 'actual' => ['CASCADE', 'CASCADE']],
+            ])
+            ->and($schema->compareForeignKeyColumns($parent, $expected))->toBe([
+                ['attribute' => 'columns', 'expected' => ['tenant_id', 'order_id'], 'actual' => null],
+            ])
+            ->and($schema->compareForeignKeyColumns($child, $expected + ['validated' => true]))->toBe(
+                in_array($driver, ['pgsql', 'mssql'], true) ? [] : [
+                    ['attribute' => 'validated', 'expected' => [true, true], 'actual' => [null, null]],
+                ],
+            );
 
         expect($connection->table($parent)->insert([
             ['tenant_id' => 1, 'order_id' => 7],

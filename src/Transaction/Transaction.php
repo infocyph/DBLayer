@@ -26,6 +26,11 @@ final class Transaction
 
     private int $level = 0;
 
+    /** @var array<int,string> */
+    private array $savepoints = [];
+
+    private int $savepointSequence = 0;
+
     private ?float $startedAt = null;
 
     /**
@@ -41,6 +46,11 @@ final class Transaction
      * }
      */
     private array $stats = ['total' => 0, 'committed' => 0, 'rolled_back' => 0, 'deadlocks' => 0, 'in_transaction' => false, 'current_level' => 0, 'savepoints' => 0, 'elapsed_time' => 0.0];
+
+    /** @var array<int,\stdClass> */
+    private array $tokens = [];
+
+    private ?PDO $writer = null;
 
     public function __construct(private readonly Connection $connection) {}
 
@@ -62,20 +72,30 @@ final class Transaction
      */
     public function begin(): void
     {
-        if ($this->level === 0) {
-            $this->beginTopLevel();
-            $this->stats['total']++;
-            $this->stats['in_transaction'] = true;
-            $this->startedAt = microtime(true);
-        } else {
-            $this->createSavepoint($this->level);
-            $this->stats['savepoints']++;
+        $this->beginFrame();
+        $this->dispatchBeginning();
+    }
+
+    /**
+     * Acquire a frame before dispatching observers and retain its identity.
+     *
+     * @internal
+     * @throws Throwable
+     */
+    public function beginOwned(): \stdClass
+    {
+        $token = $this->beginFrame();
+
+        try {
+            $this->dispatchBeginning();
+            $this->assertOwnedFrame($token);
+        } catch (Throwable $primary) {
+            $this->recoverFailedAttempt($token, false, $primary);
+
+            throw $primary;
         }
-        $this->level++;
-        $this->stats['current_level'] = $this->level;
-        if ($this->level === 1) {
-            Events::dispatch('db.transaction.beginning', [new TransactionBeginning($this->connection)]);
-        }
+
+        return $token;
     }
 
     /**
@@ -88,10 +108,12 @@ final class Transaction
         if ($this->level === 0) {
             return;
         }
+        $this->assertWriter();
         if ($this->level > 1) {
             $completedLevel = $this->level;
             $targetLevel = $completedLevel - 1;
             $this->releaseSavepoint($targetLevel);
+            unset($this->tokens[$completedLevel], $this->savepoints[$targetLevel]);
             $this->level = $targetLevel;
             $this->stats['current_level'] = $this->level;
             $this->promoteAfterCommitCallbacks($completedLevel, $targetLevel);
@@ -124,19 +146,21 @@ final class Transaction
         beginning:
         $attempt++;
 
-        $begun = false;
+        $token = null;
         $committing = false;
 
         try {
-            $this->begin();
-            $begun = true;
+            $token = $this->beginFrame();
+            $this->dispatchBeginning();
+            $this->assertOwnedFrame($token);
             $result = $callback($this->connection);
+            $this->assertOwnedFrame($token);
             $committing = true;
             $this->commit();
 
             return $result;
         } catch (Throwable $e) {
-            $this->recoverFailedAttempt($begun, $committing, $e);
+            $this->recoverFailedAttempt($token, $committing, $e);
             if (!$committing && $attempt < $attempts && $this->causedByRetryableTransactionError($e)) {
                 $this->stats['deadlocks']++;
                 $this->backoff($attempt);
@@ -200,11 +224,13 @@ final class Transaction
         if ($this->level === 0) {
             return;
         }
+        $this->assertWriter();
         if ($this->level > 1) {
             $completedLevel = $this->level;
             $targetLevel = $completedLevel - 1;
             $this->rollbackToSavepoint($targetLevel);
             $this->discardAfterCommitCallbacks($completedLevel);
+            unset($this->tokens[$completedLevel], $this->savepoints[$targetLevel]);
             $this->level = $targetLevel;
             $this->stats['current_level'] = $this->level;
 
@@ -223,6 +249,35 @@ final class Transaction
     }
 
     /**
+     * Identity of the currently active managed transaction frame.
+     *
+     * @internal
+     */
+    public function token(): ?\stdClass
+    {
+        return $this->tokens[$this->level] ?? null;
+    }
+
+    /** @throws Throwable */
+    private function assertOwnedFrame(\stdClass $token): void
+    {
+        if (!$this->ownsFrame($token)) {
+            throw TransactionException::ownershipLost();
+        }
+    }
+
+    /** @throws Throwable */
+    private function assertWriter(): PDO
+    {
+        $writer = $this->writer;
+        if ($writer === null || !$this->connection->isConnected() || $this->connection->getPdo() !== $writer) {
+            throw TransactionException::ownershipLost();
+        }
+
+        return $writer;
+    }
+
+    /**
      * @throws \InvalidArgumentException
      * @throws \LogicException
      * @throws \Throwable
@@ -232,6 +287,29 @@ final class Transaction
         $this->connection->cooperativeSleep(
             (self::BASE_BACKOFF_US * max(1, $attempt)) / 1_000_000,
         );
+    }
+
+    /** @throws Throwable */
+    private function beginFrame(): \stdClass
+    {
+        if ($this->level === 0) {
+            $writer = $this->connection->getPdo();
+            $this->beginTopLevel();
+            $this->writer = $writer;
+            $this->stats['total']++;
+            $this->stats['in_transaction'] = true;
+            $this->startedAt = microtime(true);
+        } else {
+            $this->assertWriter();
+            $this->createSavepoint($this->level);
+            $this->stats['savepoints']++;
+        }
+        $this->level++;
+        $token = new \stdClass();
+        $this->tokens[$this->level] = $token;
+        $this->stats['current_level'] = $this->level;
+
+        return $token;
     }
 
     /**
@@ -299,8 +377,9 @@ final class Transaction
         if (!$this->connection->getCapabilities()->supportsSavepoints) {
             throw TransactionException::failed(new \LogicException('Nested transactions require driver savepoint support.'));
         }
-        $savepoint = 'trans_' . $level;
-        $this->connection->statement(DriverProfile::createSavepointSql($this->connection->getDriverName(), $savepoint));
+        $savepoint = 'trans_' . ++$this->savepointSequence;
+        $this->executeSavepoint(DriverProfile::createSavepointSql($this->connection->getDriverName(), $savepoint));
+        $this->savepoints[$level] = $savepoint;
     }
 
     private function discardAfterCommitCallbacks(int $fromLevel): void
@@ -321,6 +400,13 @@ final class Transaction
         $this->connection->disconnect();
     }
 
+    private function dispatchBeginning(): void
+    {
+        if ($this->level === 1) {
+            Events::dispatch('db.transaction.beginning', [new TransactionBeginning($this->connection)]);
+        }
+    }
+
     /** @return list<callable():void> */
     private function drainAfterCommitCallbacks(): array
     {
@@ -334,8 +420,20 @@ final class Transaction
         return $callbacks;
     }
 
+    /** @throws Throwable */
+    private function executeSavepoint(string $sql): void
+    {
+        $token = $this->token() ?? throw TransactionException::ownershipLost();
+        $writer = $this->assertWriter();
+        $this->connection->executePinnedSchemaStatement($sql, $writer);
+        $this->assertOwnedFrame($token);
+    }
+
     private function finishTopLevel(): void
     {
+        $this->tokens = [];
+        $this->savepoints = [];
+        $this->writer = null;
         if ($this->startedAt !== null) {
             $this->stats['elapsed_time'] += microtime(true) - $this->startedAt;
         }
@@ -369,6 +467,15 @@ final class Transaction
         return is_string($message) && $message !== '' ? $message : $fallback;
     }
 
+    /** @throws Throwable */
+    private function ownsFrame(\stdClass $token): bool
+    {
+        return $this->token() === $token
+            && $this->writer !== null
+            && $this->connection->isConnected()
+            && $this->connection->getPdo() === $this->writer;
+    }
+
     private function promoteAfterCommitCallbacks(int $fromLevel, int $toLevel): void
     {
         $callbacks = $this->afterCommitCallbacks[$fromLevel] ?? [];
@@ -383,18 +490,22 @@ final class Transaction
      * @throws \Throwable
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      */
-    private function recoverFailedAttempt(bool $begun, bool $committing, Throwable $e): void
+    private function recoverFailedAttempt(?\stdClass $token, bool $committing, Throwable $e): void
     {
-        if (!$this->inTransaction() && $begun) {
+        if ($token === null) {
+            return;
+        }
+        if (!$this->inTransaction()) {
             throw $e;
+        }
+        if (!$this->ownsFrame($token)) {
+            throw TransactionException::ownershipLost($e);
         }
 
         $uncertainCommit = $committing && $this->level === 1;
 
         try {
-            if ($begun) {
-                $this->rollBack();
-            }
+            $this->rollBack();
         } catch (Throwable $rollbackFailure) {
             $this->connection->disconnect();
 
@@ -417,9 +528,9 @@ final class Transaction
         if (!$this->connection->getCapabilities()->supportsSavepoints) {
             throw TransactionException::failed(new \LogicException('Nested transactions require driver savepoint support.'));
         }
-        $sql = DriverProfile::releaseSavepointSql($this->connection->getDriverName(), 'trans_' . $level);
+        $sql = DriverProfile::releaseSavepointSql($this->connection->getDriverName(), $this->savepointName($level));
         if ($sql !== null) {
-            $this->connection->statement($sql);
+            $this->executeSavepoint($sql);
         }
     }
 
@@ -434,7 +545,7 @@ final class Transaction
         if (!$this->connection->getCapabilities()->supportsSavepoints) {
             throw TransactionException::failed(new \LogicException('Nested transactions require driver savepoint support.'));
         }
-        $this->connection->statement(DriverProfile::rollbackToSavepointSql($this->connection->getDriverName(), 'trans_' . $level));
+        $this->executeSavepoint(DriverProfile::rollbackToSavepointSql($this->connection->getDriverName(), $this->savepointName($level)));
     }
 
     /**
@@ -454,6 +565,12 @@ final class Transaction
         if ($firstFailure instanceof Throwable) {
             throw $firstFailure;
         }
+    }
+
+    /** @throws TransactionException */
+    private function savepointName(int $level): string
+    {
+        return $this->savepoints[$level] ?? throw TransactionException::savepointNotFound((string) $level);
     }
 
     private function transactionDurationMs(): float

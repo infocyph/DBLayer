@@ -55,6 +55,23 @@ it('applies defaults owned by each concrete driver', function (): void {
         ]);
 });
 
+it('rejects invalid SQLite native transaction mode configuration', function (): void {
+    expect(fn(): ConnectionConfig => ConnectionConfig::fromArray(['driver' => 'sqlite', 'transaction_mode' => 'row']))
+        ->toThrow(ConnectionException::class, 'must be deferred, immediate or exclusive')
+        ->and(fn(): ConnectionConfig => ConnectionConfig::fromArray(['driver' => 'sqlite', 'transaction_mode' => null]))
+        ->toThrow(ConnectionException::class, 'must be deferred, immediate or exclusive');
+    expect(ConnectionConfig::fromArray(['driver' => 'sqlite', 'transaction_mode' => 'deferred'])->get('transaction_mode'))->toBe('deferred');
+});
+
+it('rejects SQLite transaction mode configuration on network drivers', function (string $driver): void {
+    expect(fn(): ConnectionConfig => ConnectionConfig::fromArray([
+        'driver' => $driver,
+        'database' => 'app',
+        'username' => 'app',
+        'transaction_mode' => 'immediate',
+    ]))->toThrow(ConnectionException::class, "Config key 'transaction_mode' is not supported");
+})->with(['mysql', 'mariadb', 'pgsql', 'mssql']);
+
 it('rejects built-in options that do not apply to the selected driver', function (
     array $config,
     string $message,

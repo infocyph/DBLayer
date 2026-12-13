@@ -160,6 +160,32 @@ it('escapes delimiter characters in direct structured identifier components', fu
         ->and($sqlserver->compile(planV2QueryPayload(columns: ['users.a]b']))->sql)->toBe('SELECT [users].[a]]b] FROM [users]');
 });
 
+it('preserves wildcard selection and identifier escaping on simple and qualified paths', function (): void {
+    $sqlite = new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler();
+    $postgres = new \Infocyph\DBLayer\Driver\PostgreSQL\PostgreSQLCompiler();
+    $mysql = new \Infocyph\DBLayer\Driver\MySQL\MySQLCompiler();
+    $mariadb = new \Infocyph\DBLayer\Driver\MariaDB\MariaDBCompiler();
+
+    foreach ([$sqlite, $postgres] as $compiler) {
+        expect($compiler->compile(planV2QueryPayload(columns: ['a"b']))->sql)
+            ->toBe('SELECT "a""b" FROM "users"')
+            ->and($compiler->compile(planV2QueryPayload(columns: ['*'])->with(['distinct' => true]))->sql)
+            ->toBe('SELECT DISTINCT * FROM "users"');
+        $compiler->setTablePrefix('app_');
+        expect($compiler->compile(planV2QueryPayload(columns: ['users.*']))->sql)
+            ->toBe('SELECT "app_users".* FROM "app_users"')
+            ->and($compiler->compile(planV2QueryPayload()->with(['table' => 'public.users']))->sql)
+            ->toBe('SELECT "id" FROM "public"."users"');
+    }
+
+    foreach ([$mysql, $mariadb] as $compiler) {
+        expect($compiler->compile(planV2QueryPayload(columns: ['a`b']))->sql)
+            ->toBe('SELECT `a``b` FROM `users`')
+            ->and($compiler->compile(planV2QueryPayload(columns: ['*'])->with(['distinct' => true]))->sql)
+            ->toBe('SELECT DISTINCT * FROM `users`');
+    }
+});
+
 it('requires explicit raw expressions for nonstandard direct window functions', function (): void {
     expect(fn() => new WindowExpression('sum(amount)', 'total', [], []))
         ->toThrow(LogicException::class, 'supported parameterless window function');
@@ -322,4 +348,29 @@ it('detaches validated wildcard and explicit projection lists from caller refere
         ->and($payload->columns)->toBe(['*'])
         ->and($explicit->columns)->toBe(['id'])
         ->and($payload->containsRawFragments)->toBeFalse();
+});
+
+it('separates explicit raw FROM sources from structured table identifiers', function (): void {
+    $compiler = new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler();
+    $compiler->setTablePrefix('app_');
+    $payload = planV2QueryPayload()->with([
+        'table' => null,
+        'tableAlias' => 'source_rows',
+        'rawSource' => 'select id from app_users where id > ?',
+        'bindings' => [1],
+    ]);
+    $compiled = $compiler->compile($payload->with(['limit' => 5]));
+    expect($compiled->containsRawFragments)->toBeTrue()
+        ->and($compiled->bindings)->toBe([1])
+        ->and($compiled->sql)->toContain('FROM (select id from app_users where id > ?) AS "source_rows"')
+        ->and($compiler->compile(planV2QueryPayload()->with(['table' => 'users']))->sql)->toContain('FROM "app_users"');
+
+    foreach (['(SELECT id FROM users) AS x', 'users; DROP TABLE users', 'users JOIN other'] as $invalid) {
+        expect(fn() => $compiler->compile(planV2QueryPayload()->with(['table' => $invalid])))
+            ->toThrow(LogicException::class, 'plain qualified identifier')
+            ->and(fn() => $compiler->compile(planV2QueryPayload()->with(['table' => $invalid, 'type' => QueryType::DELETE])))
+            ->toThrow(LogicException::class, 'plain qualified identifier');
+    }
+    expect(fn() => $payload->with(['type' => QueryType::DELETE]))->toThrow(LogicException::class, 'raw source')
+        ->and(fn() => $payload->with(['table' => 'users']))->toThrow(LogicException::class, 'raw source');
 });

@@ -88,6 +88,32 @@ it('clears sticky routing and query deadlines before reusing a pooled wrapper', 
     $second->release();
 });
 
+it('restores SQLite constraint enforcement before returning a handle to the idle pool', function (): void {
+    $manager = dblayerRuntimeIsolationPoolManager(1);
+    $first = $manager->checkout();
+    $connection = $first->connection();
+    $pdo = $connection->getPdo();
+    $connection->statement('CREATE TABLE retained_parent (id INTEGER PRIMARY KEY)');
+    $connection->statement('CREATE TABLE retained_child (parent_id INTEGER REFERENCES retained_parent(id), quantity INTEGER CHECK (quantity >= 0))');
+    $pdo->exec('PRAGMA foreign_keys = OFF');
+    $pdo->exec('PRAGMA ignore_check_constraints = ON');
+    $first->release();
+
+    $second = $manager->checkout();
+    try {
+        $reused = $second->connection();
+        expect($reused->getPdo())->toBe($pdo)
+            ->and(fn(): bool => $reused->table('retained_child')->insert(['parent_id' => 1, 'quantity' => 1]))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        $reused->table('retained_parent')->insert(['id' => 1]);
+        expect(fn(): bool => $reused->table('retained_child')->insert(['parent_id' => 1, 'quantity' => -1]))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        expect($reused->table('retained_child')->count())->toBe(0);
+    } finally {
+        $second->release();
+    }
+});
+
 it('discards a pooled wrapper released with an active transaction', function (): void {
     $manager = dblayerRuntimeIsolationPoolManager(1);
     $first = $manager->checkout();

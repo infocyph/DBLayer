@@ -71,6 +71,11 @@ final class TransactionException extends DBException
         return new self('No active transaction is currently in progress.');
     }
 
+    public static function ownershipLost(?Throwable $previous = null): self
+    {
+        return new self('Transaction lost its owned transaction boundary; no replacement frame was finalized.', previous: $previous);
+    }
+
     public static function readOnlyViolation(): self
     {
         return new self('Transaction attempted write in read-only mode.');

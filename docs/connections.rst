@@ -456,6 +456,17 @@ Use pool stats to tune these settings under real workload:
    Oversizing ``max_connections`` can overwhelm downstream databases. Tune
    against real database limits and application query concurrency.
 
+Native Session Integrity
+------------------------
+
+The pool rejects native persistent PDO settings at configuration registration.
+It restores supported integrity switches and checks observable native session
+identity and defaults before reuse. A failed check discards the wrapper rather
+than resetting arbitrary session state or risking reuse across namespaces.
+Use dedicated nonpooled sessions for untracked temporary objects and native
+locks, unless the caller explicitly cleans and verifies them. See
+:doc:`api-pooling` and :doc:`limitations`.
+
 Pool Limitations and Fit
 ------------------------
 

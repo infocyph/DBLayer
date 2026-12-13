@@ -55,9 +55,15 @@ PostgreSQL        ``host``, ``port``, ``username``, ``password``, ``charset``,
                   ``schema``, ``schema_startup``, ``sslmode``
 SQL Server        ``host``, ``port``, ``username``, ``password``, ``encrypt``,
                   ``trust_server_certificate``, ``application_intent``
-SQLite            ``database``; network, credential, charset, collation,
-                  schema, and TLS settings are rejected
+SQLite            ``database``, ``transaction_mode``; network, credential,
+                  charset, collation, schema, and TLS settings are rejected
 ================  ============================================================
+
+SQLite ``transaction_mode`` accepts ``deferred`` (the native default),
+``immediate`` and ``exclusive``. Explicit non-deferred modes require PHP 8.5+
+and the native PDO attribute. The named setting overrides that PDO option;
+see :doc:`transactions`. DBLayer-managed pools reject native persistent PDO
+settings on base, read and write endpoints; see :doc:`api-pooling`.
 
 MySQL ``collation`` becomes the connection initialization command. Its TLS file
 settings become ``Pdo\Mysql::ATTR_SSL_*`` constructor attributes. MySQL does

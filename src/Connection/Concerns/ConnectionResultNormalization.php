@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Connection\Concerns;
 
+use Infocyph\DBLayer\Connection\AtomicClaimScope;
+use Infocyph\DBLayer\Connection\LockingReadScope;
 use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
 use Infocyph\DBLayer\Driver\SQLServer\SQLServerDriver;
 use Infocyph\DBLayer\Driver\Support\DriverProfile;
@@ -11,6 +13,7 @@ use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
 use Infocyph\DBLayer\Query\Core\DriverResult;
 use Infocyph\DBLayer\Query\Core\QueryType;
+use Infocyph\DBLayer\Query\Core\SqlOrigin;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -50,6 +53,7 @@ trait ConnectionResultNormalization
                 $query->bindings,
                 QueryType::SELECT,
                 $query->origin,
+                $query->lockingRead,
             );
 
             return new DriverResult(array_values($rows), count($rows));
@@ -145,6 +149,85 @@ trait ConnectionResultNormalization
     }
 
     /**
+     * @param array<int|string,mixed> $bindings
+     * @throws Throwable
+     */
+    private function executeScopedLockingStatement(string $sql, string $finalSql, array $bindings, LockingReadScope $scope): PDOStatement
+    {
+        try {
+            $statement = $this->executeWithRetry(
+                $finalSql,
+                $bindings,
+                false,
+                function (PDO $pdo) use ($sql, $finalSql, $bindings, $scope): PDOStatement {
+                    $scope->assertSelected($pdo, $this->pdo, $this->managedTransactionToken());
+
+                    try {
+                        $statement = $this->runStatement($pdo, $finalSql, $bindings, true, $sql);
+                    } catch (PDOException $failure) {
+                        throw $this->nonReplayableQueryFailure($finalSql, $bindings, $failure);
+                    }
+                    $scope->retainStatement($statement);
+
+                    return $statement;
+                },
+                forceWriter: true,
+            );
+            $scope->assertCurrent($this->pdo, $this->managedTransactionToken());
+            $scope->releaseStatement();
+
+            return $statement;
+        } catch (Throwable $failure) {
+            $scope->closeRetainedStatement();
+
+            throw $failure;
+        }
+    }
+
+    /**
+     * Execute statement using known read/write intent.
+     *
+     * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
+    private function executeTypedStatement(
+        string $sql,
+        array $bindings,
+        bool $isWrite,
+        SqlOrigin $origin = SqlOrigin::RAW,
+        bool $forceWriter = false,
+        ?LockingReadScope $scope = null,
+    ): PDOStatement {
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin, $forceWriter, $scope));
+        }
+
+        $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
+        if ($this->pretending) {
+            $this->recordPretendExecution($finalSql, $bindings);
+
+            return $this->createPretendStatement($isWrite);
+        }
+
+        if ($forceWriter) {
+            $scope ??= new LockingReadScope($this->pdo, $this->managedTransactionToken());
+            $this->pinLockingStream($scope);
+
+            return $this->executeScopedLockingStatement($sql, $finalSql, $bindings, $scope);
+        }
+
+        return $this->executeWithRetry(
+            $finalSql,
+            $bindings,
+            $isWrite,
+            fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite, $sql),
+        );
+    }
+
+    /**
      * @return array<array-key,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
@@ -186,6 +269,15 @@ trait ConnectionResultNormalization
         $statement->closeCursor();
 
         return $this->validateClaimAffectedRows($affected);
+    }
+
+    /** @param array<int|string,mixed> $bindings */
+    private function nonReplayableQueryFailure(string $sql, array $bindings, PDOException $failure): ConnectionException
+    {
+        $this->stats['errors']++;
+        $this->recordPretend($sql, $bindings);
+
+        return ConnectionException::queryFailed($sql, $failure->getMessage(), $failure);
     }
 
     private function normalizeSqlServerBigInt(mixed $value): mixed
@@ -232,12 +324,14 @@ trait ConnectionResultNormalization
             throw ConnectionException::invalidConfiguration('Atomic claim execution is not supported by this driver.');
         }
 
+        $scope = new AtomicClaimScope($this->getPdo(), $this->managedTransactionToken());
         $sql = $this->prepareSqlForExecution($query->sql, $query->bindings, $query->origin);
         $affected = $this->executeWithRetry(
             $sql,
             $query->bindings,
             true,
-            function (PDO $pdo) use ($query, $sql): int {
+            function (PDO $pdo) use ($query, $sql, $scope): int {
+                $scope->assertCurrent($pdo, $this->pdo, $this->managedTransactionToken());
                 if ($pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
                     throw ConnectionException::invalidConfiguration('Atomic claims require PDO exception error mode.');
                 }

@@ -8,6 +8,7 @@ use Infocyph\DBLayer\Driver\AbstractPdoDriver;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use PDO;
 use PDOException;
+use PDOStatement;
 
 /**
  * PostgreSQL driver.
@@ -44,6 +45,34 @@ final class PostgreSQLDriver extends AbstractPdoDriver
         'verify-ca',
         'verify-full',
     ];
+
+    /**
+     * Verify the native origin trigger role; repair a disabled role only when needed.
+     *
+     * @internal
+     * @throws PDOException
+     */
+    public static function restoreConstraintEnforcement(PDO $pdo): void
+    {
+        if (self::originTriggersActive($pdo->query("SELECT current_setting('session_replication_role')"))) {
+            return;
+        }
+        if ($pdo->exec("SET SESSION session_replication_role = 'origin'") === false) {
+            throw new PDOException('Unable to restore PostgreSQL origin trigger enforcement.');
+        }
+        $verification = $pdo->query("SELECT current_setting('session_replication_role') = 'origin'");
+        if ($verification === false) {
+            throw new PDOException('Unable to verify restored PostgreSQL trigger role.');
+        }
+
+        try {
+            if (!in_array($verification->fetchColumn(), [true, 1, '1', 't'], true)) {
+                throw new PDOException('PostgreSQL origin trigger enforcement is not active.');
+            }
+        } finally {
+            $verification->closeCursor();
+        }
+    }
 
     #[\Override]
     public function applyReadOnlyTransaction(PDO $pdo): void
@@ -222,6 +251,32 @@ final class PostgreSQLDriver extends AbstractPdoDriver
     protected function hasRequiredTlsConfiguration(#[\SensitiveParameter] array $config): bool
     {
         return $this->hasTlsConfiguration($config);
+    }
+
+    /** @throws PDOException */
+    #[\Override]
+    protected function initializePdo(PDO $pdo): void
+    {
+        self::restoreConstraintEnforcement($pdo);
+    }
+
+    /** @throws PDOException */
+    private static function originTriggersActive(PDOStatement|false $statement): bool
+    {
+        if ($statement === false) {
+            throw new PDOException('Unable to verify PostgreSQL origin trigger enforcement.');
+        }
+
+        try {
+            $role = $statement->fetchColumn();
+            if (!in_array($role, ['origin', 'local', 'replica'], true)) {
+                throw new PDOException('Unknown PostgreSQL session replication role.');
+            }
+
+            return $role !== 'replica';
+        } finally {
+            $statement->closeCursor();
+        }
     }
 
     /**

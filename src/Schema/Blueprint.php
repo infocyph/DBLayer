@@ -8,6 +8,9 @@ use Infocyph\DBLayer\Exceptions\SchemaException;
 
 final class Blueprint
 {
+    /** @var array<string, CheckPredicate> */
+    private array $checks = [];
+
     /** @var list<ColumnDefinition> */
     private array $columns = [];
 
@@ -38,8 +41,19 @@ final class Blueprint
         self::validatedIdentifier($identifier);
     }
 
+    /** @throws SchemaException */
+    public static function assertUnqualifiedIdentifier(string $identifier): void
+    {
+        self::assertIdentifier($identifier);
+        if (str_contains($identifier, '.')) {
+            throw SchemaException::invalid(sprintf('Expected an unqualified schema identifier, got "%s".', $identifier));
+        }
+    }
+
     /**
      * Return a validated schema identifier, with every qualified segment checked.
+     * Only ASCII identifier characters and qualified-name separators survive.
+     *
      * @throws SchemaException
      */
     public static function validatedIdentifier(string $identifier): string
@@ -64,9 +78,13 @@ final class Blueprint
     }
 
     /** @throws SchemaException */
-    public function binary(string $name): ColumnDefinition
+    public function binary(string $name, ?int $length = null): ColumnDefinition
     {
-        return $this->addColumn('binary', $name);
+        if ($length !== null && ($length < 1 || $length > 8000)) {
+            throw SchemaException::invalid('Bounded binary length must be between 1 and 8000 bytes.');
+        }
+
+        return $this->addColumn('binary', $name, $length);
     }
 
     /** @throws SchemaException */
@@ -81,6 +99,22 @@ final class Blueprint
         $this->assertPositive($length, 'Character length');
 
         return $this->addColumn('char', $name, $length);
+    }
+
+    /** @throws SchemaException */
+    public function check(string $name, CheckPredicate $predicate): void
+    {
+        self::assertUnqualifiedIdentifier($name);
+        if (isset($this->checks[$name])) {
+            throw SchemaException::invalid('Duplicate CHECK constraint name.');
+        }
+        $this->checks[$name] = $predicate;
+    }
+
+    /** @return array<string, CheckPredicate> */
+    public function checks(): array
+    {
+        return $this->checks;
     }
 
     /** @return list<ColumnDefinition> */
@@ -135,6 +169,16 @@ final class Blueprint
         return $this->addColumn('double', $name);
     }
 
+    /** @throws SchemaException */
+    public function dropCheck(string $name): void
+    {
+        self::assertUnqualifiedIdentifier($name);
+        if ($this->creating) {
+            throw SchemaException::invalid('Cannot drop CHECK while creating a table.');
+        }
+        $this->commands[] = ['type' => 'dropCheck', 'name' => $name];
+    }
+
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
@@ -145,7 +189,7 @@ final class Blueprint
         }
 
         foreach ($columns as $column) {
-            self::assertIdentifier($column);
+            self::assertUnqualifiedIdentifier($column);
             $this->commands[] = ['type' => 'dropColumn', 'name' => $column];
         }
     }
@@ -153,7 +197,7 @@ final class Blueprint
     /** @throws SchemaException */
     public function dropForeign(string $name): void
     {
-        self::assertIdentifier($name);
+        self::assertUnqualifiedIdentifier($name);
         $this->commands[] = ['type' => 'dropForeign', 'name' => $name];
     }
 
@@ -165,10 +209,16 @@ final class Blueprint
     }
 
     /** @throws SchemaException */
+    public function dropNotNull(string $column): void
+    {
+        $this->alterNullability($column, true);
+    }
+
+    /** @throws SchemaException */
     public function dropPrimary(?string $name = null): void
     {
         if ($name !== null) {
-            self::assertIdentifier($name);
+            self::assertUnqualifiedIdentifier($name);
         }
 
         $command = ['type' => 'dropPrimary'];
@@ -374,8 +424,8 @@ final class Blueprint
     /** @throws SchemaException */
     public function renameColumn(string $from, string $to): void
     {
-        self::assertIdentifier($from);
-        self::assertIdentifier($to);
+        self::assertUnqualifiedIdentifier($from);
+        self::assertUnqualifiedIdentifier($to);
         $this->commands[] = ['type' => 'renameColumn', 'from' => $from, 'to' => $to];
     }
 
@@ -383,7 +433,7 @@ final class Blueprint
     public function renameIndex(string $from, string $to): void
     {
         self::assertIdentifier($from);
-        self::assertIdentifier($to);
+        self::assertUnqualifiedIdentifier($to);
         $this->commands[] = ['type' => 'renameIndex', 'from' => $from, 'to' => $to];
     }
 
@@ -394,6 +444,12 @@ final class Blueprint
     public function set(string $name, array $allowed): ColumnDefinition
     {
         return $this->addChoiceColumn('set', $name, $allowed);
+    }
+
+    /** @throws SchemaException */
+    public function setNotNull(string $column): void
+    {
+        $this->alterNullability($column, false);
     }
 
     /** @throws SchemaException */
@@ -605,7 +661,7 @@ final class Blueprint
         ?int $srid = null,
         ?int $dimensions = null,
     ): ColumnDefinition {
-        self::assertIdentifier($name);
+        self::assertUnqualifiedIdentifier($name);
 
         foreach ($this->columns as $column) {
             if ($column->name === $name) {
@@ -670,6 +726,16 @@ final class Blueprint
         );
     }
 
+    /** @throws SchemaException */
+    private function alterNullability(string $column, bool $nullable): void
+    {
+        self::assertUnqualifiedIdentifier($column);
+        if ($this->creating) {
+            throw SchemaException::invalid('Cannot alter nullability while creating a table; define the column modifier instead.');
+        }
+        $this->commands[] = ['type' => $nullable ? 'dropNotNull' : 'setNotNull', 'name' => $column];
+    }
+
     /**
      * @param list<string> $identifiers
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
@@ -677,7 +743,7 @@ final class Blueprint
     private function assertIdentifiers(array $identifiers): void
     {
         foreach ($identifiers as $identifier) {
-            self::assertIdentifier($identifier);
+            self::assertUnqualifiedIdentifier($identifier);
         }
     }
 

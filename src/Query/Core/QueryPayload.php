@@ -149,6 +149,7 @@ final readonly class QueryPayload
         array $returning = [],
         ?array $preparedWheres = null,
         array $rawWheres = [],
+        public ?string $rawSource = null,
     ) {
         $this->columns = self::normalizeColumns($columns);
         $this->wheres = $preparedWheres ?? $wheres;
@@ -169,19 +170,15 @@ final readonly class QueryPayload
         $this->upsertUpdate = array_map(self::validatedIdentifier(...), self::normalizeStringList($upsertUpdate));
         $this->returning = self::normalizeStringList($returning);
 
-        if ($tableAlias !== null && trim($tableAlias) === '') {
-            throw new LogicException('QueryPayload tableAlias must be null or non-empty.');
-        }
-
-        if ($sourceQuery !== null && $tableAlias === null) {
-            throw new LogicException('QueryPayload structured source requires tableAlias.');
+        if ($tableAlias !== null || $sourceQuery !== null || $rawSource !== null) {
+            QueryRawProvenance::assertSource($type, $table, $tableAlias, $sourceQuery, $rawSource);
         }
 
         if (!in_array($insertMode, ['insert', 'ignore', 'upsert', 'claim', 'claim-any'], true)) {
             throw new LogicException("Unsupported QueryPayload insert mode [{$insertMode}].");
         }
 
-        $this->containsRawFragments = $containsRawFragments || QueryRawProvenance::contains(
+        $this->containsRawFragments = $containsRawFragments || $rawSource !== null || QueryRawProvenance::contains(
             $this->columns,
             $this->wheres,
             $this->joins,
@@ -216,6 +213,11 @@ final readonly class QueryPayload
         }
 
         return $identifier;
+    }
+
+    public function isLockingRead(): bool
+    {
+        return $this->type === QueryType::SELECT && $this->lock !== null;
     }
 
     /**
@@ -263,7 +265,8 @@ final readonly class QueryPayload
      *   insertMode?:mixed,
      *   uniqueBy?:list<string>,
      *   upsertUpdate?:list<string>,
-     *   returning?:list<string>
+     *   returning?:list<string>,
+     *   rawSource?:?string
      * } $overrides
      * @throws LogicException
      */
@@ -297,6 +300,7 @@ final readonly class QueryPayload
             $overrides['returning'] ?? $this->returning,
             isset($overrides['wheres']) ? null : $this->wheres,
             $this->rawWheres,
+            array_key_exists('rawSource', $overrides) ? $overrides['rawSource'] : $this->rawSource,
         );
     }
 

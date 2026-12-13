@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Connection\Concerns;
 
 use Generator;
+use Infocyph\DBLayer\Connection\LockingReadScope;
+use Infocyph\DBLayer\Connection\PoolSessionBaseline;
+use Infocyph\DBLayer\Connection\PostgresCursorState;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
+use Infocyph\DBLayer\Query\Core\CompiledQuery;
+use Infocyph\DBLayer\Query\Core\QueryType;
 use PDO;
 use Pdo\Mysql;
 use PDOException;
@@ -29,6 +34,8 @@ trait ConnectionStreaming
 
     private bool $poolManaged = false;
 
+    private ?PoolSessionBaseline $poolSessionBaseline = null;
+
     private int $postgresStreamCursorSequence = 0;
 
     private int $runtimeReuseGeneration = 0;
@@ -41,6 +48,7 @@ trait ConnectionStreaming
     public function markPoolManaged(): void
     {
         $this->poolManaged = true;
+        $this->poolSessionBaseline ??= new PoolSessionBaseline();
     }
 
     /**
@@ -76,6 +84,36 @@ trait ConnectionStreaming
     }
 
     /**
+     * Open a structured SELECT stream without discarding compiled locking intent.
+     *
+     * @internal
+     * @return Generator<mixed>
+     * @throws \Throwable
+     */
+    public function streamCompiled(CompiledQuery $query, ?int $fetchMode = null, ?int $fetchSize = null): Generator
+    {
+        if ($query->type !== QueryType::SELECT) {
+            throw ConnectionException::invalidConfiguration('Compiled streams require a SELECT query.');
+        }
+        $scope = $query->lockingRead ? new LockingReadScope($this->pdo, $this->managedTransactionToken()) : null;
+        if ($fetchSize !== null) {
+            return $this->unbufferedStreamWithIntent($query->sql, $query->bindings, $fetchMode, $fetchSize, $scope);
+        }
+        if (!$query->lockingRead) {
+            return $this->stream($query->sql, $query->bindings, $fetchMode);
+        }
+
+        return $this->streamGenerator(
+            $query->sql,
+            $query->bindings,
+            $fetchMode,
+            $this->runwireBinding(),
+            $this->runtimeReuseGeneration,
+            $scope,
+        );
+    }
+
+    /**
      * Stream without a full client-side result buffer where the driver supports it.
      *
      * MySQL and MariaDB temporarily disable PDO-MySQL buffering. PostgreSQL uses
@@ -94,40 +132,7 @@ trait ConnectionStreaming
         ?int $fetchMode = null,
         int $fetchSize = 1000,
     ): Generator {
-        if ($fetchSize <= 0) {
-            throw QueryException::invalidLimit($fetchSize);
-        }
-
-        $runwireBinding = $this->runwireBinding();
-        $reuseGeneration = $this->runtimeReuseGeneration;
-
-        return match ($this->getDriverName()) {
-            'mysql', 'mariadb' => $this->mysqlUnbufferedStream(
-                $sql,
-                $bindings,
-                $fetchMode,
-                $runwireBinding,
-                $reuseGeneration,
-            ),
-            'pgsql' => $this->postgresUnbufferedStream(
-                $sql,
-                $bindings,
-                $fetchMode,
-                $fetchSize,
-                $runwireBinding,
-                $reuseGeneration,
-            ),
-            'mssql', 'sqlite' => $this->streamGenerator(
-                $sql,
-                $bindings,
-                $fetchMode,
-                $runwireBinding,
-                $reuseGeneration,
-            ),
-            default => throw ConnectionException::invalidConfiguration(
-                "Driver [{$this->getDriverName()}] has no declared unbuffered streaming strategy.",
-            ),
-        };
+        return $this->unbufferedStreamWithIntent($sql, $bindings, $fetchMode, $fetchSize, null);
     }
 
     /**
@@ -184,33 +189,33 @@ trait ConnectionStreaming
 
     /**
      * @param array<int|string,mixed> $bindings
-     * @return array{0:PDO|null,1:bool}
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
      */
-    private function declarePostgresStreamCursor(string $cursor, string $sql, array $bindings): array
+    private function declarePostgresStreamCursor(string $cursor, string $sql, array $bindings, ?LockingReadScope $scope, PostgresCursorState $state): void
     {
         $finalSql = $this->prepareSqlForExecution($sql, $bindings);
         if ($this->pretending) {
             $this->recordPretendExecution($sql, $bindings);
 
-            return [null, false];
+            return;
         }
         $declareSql = "DECLARE {$cursor} NO SCROLL CURSOR FOR {$finalSql}";
 
-        return $this->executeWithRetry(
+        $this->executeWithRetry(
             $sql,
             $bindings,
             false,
-            function (PDO $pdo) use ($declareSql, $bindings): array {
+            function (PDO $pdo) use ($declareSql, $bindings, $scope, $state): void {
+                $scope?->assertSelected($pdo, $this->pdo, $this->managedTransactionToken());
                 $ownsTransaction = !$pdo->inTransaction();
 
-                if ($ownsTransaction && !$pdo->beginTransaction()) {
-                    throw new PDOException('Unable to start PostgreSQL cursor transaction.');
-                }
-
                 try {
+                    if ($ownsTransaction && !$pdo->beginTransaction()) {
+                        throw new PDOException('Unable to start PostgreSQL cursor transaction.');
+                    }
+
                     $statement = $pdo->prepare($declareSql);
                     if (!$statement instanceof PDOStatement) {
                         throw new PDOException('Unable to prepare PostgreSQL server cursor.');
@@ -219,12 +224,17 @@ trait ConnectionStreaming
                     $this->executePreparedStatement($statement, $bindings)->closeCursor();
                 } catch (Throwable $exception) {
                     $this->rollbackCursorDeclaration($pdo, $ownsTransaction);
+                    if ($scope !== null && $exception instanceof PDOException) {
+                        throw $this->nonReplayableQueryFailure($declareSql, $bindings, $exception);
+                    }
 
                     throw $exception;
                 }
 
-                return [$pdo, $ownsTransaction];
+                $state->pdo = $pdo;
+                $state->ownsTransaction = $ownsTransaction;
             },
+            forceWriter: $scope !== null,
         );
     }
 
@@ -290,11 +300,13 @@ trait ConnectionStreaming
         ?int $fetchMode,
         ?array $runwireBinding,
         int $reuseGeneration,
+        ?LockingReadScope $scope,
     ): Generator {
         $this->assertStreamGeneration($reuseGeneration);
+        $this->pinLockingStream($scope);
         $pdo = $this->runWithRunwireBinding(
             $runwireBinding,
-            fn(): PDO => $this->getReadPdo(),
+            fn(): PDO => $scope !== null ? $this->getPdo() : $this->getReadPdo(),
         );
         $attribute = Mysql::ATTR_USE_BUFFERED_QUERY;
         $wasBuffered = (bool) $pdo->getAttribute($attribute);
@@ -307,6 +319,7 @@ trait ConnectionStreaming
                 $fetchMode,
                 $runwireBinding,
                 $reuseGeneration,
+                $scope,
             );
         } finally {
             $pdo->setAttribute($attribute, $wasBuffered);
@@ -333,8 +346,14 @@ trait ConnectionStreaming
      * @throws \LogicException
      * @throws \Throwable
      */
-    private function openStreamStatement(string $sql, array $bindings, ?array $runwireBinding): PDOStatement
+    private function openStreamStatement(string $sql, array $bindings, ?array $runwireBinding, ?LockingReadScope $scope): PDOStatement
     {
+        if ($scope !== null) {
+            return $this->runWithRunwireBinding(
+                $runwireBinding,
+                fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, false, forceWriter: true, scope: $scope),
+            );
+        }
         if ($runwireBinding === null) {
             return $this->execute($sql, $bindings);
         }
@@ -343,6 +362,18 @@ trait ConnectionStreaming
             $runwireBinding,
             fn(): PDOStatement => $this->execute($sql, $bindings),
         );
+    }
+
+    /** @throws Throwable */
+    private function pinLockingStream(?LockingReadScope $scope): void
+    {
+        if ($scope === null) {
+            return;
+        }
+        $scope->assertCurrent($this->pdo, $this->managedTransactionToken());
+        if (!$this->pretending) {
+            $scope->pin($this->getPdo(), $this->managedTransactionToken());
+        }
     }
 
     /**
@@ -356,6 +387,7 @@ trait ConnectionStreaming
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
+     * @throws Throwable
      */
     private function postgresUnbufferedStream(
         string $sql,
@@ -364,20 +396,22 @@ trait ConnectionStreaming
         int $fetchSize,
         ?array $runwireBinding,
         int $reuseGeneration,
+        ?LockingReadScope $scope,
     ): Generator {
         $cursor = $this->nextPostgresStreamCursor();
         $startedAt = microtime(true);
-        $pdo = null;
-        $ownsTransaction = false;
+        $state = new PostgresCursorState();
         $failed = false;
         $this->activeStreamIterators++;
 
         try {
             $this->assertStreamGeneration($reuseGeneration);
-            [$pdo, $ownsTransaction] = $this->runWithRunwireBinding(
+            $this->pinLockingStream($scope);
+            $this->runWithRunwireBinding(
                 $runwireBinding,
-                fn(): array => $this->declarePostgresStreamCursor($cursor, $sql, $bindings),
+                fn() => $this->declarePostgresStreamCursor($cursor, $sql, $bindings, $scope, $state),
             );
+            $pdo = $state->pdo;
 
             if (!$pdo instanceof PDO) {
                 return;
@@ -385,6 +419,7 @@ trait ConnectionStreaming
 
             while (true) {
                 $this->assertStreamGeneration($reuseGeneration);
+                $scope?->assertCurrent($this->pdo, $this->managedTransactionToken());
                 $rows = $this->runWithRunwireBinding(
                     $runwireBinding,
                     function () use ($pdo, $cursor, $fetchSize, $fetchMode, $startedAt): array {
@@ -404,6 +439,7 @@ trait ConnectionStreaming
 
                 foreach ($rows as $row) {
                     $this->assertStreamGeneration($reuseGeneration);
+                    $scope?->assertCurrent($this->pdo, $this->managedTransactionToken());
                     $this->runWithRunwireBinding(
                         $runwireBinding,
                         function () use ($startedAt): void {
@@ -412,6 +448,7 @@ trait ConnectionStreaming
                     );
 
                     yield $row;
+                    $scope?->assertCurrent($this->pdo, $this->managedTransactionToken());
                 }
 
                 if (\count($rows) < $fetchSize) {
@@ -421,12 +458,28 @@ trait ConnectionStreaming
         } catch (PDOException $exception) {
             $failed = true;
 
-            throw ConnectionException::queryFailed($sql, $exception->getMessage());
+            throw ConnectionException::queryFailed($sql, $exception->getMessage(), $exception);
+        } catch (Throwable $exception) {
+            $failed = true;
+
+            throw $exception;
         } finally {
-            if ($pdo instanceof PDO) {
+            $this->releasePostgresStream($state->pdo, $cursor, $state->ownsTransaction, $failed, $scope);
+        }
+    }
+
+    /** @throws Throwable */
+    private function releasePostgresStream(?PDO $pdo, string $cursor, bool $ownsTransaction, bool $failed, ?LockingReadScope $scope): void
+    {
+        try {
+            if ($pdo !== null && ($scope === null || $scope->matches($this->pdo, $this->managedTransactionToken()))) {
                 $this->closePostgresStreamCursor($pdo, $cursor, $ownsTransaction, $failed);
             }
-
+        } catch (Throwable $cleanup) {
+            if (!$failed) {
+                throw $cleanup;
+            }
+        } finally {
             $this->activeStreamIterators = max(0, $this->activeStreamIterators - 1);
         }
     }
@@ -437,11 +490,11 @@ trait ConnectionStreaming
             unset($this->activeStatementCursors[$statementId]);
         }
 
-        if ($statement instanceof PDOStatement) {
-            $statement->closeCursor();
+        try {
+            $statement?->closeCursor();
+        } finally {
+            $this->activeStreamIterators = max(0, $this->activeStreamIterators - 1);
         }
-
-        $this->activeStreamIterators = max(0, $this->activeStreamIterators - 1);
     }
 
     private function rollbackCursorDeclaration(PDO $pdo, bool $ownsTransaction): void
@@ -531,6 +584,7 @@ trait ConnectionStreaming
         ?int $fetchMode,
         ?array $runwireBinding,
         int $reuseGeneration,
+        ?LockingReadScope $scope = null,
     ): Generator {
         $startedAt = microtime(true);
         $statement = null;
@@ -539,7 +593,9 @@ trait ConnectionStreaming
 
         try {
             $this->assertStreamGeneration($reuseGeneration);
-            $statement = $this->openStreamStatement($sql, $bindings, $runwireBinding);
+            $this->pinLockingStream($scope);
+            $statement = $this->openStreamStatement($sql, $bindings, $runwireBinding, $scope);
+            $scope?->assertCurrent($this->pdo, $this->managedTransactionToken());
             $statementId = spl_object_id($statement);
             $this->activeStatementCursors[$statementId] = $statement;
             $mode = $fetchMode ?? $this->fetchMode;
@@ -564,9 +620,62 @@ trait ConnectionStreaming
                     : $row;
 
                 $this->assertStreamGeneration($reuseGeneration);
+                $scope?->assertCurrent($this->pdo, $this->managedTransactionToken());
             }
         } finally {
             $this->releaseStreamStatement($statement, $statementId);
         }
+    }
+
+    /**
+     * @param array<int|string,mixed> $bindings
+     * @return Generator<mixed>
+     * @throws QueryException
+     * @throws ConnectionException
+     */
+    private function unbufferedStreamWithIntent(
+        string $sql,
+        array $bindings,
+        ?int $fetchMode,
+        int $fetchSize,
+        ?LockingReadScope $scope,
+    ): Generator {
+        if ($fetchSize <= 0) {
+            throw QueryException::invalidLimit($fetchSize);
+        }
+
+        $runwireBinding = $this->runwireBinding();
+        $reuseGeneration = $this->runtimeReuseGeneration;
+
+        return match ($this->getDriverName()) {
+            'mysql', 'mariadb' => $this->mysqlUnbufferedStream(
+                $sql,
+                $bindings,
+                $fetchMode,
+                $runwireBinding,
+                $reuseGeneration,
+                $scope,
+            ),
+            'pgsql' => $this->postgresUnbufferedStream(
+                $sql,
+                $bindings,
+                $fetchMode,
+                $fetchSize,
+                $runwireBinding,
+                $reuseGeneration,
+                $scope,
+            ),
+            'mssql', 'sqlite' => $this->streamGenerator(
+                $sql,
+                $bindings,
+                $fetchMode,
+                $runwireBinding,
+                $reuseGeneration,
+                $scope,
+            ),
+            default => throw ConnectionException::invalidConfiguration(
+                "Driver [{$this->getDriverName()}] has no declared unbuffered streaming strategy.",
+            ),
+        };
     }
 }

@@ -78,8 +78,11 @@ instant kill of a blocking PDO call or a safe automatic replay of failed writes.
 In a real host, retain one manager per worker generation, create/warm it after
 fork, and close it during drain after all active leases finish. The example uses
 `PoolManager::using()` to release each task's exclusive lease even on failure.
-Do not enable PDO `persistent` merely to use DBLayer's pool; its live handles
-already survive between tasks while the worker owns the pool.
+DBLayer's pool rejects native PDO `persistent` settings on all endpoints; its
+live handles already survive between tasks while the worker owns the pool.
+Native session state is verified before reuse; use dedicated nonpooled
+connections for untracked session-local objects or native locks. See the
+[pooling contract](../docs/api-pooling.rst).
 
 The example's `runPooledTask()` accepts the host's existing Runwire objects:
 
@@ -132,7 +135,7 @@ php examples/model_binding.php
 
 This independent SQLite example declares a custom `$primaryKey`, loads a bound
 repository instance, edits and saves it explicitly, applies soft deletion, and
-handles a missing-row exception. With InterMix 11.2 installed it also forwards a
+handles a missing-row exception. With InterMix 11.3 installed it also forwards a
 request input through `enableAutoBind()`; otherwise direct binding runs normally.
 The host's real container and named connection can use the same flow without
 creating workers or event loops. Static queries still return rows/DTOs. See

@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Driver;
 
 use Infocyph\DBLayer\Driver\Concerns\CompilesJoins;
+use Infocyph\DBLayer\Driver\Concerns\CompilesPayload;
 use Infocyph\DBLayer\Driver\Concerns\CompilesWhereClauses;
 use Infocyph\DBLayer\Driver\Contracts\QueryCompilerInterface;
 use Infocyph\DBLayer\Driver\Support\MutationCompiler;
 use Infocyph\DBLayer\Driver\Support\TablePrefixMapper;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
 use Infocyph\DBLayer\Query\Core\QueryPayload;
-use Infocyph\DBLayer\Query\Core\QueryType;
-use Infocyph\DBLayer\Query\Core\SqlOrigin;
 use Infocyph\DBLayer\Query\Core\WindowExpression;
 use Infocyph\DBLayer\Query\Expression;
 use LogicException;
@@ -20,6 +19,7 @@ use LogicException;
 abstract class AbstractSqlCompiler implements QueryCompilerInterface
 {
     use CompilesJoins;
+    use CompilesPayload;
     use CompilesWhereClauses;
 
     /** @var array<string,true> */
@@ -103,8 +103,14 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $where === '' ? $sql : $sql . ' WHERE ' . $where;
     }
 
+    /** @throws LogicException */
     protected function compileFrom(QueryPayload $payload): string
     {
+        if ($payload->rawSource !== null) {
+            $alias = $payload->tableAlias ?? throw new LogicException('A raw FROM source requires an alias.');
+
+            return 'FROM (' . $payload->rawSource . ') AS ' . $this->wrapIdentifier(QueryPayload::validatedIdentifier($alias));
+        }
         if ($payload->sourceQuery !== null) {
             $alias = $payload->tableAlias ?? throw new LogicException('A derived FROM source requires an alias.');
 
@@ -270,6 +276,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         if ($payload->columns === []) {
             return 'SELECT *';
         }
+        if ($payload->columns === ['*']) {
+            return $payload->distinct ? 'SELECT DISTINCT *' : 'SELECT *';
+        }
         $parts = array_map($this->compileSelectColumn(...), $payload->columns);
 
         return ($payload->distinct ? 'SELECT DISTINCT ' : 'SELECT ') . implode(', ', $parts);
@@ -346,6 +355,10 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
             return $identifier;
         }
 
+        if (!str_contains($identifier, '.')) {
+            return $quote . str_replace($quote, $quote . $quote, $identifier) . $quote;
+        }
+
         return implode('.', array_map(
             static fn(string $part): string => $part === '*' ? '*' : $quote . str_replace($quote, $quote . $quote, $part) . $quote,
             explode('.', $identifier),
@@ -361,19 +374,6 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return array_key_exists($key, $data) ? $this->stringValue($data[$key], $default) : $default;
     }
 
-    private function compileChildPayload(QueryPayload $payload): string
-    {
-        $logical = $this->logicalTables;
-        $virtual = $this->virtualTables;
-
-        try {
-            return $this->compile($payload)->sql;
-        } finally {
-            $this->logicalTables = $logical;
-            $this->virtualTables = $virtual;
-        }
-    }
-
     /**
      * @throws \LogicException
      */
@@ -381,28 +381,6 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
     {
         return QueryPayload::comparisonOperator($operator)
             ?? throw new LogicException('Unsupported structured comparison operator.');
-    }
-
-    private function compilePayload(QueryPayload $payload): CompiledQuery
-    {
-        [$sql, $bindings] = match ($payload->type) {
-            QueryType::SELECT => [$this->compileSelect($payload), $payload->bindings],
-            QueryType::INSERT => $this->compileInsert($payload), QueryType::UPDATE => $this->compileUpdate($payload),
-            QueryType::DELETE => [$this->compileDelete($payload), $payload->bindings], QueryType::TRUNCATE => [$this->compileTruncate($payload), []],
-        };
-
-        $claimTable = $payload->type === QueryType::INSERT && in_array($payload->insertMode, ['claim', 'claim-any'], true) ? $this->requireTable($payload) : null;
-
-        return new CompiledQuery(
-            $sql,
-            $bindings,
-            $payload->type,
-            SqlOrigin::BUILDER,
-            $payload->containsRawFragments,
-            claimTable: $claimTable,
-            claimPhysicalTable: $claimTable !== null ? TablePrefixMapper::physicalTable($claimTable, $this->tablePrefix) : null,
-            claimTarget: $claimTable !== null ? array_intersect_key($payload->insertRows[0], array_fill_keys($payload->uniqueBy, true)) : [],
-        );
     }
 
     private function compileSelectColumn(string|Expression|WindowExpression $column): string
@@ -476,22 +454,18 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $this->wrapColumnIdentifier(QueryPayload::validatedIdentifier($identifier));
     }
 
+    /** @throws LogicException */
     private function wrapTableIdentifier(string $table): string
     {
-        if (isset($this->virtualTables[$table])) {
-            return $this->wrapIdentifier($table);
+        $table = QueryPayload::validatedIdentifier(trim($table));
+        $physical = isset($this->virtualTables[$table]) ? $table : TablePrefixMapper::physicalTable($table, $this->tablePrefix);
+        if ($physical !== $table) {
+            $physical = QueryPayload::validatedIdentifier($physical);
         }
-        if ($this->tablePrefix === '') {
-            return $this->wrapIdentifier($table);
-        }
-        $table = trim($table);
-        if ($table === '' || str_contains($table, '(')) {
-            return $table;
-        }
-        if (preg_match('/^([^\s]+)\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*)$/iD', $table, $matches) === 1) {
-            return sprintf('%s AS %s', $this->wrapIdentifier(TablePrefixMapper::physicalTable($matches[1], $this->tablePrefix)), $this->wrapIdentifier($matches[2]));
+        if (!str_contains($physical, '.')) {
+            return $this->wrapIdentifier($physical);
         }
 
-        return $this->wrapIdentifier(TablePrefixMapper::physicalTable($table, $this->tablePrefix));
+        return implode('.', array_map($this->wrapIdentifier(...), explode('.', $physical)));
     }
 }

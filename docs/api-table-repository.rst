@@ -19,7 +19,7 @@ explicit ``connection()``, ``transaction()``, and raw SQL helpers instead.
 Bound Repository Instances
 --------------------------
 
-InterMix 11.2 or later discovers the inherited public static
+InterMix 11.3 or later discovers the inherited public static
 ``fromBoundValue(mixed $value): static`` when ``enableAutoBind()`` is enabled.
 DBLayer does not require InterMix at runtime. Frameworks and intermediary
 libraries can forward values through their existing container, or call the

@@ -73,6 +73,40 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
     }
 
     /**
+     * Restore and verify connection-owned constraint enforcement controls.
+     *
+     * @internal
+     * @throws PDOException
+     */
+    public function restoreConstraintEnforcement(PDO $pdo): void
+    {
+        $maria = static::DRIVER_NAME === 'mariadb';
+        $set = 'SET SESSION foreign_key_checks = 1, SESSION unique_checks = 1';
+        $select = 'SELECT @@SESSION.foreign_key_checks, @@SESSION.unique_checks';
+        if ($maria) {
+            $set .= ', SESSION check_constraint_checks = 1';
+            $select .= ', @@SESSION.check_constraint_checks';
+        }
+        if ($pdo->exec($set) === false) {
+            throw new PDOException('Unable to initialize MySQL-family constraint enforcement.');
+        }
+        $statement = $pdo->query($select);
+        if ($statement === false) {
+            throw new PDOException('Unable to verify MySQL-family constraint enforcement.');
+        }
+
+        try {
+            $row = $statement->fetch(PDO::FETCH_NUM);
+            if (!is_array($row) || count($row) !== ($maria ? 3 : 2)
+                || !array_all($row, static fn(mixed $value): bool => in_array($value, [1, '1'], true))) {
+                throw new PDOException('MySQL-family constraint enforcement is not active.');
+            }
+        } finally {
+            $statement->closeCursor();
+        }
+    }
+
+    /**
      * Resolve the sole-key proof or a narrow catalog-verified multi-key attribution.
      * @param list<string> $target
      * @return array{sole:bool,keys:list<string>}|null
@@ -215,6 +249,13 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
     protected function hasRequiredTlsConfiguration(#[\SensitiveParameter] array $config): bool
     {
         return $this->hasTlsConfiguration($config);
+    }
+
+    /** @throws PDOException */
+    #[\Override]
+    protected function initializePdo(PDO $pdo): void
+    {
+        $this->restoreConstraintEnforcement($pdo);
     }
 
     /** @param array<string,mixed> $config */

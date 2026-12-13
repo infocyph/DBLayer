@@ -104,7 +104,8 @@ it('bypasses shared caching for sticky locked streaming and explicitly uncached 
     DB::table($table, 'sticky-cache')->where('id', '=', 1)->update(['name' => 'fresh']);
 
     expect($query->get()[0]['name'])->toBe('fresh');
-    $query->cloneBuilder()->lockForUpdate()->get();
+    expect(fn(): array => $query->cloneBuilder()->lockForUpdate()->get())->toThrow(LogicException::class, 'does not support row-level lock')
+        ->and(fn(): array => $query->cloneBuilder()->sharedLock()->get())->toThrow(LogicException::class, 'does not support row-level lock');
     iterator_to_array($query->cloneBuilder()->cursor());
     $query->cloneBuilder()->withoutCache()->get();
 

@@ -98,9 +98,17 @@ repeat, as can keys containing NULL on engines where those values are
 distinct for uniqueness.
 
 PostgreSQL and SQLite use native conflict clauses rather than a preceding
-lookup or a no-op update. PostgreSQL targetless claims reject tables with
+lookup or a no-op update. PostgreSQL claims require origin replication role,
+validated foreign-key and CHECK constraints, and no row-level security on the
+target table. This conservative eligibility rule does not affect ordinary
+INSERTs or establish a complete existing-data integrity audit.
+PostgreSQL targetless claims reject tables with
 exclusion indexes because targetless native ON CONFLICT could otherwise
 suppress a non-unique exclusion violation.
+
+Both SQL Server claim modes require enabled and trusted foreign-key and CHECK
+constraints. Re-enabling with CHECK alone may leave existing data unvalidated;
+use WITH CHECK CHECK CONSTRAINT after remediation to restore trust.
 
 SQL Server targetless claims use strict INSERT/OUTPUT and native duplicate
 codes. Tables with dependent unique indexed views are rejected in targetless
@@ -134,7 +142,10 @@ A true result means insertion in the current transaction, not durable commit.
 A false result means a proven conflict under the selected mode; it leaves the
 existing row unchanged. Native unrelated errors and
 contention propagate rather than being treated as duplicates. A managed outer
-transaction retains ownership of commit and rollback. If immediate cache or
+transaction retains ownership of commit and rollback. Claims reject an
+observable writer or transaction ownership change before native execution;
+raw same-handle transaction replacement that leaves native state unchanged
+cannot be detected portably. If immediate cache or
 recorder processing fails after the native outcome is known, the exception's
 ``atomicClaimInserted()`` is true or false for that outcome; null means no
 proven outcome. Inspect the transaction state and repair cache state before
@@ -261,6 +272,14 @@ heuristic even when its values are bound; do not disable security to bypass it.
        })->where('p.depth', '<', $maxDepth);
    $rows = $db->query()->withRecursive('descendants', $anchor->unionAll($step))
        ->from('descendants')->select('id', 'depth')->orderBy('id')->get();
+
+The bound depth predicate limits recursion even when the data contains a cycle.
+Validate the maximum depth as a nonnegative, application-bounded integer before
+building the query. Depth zero returns only the anchor. Repeated nodes are
+possible with UNION ALL; depth limiting does not detect or eliminate cycles,
+bound total rows in a branching graph, or serialize concurrent graph changes.
+Native recursion limits and query deadlines still apply. DBLayer does not infer
+a termination condition from an arbitrary recursive query.
 
 Other advanced query helpers:
 
@@ -439,7 +458,21 @@ Locks
 - ``sharedLock()``
 
 Lock syntax is compiled per driver. You can inspect SQL via ``toSql()`` if you
-need to verify emitted dialect-specific lock clauses.
+need to verify emitted dialect-specific lock clauses. SQLite has no row-level
+locking clauses; both methods throw instead of silently compiling an unlocked
+SELECT. Use an atomic conditional write or an explicit SQLite write transaction.
+
+Structured locking reads, including compiled child queries, select the writer
+rather than a read replica and bypass query-result caching even with explicit
+cache tags. ``get()``, ``stream()`` and ``unbufferedStream()`` preserve this
+intent without marking the read as a write. Native SQL syntax restrictions
+still apply to locks inside derived sources, CTEs and UNION branches. A grouped
+WHERE predicate cannot specify an independent row lock.
+
+For locks that must survive a statement or iterator, use an explicit managed
+transaction and consume the complete iterator inside it. Autocommit does not
+provide a portable transaction-scoped locking guarantee. Raw SQL entry points
+do not infer structured locking intent.
 
 .. note::
 

@@ -16,9 +16,12 @@ final readonly class SchemaColumnCompiler
 
     private SchemaDialect $dialect;
 
+    private SchemaColumnStorage $storage;
+
     public function __construct(string|SchemaDialect $dialect)
     {
         $this->dialect = is_string($dialect) ? SchemaDialectRegistry::resolve($dialect) : $dialect;
+        $this->storage = new SchemaColumnStorage($this->dialect);
     }
 
     /**
@@ -32,7 +35,7 @@ final readonly class SchemaColumnCompiler
 
         return match ($column->type) {
             'bigInteger', 'integer', 'mediumInteger', 'smallInteger', 'tinyInteger' => $this->integerType($column),
-            'binary' => $this->binaryType(),
+            'binary' => $this->storage->binaryType($column),
             'boolean' => match (true) {
                 $this->dialect->isMySqlFamily() => 'TINYINT(1)', $this->dialect->isSqlServer() => 'BIT', default => 'BOOLEAN',
             },
@@ -44,13 +47,6 @@ final readonly class SchemaColumnCompiler
             'ipAddress', 'macAddress' => $this->networkType($column), 'json', 'jsonb' => $this->jsonType($column), 'set' => $this->choiceType($column, true),
             'ulid' => $this->dialect->isSqlite() ? 'TEXT' : 'CHAR(26)', 'uuid' => $this->uuidType(), 'vector' => $this->vectorType($column), 'year' => $this->yearType(),
             default => throw SchemaException::invalid(sprintf('Unknown column type "%s".', $column->type)),
-        };
-    }
-
-    private function binaryType(): string
-    {
-        return match (true) {
-            $this->dialect->isPostgreSql() => 'BYTEA', $this->dialect->isSqlServer() => 'VARBINARY(MAX)', default => 'BLOB',
         };
     }
 
@@ -349,6 +345,8 @@ final readonly class SchemaColumnCompiler
      */
     private function wrap(string $identifier): string
     {
+        Blueprint::assertUnqualifiedIdentifier($identifier);
+
         return $this->dialect->wrap($identifier);
     }
 

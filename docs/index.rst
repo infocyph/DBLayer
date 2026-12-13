@@ -11,8 +11,14 @@ that still provides:
 - Repository-level conveniences
 - Multi-driver support (MySQL, MariaDB, PostgreSQL, Microsoft SQL Server, SQLite)
 - Read/write splitting with replica strategies
-- Transaction and retry controls
+- Transaction and retry controls, writer-owned locks and native SQLite transaction modes
+- Structured schema constraints, native catalog inspection and drift comparison
+- Durable interrupted migration recovery and guarded destructive DDL
+- Native session integrity checks and tokenized pooling
 - Security checks, telemetry, profiling, and on-demand database-system monitoring
+
+For the 6.41 release, review :doc:`upgrade-schema-integrity` before deploying
+against an existing database or persistent worker fleet.
 
 How To Read This Documentation
 ------------------------------
@@ -41,6 +47,7 @@ as lookup pages after reading the guides.
    quickstart
    upgrade-6.0
    upgrade-production-remediation
+   upgrade-schema-integrity
    architecture
 
 .. toctree::

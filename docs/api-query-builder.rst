@@ -6,6 +6,9 @@ Class: ``Infocyph\DBLayer\Query\QueryBuilder``
 ``QueryBuilder`` is mutable and chainable. Compose clauses first, then execute
 with ``get()``, ``first()``, ``update()``, ``delete()``, and related methods.
 Use ``cloneBuilder()`` or ``newQuery()`` when branching logic needs isolation.
+Use ``as()`` and the explicit join alias methods rather than embedding aliases
+in structured table identifiers. See :doc:`query-builder` for native locking,
+recursive-query and iterator ownership contracts.
 
 For API selection guidance, see ``choosing-api`` and ``api-table-repository``.
 
@@ -89,7 +92,7 @@ compiled SQL and binding identity.
 Other
 -----
 
-- ``lockForUpdate()``, ``sharedLock()``
+- ``lockForUpdate()``, ``sharedLock()`` (writer-routed, cache-bypassing; SQLite rejects row-level locks)
 - ``when()``, ``unless()``
 - ``toSql()``, ``toSelectSql()``, ``toPayload()``
 - ``getBindings()``, ``getComponents()``

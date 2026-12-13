@@ -178,3 +178,49 @@ it('rejects connections that were not created by the pool', function (): void {
     expect(fn() => $pool->releaseConnection('default', $foreign))
         ->toThrow(ConnectionException::class, 'foreign');
 });
+
+it('rejects native PDO persistence at every pool endpoint before allocating a lease', function (string $endpoint, bool $option): void {
+    $pool = dblayerPoolWithSqliteConfig(['max_connections' => 1]);
+    $persistent = $option ? ['options' => [PDO::ATTR_PERSISTENT => true]] : ['persistent' => true];
+    $base = ['driver' => 'sqlite', 'database' => ':memory:'];
+    $config = ConnectionConfig::fromArray($endpoint === 'base'
+        ? array_replace($base, $persistent)
+        : array_replace($base, [$endpoint => [array_replace(['database' => ':memory:'], $persistent)]]));
+
+    expect(fn() => $pool->addConfig('default', $config))
+        ->toThrow(ConnectionException::class, 'native persistent PDO connections');
+    $connection = $pool->getConnection('default');
+    expect($connection->scalar('SELECT 1'))->toBe(1);
+    $pool->releaseConnection('default', $connection);
+    $pool->closeAll();
+})->with([
+    ['base', false],
+    ['base', true],
+    ['read', false],
+    ['read', true],
+    ['write', false],
+    ['write', true],
+]);
+
+it('discards SQLite pooled sessions with temporary objects or changed attachment or read-only state', function (string $mutation): void {
+    $pool = dblayerPoolWithSqliteConfig(['max_connections' => 1]);
+    $original = $pool->getConnection('default');
+    $pdo = $original->getPdo();
+    $pdo->exec($mutation);
+
+    $pool->releaseConnection('default', $original);
+    $replacement = $pool->getConnection('default');
+
+    try {
+        expect($replacement)->not->toBe($original)
+            ->and($replacement->getPdo())->not->toBe($pdo)
+            ->and($replacement->scalar('SELECT 1'))->toBe(1);
+    } finally {
+        $pool->releaseConnection('default', $replacement);
+        $pool->closeAll();
+    }
+})->with([
+    'CREATE TEMP TABLE pool_local_rows (id INTEGER)',
+    "ATTACH DATABASE ':memory:' AS pool_local_db",
+    'PRAGMA query_only = ON',
+]);

@@ -358,6 +358,9 @@ it('supports tenant-bound structured recursive CTEs without relaxing raw SQL val
         ['id' => 2, 'tenant_id' => 1, 'parent_id' => 1],
         ['id' => 3, 'tenant_id' => 1, 'parent_id' => 2],
         ['id' => 4, 'tenant_id' => 2, 'parent_id' => 1],
+        ['id' => 5, 'tenant_id' => 1, 'parent_id' => 6],
+        ['id' => 6, 'tenant_id' => 1, 'parent_id' => 5],
+        ['id' => 7, 'tenant_id' => 1, 'parent_id' => 7],
     ]);
 
     $traverse = static function (int $tenant, int $root, int $depth) use ($connection, $table): array {
@@ -370,7 +373,7 @@ it('supports tenant-bound structured recursive CTEs without relaxing raw SQL val
             })
             ->where('p.depth', '<', $depth);
         $query = $connection->query()->withRecursive('descendants', $anchor->unionAll($recursive))
-            ->from('descendants')->select('id', 'depth')->orderBy('id');
+            ->from('descendants')->select('id', 'depth')->orderBy('id')->orderBy('depth');
 
         expect($query->getBindings())->toBe([$root, $tenant, $depth]);
 
@@ -380,7 +383,11 @@ it('supports tenant-bound structured recursive CTEs without relaxing raw SQL val
     expect($traverse(1, 1, 4))->toBe([[1, 0], [2, 1], [3, 2]])
         ->and($traverse(1, 1, 1))->toBe([[1, 0], [2, 1]])
         ->and($traverse(2, 1, 4))->toBe([])
-        ->and($traverse(2, 4, 4))->toBe([[4, 0]]);
+        ->and($traverse(2, 4, 4))->toBe([[4, 0]])
+        ->and($traverse(1, 1, 0))->toBe([[1, 0]])
+        ->and($traverse(1, 5, 4))->toBe([[5, 0], [5, 2], [5, 4], [6, 1], [6, 3]])
+        ->and($traverse(1, 7, 2))->toBe([[7, 0], [7, 1], [7, 2]])
+        ->and($traverse(2, 5, 4))->toBe([]);
 
     expect(fn() => $connection->query()->withRecursive('unsafe', 'SELECT id FROM ' . $physicalTable . ' WHERE id = ? AND tenant_id = ? UNION ALL SELECT id FROM ' . $physicalTable, [1, 1]))
         ->toThrow(QueryException::class);

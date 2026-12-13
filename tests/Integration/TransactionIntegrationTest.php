@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
+use Infocyph\DBLayer\Events\DatabaseEvents\TransactionBeginning;
+use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\TransactionException;
 use PHPUnit\Framework\Assert;
@@ -71,6 +74,150 @@ it('supports nested transactions with savepoint rollbacks', function (string $dr
 
     expect(DB::table($table)->pluck('name'))->toBe(['outer']);
 })->with('dblayer_drivers');
+
+it('never commits or rolls back a replacement transaction frame from a callback', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver);
+    $connection = DB::connection();
+    $table = dblayerTable('owned_replacement');
+    $connection->statement('CREATE TABLE ' . $table . ' (id INTEGER PRIMARY KEY)');
+    $attempts = 0;
+    try {
+        expect(function () use ($connection, $table, &$attempts): void {
+            $connection->transaction(static function (Connection $active) use ($table, &$attempts): void {
+                ++$attempts;
+                $active->table($table)->insert(['id' => 1]);
+                $active->commitTransaction();
+                $active->begin();
+                $active->table($table)->insert(['id' => 2]);
+            }, 3);
+        })->toThrow(TransactionException::class, 'owned transaction boundary');
+        expect($attempts)->toBe(1)
+            ->and($connection->managedTransactionLevel())->toBe(1)
+            ->and($connection->table($table)->count())->toBe(2);
+        $connection->rollbackTransaction();
+        expect($connection->table($table)->pluck('id'))->toBe([1]);
+    } finally {
+        if ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+        $connection->statement('DROP TABLE ' . $table);
+    }
+})->with('dblayer_drivers');
+
+it('rejects unbalanced nested callback frames without finalizing either frame', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver);
+    $connection = DB::connection();
+    $table = dblayerTable('owned_unbalanced');
+    $connection->statement('CREATE TABLE ' . $table . ' (id INTEGER PRIMARY KEY)');
+    try {
+        expect(fn(): mixed => $connection->transaction(static function (Connection $active) use ($table): void {
+            $active->table($table)->insert(['id' => 1]);
+            $active->begin();
+            $active->table($table)->insert(['id' => 2]);
+        }))->toThrow(TransactionException::class, 'owned transaction boundary');
+        expect($connection->managedTransactionLevel())->toBe(2)
+            ->and($connection->table($table)->count())->toBe(2);
+        $connection->rollbackTransaction();
+        expect($connection->managedTransactionLevel())->toBe(1)
+            ->and($connection->table($table)->pluck('id'))->toBe([1]);
+        $connection->rollbackTransaction();
+        expect($connection->table($table)->count())->toBe(0);
+    } finally {
+        while ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+        $connection->statement('DROP TABLE ' . $table);
+    }
+})->with('dblayer_drivers');
+
+it('retains the outer frame through balanced nested callback transactions', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver);
+    $connection = DB::connection();
+    expect($connection->transaction(static function (Connection $active): int {
+        expect($active->transaction(static fn(): int => 42))->toBe(42)
+            ->and($active->managedTransactionLevel())->toBe(1);
+
+        return 42;
+    }))->toBe(42)->and($connection->managedTransactionLevel())->toBe(0);
+})->with('dblayer_drivers');
+
+it('does not run a callback after a beginning observer replaces its transaction frame', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $replaced = false;
+    $ran = false;
+    $listener = static function (TransactionBeginning $event) use ($connection, &$replaced): void {
+        if ($event->connection === $connection && !$replaced) {
+            $replaced = true;
+            $connection->commitTransaction();
+            $connection->begin();
+        }
+    };
+    Events::listen('db.transaction.beginning', $listener);
+
+    try {
+        expect(function () use ($connection, &$ran): void {
+            $connection->transaction(static function () use (&$ran): void {
+                $ran = true;
+            });
+        })->toThrow(TransactionException::class, 'owned transaction boundary');
+        expect($ran)->toBeFalse()
+            ->and($replaced)->toBeTrue()
+            ->and($connection->managedTransactionLevel())->toBe(1);
+    } finally {
+        Events::forget('db.transaction.beginning', $listener);
+        if ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+    }
+});
+
+it('does not publish a savepoint frame after an executed observer replaces the outer transaction', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $connection->begin();
+    $replaced = false;
+    $listener = static function (QueryExecuted $event) use ($connection, &$replaced): void {
+        if ($event->connection === $connection && !$replaced && str_starts_with(strtoupper($event->sql), 'SAVEPOINT ')) {
+            $replaced = true;
+            $connection->commitTransaction();
+            $connection->begin();
+        }
+    };
+    Events::listen('db.query.executed', $listener);
+
+    try {
+        expect(fn() => $connection->begin())->toThrow(TransactionException::class, 'owned transaction boundary');
+        expect($replaced)->toBeTrue()
+            ->and($connection->managedTransactionLevel())->toBe(1)
+            ->and($connection->getPdo()->inTransaction())->toBeTrue();
+    } finally {
+        Events::forget('db.query.executed', $listener);
+        if ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+    }
+});
+
+it('rejects manual finalization on a replacement physical writer', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $connection->begin();
+    $original = $connection->getPdo();
+    $connection->reconnect(true);
+    $replacement = $connection->getPdo();
+    $replacement->beginTransaction();
+    try {
+        expect(fn() => $connection->commitTransaction())->toThrow(TransactionException::class, 'owned transaction boundary')
+            ->and(fn() => $connection->rollbackTransaction())->toThrow(TransactionException::class, 'owned transaction boundary')
+            ->and($replacement->inTransaction())->toBeTrue()
+            ->and($original->inTransaction())->toBeTrue();
+    } finally {
+        $replacement->rollBack();
+        $original->rollBack();
+        $connection->disconnect();
+    }
+});
 
 it('supports read-only transaction callbacks', function (string $driver): void {
     dblayerAddConnectionForDriver($driver);

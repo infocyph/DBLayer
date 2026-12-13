@@ -7,8 +7,12 @@ use Infocyph\CacheLayer\Cache\CacheInterface;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuting;
 use Infocyph\DBLayer\Events\Events;
+use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Query\QueryBuilder;
+use Infocyph\DBLayer\Schema\Blueprint;
+use Infocyph\DBLayer\Schema\SchemaManager;
 
 /**
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -179,6 +183,21 @@ it('keeps rows fetched in an observer-selected mode out of the associative cache
     }
 
     expect($read->get())->toBe([['id' => 1]]);
+});
+
+it('invalidates cached rows when an earlier schema statement survives a later failure', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCache(Cache::memory('partial-ddl-' . bin2hex(random_bytes(4))));
+    $schema = new SchemaManager($connection);
+    $read = static fn(): array => $connection->table('cache_items')->cacheFor(60)->get();
+
+    expect($read())->toBe([['id' => 1]]);
+    expect(fn() => $schema->table('cache_items', static function (Blueprint $table): void {
+        $table->string('label')->nullable();
+        $table->integer('id');
+    }))->toThrow(ConnectionException::class);
+    expect($schema->hasColumn('cache_items', 'label'))->toBeTrue()
+        ->and($read())->toBe([['id' => 1, 'label' => null]]);
 });
 
 it('invalidates only after a successful top-level commit', function (): void {
@@ -511,3 +530,79 @@ it('isolates throwing transaction observers from transaction ownership and callb
         Events::resetStats();
     }
 });
+
+it('rejects atomic claims when an executing observer replaces the managed transaction frame', function (bool $anyUnique): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCache(Cache::memory('claim-frame-replacement'));
+    $read = $connection->table('cache_items')->orderBy('id')->cacheFor(60);
+    expect($read->get())->toBe([['id' => 1]]);
+    $connection->beginTransaction();
+    $listener = static function (QueryExecuting $event) use ($connection): void {
+        if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT')) {
+            $connection->rollbackTransaction();
+            $connection->beginTransaction();
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+
+    try {
+        expect(fn(): bool => dblayerClaimCacheItem($connection->table('cache_items'), 2, $anyUnique))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'original writer or transaction ownership')
+            ->and($connection->managedTransactionLevel())->toBe(1)
+            ->and($connection->table('cache_items')->count())->toBe(1);
+    } finally {
+        Events::forget('db.query.executing', $listener);
+        $connection->rollbackTransaction();
+    }
+    expect($read->get())->toBe([['id' => 1]])
+        ->and(dblayerClaimCacheItem($connection->table('cache_items'), 2, $anyUnique))->toBeTrue()
+        ->and($read->get())->toBe([['id' => 1], ['id' => 2]]);
+})->with(['targeted' => [false], 'targetless' => [true]]);
+
+it('rejects an atomic claim redirected into an observer-created native transaction', function (bool $anyUnique): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $pdo = $connection->getPdo();
+    $listener = static function (QueryExecuting $event) use ($connection, $pdo): void {
+        if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT')) {
+            $pdo->beginTransaction();
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+
+    try {
+        expect(fn(): bool => dblayerClaimCacheItem($connection->table('cache_items'), 2, $anyUnique))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'original writer or transaction ownership')
+            ->and($pdo->inTransaction())->toBeTrue()
+            ->and($connection->table('cache_items')->count())->toBe(1);
+    } finally {
+        Events::forget('db.query.executing', $listener);
+        $pdo->rollBack();
+    }
+    expect(dblayerClaimCacheItem($connection->table('cache_items'), 2, $anyUnique))->toBeTrue();
+})->with(['targeted' => [false], 'targetless' => [true]]);
+
+it('preserves the native claim outcome when a completed-query observer fails', function (bool $anyUnique, bool $inserted): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCache(Cache::memory('claim-completed-observer'));
+    $read = $connection->table('cache_items')->orderBy('id')->cacheFor(60);
+    expect($read->get())->toBe([['id' => 1]]);
+    $id = $inserted ? 2 : 1;
+    $calls = 0;
+    $listener = static function (QueryExecuted $event) use ($connection, &$calls): void {
+        if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT')) {
+            $calls++;
+            throw new RuntimeException('private observer failure');
+        }
+    };
+    Events::listen('db.query.executed', $listener);
+    try {
+        expect(dblayerClaimCacheItem($connection->table('cache_items'), $id, $anyUnique))->toBe($inserted);
+    } finally {
+        Events::forget('db.query.executed', $listener);
+    }
+
+    expect($calls)->toBe(1)
+        ->and(array_column(Events::getDiagnostics(), 'error'))->toContain('private observer failure')
+        ->and($read->get())->toBe($inserted ? [['id' => 1], ['id' => 2]] : [['id' => 1]])
+        ->and(dblayerClaimCacheItem($connection->table('cache_items'), $id, $anyUnique))->toBeFalse();
+})->with([false, true])->with([false, true]);

@@ -16,14 +16,14 @@ multi-driver execution, and operational controls without requiring a full ORM.
 
 ### Core Features
 - **Query Builder** - Fluent, Laravel-like API
-- **Atomic persistence** - Single-row `insertIfAbsent()` on eligible schemas across the five native engines, with exact conflict outcomes and transaction ownership
+- **Atomic persistence** - Single-row `insertIfAbsent()` and `insertIfAbsentAny()` on eligible schemas across five native engines, with proven conflict outcomes and transaction ownership
 - **Repository Layer** - Reusable table policies, casts, hooks, tenancy, soft deletes, and optimistic locking
 - **TableRepository** - Static repository and QueryBuilder ergonomics with explicit infrastructure access
-- **Connection Manager** - Tokenized connection pooling, explicit worker warmup, and read replicas
+- **Connection Manager** - Tokenized connection pooling, explicit worker warmup, native session integrity checks, and read replicas
 - **Replica Strategies** - `random`, `round_robin`, `least_latency`, `weighted`
 - **Multi-Driver** - MySQL, MariaDB, PostgreSQL, Microsoft SQL Server, SQLite
 - **Security** - Multi-layer SQL injection protection
-- **Transactions** - Nested transactions with savepoints, commit-aware callbacks, and no automatic replay after COMMIT starts
+- **Transactions** - Nested transactions with savepoints, writer-owned locking reads, native SQLite transaction modes, commit-aware callbacks, and no automatic replay after COMMIT starts
 - **Caching** - Opt-in CacheLayer 4 query results with scoped identities, tags, and commit-safe invalidation
 - **Profiling** - Performance monitoring
 - **System Monitoring** - On-demand engine-native status, sessions, long queries, locks, table/index metrics, replication, and maintenance signals
@@ -31,7 +31,8 @@ multi-driver execution, and operational controls without requiring a full ORM.
 - **Telemetry** - Query + transaction observability export
 - **Performance diagnostics** - Native execution plans and query-shape reports
 - **Pagination** - Offset, composite keyset, opaque next/previous cursors, and resumable chunks
-- **Schema & Migrations** - Portable type catalog plus explicit driver-specific types, generated/spatial columns, deterministic ledger, dry runs, leases, conditional/stepped execution, rollback/reset/refresh/fresh
+- **Schema & Migrations** - Native structured CHECK constraints, explicit collations, bounded binary keys, composite foreign keys, guarded constraint removal, catalog inspection and drift comparison; deterministic migration ledger, leases, dry runs and explicit interrupted-migration recovery with optional structural proof
+- **Advanced SQL** - Structured joins, set operations and recursive CTEs with caller-defined depth and termination predicates
 - **Seeding** - Explicit transactional seed trees with synchronous nested composition
 - **Relations** - Explicit bounded one, many, and many-to-many array projection without ORM behavior
 - **Optional Runwire integration** - Host-owned cancellation/deadlines, cooperative retry sleeps, and lazy-runtime propagation without taking over worker lifecycle
@@ -62,7 +63,11 @@ generator to the normal query path.
 composer require infocyph/dblayer
 ```
 
-DBLayer 6.4 adds `insertIfAbsentAny($values)` for any native unique-key conflict. `insertIfAbsent($values, $uniqueBy)` keeps its explicit-target signature and adds support for eligible multi-unique MySQL/MariaDB schemas and bounded character/UUID SQL Server targets. Review the native eligibility, transaction restrictions and catalog costs in the [atomic claim contract](docs/query-builder.rst).
+### Upgrading to 6.41
+
+DBLayer 6.41.0 focuses on native schema integrity and production hardening across MySQL, MariaDB, PostgreSQL, SQL Server and SQLite. Read the [6.41 upgrade guide](docs/upgrade-schema-integrity.rst) before deployment: previously permissive locking, identifier, pooling, constraint naming and destructive DDL behavior has intentionally been tightened. Native capabilities and operating restrictions are described in the [schema guide](docs/schema-migrations.rst) and [limitations](docs/limitations.rst).
+
+DBLayer 6.4 introduced `insertIfAbsentAny($values)` for any native unique-key conflict. `insertIfAbsent($values, $uniqueBy)` keeps its explicit-target signature and adds support for eligible multi-unique MySQL/MariaDB schemas and bounded character/UUID SQL Server targets. Review the native eligibility, transaction restrictions and catalog costs in the [atomic claim contract](docs/query-builder.rst).
 
 For the 6.3 upgrade, see the [atomic claim contract](docs/query-builder.rst), [driver capabilities](docs/api-driver-capabilities.rst), and [transaction lifecycle notes](docs/transactions.rst). Existing `insert()`, `insertIgnore()`, `upsert()` and returning methods retain their legacy contracts. Atomic claims have stricter native schema and connection eligibility; do not treat the capability flag as universal support. Review the corrected transaction event ordering if listeners inspect transaction levels or cached rows.
 
@@ -115,7 +120,7 @@ with the wrong driver throws instead of being silently ignored.
 | MySQL/MariaDB | `host`, `port`, `username`, `password`, `charset`, `collation`, `unix_socket`, `ssl_ca`, `ssl_cert`, `ssl_key`, `ssl_verify_server_cert` |
 | PostgreSQL | `host`, `port`, `username`, `password`, `charset`, `schema`, `schema_startup`, `sslmode` |
 | Microsoft SQL Server | `host`, `port`, `username`, `password`, `encrypt`, `trust_server_certificate`, `application_intent` |
-| SQLite | `database`; network, credential, schema, charset, collation, and TLS settings are rejected |
+| SQLite | `database`, `transaction_mode` (`deferred`, `immediate`, `exclusive`); network, credential, schema, charset, collation, and TLS settings are rejected |
 
 MySQL TLS files are translated to `Pdo\Mysql::ATTR_SSL_*` constructor
 attributes. `collation` is applied with the connection initialization command.
@@ -137,7 +142,7 @@ application intent.
 `timeout` maps to the native connection-time mechanism: PDO timeout attributes
 for MySQL/SQLite, `connect_timeout` for PostgreSQL, and `LoginTimeout` for SQL
 Server. PDO and native-client versions may still impose driver-specific timeout
-and persistent-connection semantics.
+and persistent-connection semantics. SQLite's non-deferred transaction modes require PHP 8.5+; see the [transaction guide](docs/transactions.rst). DBLayer-managed pools reject native persistent PDO settings on all endpoints.
 
 ### External Proxies and Database Listeners
 
@@ -208,7 +213,7 @@ an application-owned connection. Explicit `withRunwire()` bindings take preceden
 Pool sanitation removes the provider, so the owner must configure each new lease.
 Release a manager-owned connection through its owning lease/manager, not the
 low-level pool. Do not retain bare connection references beyond their checkout.
-Raw PDO operations remain the caller's responsibility.
+Raw PDO operations remain the caller's responsibility. Pool reuse verifies observable native session state and discards unsafe wrappers. Use dedicated, nonpooled connections for untracked temporary objects, advisory/application locks, or arbitrary native session settings unless the caller cleans and verifies them explicitly.
 
 A lost COMMIT acknowledgement requires application reconciliation using a
 durable idempotency key; do not blindly replay the write. Recognized native

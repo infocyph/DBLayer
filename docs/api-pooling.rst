@@ -72,3 +72,15 @@ the wrapper is discarded instead of reused. Configuration replacement is
 rejected while any wrapper is checked out or reserved for health inspection;
 a rejected replacement leaves the existing idle wrappers intact. Health checks
 probe idle connections only, reserving each during the probe.
+
+Native session integrity
+------------------------
+
+Pool registration rejects native persistent PDO settings on every endpoint.
+Reuse restores supported native enforcement switches and compares observable
+session identity and settings against the recorded baseline. Detected drift or
+unverifiable state discards the wrapper. This is not a complete reset of all
+server-side state: use a dedicated nonpooled connection for untracked temporary
+objects, native advisory/application locks or arbitrary session changes unless
+you explicitly clean and verify them. Discarding an in-memory SQLite handle
+also discards its data. See :doc:`limitations` for backend-specific boundaries.

@@ -21,7 +21,9 @@ Closure Transaction
        DB::table('accounts')->where('id', '=', 2)->update(['balance' => 1100]);
    });
 
-If an exception is thrown inside the callback, DBLayer rolls back and rethrows.
+If an exception is thrown inside the callback, DBLayer rolls back its owned
+frame and rethrows. The callback must return with the same frame active;
+complete or roll back any nested transactions before returning.
 
 Manual Transaction
 ------------------
@@ -56,6 +58,29 @@ Use ``DB::transaction()`` or ``Connection::transaction()`` when DBLayer should
 own commit-aware cache invalidation and after-commit callbacks. If the application
 owns the native PDO transaction, it must also own the corresponding cache and
 commit side-effect policy.
+
+Managed Frame Ownership
+-----------------------
+
+Every managed transaction/savepoint has a distinct frame identity. The
+callback executor verifies the original physical writer and frame before
+running the callback, committing or rolling back. Nested transactions use
+distinct native savepoint names rather than reusing names at the same depth.
+
+If a callback or observer commits its owned transaction early, starts a
+replacement, or leaves nested frames unbalanced, the executor rejects
+completion. It does not automatically finalize the replacement or unbalanced
+frame and does not replay the callback. Explicitly resolve outstanding frames
+or discard the connection. A pool will not reuse a connection with an active
+managed or native transaction. Previously committed changes are not undone.
+
+Do not call native PDO transaction-control methods or issue raw transaction
+control SQL inside managed transaction callbacks. PDO has no portable native
+transaction identity across supported engines; a direct commit and begin on
+the same handle can bypass managed identity tracking. Unique native savepoints
+reduce accidental name reuse but are not a universal native transaction
+sentinel. DBLayer makes no guarantee against arbitrary raw PDO transaction
+replacement. This boundary also applies to migrations and guarded DDL.
 
 Retry Attempts
 --------------
@@ -159,3 +184,27 @@ outer beginning notification follows the level update. The committed
 notification follows all after-commit callbacks (including query-cache
 invalidation), and is still emitted if one of those callbacks fails. A
 committed event indicates native commit, not success of every callback.
+
+SQLite write transaction mode
+-----------------------------
+
+SQLite does not support row-level SELECT locks. On PHP 8.5 and newer, set
+``transaction_mode`` to ``immediate`` in the SQLite connection configuration
+to acquire the database write reservation when PDO begins a managed transaction.
+Use a separately named connection for write-intensive operations when readers
+should keep the default deferred mode. ``exclusive`` is also supported and can
+block readers in rollback-journal mode. Explicit non-deferred modes are rejected
+on runtimes without the native PDO attribute; no raw SQL transaction emulation
+is used. The named option takes precedence over the same native PDO option.
+
+.. code-block:: php
+
+   DB::addConnection([
+       'driver' => 'sqlite',
+       'database' => '/path/to/database.sqlite',
+       'transaction_mode' => 'immediate',
+   ], 'sqlite_writer');
+
+   DB::transaction(function ($connection): void {
+       // Read and write without a separate row-lock clause.
+   }, 1, 'sqlite_writer');

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Schema\Dialect;
 
 use Infocyph\DBLayer\Exceptions\SchemaException;
-use Infocyph\DBLayer\Schema\Blueprint;
 
 final class SQLServerSchemaDialect extends SchemaDialect
 {
@@ -18,7 +17,16 @@ final class SQLServerSchemaDialect extends SchemaDialect
     #[\Override]
     public function columnExistsQuery(?string $namespace, string $table, string $column, string $database): array
     {
-        return ['sql' => "SELECT TOP (1) 1 FROM information_schema.columns WHERE table_catalog = ? AND table_schema = COALESCE(?, 'dbo') AND table_name = ? AND column_name = ?", 'bindings' => [$database, $namespace, $table, $column], 'key' => null, 'value' => null];
+        unset($database);
+
+        return ['sql' => "SELECT TOP (1) 1 FROM sys.tables AS t JOIN sys.columns AS c ON c.object_id = t.object_id WHERE t.object_id = OBJECT_ID(COALESCE(QUOTENAME(?) + '.', '') + QUOTENAME(?), 'U') AND c.name = ?", 'bindings' => [$namespace, $table, $column], 'key' => null, 'value' => null];
+    }
+
+    /** @throws SchemaException */
+    #[\Override]
+    public function compileAddCheck(string $table, string $definition): string
+    {
+        return sprintf('ALTER TABLE %s WITH CHECK ADD %s', $this->wrap($table), $definition);
     }
 
     /**
@@ -50,16 +58,26 @@ final class SQLServerSchemaDialect extends SchemaDialect
         return sprintf('ALTER TABLE %s DROP CONSTRAINT %s', $this->wrap($table), $this->wrap($name));
     }
 
+    /** @throws SchemaException */
     #[\Override]
     public function compileRenameColumn(string $table, string $from, string $to): string
     {
-        return sprintf("EXEC sp_rename N'%s', N'%s', N'COLUMN'", str_replace("'", "''", $table . '.' . $from), str_replace("'", "''", $to));
+        $table = implode('.', $this->validatedIdentifierParts($table));
+        $from = $this->validatedRenameLeaf($from);
+        $to = $this->validatedRenameLeaf($to);
+
+        return sprintf("EXEC sp_rename N'%s', N'%s', N'COLUMN'", $table . '.' . $from, $to);
     }
 
+    /** @throws SchemaException */
     #[\Override]
     public function compileRenameIndex(string $table, string $from, string $to): string
     {
-        return sprintf("EXEC sp_rename N'%s', N'%s', N'INDEX'", str_replace("'", "''", $table . '.' . $from), str_replace("'", "''", $to));
+        $table = implode('.', $this->validatedIdentifierParts($table));
+        $from = $this->validatedRenameLeaf($from);
+        $to = $this->validatedRenameLeaf($to);
+
+        return sprintf("EXEC sp_rename N'%s', N'%s', N'INDEX'", $table . '.' . $from, $to);
     }
 
     /**
@@ -68,15 +86,15 @@ final class SQLServerSchemaDialect extends SchemaDialect
     #[\Override]
     public function compileRenameTable(string $from, string $to): string
     {
-        $fromParts = explode('.', $from);
-        $toParts = explode('.', $to);
+        $fromParts = $this->validatedIdentifierParts($from);
+        $toParts = $this->validatedIdentifierParts($to);
         $fromSchema = count($fromParts) > 1 ? implode('.', array_slice($fromParts, 0, -1)) : null;
         $toSchema = count($toParts) > 1 ? implode('.', array_slice($toParts, 0, -1)) : null;
-        if ($fromSchema !== $toSchema) {
+        if ($toSchema !== null && $fromSchema !== $toSchema) {
             throw SchemaException::unsupported('mssql', 'rename table across schemas');
         }
 
-        return sprintf("EXEC sp_rename N'%s', N'%s'", str_replace("'", "''", $from), str_replace("'", "''", end($toParts)));
+        return sprintf("EXEC sp_rename N'%s', N'%s'", implode('.', $fromParts), $toParts[count($toParts) - 1]);
     }
 
     #[\Override]
@@ -119,7 +137,9 @@ final class SQLServerSchemaDialect extends SchemaDialect
     #[\Override]
     public function tableExistsQuery(?string $namespace, string $table, string $database): array
     {
-        return ['sql' => "SELECT TOP (1) 1 FROM information_schema.tables WHERE table_catalog = ? AND table_schema = COALESCE(?, 'dbo') AND table_name = ?", 'bindings' => [$database, $namespace, $table], 'key' => null, 'value' => null];
+        unset($database);
+
+        return ['sql' => "SELECT TOP (1) 1 FROM sys.tables WHERE object_id = OBJECT_ID(COALESCE(QUOTENAME(?) + '.', '') + QUOTENAME(?), 'U')", 'bindings' => [$namespace, $table], 'key' => null, 'value' => null];
     }
 
     #[\Override]
@@ -134,8 +154,17 @@ final class SQLServerSchemaDialect extends SchemaDialect
     #[\Override]
     public function wrap(string $identifier): string
     {
-        $identifier = Blueprint::validatedIdentifier($identifier);
+        return implode('.', array_map(static fn(string $part): string => '[' . $part . ']', $this->validatedIdentifierParts($identifier)));
+    }
 
-        return implode('.', array_map(static fn(string $part): string => '[' . $part . ']', explode('.', $identifier)));
+    /** @throws SchemaException */
+    private function validatedRenameLeaf(string $identifier): string
+    {
+        $parts = $this->validatedIdentifierParts($identifier);
+        if (count($parts) !== 1) {
+            throw SchemaException::invalid('Rename column and index names must be unqualified.');
+        }
+
+        return $parts[0];
     }
 }

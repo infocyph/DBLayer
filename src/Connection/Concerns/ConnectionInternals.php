@@ -12,6 +12,9 @@ use Infocyph\DBLayer\Connection\PrivateQueryCacheLockProvider;
 use Infocyph\DBLayer\Connection\QueryRuntimePolicy;
 use Infocyph\DBLayer\Connection\ReadReplicaSessionPolicy;
 use Infocyph\DBLayer\Connection\SqlStatementInspector;
+use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
+use Infocyph\DBLayer\Driver\PostgreSQL\PostgreSQLDriver;
+use Infocyph\DBLayer\Driver\SQLite\SQLiteDriver;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\SecurityException;
@@ -76,6 +79,7 @@ trait ConnectionInternals
         $handles = [$this->pdo, $this->readPdo];
         $statements = $this->statementCache;
         $this->pdo = null;
+        $this->effectiveWriterConfig = null;
         $this->readPdo = null;
         $this->clearStatementCache();
         foreach (['write', 'read'] as $bucket) {
@@ -350,7 +354,9 @@ trait ConnectionInternals
         try {
             $config = $this->resolveWriteConnectionConfig();
             $pdo = $this->driver->createPdo($config, false);
+            $this->poolSessionBaseline?->remember($pdo, $this->config->getDriver());
             $this->pdo = $pdo;
+            $this->effectiveWriterConfig = $config;
             $this->applyServerSideTimeoutToPdo($pdo);
             $this->syncStatementCachePdoBucket(true, $pdo);
             $this->dispatchAfterConnect(true);
@@ -396,6 +402,7 @@ trait ConnectionInternals
                 $this->readPdo,
                 $this->config->shouldEnforceReadSessionReadOnly(),
             );
+            $this->poolSessionBaseline?->remember($pdo, $this->config->getDriver());
             $this->dispatchAfterConnect(false);
         } catch (PDOException|ConnectionException $e) {
             // Silent fallback to write connection; readPdo stays null.
@@ -1065,13 +1072,15 @@ trait ConnectionInternals
         int &$attemptsUsed,
         bool $atomicClaim,
         array $claimCacheTags,
+        bool $forceWriter,
     ): array {
         if ($this->queryBudgetActive) {
             $this->assertNotCancelled();
             $this->assertWithinQueryBudget($start);
         }
 
-        $pdo = $isWrite ? $this->getPdo() : $this->getReadPdo();
+        $useWriter = $isWrite || $forceWriter;
+        $pdo = $useWriter ? $this->getPdo() : $this->getReadPdo();
         $attempt = 0;
 
         while (true) {
@@ -1092,7 +1101,7 @@ trait ConnectionInternals
                     $sql,
                     $bindings,
                     $pdo,
-                    $isWrite,
+                    $useWriter,
                     $atomicClaim,
                 );
 
@@ -1142,6 +1151,19 @@ trait ConnectionInternals
         }
 
         try {
+            foreach ([$this->pdo, $this->readPdo] as $pdo) {
+                if ($pdo === null) {
+                    continue;
+                }
+                $this->poolSessionBaseline?->assertReusable($pdo, $this->config->getDriver());
+                if ($this->driver instanceof SQLiteDriver) {
+                    SQLiteDriver::restoreConstraintEnforcement($pdo);
+                } elseif ($this->driver instanceof AbstractMySqlFamilyDriver) {
+                    $this->driver->restoreConstraintEnforcement($pdo);
+                } elseif ($this->driver instanceof PostgreSQLDriver) {
+                    PostgreSQLDriver::restoreConstraintEnforcement($pdo);
+                }
+            }
             $this->syncServerSideStatementTimeouts();
         } catch (Throwable) {
             return false;

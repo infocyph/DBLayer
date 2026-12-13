@@ -31,6 +31,32 @@ final class SQLiteDriver extends AbstractPdoDriver
     /** @var WeakMap<PDO,int>|null */
     private ?WeakMap $busyTimeouts = null;
 
+    /**
+     * @internal Restore connection-owned integrity invariants before reuse.
+     * @throws PDOException
+     */
+    public static function restoreConstraintEnforcement(PDO $pdo): void
+    {
+        if ($pdo->exec('PRAGMA foreign_keys = ON') === false
+            || $pdo->exec('PRAGMA ignore_check_constraints = OFF') === false) {
+            throw new PDOException('Unable to initialize SQLite constraint enforcement.');
+        }
+        $statement = $pdo->query('SELECT foreign_keys, ignore_check_constraints FROM pragma_foreign_keys CROSS JOIN pragma_ignore_check_constraints');
+        if ($statement === false) {
+            throw new PDOException('Unable to verify SQLite constraint enforcement.');
+        }
+
+        try {
+            $row = $statement->fetch(PDO::FETCH_NUM);
+            if (!is_array($row) || !in_array($row[0] ?? null, [1, '1'], true)
+                || !in_array($row[1] ?? null, [0, '0'], true)) {
+                throw new PDOException('SQLite constraint enforcement is not active.');
+            }
+        } finally {
+            $statement->closeCursor();
+        }
+    }
+
     #[\Override]
     public function applyStatementTimeout(PDO $pdo, int $timeoutMs): void
     {
@@ -122,6 +148,8 @@ final class SQLiteDriver extends AbstractPdoDriver
             ],
         );
 
+        self::transactionModeOptions($config);
+
         $security = $config['security'] ?? [];
         if (is_array($security) && ($security['require_tls'] ?? null) !== null) {
             throw ConnectionException::invalidConfiguration(
@@ -135,6 +163,18 @@ final class SQLiteDriver extends AbstractPdoDriver
                 $driver,
             );
         }
+    }
+
+    /**
+     * @param array<int,mixed> $options
+     * @param array<string,mixed> $config
+     * @return array<int,mixed>
+     * @throws ConnectionException
+     */
+    #[\Override]
+    protected function applyDerivedOptions(#[\SensitiveParameter] array $options, #[\SensitiveParameter] array $config): array
+    {
+        return self::transactionModeOptions($config) + parent::applyDerivedOptions($options, $config);
     }
 
     /**
@@ -157,5 +197,50 @@ final class SQLiteDriver extends AbstractPdoDriver
         unset($readOnly);
 
         return 'sqlite:' . $database;
+    }
+
+    /** @throws PDOException */
+    #[\Override]
+    protected function initializePdo(PDO $pdo): void
+    {
+        self::restoreConstraintEnforcement($pdo);
+    }
+
+    /** @throws ConnectionException */
+    private static function nativeTransactionConstant(string $name): int
+    {
+        $value = \Pdo\Sqlite::{$name};
+        if (!is_int($value)) {
+            throw ConnectionException::invalidConfiguration('SQLite native transaction mode attributes are unavailable.');
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<string,mixed> $config
+     * @return array<int,int>
+     * @throws ConnectionException
+     */
+    private static function transactionModeOptions(array $config): array
+    {
+        if (!array_key_exists('transaction_mode', $config)) {
+            return [];
+        }
+        $mode = $config['transaction_mode'];
+        if (!is_string($mode) || !in_array($mode, ['deferred', 'immediate', 'exclusive'], true)) {
+            throw ConnectionException::invalidConfiguration('SQLite transaction_mode must be deferred, immediate or exclusive.');
+        }
+        if (!defined(\Pdo\Sqlite::class . '::ATTR_TRANSACTION_MODE')) {
+            if ($mode === 'deferred') {
+                return [];
+            }
+
+            throw ConnectionException::invalidConfiguration('SQLite immediate/exclusive transaction_mode requires PHP 8.5 or newer.');
+        }
+
+        return [
+            self::nativeTransactionConstant('ATTR_TRANSACTION_MODE') => self::nativeTransactionConstant('TRANSACTION_MODE_' . strtoupper($mode)),
+        ];
     }
 }

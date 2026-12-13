@@ -8,9 +8,10 @@ Scope Boundaries
   with explicit ``save()`` / ``delete()``. It does not provide lazy relationship
   properties, identity maps, a unit of work, or a full ORM entity lifecycle.
   Its relation loader is explicit and array-based.
-- SQLite cannot add/drop foreign keys or add primary keys to existing tables
-  through native ``ALTER TABLE``. DBLayer fails explicitly instead of silently
-  rebuilding a table.
+- SQLite cannot add foreign keys or primary keys to existing tables through
+  native ``ALTER TABLE``. Current SQLite supports guarded native removal of
+  named foreign keys; older engines without native DROP CONSTRAINT cannot
+  perform it. DBLayer does not silently rebuild tables.
 - SQLite cannot natively change a column definition or rename an index.
   DBLayer fails explicitly instead of using a hidden table-copy operation.
 - MySQL/MariaDB cannot guarantee transactional DDL. A failed migration can
@@ -55,6 +56,23 @@ Connection and Consistency Notes
 
 - Connection pooling is most useful in long-running workers and daemons. In
   classic PHP-FPM request lifecycles, pooled reuse is usually less impactful.
+- Native pooled network sessions are compared against their initial namespace,
+  transaction defaults and selected session settings before reuse. Detected
+  drift discards the wrapper rather than blindly resetting transaction state.
+  PostgreSQL rejects sessions retaining native temporary relations or advisory
+  locks. SQLite rejects temporary objects and changed attachment mappings or
+  query-only state; discarding an in-memory database also discards its data.
+  MariaDB also rejects sessions retaining catalog-visible temporary tables.
+  This is not a complete native session reset: MySQL and SQL Server temporary
+  objects, MySQL-family and SQL Server advisory locks, untracked settings, indistinguishable
+  SQLite attachments and external driver/proxy pooling remain outside the
+  guarantee. DBLayer pools reject native persistent PDO configuration on the
+  base connection and every read/write endpoint. Use dedicated, nonpooled
+  connections for workloads that create untracked session-local objects, hold
+  native advisory/application locks, or mutate arbitrary native session state,
+  unless the caller explicitly cleans and verifies that state before release.
+  DBLayer does not revoke retained raw PDO references or guarantee a complete
+  reset of external driver/proxy pools.
 - Pools and replica selection state belong to the owning PHP process and
   connection instance. DBLayer does not provide a pool shared across workers,
   per-query redistribution over live replicas, or automatic primary promotion.

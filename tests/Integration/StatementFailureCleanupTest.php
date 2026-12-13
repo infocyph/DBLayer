@@ -113,3 +113,36 @@ it('resets failed statements before transaction rollback and retry commit', func
         ini_set('zend.exception_ignore_args', $previous);
     }
 })->with([false, true])->with(['0', '1']);
+
+it('never retries a native atomic claim blocked by an independent writer', function (bool $cache, bool $anyUnique): void {
+    [$path, $connection, $blocker] = dblayerStatementCleanupConnections($cache);
+    $attempts = 0;
+    $claim = static fn(): bool => $anyUnique
+        ? $connection->table('cleanup_probe')->insertIfAbsentAny(['id' => 2, 'value' => 2])
+        : $connection->table('cleanup_probe')->insertIfAbsent(['id' => 2, 'value' => 2], ['id']);
+    $policy = static function () use (&$attempts): bool {
+        $attempts++;
+
+        return false;
+    };
+    try {
+        $blocker->begin();
+        $blocker->update('UPDATE cleanup_probe SET value = 3 WHERE id = 1');
+        $connection->withQueryRetryPolicy($policy, static function () use ($claim): void {
+            expect($claim)->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class);
+        });
+        expect($attempts)->toBe(0)
+            ->and($connection->managedTransactionLevel())->toBe(0)
+            ->and($connection->getPdo()->inTransaction())->toBeFalse();
+        $blocker->rollBack();
+
+        expect($connection->table('cleanup_probe')->count())->toBe(1)
+            ->and($claim())->toBeTrue()
+            ->and($claim())->toBeFalse()
+            ->and($connection->table('cleanup_probe')->count())->toBe(2);
+    } finally {
+        $connection->disconnect();
+        $blocker->disconnect();
+        unlink($path);
+    }
+})->with([false, true])->with([false, true]);

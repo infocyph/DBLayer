@@ -112,9 +112,9 @@ class QueryBuilder
     private ?string $fromAlias = null;
 
     /**
-     * Structured child payload for a builder-backed derived source.
+     * Explicit raw SQL or a builder-backed derived source.
      */
-    private ?QueryBuilder $fromSubquery = null;
+    private QueryBuilder|string|null $fromSubquery = null;
 
     /**
      * GROUP BY columns.
@@ -552,9 +552,9 @@ class QueryBuilder
         }
 
         $this->validateRawFragment($query, $bindings);
-        $this->from = '(' . $query . ') as ' . $as;
-        $this->fromSubquery = null;
-        $this->fromAlias = null;
+        $this->from = null;
+        $this->fromSubquery = $query;
+        $this->fromAlias = $as;
         unset($this->bindingBuckets['from']);
         $this->appendBindingBucket('from', $bindings);
 
@@ -1332,9 +1332,8 @@ class QueryBuilder
     {
         $this->type ??= 'select';
 
-        return $this->connection->stream(
-            $this->toSelectSql(),
-            $this->getBindings(),
+        return $this->connection->streamCompiled(
+            $this->executor->compileSelect($this),
             $fetchMode,
         );
     }
@@ -1486,14 +1485,14 @@ class QueryBuilder
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \LogicException
+     * @throws \Throwable
      */
     public function unbufferedStream(?int $fetchMode = null, int $fetchSize = 1000): Generator
     {
         $this->type ??= 'select';
 
-        return $this->connection->unbufferedStream(
-            $this->toSelectSql(),
-            $this->getBindings(),
+        return $this->connection->streamCompiled(
+            $this->executor->compileSelect($this),
             $fetchMode,
             $fetchSize,
         );

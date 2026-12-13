@@ -75,8 +75,13 @@ Driver Settings
   ``trust_server_certificate``, and ``application_intent``. The common
   ``timeout`` key becomes ``LoginTimeout`` in the DSN; ``login_timeout`` is not
   an effective setting. ``MultiSubnetFailover`` is not currently exposed.
-- SQLite: ``database`` only; network, credential, charset, schema, and TLS keys
-  are rejected.
+- SQLite: ``database``, ``transaction_mode`` (``deferred``, ``immediate``,
+  ``exclusive``). Non-deferred modes require PHP 8.5+ with the native PDO
+  attribute; the named setting takes precedence over the PDO option. Network,
+  credential, charset, collation, schema and TLS keys are rejected.
+
+Native persistent PDO settings are rejected when registering a DBLayer pool,
+including read and write endpoint overrides. See :doc:`api-pooling`.
 
 Recognized built-in keys that do not belong to the selected driver cause
 ``ConnectionException`` instead of being retained as ineffective config.
