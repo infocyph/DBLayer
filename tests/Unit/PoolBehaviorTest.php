@@ -179,12 +179,13 @@ it('rejects connections that were not created by the pool', function (): void {
         ->toThrow(ConnectionException::class, 'foreign');
 });
 
-it('rejects native PDO persistence at every pool endpoint before allocating a lease', function (array $overrides): void {
+it('rejects native PDO persistence at every pool endpoint before allocating a lease', function (string $endpoint, bool $option): void {
     $pool = dblayerPoolWithSqliteConfig(['max_connections' => 1]);
-    $config = ConnectionConfig::fromArray(array_replace([
-        'driver' => 'sqlite',
-        'database' => ':memory:',
-    ], $overrides));
+    $persistent = $option ? ['options' => [PDO::ATTR_PERSISTENT => true]] : ['persistent' => true];
+    $base = ['driver' => 'sqlite', 'database' => ':memory:'];
+    $config = ConnectionConfig::fromArray($endpoint === 'base'
+        ? array_replace($base, $persistent)
+        : array_replace($base, [$endpoint => [array_replace(['database' => ':memory:'], $persistent)]]));
 
     expect(fn() => $pool->addConfig('default', $config))
         ->toThrow(ConnectionException::class, 'native persistent PDO connections');
@@ -193,8 +194,10 @@ it('rejects native PDO persistence at every pool endpoint before allocating a le
     $pool->releaseConnection('default', $connection);
     $pool->closeAll();
 })->with([
-    [['persistent' => true]],
-    [['options' => [PDO::ATTR_PERSISTENT => true]]],
-    [['read' => [['database' => ':memory:', 'persistent' => true]]]],
-    [['write' => [['database' => ':memory:', 'options' => [PDO::ATTR_PERSISTENT => 'shared']]]]],
+    ['base', false],
+    ['base', true],
+    ['read', false],
+    ['read', true],
+    ['write', false],
+    ['write', true],
 ]);

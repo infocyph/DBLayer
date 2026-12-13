@@ -1179,6 +1179,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - EXEC-03: add registration tests for both configuration forms and endpoint overrides, preserving existing pool configuration on rejection. Native MySQL/MariaDB/PostgreSQL regression exercises independent reader handles, drift-triggered discard and reader-transaction-triggered discard. SQL Server reader-specific topology qualification remains open.
 - STYLE: correct import ordering in streaming trait. Prior remediation head's mandatory CI still running at inspection; this batch has no exact-head evidence yet.
 
+## AS-09h2r1 — Qualify pool configuration fixture types
+
+- Incoming `d3214f73e1e316eccdfc8e60f345c37d9879495c` [Security & Standards 49129063488](https://github.com/infocyph/DBLayer/actions/runs/49129063488): all six QA, all three benchmarks, preparation, clean install and Documentation passed. All three analysis jobs failed on one PHPStan argument.type diagnostic in the persistence fixture; Psalm passed.
+- TYPE: construct typed configuration from scalar dataset axes rather than an unconstrained override array. Expand coverage to both persistence forms at all three endpoint categories. Preserve rejection and existing pool availability assertions.
+- EXEC-03: committed; exact-head qualification pending. AS-09h1/h2 native writer/reader regressions passed on incoming head.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
