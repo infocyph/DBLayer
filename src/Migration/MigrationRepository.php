@@ -26,6 +26,7 @@ final readonly class MigrationRepository
         private string $table = 'migrations',
         private ?MigrationNamespace $ownedNamespace = null,
         private ?PDO $ownedWriter = null,
+        private ?NetworkLedgerRelation $ownedRelation = null,
     ) {
         Blueprint::assertIdentifier($table);
     }
@@ -261,7 +262,7 @@ final readonly class MigrationRepository
     {
         $namespace->assertCurrent($this->connection, $writer);
 
-        return new self($this->connection, $this->table, $namespace, $writer);
+        return new self($this->connection, $this->table, $namespace, $writer, $this->newNetworkRelation());
     }
 
     /** @throws \Throwable */
@@ -355,7 +356,7 @@ final readonly class MigrationRepository
         $namespace = $this->ownedNamespace ?? MigrationNamespace::capture($this->connection, $writer);
         $driver = $this->connection->getDriverName();
         $table = TablePrefixMapper::physicalTable($this->table, $this->connection->getTablePrefix());
-        $relation = in_array($driver, ['pgsql', 'mssql'], true) ? new NetworkLedgerRelation($driver) : null;
+        $relation = $this->ownedRelation ?? $this->newNetworkRelation();
         $guard = function () use ($namespace, $writer, $driver, $table, $relation): void {
             $namespace->assertCurrent($this->connection, $writer);
             match ($driver) {
@@ -368,6 +369,13 @@ final readonly class MigrationRepository
         $guard();
 
         return $guard;
+    }
+
+    private function newNetworkRelation(): ?NetworkLedgerRelation
+    {
+        $driver = $this->connection->getDriverName();
+
+        return in_array($driver, ['pgsql', 'mssql'], true) ? new NetworkLedgerRelation($driver) : null;
     }
 
     /**

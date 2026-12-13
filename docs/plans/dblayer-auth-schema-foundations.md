@@ -1130,6 +1130,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Add SQL Server native observer replacement and view rejection regression; require the replacement ledger empty and original rows preserved. No ordinary application-query overhead. Per-operation catalog proof cannot guarantee atomicity against independent concurrent DDL, nor prove identity over the whole runner yet.
 - EXEC-03: committed; exact-head hosted qualification pending.
 
+## AS-11i10 — Retain native ledger relation identity throughout runner ownership
+
+- DATA/CORE: bind a single mutable native relation witness to the immutable owned repository for the entire PostgreSQL/SQL Server runner operation; subsequent ledger calls must retain the first resolved physical identity instead of creating a new witness. Standalone repository operations still obtain their own witness. Intentional authorized fresh reset explicitly rebinds only after reset and original namespace/lease checks complete.
+- Native PostgreSQL regression replaces the ledger inside a migration callback after prior inventory reads, requires rejection and transactional restoration of the original ledger, then reruns successfully with the same runner. No application-query overhead.
+- Scope: identity comparison across operations, not an atomic metadata lock against an independent DDL session in the remaining proof-to-use window. MySQL-family stable identity, SQLite attachment identity and pool hygiene remain open. EXEC-03: committed; exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

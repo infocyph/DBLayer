@@ -84,6 +84,7 @@ final class MigrationRunner
             $this->schema->dropAllTables(true);
             $this->checkpoint($handle);
             $this->assertWriter($writer);
+            $this->bindRepository($writer);
             $this->repository->ensureExists($writer);
 
             return $this->applyPending($handle, $writer);
@@ -436,6 +437,13 @@ final class MigrationRunner
         }
     }
 
+    /** @throws Throwable */
+    private function bindRepository(PDO $writer): void
+    {
+        $namespace = $this->namespace ?? throw new MigrationException('Migration namespace ownership is unavailable.');
+        $this->repository = $this->repository->withOwnership($namespace, $writer);
+    }
+
     /**
      * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      */
@@ -598,7 +606,7 @@ final class MigrationRunner
         $repository = $this->repository;
 
         try {
-            $this->repository = $repository->withOwnership($this->namespace, $writer);
+            $this->bindRepository($writer);
 
             return $this->withWriterOwnership($operation, $writer);
         } finally {

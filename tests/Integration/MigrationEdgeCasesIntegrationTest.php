@@ -1106,3 +1106,40 @@ it('rejects SQL Server views and same-namespace migration ledger replacement', f
         $schema->dropIfExists('dbo.' . $old);
     }
 });
+
+it('retains original PostgreSQL ledger relation identity across a complete runner operation', function (): void {
+    $connection = new Connection(
+        \Infocyph\DBLayer\Connection\ConnectionConfig::fromArray(dblayerRequireDriver('pgsql')),
+        'runner_ledger_identity',
+    );
+    $pdo = $connection->getPdo();
+    $schema = dblayerTable('runner_ledger_schema');
+    $ledger = dblayerTable('runner_ledger_rows');
+    $old = dblayerTable('runner_ledger_old');
+    $qualified = $schema . '.' . $ledger;
+    $repository = new MigrationRepository($connection, $qualified);
+    $replace = true;
+    $pdo->exec("CREATE SCHEMA $schema");
+
+    try {
+        $repository->ensureExists();
+        $repository->log('original', 1);
+        $migration = migrationEdgeDefinition('replacement_probe', static function () use ($pdo, $schema, $ledger, $old, &$replace): void {
+            if ($replace) {
+                $pdo->exec("ALTER TABLE $schema.$ledger RENAME TO $old");
+                $pdo->exec("CREATE TABLE $schema.$ledger (migration TEXT PRIMARY KEY, batch INTEGER, applied_at TIMESTAMP)");
+            }
+        });
+        $runner = new MigrationRunner($connection, [$migration], table: $qualified);
+        expect(fn(): array => $runner->run())->toThrow(MigrationException::class, 'original relation identity')
+            ->and($repository->applied())->toBe(['original' => 1])
+            ->and(new SchemaManager($connection)->hasTable($schema . '.' . $old))->toBeFalse()
+            ->and($pdo->inTransaction())->toBeFalse();
+
+        $replace = false;
+        expect($runner->run())->toBe(['replacement_probe'])
+            ->and($repository->applied())->toBe(['original' => 1, 'replacement_probe' => 2]);
+    } finally {
+        $pdo->exec("DROP SCHEMA IF EXISTS $schema CASCADE");
+    }
+});
