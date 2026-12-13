@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Connection\Concerns;
 
 use Generator;
-use Infocyph\DBLayer\Connection\PoolSessionBaseline;
 use Infocyph\DBLayer\Connection\LockingReadScope;
+use Infocyph\DBLayer\Connection\PoolSessionBaseline;
 use Infocyph\DBLayer\Connection\PostgresCursorState;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;

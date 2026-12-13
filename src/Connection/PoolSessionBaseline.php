@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Connection;
 
+use Infocyph\DBLayer\Exceptions\ConnectionException;
 use PDO;
 use PDOException;
 use WeakMap;
@@ -19,6 +20,14 @@ final readonly class PoolSessionBaseline
         $this->identities = new WeakMap();
     }
 
+    /** @throws ConnectionException */
+    public static function assertConfiguration(#[\SensitiveParameter] ConnectionConfig $config): void
+    {
+        foreach ([$config->toArray(), ...$config->getReadConfigs(), ...$config->getWriteConfigs()] as $endpoint) {
+            self::assertNonpersistent($endpoint);
+        }
+    }
+
     /** @throws PDOException */
     public function assertReusable(PDO $pdo, string $driver): void
     {
@@ -31,6 +40,26 @@ final readonly class PoolSessionBaseline
     public function remember(PDO $pdo, string $driver): void
     {
         $this->identities[$pdo] = self::snapshot($pdo, $driver);
+    }
+
+    /**
+     * @param array<string,mixed> $endpoint
+     * @throws ConnectionException
+     */
+    private static function assertNonpersistent(#[\SensitiveParameter] array $endpoint): void
+    {
+        $options = $endpoint['options'] ?? [];
+        if (!empty($endpoint['persistent'])) {
+            throw ConnectionException::invalidConfiguration('DBLayer pools cannot use native persistent PDO connections.');
+        }
+        if (!is_array($options)) {
+            return;
+        }
+        foreach ($options as $key => $value) {
+            if ((is_int($key) || ctype_digit($key)) && (int) $key === PDO::ATTR_PERSISTENT && $value !== false && $value !== 0 && $value !== '0') {
+                throw ConnectionException::invalidConfiguration('DBLayer pools cannot use native persistent PDO connections.');
+            }
+        }
     }
 
     /**

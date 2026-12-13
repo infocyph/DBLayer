@@ -60,8 +60,9 @@ Connection and Consistency Notes
   transaction defaults and selected session settings before reuse. Detected
   drift discards the wrapper rather than blindly resetting transaction state.
   This is not a complete native session reset: temporary objects, advisory
-  locks, untracked settings and native persistent/proxy reuse remain outside
-  the guarantee.
+  locks, untracked settings and external driver/proxy pooling remain outside
+  the guarantee. DBLayer pools reject native persistent PDO configuration
+  on the base connection and every read/write endpoint.
 - Pools and replica selection state belong to the owning PHP process and
   connection instance. DBLayer does not provide a pool shared across workers,
   per-query redistribution over live replicas, or automatic primary promotion.

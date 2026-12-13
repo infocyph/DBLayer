@@ -210,3 +210,42 @@ it('discards a pooled native writer when its session baseline changes', function
     ['pgsql', "SET SESSION search_path TO pg_catalog"],
     ['mssql', 'SET TRANSACTION ISOLATION LEVEL SERIALIZABLE'],
 ]);
+
+it('discards a pooled wrapper when an independent reader has session drift or an open transaction', function (string $driver): void {
+    $name = 'pool_reader_drift_' . $driver;
+    $base = dblayerRequireDriver($driver);
+    $config = array_replace($base, ['read' => [$base], 'sticky' => false]);
+    DB::addConnection($config, $name);
+    $manager = DB::poolManager(['max_connections' => 1]);
+    $first = $manager->checkout($name);
+    $original = $first->connection();
+    $writer = $original->getPdo();
+    $reader = $original->getReadPdo();
+
+    try {
+        expect($reader)->not->toBe($writer);
+        $reader->exec($driver === 'pgsql' ? "SET SESSION search_path TO pg_catalog" : "SET SESSION time_zone = '+03:00'");
+    } finally {
+        $first->release();
+    }
+
+    $second = $manager->checkout($name);
+    $replacement = $second->connection();
+    $newReader = $replacement->getReadPdo();
+    try {
+        expect($replacement)->not->toBe($original)
+            ->and($newReader)->not->toBe($reader)
+            ->and($replacement->scalar('SELECT 1'))->toBeIn([1, '1']);
+        $newReader->beginTransaction();
+    } finally {
+        $second->release();
+    }
+    $third = $manager->checkout($name);
+    try {
+        expect($third->connection())->not->toBe($replacement)
+            ->and($third->connection()->getReadPdo()->inTransaction())->toBeFalse();
+    } finally {
+        $third->release();
+        $manager->getPool()->closeAll();
+    }
+})->with(['mysql', 'mariadb', 'pgsql']);

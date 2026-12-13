@@ -146,6 +146,8 @@ final class Pool
      */
     public function addConfig(string $name, ConnectionConfig $config): void
     {
+        PoolSessionBaseline::assertConfiguration($config);
+
         // Check all ownership before removing any idle wrapper.
         if (count($this->connections[$name] ?? []) !== count($this->idle[$name] ?? [])) {
             throw ConnectionException::invalidConfiguration(

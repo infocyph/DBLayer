@@ -1173,6 +1173,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - CORE: preserve the existing streaming-owned pool lifecycle hook, initialize the session baseline there, and remove the duplicate method. Both stream lease fencing and native session comparison remain active. Use readonly class for the baseline's immutable WeakMap reference.
 - EXEC-03: committed; exact-head analysis, benchmarks and native QA required. No gates disabled.
 
+## AS-09h2 — Reject stacked PDO persistence and qualify reader isolation
+
+- CORE: reject explicit native persistent PDO configuration at pool registration, including individual read/write endpoint fragments and PDO persistence options. Do so before altering existing pool ownership or opening a handle. Native persistence would undermine discard semantics; direct nonpooled connection configuration remains unchanged. External ODBC/proxy pooling still requires deployment qualification.
+- EXEC-03: add registration tests for both configuration forms and endpoint overrides, preserving existing pool configuration on rejection. Native MySQL/MariaDB/PostgreSQL regression exercises independent reader handles, drift-triggered discard and reader-transaction-triggered discard. SQL Server reader-specific topology qualification remains open.
+- STYLE: correct import ordering in streaming trait. Prior remediation head's mandatory CI still running at inspection; this batch has no exact-head evidence yet.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
