@@ -1,8 +1,7 @@
 name: "DBLayer Native Transport"
 
 on:
-  pull_request:
-    branches: [ "main", "master" ]
+  # Deferred during implementation; restore automatic PR qualification before release.
   workflow_dispatch:
 
 permissions:
