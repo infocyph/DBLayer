@@ -46,7 +46,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-00 | Baseline audit, dependencies, PR and hosted checks | In progress |
 | AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c verified; AS-01d–h committed) |
 | AS-02 | Composite FK and index validation | In progress (AS-02a–c verified; AS-02d committed) |
-| AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–c committed) |
+| AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | Pending |
 | AS-05 | Collation and comparison intent | Pending |
 | AS-06 | Bounded binary keys and binding | Pending |
@@ -182,6 +182,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Add CheckPredicate::in(column, values, negated) with native IN / NOT IN and scalar-only nonempty list, preserving SQL UNKNOWN behavior rather than implicitly adding IS NOT NULL.
 - Share finite-number and mode-sensitive string validation with scalar comparison. No raw SQL or NULL in lists; use explicit null predicate where needed. Compiler tests cover five dialects and invalid lists/values. Native enforcement remains pending.
 - CORE-01/TYPE-01/SEC-01/DATA-01/EXEC-03: implementation committed; hosted verification pending.
+
+## AS-03d — Structured boolean CHECK composition
+
+- Add immutable allOf, anyOf and negate factories, with explicit parentheses at each child boundary. Nested column validation traverses every predicate. Existing scalar and membership methods retain their contracts; list shape validation now accepts array keys at the type boundary and checks them explicitly.
+- Five-dialect nested compiler coverage and missing nested column regression. No raw string escape hatch; three-valued logic remains native, runtime semantics still pending. CORE-01/TYPE-01/DATA-01/SEC-01/EXEC-03: committed, hosted verification pending.
 
 ## Completion gate
 

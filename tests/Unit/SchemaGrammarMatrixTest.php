@@ -243,6 +243,33 @@ it('rejects unsafe or empty CHECK membership', function (): void {
         ->and(fn() => CheckPredicate::in('state', ['bad' . chr(92)]))->toThrow(SchemaException::class);
 });
 
+it('compiles nested CHECK logic with explicit grouping', function (string $driver): void {
+    $table = new Blueprint('items', true);
+    $table->integer('quantity');
+    $table->integer('minimum');
+    $table->string('state')->nullable();
+    $table->check('valid_item', CheckPredicate::allOf(
+        CheckPredicate::compareColumns('quantity', '>=', 'minimum'),
+        CheckPredicate::anyOf(
+            CheckPredicate::isNull('state'),
+            CheckPredicate::negate(CheckPredicate::in('state', ['blocked', 'closed'])),
+        ),
+    ));
+
+    $sql = (new SchemaGrammar($driver))->compile($table)[0];
+    expect($sql)->toContain(') AND (')->toContain(') OR (NOT (')->toContain("IN ('blocked', 'closed')");
+})->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql']);
+
+it('validates columns inside nested CHECK logic', function (): void {
+    $table = new Blueprint('items', true);
+    $table->integer('quantity');
+    $table->check('valid_item', CheckPredicate::anyOf(
+        CheckPredicate::compare('quantity', '>=', 0),
+        CheckPredicate::negate(CheckPredicate::isNull('missing')),
+    ));
+    expect(fn(): array => (new SchemaGrammar('pgsql'))->compile($table))->toThrow(SchemaException::class, 'Unknown CHECK column');
+});
+
 it('rejects invalid structured CHECK definitions before DDL', function (): void {
     $predicate = CheckPredicate::compare('quantity', '>=', 0);
     $table = new Blueprint('items', true);

@@ -17,6 +17,7 @@ final readonly class CheckPredicate
 
     /**
      * @param bool|float|int|string|list<bool|float|int|string>|null $value
+     * @param list<self> $children
      * @throws SchemaException
      */
     private function __construct(
@@ -24,8 +25,23 @@ final readonly class CheckPredicate
         private string $operator,
         private bool|float|int|string|array|null $value,
         private bool $columnValue = false,
+        private array $children = [],
     ) {
-        Blueprint::assertUnqualifiedIdentifier($column);
+        if ($children === []) {
+            Blueprint::assertUnqualifiedIdentifier($column);
+        }
+    }
+
+    /** @throws SchemaException */
+    public static function allOf(self $first, self ...$rest): self
+    {
+        return new self('', 'AND', null, children: [$first, ...$rest]);
+    }
+
+    /** @throws SchemaException */
+    public static function anyOf(self $first, self ...$rest): self
+    {
+        return new self('', 'OR', null, children: [$first, ...$rest]);
     }
 
     /** @throws SchemaException */
@@ -47,7 +63,7 @@ final readonly class CheckPredicate
     }
 
     /**
-     * @param list<bool|float|int|string> $values
+     * @param array<array-key, bool|float|int|string> $values
      * @throws SchemaException
      */
     public static function in(string $column, array $values, bool $negated = false): self
@@ -68,15 +84,28 @@ final readonly class CheckPredicate
         return new self($column, $negated ? 'IS NOT NULL' : 'IS NULL', null);
     }
 
-    /** @return non-empty-list<string> */
+    /** @throws SchemaException */
+    public static function negate(self $predicate): self
+    {
+        return new self('', 'NOT', null, children: [$predicate]);
+    }
+
+    /** @return list<string> */
     public function columns(): array
     {
+        if ($this->children !== []) {
+            return array_merge(...array_map(static fn(self $child): array => $child->columns(), $this->children));
+        }
+
         return $this->columnValue && is_string($this->value) ? [$this->column, $this->value] : [$this->column];
     }
 
     /** @throws SchemaException */
     public function compile(SchemaDialect $dialect): string
     {
+        if ($this->children !== []) {
+            return $this->compileGroup($dialect);
+        }
         $left = $dialect->wrap($this->column) . ' ' . $this->operator;
         if ($this->value === null) {
             return $left;
@@ -110,6 +139,17 @@ final readonly class CheckPredicate
         if (is_string($value) && (str_contains($value, '\\') || str_contains($value, "\0"))) {
             throw SchemaException::invalid('CHECK string values cannot contain backslashes or NUL bytes.');
         }
+    }
+
+    /** @throws SchemaException */
+    private function compileGroup(SchemaDialect $dialect): string
+    {
+        $children = array_map(static fn(self $child): string => '(' . $child->compile($dialect) . ')', $this->children);
+        if ($this->operator === 'NOT') {
+            return 'NOT ' . implode('', $children);
+        }
+
+        return implode(' ' . $this->operator . ' ', $children);
     }
 
     private function compileScalar(SchemaDialect $dialect, bool|float|int|string $value): string
