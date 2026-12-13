@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g3 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h3 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h4 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -788,6 +788,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: capture physical writer before reading an interrupted marker and verify autocommit and handle identity before and after the operator-authorized ledger transition; verify again after the lease checkpoint. Never intentionally transition a marker on a replacement writer. Existing direction-specific recovery and authorization tests retained.
 - Boundary detection only; ledger mutation execution still needs pin/no-replay review. EXEC-03: committed, exact-head hosted verification pending.
+
+## AS-11h4 — Validate transactional migration callback boundaries
+
+- DATA/CORE: verify the actual transaction writer, original managed nesting level and native active transaction at callback entry, after callback and lease checkpoint, and after ledger mutation. Reject callbacks that prematurely commit or replace the original transaction before ledger completion. Preserve the existing transaction executor and exception wrapping.
+- Native SQLite regression intentionally commits callback DDL early and verifies failure rather than a successful ledger record; the already committed schema is not claimed rolled back. Caller-side irreversible mutations remain outside runner rollback guarantees. EXEC-03: committed; exact-head hosted verification pending.
 
 ## Completion gate
 

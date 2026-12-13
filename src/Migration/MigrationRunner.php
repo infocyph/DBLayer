@@ -319,9 +319,14 @@ final class MigrationRunner
     private function apply(Migration $migration, int $batch, ?LockHandle $handle): void
     {
         $operation = function () use ($migration, $batch, $handle): void {
+            $writer = $this->connection->getPdo();
+            $level = $this->connection->managedTransactionLevel();
+            $this->assertTransactionalBoundary($writer, $level);
             $migration->up($this->schema, $this->context($handle));
             $this->checkpoint($handle);
+            $this->assertTransactionalBoundary($writer, $level);
             $this->repository->log($migration->id(), $batch);
+            $this->assertTransactionalBoundary($writer, $level);
         };
 
         try {
@@ -392,6 +397,15 @@ final class MigrationRunner
         $this->assertWriter($writer);
         if (count($rows) !== 1 || !in_array($rows[0]['autocommit_flag'] ?? null, [1, '1'], true)) {
             throw new MigrationException('Nontransactional migrations require verified native autocommit.');
+        }
+    }
+
+    /** @throws Throwable */
+    private function assertTransactionalBoundary(PDO $writer, int $level): void
+    {
+        $this->assertWriter($writer);
+        if ($level < 1 || $this->connection->managedTransactionLevel() !== $level || !$writer->inTransaction()) {
+            throw new MigrationException('Migration lost its owned transaction boundary; inspect the schema and ledger before recovery.');
         }
     }
 
@@ -492,9 +506,14 @@ final class MigrationRunner
     private function revert(Migration $migration, int $batch, ?LockHandle $handle): void
     {
         $operation = function () use ($migration, $handle): void {
+            $writer = $this->connection->getPdo();
+            $level = $this->connection->managedTransactionLevel();
+            $this->assertTransactionalBoundary($writer, $level);
             $migration->down($this->schema, $this->context($handle));
             $this->checkpoint($handle);
+            $this->assertTransactionalBoundary($writer, $level);
             $this->repository->delete($migration->id());
+            $this->assertTransactionalBoundary($writer, $level);
         };
 
         try {

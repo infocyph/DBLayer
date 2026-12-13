@@ -465,6 +465,19 @@ it('rejects disabled native autocommit before creating a nontransactional ledger
         ->and($schema->hasTable($ledger))->toBeFalse();
 })->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['mysql', 'mariadb'])));
 
+it('rejects a transactional migration callback that commits its owned transaction early', function (): void {
+    $connection = migrationEdgeConnection();
+    $schema = new SchemaManager($connection);
+    $migration = migrationEdgeDefinition('early_commit', static function (SchemaManager $schema) use ($connection): void {
+        $schema->create('early_commit_items', static fn(Blueprint $table) => $table->id());
+        $connection->commitTransaction();
+    });
+    $runner = new MigrationRunner($connection, [$migration]);
+    expect(fn(): array => $runner->run())->toThrow(MigrationException::class, 'owned transaction boundary')
+        ->and($schema->hasTable('early_commit_items'))->toBeTrue()
+        ->and($runner->status()[0]['applied'])->toBeFalse();
+});
+
 it('retains a nontransactional apply marker when a callback replaces the writer', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'migration_writer_apply');
     $connection = DB::connection('migration_writer_apply');
