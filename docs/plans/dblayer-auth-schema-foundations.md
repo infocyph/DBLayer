@@ -740,6 +740,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - DATA/EXEC-03: MariaDB 12.1 [sql_table.cc](https://github.com/MariaDB/server/blob/12.1/sql/sql_table.cc) rewrites generic CHECK-constraint drops to FK/UNIQUE drops where applicable; explicit LOCK TABLES branches retain/reopen metadata locks across ALTER. [Native LOCK TABLES documentation](https://mariadb.com/docs/server/reference/sql-statements/transactions/lock-tables) requires autocommit off and innodb_table_locks enabled for InnoDB locking.
 - Add independent writer fixture: autocommit off, explicit WRITE lock, inspect CHECK under lock, reject competing ALTER, execute native generic drop, verify competing ALTER still blocked after implicit commit, release lock, restore autocommit, verify competing DDL now succeeds. No sleeps or production guard changes. Exact-head hosted proof pending. Existing external lock ownership, temporary table shadowing and session cleanup still require a safe design before integrating this route.
 
+## AS-10p3 — Freeze reset namespace before inventory
+
+- DATA/CORE: resolve and validate the namespace before inventory; PostgreSQL reset uses an explicitly bound namespace rather than a second current_schema lookup. Qualify the exact same namespace at drop compilation and reject invalid native leaf identifiers (including literal dots) rather than reinterpret them as namespace paths. SQL Server inventory path unchanged.
+- Native PostgreSQL regression creates same-named tables in two schemas, scopes search_path and verifies reset leaves the other schema untouched. No general concurrent DDL certificate. EXEC-03: committed, hosted verification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

@@ -61,3 +61,27 @@ it('rejects a reset during an active transaction even when inventory is empty', 
     $schema->dropAllTables(true);
     expect($schema->tables())->toBe([]);
 });
+
+it('keeps PostgreSQL reset inventory and drop targets in one explicit namespace', function (): void {
+    dblayerAddConnectionForDriver('pgsql', 'reset_namespace');
+    $connection = DB::connection('reset_namespace');
+    $schema = new SchemaManager($connection);
+    $selected = dblayerTable('reset_selected');
+    $outside = dblayerTable('reset_outside');
+
+    try {
+        $connection->statement('CREATE SCHEMA ' . $selected);
+        $connection->statement('CREATE SCHEMA ' . $outside);
+        $schema->create($selected . '.items', static fn(Blueprint $table) => $table->integer('id'));
+        $schema->create($outside . '.items', static fn(Blueprint $table) => $table->integer('id'));
+        $connection->statement('SET search_path TO ' . $selected . ', ' . $outside);
+        expect($schema->tables())->toBe(['items']);
+        $schema->dropAllTables(true);
+        expect($schema->hasTable($selected . '.items'))->toBeFalse()
+            ->and($schema->hasTable($outside . '.items'))->toBeTrue();
+    } finally {
+        $connection->statement('RESET search_path');
+        $connection->statement('DROP SCHEMA IF EXISTS ' . $selected . ' CASCADE');
+        $connection->statement('DROP SCHEMA IF EXISTS ' . $outside . ' CASCADE');
+    }
+});

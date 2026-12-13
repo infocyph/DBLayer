@@ -126,11 +126,12 @@ final readonly class SchemaManager
             throw SchemaException::invalid('Bulk schema reset requires an unprefixed dedicated connection; use explicit migrations for prefixed tables.');
         }
         $session = SchemaResetSession::capture($this->connection);
-        $tables = $this->readTables($session->writer());
+        $namespace = $this->bulkResetNamespace($session->writer());
+        $tables = $this->readTables($session->writer(), $namespace);
         if ($tables === []) {
             return;
         }
-        $targets = $this->bulkDropTargets($tables, $session->writer());
+        $targets = $this->bulkDropTargets($tables, $namespace);
         $statements = $this->grammar->compileBulkDrop($targets);
         $dependencies = SchemaResetDependencies::prepare($this->connection, $targets, $session->writer());
         $preparation = $this->grammar->driver() === 'mssql' ? $dependencies : $this->grammar->beforeDropAllStatements();
@@ -361,7 +362,20 @@ final readonly class SchemaManager
      * @return list<string>
      * @throws Throwable
      */
-    private function bulkDropTargets(array $tables, PDO $writer): array
+    private function bulkDropTargets(array $tables, ?string $namespace): array
+    {
+        if ($namespace === null) {
+            return $tables;
+        }
+        foreach ($tables as $table) {
+            Blueprint::assertUnqualifiedIdentifier($table);
+        }
+
+        return array_map(static fn(string $table): string => $namespace . '.' . $table, $tables);
+    }
+
+    /** @throws Throwable */
+    private function bulkResetNamespace(PDO $writer): ?string
     {
         $namespace = match ($this->grammar->driver()) {
             'sqlite' => 'main',
@@ -371,13 +385,14 @@ final readonly class SchemaManager
             default => throw SchemaException::invalid('Unknown bulk schema reset scope.'),
         };
         if ($this->grammar->driver() === 'mssql') {
-            return $tables;
+            return null;
         }
         if (!is_string($namespace) || $namespace === '') {
             throw SchemaException::invalid('Cannot resolve bulk schema reset namespace.');
         }
+        Blueprint::assertUnqualifiedIdentifier($namespace);
 
-        return array_map(static fn(string $table): string => $namespace . '.' . $table, $tables);
+        return $namespace;
     }
 
     /**
@@ -492,9 +507,11 @@ final readonly class SchemaManager
      * @return list<string>
      * @throws Throwable
      */
-    private function readTables(?PDO $writer = null): array
+    private function readTables(?PDO $writer = null, ?string $namespace = null): array
     {
-        $query = $this->grammar->tablesQuery($this->connection->getDatabaseName());
+        $query = $namespace !== null && $this->grammar->driver() === 'pgsql'
+            ? ['sql' => 'SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = ?', 'bindings' => [$namespace], 'key' => 'tablename']
+            : $this->grammar->tablesQuery($this->connection->getDatabaseName());
         $key = $query['key'];
         $tables = [];
         foreach ($this->connection->selectSchemaRows($query['sql'], $query['bindings'], $writer) as $row) {
