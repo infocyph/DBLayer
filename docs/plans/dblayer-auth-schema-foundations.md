@@ -1148,6 +1148,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Tests: direct structured payload injection-shaped table strings are rejected for SELECT and DELETE, raw SELECT sources preserve bindings, raw provenance and clone limits, and normal prefixed tables retain physical names. Existing builder API remains; direct payload callers formerly embedding raw SQL in table must use explicit rawSource and tableAlias. No analyzer annotation, no suppression, no disabled scanner.
 - EXEC-03: committed; exact-head hosted analysis and QA pending. Compiler raw-source compatibility, complexity and all taint traces require verification before closure.
 
+## AS-11i11 — SQLite native attachment mapping ownership
+
+- DATA/CORE: capture and compare the ordered permanent SQLite attachment names and native file paths through pragma_database_list, excluding the lazy temp namespace. Compare before and after ledger execution and at existing runner boundaries; keep physical writer and native target-kind checks. Existing attached ledgers remain explicitly qualified.
+- Native regressions add an attachment during an executing observer and redirect an existing attached ledger to a different database file under the same alias. Require rejection and preservation of original/replacement ledger data. Update migration documentation.
+- Limitation: identical detach/reattach metadata (same file path or indistinguishable memory databases) is not a portable identity certificate; no claim of atomic concurrent DDL ownership. EXEC-03: committed; exact-head qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

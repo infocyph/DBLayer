@@ -1144,3 +1144,74 @@ it('retains original PostgreSQL ledger relation identity across a complete runne
         $pdo->exec("DROP SCHEMA IF EXISTS $schema CASCADE");
     }
 });
+
+it('rejects changed SQLite database attachment mappings during ledger execution', function (): void {
+    $connection = migrationEdgeConnection();
+    $pdo = $connection->getPdo();
+    $repository = new MigrationRepository($connection, 'attachment_guard_ledger');
+    $repository->ensureExists();
+    $repository->log('original', 1);
+    $listener = static function (QueryExecuting $event) use ($connection, $pdo): void {
+        if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT') && str_contains($event->sql, 'attachment_guard_ledger')) {
+            $pdo->exec("ATTACH DATABASE ':memory:' AS unexpected");
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+    try {
+        expect(fn() => $repository->log('unexpected', 2))->toThrow(MigrationException::class, 'original session namespace');
+    } finally {
+        Events::forget('db.query.executing', $listener);
+        $pdo->exec('DETACH DATABASE unexpected');
+    }
+    expect($repository->applied())->toBe(['original' => 1]);
+    $repository->log('normal', 2);
+    expect($repository->applied())->toBe(['original' => 1, 'normal' => 2]);
+});
+
+it('rejects an SQLite attached ledger redirected to a different database file', function (): void {
+    $connection = migrationEdgeConnection();
+    $pdo = $connection->getPdo();
+    $first = tempnam(sys_get_temp_dir(), 'dblayer-ledger-');
+    $second = tempnam(sys_get_temp_dir(), 'dblayer-ledger-');
+    \PHPUnit\Framework\Assert::assertIsString($first);
+    \PHPUnit\Framework\Assert::assertIsString($second);
+    $attach = $pdo->prepare('ATTACH DATABASE ? AS auxiliary');
+    \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $attach);
+    $repository = new MigrationRepository($connection, 'auxiliary.ledger_file');
+    try {
+        $attach->execute([$first]);
+        $attach->closeCursor();
+        $repository->ensureExists();
+        $repository->log('original', 1);
+        $pdo->exec('DETACH DATABASE auxiliary');
+        $attach->execute([$second]);
+        $attach->closeCursor();
+        $repository->ensureExists();
+        $pdo->exec('DETACH DATABASE auxiliary');
+        $attach->execute([$first]);
+        $attach->closeCursor();
+
+        $listener = static function (QueryExecuting $event) use ($connection, $pdo, $attach, $second): void {
+            if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT') && str_contains($event->sql, 'ledger_file')) {
+                $pdo->exec('DETACH DATABASE auxiliary');
+                $attach->execute([$second]);
+                $attach->closeCursor();
+            }
+        };
+        Events::listen('db.query.executing', $listener);
+        try {
+            expect(fn() => $repository->log('redirected', 2))->toThrow(MigrationException::class, 'original session namespace');
+        } finally {
+            Events::forget('db.query.executing', $listener);
+        }
+        expect($repository->all())->toBe([]);
+        $pdo->exec('DETACH DATABASE auxiliary');
+        $attach->execute([$first]);
+        $attach->closeCursor();
+        expect($repository->applied())->toBe(['original' => 1]);
+    } finally {
+        $pdo->exec('DETACH DATABASE auxiliary');
+        unlink($first);
+        unlink($second);
+    }
+});

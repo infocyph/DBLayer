@@ -971,13 +971,17 @@ Migration session namespace ownership
 A mutating migration run captures the physical writer and checks its native
 session namespace at execution boundaries. For PostgreSQL this includes the
 effective search path and configured search path; for MySQL and MariaDB it
-includes the selected database, and for SQL Server the database and default
-schema. Keep these stable throughout the operation. A detected change rejects
+includes the selected database, for SQL Server the database and default
+schema, and for SQLite the ordered permanent database attachment names and
+native file paths. Keep these stable throughout the operation. A detected change rejects
 completion; transactional DDL can roll back where ownership is intact.
 Nontransactional DDL requires inspection and explicit recovery.
 
 This is not an atomic namespace lock. Do not change native namespace settings,
 create shadowing temporary ledger tables, or manipulate native transaction
 state inside migration callbacks or query observers. Use qualified identifiers
-where appropriate. The SQLite writer check does not establish a temporary-table
-or attached-database namespace certificate.
+where appropriate. SQLite rejects temporary or nonordinary ledger targets
+and requires explicitly qualified attached-database ledgers. Attachment
+metadata cannot distinguish a detach and reattach that produces the same
+native name and file path (including indistinguishable in-memory attachments).
+These identity checks do not acquire a native metadata lock.
