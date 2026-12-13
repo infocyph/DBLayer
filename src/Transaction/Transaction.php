@@ -65,21 +65,8 @@ final class Transaction
      */
     public function begin(): void
     {
-        if ($this->level === 0) {
-            $this->beginTopLevel();
-            $this->stats['total']++;
-            $this->stats['in_transaction'] = true;
-            $this->startedAt = microtime(true);
-        } else {
-            $this->createSavepoint($this->level);
-            $this->stats['savepoints']++;
-        }
-        $this->level++;
-        $this->tokens[$this->level] = new \stdClass();
-        $this->stats['current_level'] = $this->level;
-        if ($this->level === 1) {
-            Events::dispatch('db.transaction.beginning', [new TransactionBeginning($this->connection)]);
-        }
+        $this->beginFrame();
+        $this->dispatchBeginning();
     }
 
     /**
@@ -129,19 +116,23 @@ final class Transaction
         beginning:
         $attempt++;
 
-        $begun = false;
+        $token = null;
+        $writer = null;
         $committing = false;
 
         try {
-            $this->begin();
-            $begun = true;
+            $writer = $this->connection->getPdo();
+            $token = $this->beginFrame();
+            $this->dispatchBeginning();
+            $this->assertOwnedFrame($token, $writer);
             $result = $callback($this->connection);
+            $this->assertOwnedFrame($token, $writer);
             $committing = true;
             $this->commit();
 
             return $result;
         } catch (Throwable $e) {
-            $this->recoverFailedAttempt($begun, $committing, $e);
+            $this->recoverFailedAttempt($token, $writer, $committing, $e);
             if (!$committing && $attempt < $attempts && $this->causedByRetryableTransactionError($e)) {
                 $this->stats['deadlocks']++;
                 $this->backoff($attempt);
@@ -238,6 +229,14 @@ final class Transaction
         return $this->tokens[$this->level] ?? null;
     }
 
+    /** @throws Throwable */
+    private function assertOwnedFrame(\stdClass $token, PDO $writer): void
+    {
+        if (!$this->ownsFrame($token, $writer)) {
+            throw TransactionException::ownershipLost();
+        }
+    }
+
     /**
      * @throws \InvalidArgumentException
      * @throws \LogicException
@@ -248,6 +247,26 @@ final class Transaction
         $this->connection->cooperativeSleep(
             (self::BASE_BACKOFF_US * max(1, $attempt)) / 1_000_000,
         );
+    }
+
+    /** @throws Throwable */
+    private function beginFrame(): \stdClass
+    {
+        if ($this->level === 0) {
+            $this->beginTopLevel();
+            $this->stats['total']++;
+            $this->stats['in_transaction'] = true;
+            $this->startedAt = microtime(true);
+        } else {
+            $this->createSavepoint($this->level);
+            $this->stats['savepoints']++;
+        }
+        $this->level++;
+        $token = new \stdClass();
+        $this->tokens[$this->level] = $token;
+        $this->stats['current_level'] = $this->level;
+
+        return $token;
     }
 
     /**
@@ -337,6 +356,13 @@ final class Transaction
         $this->connection->disconnect();
     }
 
+    private function dispatchBeginning(): void
+    {
+        if ($this->level === 1) {
+            Events::dispatch('db.transaction.beginning', [new TransactionBeginning($this->connection)]);
+        }
+    }
+
     /** @return list<callable():void> */
     private function drainAfterCommitCallbacks(): array
     {
@@ -386,6 +412,14 @@ final class Transaction
         return is_string($message) && $message !== '' ? $message : $fallback;
     }
 
+    /** @throws Throwable */
+    private function ownsFrame(\stdClass $token, PDO $writer): bool
+    {
+        return $this->token() === $token
+            && $this->connection->isConnected()
+            && $this->connection->getPdo() === $writer;
+    }
+
     private function promoteAfterCommitCallbacks(int $fromLevel, int $toLevel): void
     {
         $callbacks = $this->afterCommitCallbacks[$fromLevel] ?? [];
@@ -400,18 +434,22 @@ final class Transaction
      * @throws \Throwable
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      */
-    private function recoverFailedAttempt(bool $begun, bool $committing, Throwable $e): void
+    private function recoverFailedAttempt(?\stdClass $token, ?PDO $writer, bool $committing, Throwable $e): void
     {
-        if (!$this->inTransaction() && $begun) {
+        if ($token === null) {
+            return;
+        }
+        if (!$this->inTransaction()) {
             throw $e;
+        }
+        if ($writer === null || !$this->ownsFrame($token, $writer)) {
+            throw TransactionException::ownershipLost($e);
         }
 
         $uncertainCommit = $committing && $this->level === 1;
 
         try {
-            if ($begun) {
-                $this->rollBack();
-            }
+            $this->rollBack();
         } catch (Throwable $rollbackFailure) {
             $this->connection->disconnect();
 

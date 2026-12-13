@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h15 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h16 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -853,6 +853,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming `464e35d5d716490ec9a639329dd0de63f8d24e92`: [Security & Standards 49111549949](https://github.com/infocyph/DBLayer/actions/runs/49111549949) all three analysis and benchmark jobs, preparation and clean install passed; all six QA failed. PHP 8.6 stable Pest passed, Pint flagged Transaction class ordering/braces. [Documentation 49111549555](https://github.com/infocyph/DBLayer/actions/runs/49111549555) passed.
 - STRUCT: align frame token property with alphabetic property ordering; subsequent ownership changes also normalize the executor. No suppression or detector relaxation. EXEC-03: exact-head qualification pending.
+
+## AS-11h16 — Ownership-aware callback transaction finalization
+
+- DATA/CORE: split successful frame acquisition from beginning-event dispatch so callbacks and event failures are bound to a captured token and physical writer. Verify ownership before invoking user code and before commit. Cleanup may roll back only the exact current frame on the captured writer; lost/replaced or unbalanced frames reject without cleanup or retry. Preserve original failure as cause; already finalized callbacks keep their original failure. Existing commit uncertainty behavior retained.
+- Active unbalanced/replacement frames remain caller-owned for explicit cleanup; existing pool sanitation rejects active frames. Native raw PDO replacement not claimed detectable. Native regressions follow. EXEC-03: committed; hosted qualification pending.
 
 ## Completion gate
 
