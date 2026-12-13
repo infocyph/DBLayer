@@ -53,7 +53,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; remaining catalog limitations open) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
-| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e committed) |
+| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
@@ -463,6 +463,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/DATA/OPS: keep signed INTEGER ledger and existing positive batch / negative apply encoding for batches <= 1073741823; reserve disjoint lower negative range for rollback. Marker encode rejects larger batches before callback; invalid nonpositive rows remain blocked. Expose direction and intended batch in interrupted() without changing normal status shape. Mark before down(), conditionally delete on success, preserve original applied timestamp when reverting marker. Recovery authorization and lease semantics mirror apply, reject cross-direction decisions.
 - Native MySQL/MariaDB integration verifies failure after DROP, durable marker, wrong-direction and unauthorized recovery rejection, completed or restored applied state, and subsequent normal run/rollback. No automatic callback replay. Existing positive legacy rows remain readable. Concurrent external mutation and custom retry/session replacement still open; exact-head hosted verification pending (EXEC-03).
+
+## AS-10f — Pinned destructive statement execution
+
+- CORE/DATA-03/SEC: reset preparation and drops use one explicit pinned physical writer, verify identity immediately before native execution (after pre-query events), and translate native PDO failure before the shared retry catch can replay it. Retain security, query budgets, event and accounting pipeline; no added branch to normal query hot path. Cleanup still restores original physical writer.
+- Native SQLite pre-execution observer reconnects and creates same-named replacement table; reset must reject before drop, preserving both original and replacement tables. Custom retry failure path is source-reviewed, dedicated retry-failure regression remains pending. Migration callback arbitrary DML retries are separate.
+- Exact-head hosted evidence pending (EXEC-03); old run 49095894475 QA jobs were cancelled by concurrency, not passed.
 
 ## Completion gate
 

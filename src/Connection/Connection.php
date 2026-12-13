@@ -510,6 +510,41 @@ final class Connection
     }
 
     /**
+     * Execute a schema reset statement once on an already selected writer.
+     * Never replay native failure through a caller-provided retry policy.
+     *
+     * @internal
+     * @throws Throwable
+     */
+    public function executePinnedSchemaStatement(string $sql, PDO $writer): void
+    {
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            $this->runWithRunwireBinding($binding, fn() => $this->executePinnedSchemaStatement($sql, $writer));
+
+            return;
+        }
+        if ($this->pretending || $this->pdo !== $writer) {
+            throw ConnectionException::invalidConfiguration('Schema reset requires its original real writer.');
+        }
+        $finalSql = $this->prepareSqlForExecution($sql, [], SqlOrigin::RAW);
+        $this->executeWithRetry($finalSql, [], true, function (PDO $pdo) use ($writer, $finalSql, $sql): PDOStatement {
+            if ($pdo !== $writer || $this->pdo !== $writer) {
+                throw ConnectionException::invalidConfiguration('Schema reset requires its original real writer.');
+            }
+
+            try {
+                return $this->runStatement($pdo, $finalSql, [], true, $sql);
+            } catch (PDOException $failure) {
+                $this->stats['errors']++;
+                $this->recordPretend($finalSql, []);
+
+                throw ConnectionException::queryFailed($finalSql, $failure->getMessage(), $failure);
+            }
+        })->closeCursor();
+    }
+
+    /**
      * Get declared capabilities for this driver.
      */
     public function getCapabilities(): Capabilities

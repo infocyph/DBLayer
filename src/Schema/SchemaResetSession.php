@@ -46,6 +46,13 @@ final readonly class SchemaResetSession
         }
     }
 
+    /** @throws \Throwable */
+    public function execute(Connection $connection, string $sql): void
+    {
+        $connection->executePinnedSchemaStatement($sql, $this->pdo);
+        $this->assertPinned($connection);
+    }
+
     /** @throws SchemaException */
     public function restore(): void
     {

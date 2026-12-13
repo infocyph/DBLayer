@@ -6,6 +6,9 @@ use Infocyph\CacheLayer\Cache\Lock\LockHandle;
 use Infocyph\CacheLayer\Cache\Lock\LockProviderInterface;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuting;
+use Infocyph\DBLayer\Events\Events;
+use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Migration\ConditionalMigration;
 use Infocyph\DBLayer\Migration\Migration;
@@ -308,6 +311,32 @@ it('restricts PostgreSQL bulk reset to its explicit group of tables', function (
         $pdo->exec("DROP SCHEMA IF EXISTS $external CASCADE");
         $pdo->exec("DROP SCHEMA IF EXISTS $local CASCADE");
     }
+});
+
+it('rejects a reset writer replaced by a pre-execution observer before any drop', function (): void {
+    $connection = migrationEdgeConnection();
+    $schema = new SchemaManager($connection);
+    $schema->create('reset_pinned', static fn(Blueprint $table) => $table->id());
+    $original = $connection->getPdo();
+    $listener = static function (QueryExecuting $event) use ($connection): void {
+        if ($event->connection === $connection && str_contains($event->sql, 'DROP TABLE')) {
+            $connection->reconnect(true);
+            $connection->getPdo()->exec('CREATE TABLE reset_pinned (id INTEGER)');
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+
+    try {
+        expect(fn() => $schema->dropAllTables(true))
+            ->toThrow(ConnectionException::class, 'original real writer');
+    } finally {
+        Events::forget('db.query.executing', $listener);
+    }
+    expect($schema->hasTable('reset_pinned'))->toBeTrue();
+    $statement = $original->query("SELECT count(*) FROM sqlite_master WHERE name = 'reset_pinned'");
+    \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $statement);
+    expect(dblayerTestInt($statement->fetchColumn()))->toBe(1);
+    $statement->closeCursor();
 });
 
 it('always releases migration ownership after a failure', function (): void {

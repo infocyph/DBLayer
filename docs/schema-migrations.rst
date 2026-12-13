@@ -84,7 +84,9 @@ configured database; SQL Server targets visible user tables in its database.
 Bulk reset rejects an active native or managed transaction. For SQLite and
 MySQL-family connections, it captures and restores the original foreign key
 check setting on the original physical writer, including on preparation or
-drop failure. A changed writer or unverified session state fails explicitly.
+drop failure. A changed writer or unverified session state fails explicitly. Reset
+statements use the original writer and never enter a custom native retry
+policy; pre-execution observer replacement is rejected before the DDL.
 Confirm the environment and operator authorization before using it. PostgreSQL drops the selected tables in one native RESTRICT statement,
 allowing dependencies within the group while rejecting dependent objects
 outside it. MySQL/MariaDB reject visible incoming foreign keys from outside the target

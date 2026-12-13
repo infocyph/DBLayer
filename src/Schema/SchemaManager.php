@@ -346,14 +346,11 @@ final readonly class SchemaManager
     {
         try {
             foreach ($preparation as $statement) {
-                $this->connection->statement($statement);
-                $session->assertPinned($this->connection);
+                $session->execute($this->connection, $statement);
             }
             $session->assertPreparation();
             foreach ($statements as $statement) {
-                $session->assertPinned($this->connection);
-                $this->connection->statement($statement);
-                $session->assertPinned($this->connection);
+                $session->execute($this->connection, $statement);
             }
         } catch (Throwable $primary) {
             try {
