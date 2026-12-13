@@ -143,6 +143,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Five-engine compiler coverage: both referential actions reject partially nonnullable composite keys and accept all-nullable keys. Actual rejected writes and native FK enforcement are still pending. No application-specific fixtures or normal query path changes.
 - CORE-01/TYPE-01/DATA-01/COMPAT-02/EXEC-03: source and tests committed; exact-head CI pending.
 
+## AS-02e — Mandatory QA and documentation correction
+
+- Incoming head: `04453b8f29d1e5406bf242b552ef1af8f4684cd1`. [Security & Standards 49085508426](https://github.com/infocyph/DBLayer/actions/runs/49085508426): all three analysis and benchmark jobs passed; six QA jobs failed. Inspected PHP 8.4 stable log: only Pint blank_line_before_statement in SchemaColumnCompiler, Pest and Rector passed. [Documentation 49085508069](https://github.com/infocyph/DBLayer/actions/runs/49085508069): Sphinx unexpected indentation and unindent in schema-migrations.rst.
+- Corrected blank line and stray indentation. No logic, assertions or gate changes. Exact-head hosted verification pending (EXEC-03/FLOW-02).
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

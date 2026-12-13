@@ -350,6 +350,7 @@ final readonly class SchemaColumnCompiler
     private function wrap(string $identifier): string
     {
         Blueprint::assertUnqualifiedIdentifier($identifier);
+
         return $this->dialect->wrap($identifier);
     }
 

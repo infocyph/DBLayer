@@ -326,7 +326,7 @@ include the physical table prefix, when configured. Existing database objects
 are not renamed: migrations dropping or renaming previously installed indexes
 or constraints must continue to use their actual stored names. Explicit names
 and unprefixed generated names retain their existing behavior.
- Name a constraint
+Name a constraint
 explicitly when a later migration must drop or rename it, especially across
 database engines.
 
