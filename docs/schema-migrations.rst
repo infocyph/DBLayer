@@ -348,6 +348,10 @@ or constraints must continue to use their actual stored names. Explicit names
 and unprefixed generated names retain their existing behavior. When names
 collide within one blueprint, specify distinct explicit names. Cross-table
 and existing-object conflicts are still resolved by the database catalog.
+Qualified table names and names already starting with the configured prefix
+are treated as physical names; use distinct logical leaf names where this
+legacy convention would otherwise be ambiguous. Use explicit stored names
+for custom constraint names rather than inferring them.
 Name a constraint
 explicitly when a later migration must drop or rename it, especially across
 database engines.
@@ -451,8 +455,9 @@ verifies it, and a composite unique index:
 Supply the actual byte length and a binary stream on every write and use both
 columns for equality lookups and foreign keys. This CHECK is intended for
 binary data (SQLite length() counts bytes on BLOBs, not on text). Both columns
-must be NOT NULL for this key contract. Native runtime qualification is in
-progress; this does not change the database's ordinary binary equality rules.
+must be NOT NULL for this key contract. Native runtime qualification covers stored bytes, oversized length-qualified
+writes, unique keys and composite foreign keys on all five supported engines.
+This does not change the database's ordinary binary equality rules.
 
 Native Column Inspection
 ------------------------

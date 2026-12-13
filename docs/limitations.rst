@@ -67,7 +67,12 @@ Connection and Consistency Notes
   objects, MySQL-family and SQL Server advisory locks, untracked settings, indistinguishable
   SQLite attachments and external driver/proxy pooling remain outside the
   guarantee. DBLayer pools reject native persistent PDO configuration on the
-  base connection and every read/write endpoint.
+  base connection and every read/write endpoint. Use dedicated, nonpooled
+  connections for workloads that create untracked session-local objects, hold
+  native advisory/application locks, or mutate arbitrary native session state,
+  unless the caller explicitly cleans and verifies that state before release.
+  DBLayer does not revoke retained raw PDO references or guarantee a complete
+  reset of external driver/proxy pools.
 - Pools and replica selection state belong to the owning PHP process and
   connection instance. DBLayer does not provide a pool shared across workers,
   per-query redistribution over live replicas, or automatic primary promotion.
