@@ -156,11 +156,11 @@ trait QueryBuilderCaching
         return hash('sha3-256', implode("\0", $encoded), true);
     }
 
-    private function canUseResultCache(): bool
+    private function canUseResultCache(CompiledQuery $compiled): bool
     {
         if (
             !$this->cacheEnabled
-            || $this->lock !== null
+            || $compiled->lockingRead
             || $this->connection->isPretending()
             || $this->connection->getFetchMode() !== PDO::FETCH_ASSOC
             || $this->connection->managedTransactionLevel() > 0

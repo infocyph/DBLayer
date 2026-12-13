@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Driver;
 
 use Infocyph\DBLayer\Driver\Concerns\CompilesJoins;
+use Infocyph\DBLayer\Driver\Concerns\CompilesPayload;
 use Infocyph\DBLayer\Driver\Concerns\CompilesWhereClauses;
 use Infocyph\DBLayer\Driver\Contracts\QueryCompilerInterface;
 use Infocyph\DBLayer\Driver\Support\MutationCompiler;
 use Infocyph\DBLayer\Driver\Support\TablePrefixMapper;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
 use Infocyph\DBLayer\Query\Core\QueryPayload;
-use Infocyph\DBLayer\Query\Core\QueryType;
-use Infocyph\DBLayer\Query\Core\SqlOrigin;
 use Infocyph\DBLayer\Query\Core\WindowExpression;
 use Infocyph\DBLayer\Query\Expression;
 use LogicException;
@@ -20,6 +19,7 @@ use LogicException;
 abstract class AbstractSqlCompiler implements QueryCompilerInterface
 {
     use CompilesJoins;
+    use CompilesPayload;
     use CompilesWhereClauses;
 
     /** @var array<string,true> */
@@ -361,19 +361,6 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return array_key_exists($key, $data) ? $this->stringValue($data[$key], $default) : $default;
     }
 
-    private function compileChildPayload(QueryPayload $payload): string
-    {
-        $logical = $this->logicalTables;
-        $virtual = $this->virtualTables;
-
-        try {
-            return $this->compile($payload)->sql;
-        } finally {
-            $this->logicalTables = $logical;
-            $this->virtualTables = $virtual;
-        }
-    }
-
     /**
      * @throws \LogicException
      */
@@ -381,29 +368,6 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
     {
         return QueryPayload::comparisonOperator($operator)
             ?? throw new LogicException('Unsupported structured comparison operator.');
-    }
-
-    private function compilePayload(QueryPayload $payload): CompiledQuery
-    {
-        [$sql, $bindings] = match ($payload->type) {
-            QueryType::SELECT => [$this->compileSelect($payload), $payload->bindings],
-            QueryType::INSERT => $this->compileInsert($payload), QueryType::UPDATE => $this->compileUpdate($payload),
-            QueryType::DELETE => [$this->compileDelete($payload), $payload->bindings], QueryType::TRUNCATE => [$this->compileTruncate($payload), []],
-        };
-
-        $claimTable = $payload->type === QueryType::INSERT && in_array($payload->insertMode, ['claim', 'claim-any'], true) ? $this->requireTable($payload) : null;
-
-        return new CompiledQuery(
-            $sql,
-            $bindings,
-            $payload->type,
-            SqlOrigin::BUILDER,
-            $payload->containsRawFragments,
-            claimTable: $claimTable,
-            claimPhysicalTable: $claimTable !== null ? TablePrefixMapper::physicalTable($claimTable, $this->tablePrefix) : null,
-            claimTarget: $claimTable !== null ? array_intersect_key($payload->insertRows[0], array_fill_keys($payload->uniqueBy, true)) : [],
-            lockingRead: $payload->isLockingRead(),
-        );
     }
 
     private function compileSelectColumn(string|Expression|WindowExpression $column): string

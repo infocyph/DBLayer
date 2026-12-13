@@ -6,6 +6,7 @@ use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
+use Infocyph\DBLayer\Query\QueryBuilder;
 use PHPUnit\Framework\Assert;
 
 it('compiles lock clauses according to each SQL dialect', function (string $driver): void {
@@ -403,3 +404,32 @@ it('elects exactly one atomic claim winner across initialized independent proces
         dblayerRemoveTestPath($directory);
     }
 })->with('dblayer_drivers')->with(['integer', 'text', 'any']);
+
+it('propagates structured child lock intent without contaminating later compilations', function (string $driver): void {
+    $name = 'nested_lock_compile_' . $driver;
+    dblayerAddConnectionForDriver($driver, $name);
+    $compiler = DB::connection($name)->getCompiler();
+    $child = DB::table('users', $name)->lockForUpdate();
+    $derived = DB::table('users', $name)->fromSub($child, 'locked_users');
+    $cte = DB::table('locked_users', $name)->with('locked_users', $child);
+    $exists = DB::table('users', $name)->whereExists(static function (QueryBuilder $query): void {
+        $query->from('users')->sharedLock();
+    });
+    $joined = DB::table('users', $name)->joinSub($child, 'locked_users', 'users.id', '=', 'locked_users.id');
+    $union = DB::table('users', $name)->union($child);
+
+    foreach ([$derived, $cte, $exists, $joined, $union] as $query) {
+        if ($driver === 'sqlite') {
+            expect(fn(): string => $compiler->compile($query->toPayload())->sql)->toThrow(LogicException::class);
+        } else {
+            expect($compiler->compile($query->toPayload())->lockingRead)->toBeTrue();
+        }
+
+        expect($compiler->compile(DB::table('users', $name)->toPayload())->lockingRead)->toBeFalse();
+    }
+
+    $predicate = DB::table('users', $name)->whereNested(static function (QueryBuilder $query): void {
+        $query->where('id', '=', 1)->sharedLock();
+    });
+    expect(fn(): string => $compiler->compile($predicate->toPayload())->sql)->toThrow(LogicException::class, 'Nested WHERE predicates');
+})->with('dblayer_drivers');

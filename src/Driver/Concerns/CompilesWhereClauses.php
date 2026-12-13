@@ -189,6 +189,9 @@ trait CompilesWhereClauses
         if (!$query instanceof QueryPayload) {
             throw new LogicException('Nested WHERE requires a structured child query.');
         }
+        if ($query->lock !== null) {
+            throw new LogicException('Nested WHERE predicates do not support row-level locks.');
+        }
 
         return '(' . $this->compileWheres($query) . ')';
     }

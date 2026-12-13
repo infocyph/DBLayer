@@ -76,7 +76,7 @@ trait QueryBuilderResults
     {
         $compiled = $this->executor->compileSelect($this);
 
-        if (!$this->canUseResultCache()) {
+        if (!$this->canUseResultCache($compiled)) {
             return $this->executor->selectCompiled($compiled);
         }
 

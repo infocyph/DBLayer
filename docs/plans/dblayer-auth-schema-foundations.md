@@ -956,6 +956,13 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - TYPE/STRUCT: centralize SQLite native constant resolution in a typed runtime boundary that checks the dynamic value once; no assertion or suppression. Relocate typed statement execution into the existing compiled-result concern and move SELECT lock intent predicate to QueryPayload. Preserve execution semantics and PHP 8.4 compatibility.
 - EXEC-03: committed; exact-head hosted qualification pending.
 
+## AS-12b2a — Propagate structured child locking intent and bypass cached results
+
+- DATA/CORE: propagate compiled locking intent from actual derived FROM, joined subquery, EXISTS, UNION and structured CTE compilation; restore scoped intent after success or failure so a reused compiler cannot contaminate an ordinary subsequent read. Grouped WHERE predicates cannot emit an independent row lock and now reject that request rather than omit it. The result cache consults compiled intent, including caller-tagged complex queries.
+- STRUCT/PERF: keep payload composition and child-state management in a focused compiler concern; no duplicate AST walk, SQL substring inspection or catalog access. Raw fragments remain outside the structured metadata contract.
+- Add five-engine compiler regression including SQLite rejection and compiler reuse after each child compilation. Syntax qualification does not imply that every lock/subquery combination is supported by every native engine; runtime coverage follows.
+- EXEC-03: committed; exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
