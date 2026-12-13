@@ -55,7 +55,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h24, AS-11i1–i2 committed) |
-| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1–a3 committed) |
+| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1–a4 committed) |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
 | AS-15 | Exact-head release qualification and compatibility/version decision | Pending |
@@ -927,6 +927,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/EXEC-03: independent file-backed SQLite connections configured IMMEDIATE must contend at transaction begin, before the owner writes; rejected begin must not publish managed state. Commit owner, then explicitly execute contender transaction and verify both durable rows. PHP 8.4 asserts explicit feature rejection instead of skipping silently. Unit fixture validates invalid and deferred config. Existing deferred-reader and claim contention regressions preserved.
 - Tests only; hosted qualification pending.
+
+## AS-12a4 — Reject misleading transaction mode configuration
+
+- TYPE/DATA: explicit null and non-string SQLite transaction modes fail validation; network drivers reject the SQLite-only named option rather than silently ignoring it. This also applies to merged network replica configurations through the existing driver validation path. Preserve absence of the option and existing PDO configuration semantics. Unit tests cover invalid null and all four network drivers.
+- EXEC-03: committed; hosted verification pending.
 
 ## Completion gate
 

@@ -213,12 +213,12 @@ final class SQLiteDriver extends AbstractPdoDriver
      */
     private static function transactionModeOptions(array $config): array
     {
-        $mode = $config['transaction_mode'] ?? 'deferred';
-        if (!in_array($mode, ['deferred', 'immediate', 'exclusive'], true)) {
-            throw ConnectionException::invalidConfiguration('SQLite transaction_mode must be deferred, immediate or exclusive.');
-        }
         if (!array_key_exists('transaction_mode', $config)) {
             return [];
+        }
+        $mode = $config['transaction_mode'];
+        if (!is_string($mode) || !in_array($mode, ['deferred', 'immediate', 'exclusive'], true)) {
+            throw ConnectionException::invalidConfiguration('SQLite transaction_mode must be deferred, immediate or exclusive.');
         }
         if (!defined('Pdo\\Sqlite::ATTR_TRANSACTION_MODE')) {
             if ($mode === 'deferred') {

@@ -264,6 +264,7 @@ abstract class AbstractPdoDriver implements DriverInterface
     public function validateConfig(#[\SensitiveParameter] array $config): void
     {
         $driver = $this->getName();
+        $this->rejectUnsupportedSettings($config, $driver, ['transaction_mode']);
 
         $this->validateNetworkConfig(
             $config,
