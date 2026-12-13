@@ -45,6 +45,22 @@ final class PostgreSQLDriver extends AbstractPdoDriver
         'verify-full',
     ];
 
+    /**
+     * Verify the native origin trigger role; repair a disabled role only when needed.
+     *
+     * @internal
+     * @throws PDOException
+     */
+    public static function restoreConstraintEnforcement(PDO $pdo): void
+    {
+        if (self::originTriggersActive($pdo)) {
+            return;
+        }
+        if ($pdo->exec("SET SESSION session_replication_role = 'origin'") === false || !self::originTriggersActive($pdo)) {
+            throw new PDOException('PostgreSQL origin trigger enforcement is not active.');
+        }
+    }
+
     #[\Override]
     public function applyReadOnlyTransaction(PDO $pdo): void
     {
@@ -222,6 +238,33 @@ final class PostgreSQLDriver extends AbstractPdoDriver
     protected function hasRequiredTlsConfiguration(#[\SensitiveParameter] array $config): bool
     {
         return $this->hasTlsConfiguration($config);
+    }
+
+    /** @throws PDOException */
+    #[\Override]
+    protected function initializePdo(PDO $pdo): void
+    {
+        self::restoreConstraintEnforcement($pdo);
+    }
+
+    /** @throws PDOException */
+    private static function originTriggersActive(PDO $pdo): bool
+    {
+        $statement = $pdo->query("SELECT current_setting('session_replication_role')");
+        if ($statement === false) {
+            throw new PDOException('Unable to verify PostgreSQL origin trigger enforcement.');
+        }
+
+        try {
+            $role = $statement->fetchColumn();
+            if (!in_array($role, ['origin', 'local', 'replica'], true)) {
+                throw new PDOException('Unknown PostgreSQL session replication role.');
+            }
+
+            return $role !== 'replica';
+        } finally {
+            $statement->closeCursor();
+        }
     }
 
     /**
