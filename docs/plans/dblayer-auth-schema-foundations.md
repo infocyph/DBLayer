@@ -47,7 +47,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c verified; AS-01d–h committed) |
 | AS-02 | Composite FK and index validation | In progress (AS-02a–c verified; AS-02d committed) |
 | AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
-| AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a committed) |
+| AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–b committed) |
 | AS-05 | Collation and comparison intent | Pending |
 | AS-06 | Bounded binary keys and binding | Pending |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | Pending |
@@ -193,6 +193,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Add Blueprint::dropCheck and ALTER add/drop compilation for MySQL, MariaDB, PostgreSQL, SQL Server (WITH CHECK ADD validates existing rows). MySQL DROP CHECK versus MariaDB DROP CONSTRAINT. SQLite explicitly rejects independent table-level constraint lifecycle, no silent rebuild.
 - ALTER can reference existing columns; native server validates them. Compiler tests cover exact SQL for four engines and SQLite rejection. Server-version/session capability checks, actual enforcement and rejected writes remain pending; CREATE compilation alone must not be treated as enforcement certification.
 - CORE-01/DATA-01/TYPE-01/COMPAT-02/EXEC-03: committed; hosted verification pending.
+
+## AS-04b — Native CHECK write and lifecycle qualification
+
+- Added hosted integration tests using existing driver matrix: named CHECK accepts valid rows and SQL UNKNOWN, rejects invalid inserts/updates; four ALTER-capable engines reject adding constraints over invalid existing rows, accept after correction, reject subsequent invalid writes, and permit them after drop.
+- Added user documentation for structured predicates, null semantics, supported lifecycle and current limitations. No local execution or skips added. Exact-head native evidence remains pending; unsupported version/session detection and trusted-expression decision remain open (DATA-01/OPS/EXEC-03).
 
 ## Completion gate
 

@@ -332,6 +332,34 @@ Name a constraint
 explicitly when a later migration must drop or rename it, especially across
 database engines.
 
+Named CHECK Constraints
+-----------------------
+
+Use structured predicates for named constraints, for example:
+
+.. code-block:: php
+
+   use Infocyph\DBLayer\Schema\CheckPredicate;
+
+   $table->check('quantity_valid', CheckPredicate::allOf(
+       CheckPredicate::compare('quantity', '>=', 0),
+       CheckPredicate::negate(CheckPredicate::in('quantity', [99, 100])),
+   ));
+
+Predicates support scalar comparisons, column comparisons, membership,
+null tests, and logical composition via ``allOf()``, ``anyOf()`` and
+``negate()``. Membership uses a nonempty list of scalar values. SQL UNKNOWN
+is not converted to FALSE: use an explicit null test or NOT NULL column
+if NULL must be rejected. Backslashes and NUL bytes in string literals
+are currently rejected rather than compiled using mode-dependent escaping.
+
+For MySQL, MariaDB, PostgreSQL and SQL Server, use ``check()`` in an alter
+blueprint to add a named constraint and ``dropCheck(name)`` to remove it.
+SQLite supports named CHECK at creation but not independent ALTER add/drop.
+CHECK compilation does not itself verify the server version or session's
+effective constraint enforcement. Use supported enforcing versions and
+settings; DBLayer's enforcement capability checks are still under development.
+
 DDL Support Matrix
 ------------------
 

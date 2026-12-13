@@ -15,6 +15,7 @@ use Infocyph\DBLayer\Migration\MigrationContext;
 use Infocyph\DBLayer\Migration\MigrationRunner;
 use Infocyph\DBLayer\Migration\SeedRunner;
 use Infocyph\DBLayer\Schema\Blueprint;
+use Infocyph\DBLayer\Schema\CheckPredicate;
 use Infocyph\DBLayer\Schema\SchemaGrammar;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
@@ -500,6 +501,69 @@ it('creates and enforces the extended portable schema catalog on sqlite', functi
         'quantity' => 1,
     ]))->toThrow(QueryException::class);
 });
+
+it('enforces named CHECK constraints on writes and preserves SQL unknown semantics', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'named_check_create');
+    $connection = DB::connection('named_check_create');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('checked_items');
+    $constraint = dblayerTable('quantity_valid');
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($constraint): void {
+            $table->integer('id')->primary();
+            $table->integer('quantity')->nullable();
+            $table->integer('minimum');
+            $table->check($constraint, CheckPredicate::allOf(
+                CheckPredicate::compareColumns('quantity', '>=', 'minimum'),
+                CheckPredicate::negate(CheckPredicate::in('quantity', [99, 100])),
+            ));
+        });
+
+        expect($connection->table($name)->insert([
+            ['id' => 1, 'quantity' => 5, 'minimum' => 3],
+            ['id' => 2, 'quantity' => null, 'minimum' => 3],
+        ]))->toBeTrue();
+        expect(fn(): bool => $connection->table($name)->insert(['id' => 3, 'quantity' => 2, 'minimum' => 3]))
+            ->toThrow(QueryException::class)
+            ->and(fn(): bool => $connection->table($name)->insert(['id' => 4, 'quantity' => 99, 'minimum' => 3]))
+            ->toThrow(QueryException::class)
+            ->and(fn(): int => $connection->table($name)->where('id', 1)->update(['quantity' => 1]))
+            ->toThrow(QueryException::class);
+        expect($connection->table($name)->count())->toBe(2);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
+it('validates existing rows when adding CHECK and permits writes after dropping it', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'named_check_alter');
+    $connection = DB::connection('named_check_alter');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('checked_alter');
+    $constraint = dblayerTable('quantity_positive');
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->integer('quantity');
+        });
+        $add = static fn(Blueprint $table) => $table->check($constraint, CheckPredicate::compare('quantity', '>=', 0));
+        expect($connection->table($name)->insert(['id' => 1, 'quantity' => -1]))->toBeTrue()
+            ->and(fn() => $schema->table($name, $add))->toThrow(QueryException::class);
+        $connection->table($name)->where('id', 1)->update(['quantity' => 1]);
+        $schema->table($name, $add);
+        expect(fn(): bool => $connection->table($name)->insert(['id' => 2, 'quantity' => -1]))
+            ->toThrow(QueryException::class);
+        $schema->table($name, static fn(Blueprint $table) => $table->dropCheck($constraint));
+        expect($connection->table($name)->insert(['id' => 2, 'quantity' => -1]))->toBeTrue();
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(static fn(): array => array_values(array_filter(
+    dblayerAvailableDrivers(),
+    static fn(string $driver): bool => $driver !== 'sqlite',
+)));
 
 it('enforces composite foreign keys and confines native cascades to the owning tenant', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'composite_foreign');
