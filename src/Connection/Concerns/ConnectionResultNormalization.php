@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Connection\Concerns;
 
+use Infocyph\DBLayer\Connection\AtomicClaimScope;
 use Infocyph\DBLayer\Connection\LockingReadScope;
 use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
 use Infocyph\DBLayer\Driver\SQLServer\SQLServerDriver;
@@ -324,12 +325,14 @@ trait ConnectionResultNormalization
             throw ConnectionException::invalidConfiguration('Atomic claim execution is not supported by this driver.');
         }
 
+        $scope = new AtomicClaimScope($this->getPdo(), $this->managedTransactionToken());
         $sql = $this->prepareSqlForExecution($query->sql, $query->bindings, $query->origin);
         $affected = $this->executeWithRetry(
             $sql,
             $query->bindings,
             true,
-            function (PDO $pdo) use ($query, $sql): int {
+            function (PDO $pdo) use ($query, $sql, $scope): int {
+                $scope->assertCurrent($pdo, $this->pdo, $this->managedTransactionToken());
                 if ($pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
                     throw ConnectionException::invalidConfiguration('Atomic claims require PDO exception error mode.');
                 }

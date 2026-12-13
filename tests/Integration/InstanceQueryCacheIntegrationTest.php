@@ -7,6 +7,7 @@ use Infocyph\CacheLayer\Cache\CacheInterface;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuting;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Query\QueryBuilder;
@@ -529,3 +530,53 @@ it('isolates throwing transaction observers from transaction ownership and callb
         Events::resetStats();
     }
 });
+
+it('rejects atomic claims when an executing observer replaces the managed transaction frame', function (bool $anyUnique): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCache(Cache::memory('claim-frame-replacement'));
+    $read = $connection->table('cache_items')->orderBy('id')->cacheFor(60);
+    expect($read->get())->toBe([['id' => 1]]);
+    $connection->beginTransaction();
+    $listener = static function (QueryExecuting $event) use ($connection): void {
+        if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT')) {
+            $connection->rollbackTransaction();
+            $connection->beginTransaction();
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+
+    try {
+        expect(fn(): bool => dblayerClaimCacheItem($connection->table('cache_items'), 2, $anyUnique))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'original writer or transaction ownership')
+            ->and($connection->managedTransactionLevel())->toBe(1)
+            ->and($connection->table('cache_items')->count())->toBe(1);
+    } finally {
+        Events::forget('db.query.executing', $listener);
+        $connection->rollbackTransaction();
+    }
+    expect($read->get())->toBe([['id' => 1]])
+        ->and(dblayerClaimCacheItem($connection->table('cache_items'), 2, $anyUnique))->toBeTrue()
+        ->and($read->get())->toBe([['id' => 1], ['id' => 2]]);
+})->with(['targeted' => [false], 'targetless' => [true]]);
+
+it('rejects an atomic claim redirected into an observer-created native transaction', function (bool $anyUnique): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $pdo = $connection->getPdo();
+    $listener = static function (QueryExecuting $event) use ($connection, $pdo): void {
+        if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT')) {
+            $pdo->beginTransaction();
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+
+    try {
+        expect(fn(): bool => dblayerClaimCacheItem($connection->table('cache_items'), 2, $anyUnique))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'original writer or transaction ownership')
+            ->and($pdo->inTransaction())->toBeTrue()
+            ->and($connection->table('cache_items')->count())->toBe(1);
+    } finally {
+        Events::forget('db.query.executing', $listener);
+        $pdo->rollBack();
+    }
+    expect(dblayerClaimCacheItem($connection->table('cache_items'), 2, $anyUnique))->toBeTrue();
+})->with(['targeted' => [false], 'targetless' => [true]]);

@@ -142,7 +142,10 @@ A true result means insertion in the current transaction, not durable commit.
 A false result means a proven conflict under the selected mode; it leaves the
 existing row unchanged. Native unrelated errors and
 contention propagate rather than being treated as duplicates. A managed outer
-transaction retains ownership of commit and rollback. If immediate cache or
+transaction retains ownership of commit and rollback. Claims reject an
+observable writer or transaction ownership change before native execution;
+raw same-handle transaction replacement that leaves native state unchanged
+cannot be detected portably. If immediate cache or
 recorder processing fails after the native outcome is known, the exception's
 ``atomicClaimInserted()`` is true or false for that outcome; null means no
 proven outcome. Inspect the transaction state and repair cache state before
