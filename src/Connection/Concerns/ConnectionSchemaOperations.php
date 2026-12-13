@@ -69,10 +69,7 @@ trait ConnectionSchemaOperations
 
                 return MariaDBConstraintDrop::execute($writer, $isolated, $database, $table, $name, $finalSql);
             } catch (PDOException $failure) {
-                $this->stats['errors']++;
-                $this->recordPretend($finalSql, []);
-
-                throw ConnectionException::queryFailed($finalSql, $failure->getMessage(), $failure);
+                throw $this->nonReplayableQueryFailure($finalSql, [], $failure);
             }
         });
     }
@@ -111,10 +108,7 @@ trait ConnectionSchemaOperations
                     $statement->closeCursor();
                 }
             } catch (PDOException $failure) {
-                $this->stats['errors']++;
-                $this->recordPretend($finalSql, $query->bindings);
-
-                throw ConnectionException::queryFailed($finalSql, $failure->getMessage(), $failure);
+                throw $this->nonReplayableQueryFailure($finalSql, $query->bindings, $failure);
             }
         });
     }
@@ -151,10 +145,7 @@ trait ConnectionSchemaOperations
 
                 return $this->runStatement($pdo, $finalSql, [], true, $sql);
             } catch (PDOException $failure) {
-                $this->stats['errors']++;
-                $this->recordPretend($finalSql, []);
-
-                throw ConnectionException::queryFailed($finalSql, $failure->getMessage(), $failure);
+                throw $this->nonReplayableQueryFailure($finalSql, [], $failure);
             }
         })->closeCursor();
     }
@@ -220,10 +211,7 @@ trait ConnectionSchemaOperations
                     if ($writer === null) {
                         throw $failure;
                     }
-                    $this->stats['errors']++;
-                    $this->recordPretend($finalSql, $bindings);
-
-                    throw ConnectionException::queryFailed($finalSql, $failure->getMessage(), $failure);
+                    throw $this->nonReplayableQueryFailure($finalSql, $bindings, $failure);
                 }
             },
             forceWriter: true,

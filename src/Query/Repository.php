@@ -619,7 +619,7 @@ abstract class Repository
         $uniqueIds = $this->uniqueFindManyIds($ids);
         $rows = [];
 
-        foreach (array_chunk($uniqueIds, $this->findManyBatchSize()) as $batch) {
+        foreach (array_chunk($uniqueIds, $this->connection->safeBatchSize()) as $batch) {
             $batchRows = $this->applySelectedColumns(
                 $this->query(),
                 $columns,
@@ -1484,15 +1484,6 @@ abstract class Repository
         }
 
         return null;
-    }
-
-    /**
-     * @return positive-int
-     * @throws \Infocyph\DBLayer\Exceptions\QueryException
-     */
-    private function findManyBatchSize(): int
-    {
-        return $this->connection->safeBatchSize();
     }
 
     /**

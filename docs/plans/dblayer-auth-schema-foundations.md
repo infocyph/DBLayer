@@ -82,6 +82,10 @@ Incoming `0a6e944aa0344b27f674ae008aa62f29046616a5`: Native Transport 4913607854
 
 STRUCT-02/05/07/11: use the existing TablePrefixMapper for schema grammar and manager rather than maintaining three equivalent physical-name policies. Compile each ALTER command with one resolved physical name and direct dialect calls; remove four pass-through private methods and the single-use schema read wrapper. Retain upfront identifier wrapping/validation, native dialect boundaries and guarded destructive execution. Move the single-owner internal SchemaConstraintDropTargets mapping into SchemaManager, selecting supported kinds once without MariaDB's extra filtered array. Remove the now-unneeded type/file. Existing five-driver grammar and native guarded-drop regression suite remains mandatory; exact-head qualification pending.
 
+### R15 audit A03 — reduce repeated nonreplay and hot-path bookkeeping
+
+STRUCT-05/07/11, PERF/OBS: reuse the existing nonreplay native failure accounting for four schema/ledger execution catch paths and existing locking paths; preserves the exact stats, recorder and wrapped native failure contract. Remove unused PostgreSQL cursor declaration result array (the typed state already owns writer and transaction lifetime), and read the managed frame once for its two writer assertions. Retain PostgresCursorState because cleanup must access the typed mutable state even if later observation fails. Remove single-use private pass-through wrappers for Repository findMany batch size and Logger PSR level lookup without touching public compatibility APIs. Hosted verification and matched performance remain pending.
+
 ### Final completion policy
 
 R10 requires hosted verification of the explicit structural proof path; operator attestation remains a separate compatibility contract. R15 must record actual BC findings and PHPForge audit disposition. R16 is closed only after exact-head hosted qualification; do not claim release ready based on the previous green implementation revision alone. No automatic merge, tagging or publication. Do not reopen closed items absent an actionable defect or explicit change to the supported contract.

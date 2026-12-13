@@ -166,7 +166,7 @@ trait ConnectionResultNormalization
                     try {
                         $statement = $this->runStatement($pdo, $finalSql, $bindings, true, $sql);
                     } catch (PDOException $failure) {
-                        throw $this->nonReplayableLockFailure($finalSql, $bindings, $failure);
+                        throw $this->nonReplayableQueryFailure($finalSql, $bindings, $failure);
                     }
                     $scope->retainStatement($statement);
 
@@ -273,7 +273,7 @@ trait ConnectionResultNormalization
     }
 
     /** @param array<int|string,mixed> $bindings */
-    private function nonReplayableLockFailure(string $sql, array $bindings, PDOException $failure): ConnectionException
+    private function nonReplayableQueryFailure(string $sql, array $bindings, PDOException $failure): ConnectionException
     {
         $this->stats['errors']++;
         $this->recordPretend($sql, $bindings);

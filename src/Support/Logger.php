@@ -263,11 +263,6 @@ final class Logger
         return array_map($this->redactBindingValue(...), $bindings);
     }
 
-    private function normalizePsrLevel(string $level): string
-    {
-        return self::PSR_LEVEL_MAP[$level] ?? LogLevel::INFO;
-    }
-
     /**
      * Redact one binding value while preserving debugging shape.
      */
@@ -367,6 +362,6 @@ final class Logger
             return;
         }
 
-        $this->psrLogger->log($this->normalizePsrLevel($level), $message, $context);
+        $this->psrLogger->log(self::PSR_LEVEL_MAP[$level] ?? LogLevel::INFO, $message, $context);
     }
 }

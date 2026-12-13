@@ -207,9 +207,12 @@ trait ConnectionStreaming
             $sql,
             $bindings,
             false,
-            function (PDO $pdo) use ($declareSql, $bindings, $scope, $state): array {
-                $scope?->assertCurrent($pdo, $this->managedTransactionToken());
-                $scope?->assertCurrent($this->pdo, $this->managedTransactionToken());
+            function (PDO $pdo) use ($declareSql, $bindings, $scope, $state): void {
+                if ($scope !== null) {
+                    $frame = $this->managedTransactionToken();
+                    $scope->assertCurrent($pdo, $frame);
+                    $scope->assertCurrent($this->pdo, $frame);
+                }
                 $ownsTransaction = !$pdo->inTransaction();
 
                 try {
@@ -226,7 +229,7 @@ trait ConnectionStreaming
                 } catch (Throwable $exception) {
                     $this->rollbackCursorDeclaration($pdo, $ownsTransaction);
                     if ($scope !== null && $exception instanceof PDOException) {
-                        throw $this->nonReplayableLockFailure($declareSql, $bindings, $exception);
+                        throw $this->nonReplayableQueryFailure($declareSql, $bindings, $exception);
                     }
 
                     throw $exception;
@@ -234,8 +237,6 @@ trait ConnectionStreaming
 
                 $state->pdo = $pdo;
                 $state->ownsTransaction = $ownsTransaction;
-
-                return [$pdo, $ownsTransaction];
             },
             forceWriter: $scope !== null,
         );
