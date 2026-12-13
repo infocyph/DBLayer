@@ -49,7 +49,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
-| AS-06 | Bounded binary keys and binding | In progress (AS-06a–d committed) |
+| AS-06 | Bounded binary keys and binding | In progress (AS-06a–e committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–c committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
@@ -300,6 +300,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - PostgreSQL resolves to_regclass, SQL Server OBJECT_ID; SQLite explicitly defaults to main and allows attached/temp namespace, table_xinfo includes generated columns. MySQL family uses current database for unqualified tables. Native type details, identity/generated flags, collation, constraints, privilege completeness and semantic comparison remain outstanding. SQLite declared not-null differs from implicit PK semantics; do not claim full nullability.
 - Five-engine native integration fixture checks order, native identity, null flags, default and missing-table failure. Docs expose narrow column-inspection contract, not readiness certificate.
 - CORE/TYPE/DATA/SEC/EXEC-03: committed; exact-head hosted verification pending.
+
+## AS-06e — Stored binary octets and overflow qualification
+
+- Add a five-engine real database regression to verify exact stored non-UTF8, NUL and trailing-space octets through each server's native hexadecimal representation, and rejection of a one-byte oversized value with the length discriminator. Assert no extra persisted row.
+- This validates storage, not PDO fetch-stream normalization. Native length truncation without the discriminator and composite FK equality remain pending. No new runtime code or skips.
+- DATA/EXEC-03: tests committed; hosted evidence pending.
 
 ## Completion gate
 

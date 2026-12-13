@@ -596,6 +596,50 @@ it('preserves byte distinctions using length-qualified bounded binary keys and n
     }
 })->with('dblayer_drivers');
 
+it('verifies stored binary octets and rejects oversized length-qualified writes', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'binary_roundtrip');
+    $connection = DB::connection('binary_roundtrip');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('binary_roundtrip');
+    $constraint = dblayerTable('binary_length_valid');
+    $bytes = "\xFF\x00A ";
+    $hex = match ($driver) {
+        'pgsql' => "encode(key_bytes, 'hex')",
+        'mssql' => 'CONVERT(varchar(32), key_bytes, 2)',
+        default => 'hex(key_bytes)',
+    };
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($constraint): void {
+            $table->integer('id')->primary();
+            $table->binary('key_bytes', 4);
+            $table->integer('key_length');
+            $table->check($constraint, CheckPredicate::byteLengthEquals('key_bytes', 'key_length'));
+        });
+        $valid = schemaBinaryStream($bytes);
+        try {
+            expect($connection->table($name)->insert(['id' => 1, 'key_bytes' => $valid, 'key_length' => strlen($bytes)]))->toBeTrue();
+        } finally {
+            fclose($valid);
+        }
+        $storedHex = $connection->scalar(sprintf('SELECT %s FROM %s WHERE id = ?', $hex, $name), [1]);
+        expect($storedHex)->toBeString();
+        \PHPUnit\Framework\Assert::assertIsString($storedHex);
+        expect(strtolower($storedHex))->toBe(bin2hex($bytes));
+
+        $oversized = schemaBinaryStream($bytes . 'X');
+        try {
+            expect(fn(): bool => $connection->table($name)->insert(['id' => 2, 'key_bytes' => $oversized, 'key_length' => 5]))
+                ->toThrow(QueryException::class);
+        } finally {
+            fclose($oversized);
+        }
+        expect($connection->table($name)->count())->toBe(1);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
 it('records SQL Server trailing zero equality for ordinary VARBINARY unique keys', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'binary_padding');
     $connection = DB::connection('binary_padding');
