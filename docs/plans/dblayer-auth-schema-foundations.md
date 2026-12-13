@@ -1247,6 +1247,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head: `d5a36de3e9ef455941a16dc9aa6e386b69264032`. TYPE/FLOW: assert inner and outer callback results directly, retain both managed nesting assertions, and avoid two mixed local assignments. Incoming 1a1093a run 49130991314 had three analysis, five QA, three benchmarks, preparation and clean install passing; last QA was running when inspected; documentation passed. Main queue now reflects later AS-08/09/11/12 work. Eleven non-outdated Psalm review threads observed before these five batches; resolution is not yet asserted.
 - EXEC-03: exact-head hosted qualification pending; no suppression, disabled gate or vendor patch.
 
+## AS-07u5f10: normalize isolated writer option keys without mixed assignment
+
+- Incoming head: `9aef5f5658552119c64017e38576a496df1808e1`. TYPE: retain numeric PDO option filtering, integer key normalization and last-value-wins behavior without assigning a heterogeneous option directly. Targets the one remaining open Psalm thread. Incoming 9aef5f5 passed Documentation 49131830269 and Security & Standards 49131830877; the preceding five batches are verified at that revision, and ten of eleven prior review threads resolved.
+- EXEC-03: exact-head hosted qualification pending; no analyzer suppression, detector changes or weakened tests.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

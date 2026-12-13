@@ -80,12 +80,15 @@ final class MariaDBSchemaWriter
         if (!is_array($options)) {
             throw SchemaException::invalid('MariaDB guarded DDL received invalid PDO options.');
         }
-        $normalized = [];
-        foreach (array_keys($options) as $key) {
-            if (is_int($key) || ctype_digit($key)) {
-                $normalized[(int) $key] = $options[$key];
-            }
-        }
+        $numericOptions = array_filter(
+            $options,
+            static fn(int|string $key): bool => is_int($key) || ctype_digit($key),
+            ARRAY_FILTER_USE_KEY,
+        );
+        $normalized = array_combine(
+            array_map(static fn(int|string $key): int => (int) $key, array_keys($numericOptions)),
+            array_values($numericOptions),
+        );
         if (array_key_exists(Mysql::ATTR_INIT_COMMAND, $normalized)) {
             throw SchemaException::invalid('MariaDB guarded DDL cannot clone caller-defined PDO initialization commands.');
         }
