@@ -206,6 +206,17 @@ final class SQLiteDriver extends AbstractPdoDriver
         self::restoreConstraintEnforcement($pdo);
     }
 
+    /** @throws ConnectionException */
+    private static function nativeTransactionConstant(string $name): int
+    {
+        $value = \Pdo\Sqlite::{$name};
+        if (!is_int($value)) {
+            throw ConnectionException::invalidConfiguration('SQLite native transaction mode attributes are unavailable.');
+        }
+
+        return $value;
+    }
+
     /**
      * @param array<string,mixed> $config
      * @return array<int,int>
@@ -227,19 +238,9 @@ final class SQLiteDriver extends AbstractPdoDriver
 
             throw ConnectionException::invalidConfiguration('SQLite immediate/exclusive transaction_mode requires PHP 8.5 or newer.');
         }
+
         return [
             self::nativeTransactionConstant('ATTR_TRANSACTION_MODE') => self::nativeTransactionConstant('TRANSACTION_MODE_' . strtoupper($mode)),
         ];
-    }
-
-    /** @throws ConnectionException */
-    private static function nativeTransactionConstant(string $name): int
-    {
-        $value = constant(\Pdo\Sqlite::class . '::' . $name);
-        if (!is_int($value)) {
-            throw ConnectionException::invalidConfiguration('SQLite native transaction mode attributes are unavailable.');
-        }
-
-        return $value;
     }
 }

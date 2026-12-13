@@ -132,58 +132,6 @@ trait ConnectionStreaming
     }
 
     /**
-     * @param array<int|string,mixed> $bindings
-     * @return Generator<mixed>
-     * @throws QueryException
-     * @throws ConnectionException
-     */
-    private function unbufferedStreamWithIntent(
-        string $sql,
-        array $bindings,
-        ?int $fetchMode,
-        int $fetchSize,
-        ?LockingReadScope $scope,
-    ): Generator {
-        if ($fetchSize <= 0) {
-            throw QueryException::invalidLimit($fetchSize);
-        }
-
-        $runwireBinding = $this->runwireBinding();
-        $reuseGeneration = $this->runtimeReuseGeneration;
-
-        return match ($this->getDriverName()) {
-            'mysql', 'mariadb' => $this->mysqlUnbufferedStream(
-                $sql,
-                $bindings,
-                $fetchMode,
-                $runwireBinding,
-                $reuseGeneration,
-                $scope,
-            ),
-            'pgsql' => $this->postgresUnbufferedStream(
-                $sql,
-                $bindings,
-                $fetchMode,
-                $fetchSize,
-                $runwireBinding,
-                $reuseGeneration,
-                $scope,
-            ),
-            'mssql', 'sqlite' => $this->streamGenerator(
-                $sql,
-                $bindings,
-                $fetchMode,
-                $runwireBinding,
-                $reuseGeneration,
-                $scope,
-            ),
-            default => throw ConnectionException::invalidConfiguration(
-                "Driver [{$this->getDriverName()}] has no declared unbuffered streaming strategy.",
-            ),
-        };
-    }
-
-    /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function assertStreamGeneration(int $reuseGeneration): void
@@ -413,6 +361,18 @@ trait ConnectionStreaming
             $runwireBinding,
             fn(): PDOStatement => $this->execute($sql, $bindings),
         );
+    }
+
+    /** @throws Throwable */
+    private function pinLockingStream(?LockingReadScope $scope): void
+    {
+        if ($scope === null) {
+            return;
+        }
+        $scope->assertCurrent($this->pdo, $this->managedTransactionToken());
+        if (!$this->pretending) {
+            $scope->pin($this->getPdo(), $this->managedTransactionToken());
+        }
     }
 
     /**
@@ -666,15 +626,55 @@ trait ConnectionStreaming
         }
     }
 
-    /** @throws Throwable */
-    private function pinLockingStream(?LockingReadScope $scope): void
-    {
-        if ($scope === null) {
-            return;
+    /**
+     * @param array<int|string,mixed> $bindings
+     * @return Generator<mixed>
+     * @throws QueryException
+     * @throws ConnectionException
+     */
+    private function unbufferedStreamWithIntent(
+        string $sql,
+        array $bindings,
+        ?int $fetchMode,
+        int $fetchSize,
+        ?LockingReadScope $scope,
+    ): Generator {
+        if ($fetchSize <= 0) {
+            throw QueryException::invalidLimit($fetchSize);
         }
-        $scope->assertCurrent($this->pdo, $this->managedTransactionToken());
-        if (!$this->pretending) {
-            $scope->pin($this->getPdo(), $this->managedTransactionToken());
-        }
+
+        $runwireBinding = $this->runwireBinding();
+        $reuseGeneration = $this->runtimeReuseGeneration;
+
+        return match ($this->getDriverName()) {
+            'mysql', 'mariadb' => $this->mysqlUnbufferedStream(
+                $sql,
+                $bindings,
+                $fetchMode,
+                $runwireBinding,
+                $reuseGeneration,
+                $scope,
+            ),
+            'pgsql' => $this->postgresUnbufferedStream(
+                $sql,
+                $bindings,
+                $fetchMode,
+                $fetchSize,
+                $runwireBinding,
+                $reuseGeneration,
+                $scope,
+            ),
+            'mssql', 'sqlite' => $this->streamGenerator(
+                $sql,
+                $bindings,
+                $fetchMode,
+                $runwireBinding,
+                $reuseGeneration,
+                $scope,
+            ),
+            default => throw ConnectionException::invalidConfiguration(
+                "Driver [{$this->getDriverName()}] has no declared unbuffered streaming strategy.",
+            ),
+        };
     }
 }

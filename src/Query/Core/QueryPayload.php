@@ -218,6 +218,11 @@ final readonly class QueryPayload
         return $identifier;
     }
 
+    public function isLockingRead(): bool
+    {
+        return $this->type === QueryType::SELECT && $this->lock !== null;
+    }
+
     /**
      * Retrieve the independently stored raw row, verifying the public snapshot agrees.
      *
@@ -623,10 +628,5 @@ final readonly class QueryPayload
         }
 
         return $normalized;
-    }
-
-    public function isLockingRead(): bool
-    {
-        return $this->type === QueryType::SELECT && $this->lock !== null;
     }
 }

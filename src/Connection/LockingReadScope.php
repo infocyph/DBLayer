@@ -32,6 +32,17 @@ final class LockingReadScope
         }
     }
 
+    public function closeRetainedStatement(): void
+    {
+        try {
+            $this->statement?->closeCursor();
+        } catch (Throwable) {
+            // Preserve the primary execution or ownership failure.
+        } finally {
+            $this->releaseStatement();
+        }
+    }
+
     public function matches(?PDO $writer, ?stdClass $frame): bool
     {
         return $frame === $this->frame && ($this->writer === null || $writer === $this->writer);
@@ -44,24 +55,13 @@ final class LockingReadScope
         $this->writer = $writer;
     }
 
-    public function retainStatement(PDOStatement $statement): void
-    {
-        $this->statement = $statement;
-    }
-
     public function releaseStatement(): void
     {
         $this->statement = null;
     }
 
-    public function closeRetainedStatement(): void
+    public function retainStatement(PDOStatement $statement): void
     {
-        try {
-            $this->statement?->closeCursor();
-        } catch (Throwable) {
-            // Preserve the primary execution or ownership failure.
-        } finally {
-            $this->releaseStatement();
-        }
+        $this->statement = $statement;
     }
 }

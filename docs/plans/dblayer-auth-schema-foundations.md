@@ -1030,6 +1030,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Next production step: design a provably owned writer session (including routing/namespace identity, temporary shadowing rejection, nonpersistent ownership, observer fencing and cleanup) before wiring typed MariaDB CHECK removal. Existing native generic drop remains an explicitly unresolved limitation; do not claim this batch fixes it.
 - DOC: remove stale claim that current SQLite cannot drop named foreign keys; align with native guarded support and no hidden table rebuild. EXEC-03: committed; exact-head hosted qualification pending.
 
+## AS-12b3r4 — Full mandatory QA regression remediation
+
+- Incoming `f12bb117f77b7133f329791b67900f2f0c1266cf` [Security & Standards 49118952642](https://github.com/infocyph/DBLayer/actions/runs/49118952642): all three analysis and benchmark jobs, preparation, clean install and Documentation passed; six QA jobs failed. PHP 8.6 stable/lowest report 1613 passed and 13 failed Pest cases: 12 builder exception-contract expectations (materialized ownership, shared contention, non-replay) and one event observer propagation expectation. Both MariaDB prerequisite fixtures and physical replica qualification passed in these inspected runs. Pint reports six source files and Rector one SQLite dynamic class constant.
+- TYPE/CORE: preserve public builder QueryException wrapping and low-level stream ConnectionException contracts; assert the intended failure reason for frame loss. Events intentionally isolate listener exceptions as diagnostics; require cursor results, recorded diagnostic and successful transaction cleanup, not a propagated observer exception. No change to event isolation or retry semantics.
+- STYLE: reorder class members according to PHPForge Pint configuration and use PHP 8.4 dynamic class constant syntax required by Rector. EXEC-03: committed, exact-head qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

@@ -148,6 +148,86 @@ trait ConnectionResultNormalization
     }
 
     /**
+     * @param array<int|string,mixed> $bindings
+     * @throws Throwable
+     */
+    private function executeScopedLockingStatement(string $sql, string $finalSql, array $bindings, LockingReadScope $scope): PDOStatement
+    {
+        try {
+            $statement = $this->executeWithRetry(
+                $finalSql,
+                $bindings,
+                false,
+                function (PDO $pdo) use ($sql, $finalSql, $bindings, $scope): PDOStatement {
+                    $scope->assertCurrent($pdo, $this->managedTransactionToken());
+                    $scope->assertCurrent($this->pdo, $this->managedTransactionToken());
+
+                    try {
+                        $statement = $this->runStatement($pdo, $finalSql, $bindings, true, $sql);
+                    } catch (PDOException $failure) {
+                        throw $this->nonReplayableLockFailure($finalSql, $bindings, $failure);
+                    }
+                    $scope->retainStatement($statement);
+
+                    return $statement;
+                },
+                forceWriter: true,
+            );
+            $scope->assertCurrent($this->pdo, $this->managedTransactionToken());
+            $scope->releaseStatement();
+
+            return $statement;
+        } catch (Throwable $failure) {
+            $scope->closeRetainedStatement();
+
+            throw $failure;
+        }
+    }
+
+    /**
+     * Execute statement using known read/write intent.
+     *
+     * @param array<int|string,mixed> $bindings
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Throwable
+     */
+    private function executeTypedStatement(
+        string $sql,
+        array $bindings,
+        bool $isWrite,
+        SqlOrigin $origin = SqlOrigin::RAW,
+        bool $forceWriter = false,
+        ?LockingReadScope $scope = null,
+    ): PDOStatement {
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin, $forceWriter, $scope));
+        }
+
+        $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
+        if ($this->pretending) {
+            $this->recordPretendExecution($finalSql, $bindings);
+
+            return $this->createPretendStatement($isWrite);
+        }
+
+        if ($forceWriter) {
+            $scope ??= new LockingReadScope($this->pdo, $this->managedTransactionToken());
+            $this->pinLockingStream($scope);
+
+            return $this->executeScopedLockingStatement($sql, $finalSql, $bindings, $scope);
+        }
+
+        return $this->executeWithRetry(
+            $finalSql,
+            $bindings,
+            $isWrite,
+            fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite, $sql),
+        );
+    }
+
+    /**
      * @return array<array-key,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
@@ -189,6 +269,15 @@ trait ConnectionResultNormalization
         $statement->closeCursor();
 
         return $this->validateClaimAffectedRows($affected);
+    }
+
+    /** @param array<int|string,mixed> $bindings */
+    private function nonReplayableLockFailure(string $sql, array $bindings, PDOException $failure): ConnectionException
+    {
+        $this->stats['errors']++;
+        $this->recordPretend($sql, $bindings);
+
+        return ConnectionException::queryFailed($sql, $failure->getMessage(), $failure);
     }
 
     private function normalizeSqlServerBigInt(mixed $value): mixed
@@ -405,94 +494,5 @@ trait ConnectionResultNormalization
         }
 
         return $affected;
-    }
-
-    /**
-     * Execute statement using known read/write intent.
-     *
-     * @param array<int|string,mixed> $bindings
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
-     * @throws \Throwable
-     */
-    private function executeTypedStatement(
-        string $sql,
-        array $bindings,
-        bool $isWrite,
-        SqlOrigin $origin = SqlOrigin::RAW,
-        bool $forceWriter = false,
-        ?LockingReadScope $scope = null,
-    ): PDOStatement {
-        $binding = $this->runwireOperationBinding();
-        if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin, $forceWriter, $scope));
-        }
-
-        $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
-        if ($this->pretending) {
-            $this->recordPretendExecution($finalSql, $bindings);
-
-            return $this->createPretendStatement($isWrite);
-        }
-
-        if ($forceWriter) {
-            $scope ??= new LockingReadScope($this->pdo, $this->managedTransactionToken());
-            $this->pinLockingStream($scope);
-
-            return $this->executeScopedLockingStatement($sql, $finalSql, $bindings, $scope);
-        }
-
-        return $this->executeWithRetry(
-            $finalSql,
-            $bindings,
-            $isWrite,
-            fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite, $sql),
-        );
-    }
-
-    /**
-     * @param array<int|string,mixed> $bindings
-     * @throws Throwable
-     */
-    private function executeScopedLockingStatement(string $sql, string $finalSql, array $bindings, LockingReadScope $scope): PDOStatement
-    {
-        try {
-            $statement = $this->executeWithRetry(
-                $finalSql,
-                $bindings,
-                false,
-                function (PDO $pdo) use ($sql, $finalSql, $bindings, $scope): PDOStatement {
-                    $scope->assertCurrent($pdo, $this->managedTransactionToken());
-                    $scope->assertCurrent($this->pdo, $this->managedTransactionToken());
-
-                    try {
-                        $statement = $this->runStatement($pdo, $finalSql, $bindings, true, $sql);
-                    } catch (PDOException $failure) {
-                        throw $this->nonReplayableLockFailure($finalSql, $bindings, $failure);
-                    }
-                    $scope->retainStatement($statement);
-
-                    return $statement;
-                },
-                forceWriter: true,
-            );
-            $scope->assertCurrent($this->pdo, $this->managedTransactionToken());
-            $scope->releaseStatement();
-
-            return $statement;
-        } catch (Throwable $failure) {
-            $scope->closeRetainedStatement();
-
-            throw $failure;
-        }
-    }
-
-    /** @param array<int|string,mixed> $bindings */
-    private function nonReplayableLockFailure(string $sql, array $bindings, PDOException $failure): ConnectionException
-    {
-        $this->stats['errors']++;
-        $this->recordPretend($sql, $bindings);
-
-        return ConnectionException::queryFailed($sql, $failure->getMessage(), $failure);
     }
 }

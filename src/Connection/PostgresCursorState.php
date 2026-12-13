@@ -9,7 +9,7 @@ use PDO;
 /** @internal */
 final class PostgresCursorState
 {
-    public ?PDO $pdo = null;
-
     public bool $ownsTransaction = false;
+
+    public ?PDO $pdo = null;
 }

@@ -9,6 +9,7 @@ use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
 use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuting;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
+use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Query\QueryBuilder;
 use PHPUnit\Framework\Assert;
 
@@ -504,7 +505,7 @@ it('rejects materialized locking reads when an executing observer replaces the m
     Events::listen('db.query.executing', $listener);
 
     try {
-        expect(fn(): array => $query->get())->toThrow(ConnectionException::class, 'original writer or managed transaction frame')
+        expect(fn(): array => $query->get())->toThrow(QueryException::class, 'original writer or managed transaction frame')
             ->and($replaced)->toBeTrue()
             ->and($connection->getPdo()->inTransaction())->toBeTrue()
             ->and($connection->managedTransactionLevel())->toBe(1)
@@ -520,7 +521,7 @@ it('rejects materialized locking reads when an executing observer replaces the m
     }
 })->with('dblayer_drivers');
 
-it('releases a PostgreSQL cursor-owned transaction when a declaration observer throws', function (): void {
+it('releases a PostgreSQL cursor-owned transaction despite a failing declaration observer', function (): void {
     $name = 'pgsql_cursor_observer';
     dblayerAddConnectionForDriver('pgsql', $name);
     $connection = DB::connection($name);
@@ -537,7 +538,8 @@ it('releases a PostgreSQL cursor-owned transaction when a declaration observer t
 
     try {
         $iterator = $connection->table($table)->lockForUpdate()->unbufferedStream(fetchSize: 1);
-        expect(fn(): array => iterator_to_array($iterator))->toThrow(RuntimeException::class, 'cursor observer failure')
+        expect(iterator_to_array($iterator))->toHaveCount(1)
+            ->and(array_column(Events::getDiagnostics(), 'error'))->toContain('cursor observer failure')
             ->and($connection->getPdo()->inTransaction())->toBeFalse()
             ->and($connection->managedTransactionLevel())->toBe(0);
     } finally {
@@ -578,7 +580,7 @@ it('holds shared locks against independent writers until transaction completion'
         $contender->rollbackTransaction();
 
         expect(fn(): int => $contender->table($table)->where('id', '=', 1)->update(['value' => 20]))
-            ->toThrow(ConnectionException::class)
+            ->toThrow(QueryException::class)
             ->and($owner->managedTransactionLevel())->toBe(1)
             ->and($owner->getPdo()->inTransaction())->toBeTrue();
 
@@ -610,7 +612,7 @@ it('never replays a native locking read failure through a custom retry policy', 
     };
 
     $connection->withQueryRetryPolicy($policy, static function () use ($query): void {
-        expect(fn(): array => $query->get())->toThrow(ConnectionException::class)
+        expect(fn(): array => $query->get())->toThrow(QueryException::class)
             ->and(fn(): array => iterator_to_array($query->stream()))->toThrow(ConnectionException::class)
             ->and(fn(): array => iterator_to_array($query->unbufferedStream(fetchSize: 1)))->toThrow(ConnectionException::class);
     });
