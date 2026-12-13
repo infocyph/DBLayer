@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–c committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–d committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -631,6 +631,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/DATA/SEC: retain the blueprint's typed command identity through execution (command suffix aligns with compiled ALTER statements). On SQLite only, run a guarded ALTER blueprint in a managed transaction/savepoint; resolve the actual ordinary table on the writer immediately before each generic DROP CONSTRAINT, require unique correct-kind declaration and check the same active native PDO before pinned execution. No replay of a native DDL failure. Roll back on failure; preserve primary/cleanup errors and existing cache invalidation. Unmanaged active native transactions reject; offline SQL preview remains compilation only.
 - Native regression exercises wrong-kind, duplicate case-insensitive names, missing name, surviving catalogs, valid case-insensitive drop and transaction cleanup; existing positive lifecycle tests retained. Network-engine generic DROP safety remains open. EXEC-03: committed; exact-head verification pending.
+
+## AS-07u3d — Qualify guarded mixed ALTER rollback and nested ownership
+
+- DATA/COMPAT/EXEC-03: native fixtures assert whole guarded blueprint rollback after an earlier ADD COLUMN and successful CHECK drop when a later typed drop is invalid, including actual surviving write enforcement. Nested managed transaction fixture proves failure rolls back only the guarded savepoint, earlier outer DML survives, a successful guarded drop remains under outer rollback control, and no nesting level leaks.
+- Tests only; existing positive and cross-kind cases retained. Exact-head hosted verification pending.
 
 ## Completion gate
 

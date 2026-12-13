@@ -1387,6 +1387,45 @@ it('rejects wrong-kind and ambiguous SQLite constraint drops without changing th
     expect(array_column($schema->inspectChecks('guarded_child'), 'name'))->toBe(['Duplicate']);
 });
 
+it('rolls back mixed SQLite ALTER commands when a typed constraint drop fails', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE guarded_mixed (id INTEGER CONSTRAINT positive CHECK (id > 0))');
+    expect(fn() => $schema->table('guarded_mixed', static function (Blueprint $table): void {
+        $table->integer('extra')->nullable();
+        $table->dropCheck('positive');
+        $table->dropForeign('missing_fk');
+    }))->toThrow(SchemaException::class);
+    expect($schema->hasColumn('guarded_mixed', 'extra'))->toBeFalse()
+        ->and(array_column($schema->inspectChecks('guarded_mixed'), 'name'))->toBe(['positive'])
+        ->and($connection->managedTransactionLevel())->toBe(0)
+        ->and(fn(): bool => $connection->table('guarded_mixed')->insert(['id' => -1]))->toThrow(QueryException::class);
+});
+
+it('isolates a guarded SQLite constraint drop in an existing managed transaction', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE guarded_nested (id INTEGER CONSTRAINT positive CHECK (id > 0))');
+    $connection->begin();
+    try {
+        expect($connection->table('guarded_nested')->insert(['id' => 1]))->toBeTrue();
+        expect(fn() => $schema->table('guarded_nested', static function (Blueprint $table): void {
+            $table->dropCheck('positive');
+            $table->dropForeign('missing_fk');
+        }))->toThrow(SchemaException::class);
+        expect($connection->managedTransactionLevel())->toBe(1)
+            ->and(array_column($schema->inspectChecks('guarded_nested'), 'name'))->toBe(['positive'])
+            ->and($connection->table('guarded_nested')->count())->toBe(1);
+        $schema->table('guarded_nested', static fn(Blueprint $table) => $table->dropCheck('positive'));
+        expect($connection->managedTransactionLevel())->toBe(1)
+            ->and($schema->inspectChecks('guarded_nested'))->toBe([]);
+    } finally {
+        $connection->rollbackTransaction();
+    }
+    expect(array_column($schema->inspectChecks('guarded_nested'), 'name'))->toBe(['positive'])
+        ->and($connection->table('guarded_nested')->count())->toBe(0);
+});
+
 it('drops a named SQLite foreign key without rebuilding the table', function (): void {
     $connection = schemaTestConnection();
     $schema = new SchemaManager($connection);
