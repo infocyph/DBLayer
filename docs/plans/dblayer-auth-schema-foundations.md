@@ -981,6 +981,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - TYPE/CORE: declare the actual propagated exception contract of the compiled streaming entry point. No catch-and-hide or detector suppression.
 - EXEC-03: committed; exact-head hosted qualification pending.
 
+## AS-12b3b — Fence deferred structured locking streams to their writer and frame
+
+- DATA/CORE: capture managed frame and existing writer at iterator creation, pin a lazily opened writer when consumption begins, reject changed frame/handle before statement execution (including after query-executing observers) and after generator suspension. PostgreSQL cursor declaration/fetch and MySQL buffering use the same scope; avoid finalizing a PostgreSQL cursor transaction on a replaced managed frame. Ordinary/raw streams have no allocated scope.
+- COMPAT: maintain autocommit locking-stream behavior and lazy opening. This fences managed identities, not arbitrary raw PDO transaction replacement. Native cleanup when an observer throws during cursor declaration, no-replay policy and materialized locking reads require further hardening. No native round trips added by identity checks.
+- EXEC-03: committed; independent transaction replacement regressions and hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

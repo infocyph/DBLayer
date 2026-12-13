@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Connection\Concerns;
 
+use Infocyph\DBLayer\Connection\LockingReadScope;
 use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
 use Infocyph\DBLayer\Driver\SQLServer\SQLServerDriver;
 use Infocyph\DBLayer\Driver\Support\DriverProfile;
@@ -420,10 +421,11 @@ trait ConnectionResultNormalization
         bool $isWrite,
         SqlOrigin $origin = SqlOrigin::RAW,
         bool $forceWriter = false,
+        ?LockingReadScope $scope = null,
     ): PDOStatement {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin, $forceWriter));
+            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin, $forceWriter, $scope));
         }
 
         $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
@@ -437,7 +439,12 @@ trait ConnectionResultNormalization
             $finalSql,
             $bindings,
             $isWrite,
-            fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite || $forceWriter, $sql),
+            function (PDO $pdo) use ($finalSql, $bindings, $isWrite, $forceWriter, $sql, $scope): PDOStatement {
+                $scope?->assertCurrent($pdo, $this->managedTransactionToken());
+                $scope?->assertCurrent($this->pdo, $this->managedTransactionToken());
+
+                return $this->runStatement($pdo, $finalSql, $bindings, $isWrite || $forceWriter, $sql);
+            },
             forceWriter: $forceWriter,
         );
     }
