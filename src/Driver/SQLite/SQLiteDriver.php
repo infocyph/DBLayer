@@ -83,6 +83,29 @@ final class SQLiteDriver extends AbstractPdoDriver
         return 'EXPLAIN QUERY PLAN ' . $sql;
     }
 
+    /** @internal Restore connection-owned integrity invariants before reuse. */
+    public static function restoreConstraintEnforcement(PDO $pdo): void
+    {
+        if ($pdo->exec('PRAGMA foreign_keys = ON') === false
+            || $pdo->exec('PRAGMA ignore_check_constraints = OFF') === false) {
+            throw new PDOException('Unable to initialize SQLite constraint enforcement.');
+        }
+        $statement = $pdo->query('SELECT foreign_keys, ignore_check_constraints FROM pragma_foreign_keys CROSS JOIN pragma_ignore_check_constraints');
+        if ($statement === false) {
+            throw new PDOException('Unable to verify SQLite constraint enforcement.');
+        }
+
+        try {
+            $row = $statement->fetch(PDO::FETCH_NUM);
+            if (!is_array($row) || !in_array($row[0] ?? null, [1, '1'], true)
+                || !in_array($row[1] ?? null, [0, '0'], true)) {
+                throw new PDOException('SQLite constraint enforcement is not active.');
+            }
+        } finally {
+            $statement->closeCursor();
+        }
+    }
+
     /**
      * @param array<string,mixed> $config
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -162,23 +185,6 @@ final class SQLiteDriver extends AbstractPdoDriver
     #[\Override]
     protected function initializePdo(PDO $pdo): void
     {
-        if ($pdo->exec('PRAGMA foreign_keys = ON') === false
-            || $pdo->exec('PRAGMA ignore_check_constraints = OFF') === false) {
-            throw new PDOException('Unable to initialize SQLite constraint enforcement.');
-        }
-        $statement = $pdo->query('SELECT foreign_keys, ignore_check_constraints FROM pragma_foreign_keys CROSS JOIN pragma_ignore_check_constraints');
-        if ($statement === false) {
-            throw new PDOException('Unable to verify SQLite constraint enforcement.');
-        }
-
-        try {
-            $row = $statement->fetch(PDO::FETCH_NUM);
-            if (!is_array($row) || !in_array($row[0] ?? null, [1, '1'], true)
-                || !in_array($row[1] ?? null, [0, '0'], true)) {
-                throw new PDOException('SQLite constraint enforcement is not active.');
-            }
-        } finally {
-            $statement->closeCursor();
-        }
+        self::restoreConstraintEnforcement($pdo);
     }
 }

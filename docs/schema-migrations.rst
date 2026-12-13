@@ -520,6 +520,10 @@ and CHECK enforcement before use. This is a correctness-sensitive change:
 applications that relied on SQLite's historically disabled foreign keys
 must repair orphaned data and explicitly manage any intentional temporary
 enforcement changes. Existing data is not retroactively validated.
+The pool restores these invariants on already-open SQLite handles before
+reuse; a failed restoration discards the wrapper through the existing pool
+sanitation failure path. This does not repair invalid rows written while
+checks were deliberately disabled.
 
 DDL Support Matrix
 ------------------

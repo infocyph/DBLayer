@@ -379,6 +379,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - CORE-01/DATA/SEC: new SQLite PDO handles enable foreign_keys and disable ignore_check_constraints, then verify actual session state before publication; failure throws native PDOException through normal connection error boundary. Existing protected engine initialization hook is introduced in base createPdo; no per-query cost and no changes to network driver behavior. Applies to all SQLite handle creation, including reconnect/read handles.
 - Intentional compatibility decision: secure defaults replace reliance on SQLite disabled FK behavior. Existing rows are not retroactively verified; deliberate session changes still possible and pooled reuse sanitation remains open. Document change. Test initial orphan rejection and reconnect restoration. No legacy version branch, skip or suppression. Hosted evidence pending (EXEC-03).
 
+## AS-09c — SQLite pooled session integrity restoration
+
+- Reuse SQLite native enforcement restoration at the pool sanitation boundary, for already-open writer and reader handles, without opening new connections. Existing active transaction/cursor ownership checks run before sanitation. Any restore or verification failure uses the existing discard path. No network driver reset change and no per-query overhead.
+- Native pooled-wrapper regression disables both controls in one lease, verifies same physical PDO reused and both FK and CHECK reject writes in the next lease; schema retained, no hidden reconnection. Existing invalid rows not retroactively validated; pool cannot revoke raw PDO references held by borrowers. CORE/SEC/OPS/DATA/EXEC-03: committed, hosted proof pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
