@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–c committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–d committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -661,6 +661,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/COMPAT/EXEC-03: deterministic independent PDO test in WAL mode: establish a managed reader snapshot of a named CHECK, replace the table on a second writer with an identically named FK, then attempt the guarded CHECK drop on the stale snapshot. Native write upgrade must fail, the savepoint must preserve the outer transaction, and after outer rollback the replacement FK must remain intact. No sleeps, race timing or unbounded retries.
 - Tests only. This qualifies stale-snapshot rejection, not general multi-connection DDL coordination. Exact-head hosted verification pending.
+
+## AS-07u4d — Guarded SQLite transaction finalization ownership
+
+- CORE/DATA/FLOW-02: encompass begin and commit in guarded cleanup; capture original managed level, roll back only the single owned level on failure and only on the original active writer. Never roll back a caller level if begin/commit did not acquire or already released the owned level. Preserve primary and cleanup errors, no commit replay or false outcome certainty.
+- Native rollback-journal independent reader fixture exercises blocked guarded ALTER/commit and verifies no owned transaction level or native transaction leaks, surviving CHECK after release. Native failure stage can vary; test asserts cleanup and state, not a fabricated exact driver error. EXEC-03: committed, hosted verification pending.
 
 ## Completion gate
 

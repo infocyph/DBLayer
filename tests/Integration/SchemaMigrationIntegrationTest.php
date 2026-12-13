@@ -1482,6 +1482,38 @@ it('cannot apply a SQLite constraint proof from a stale WAL schema snapshot', fu
     }
 });
 
+it('restores the managed SQLite level when another reader blocks a guarded ALTER commit', function (): void {
+    $file = tempnam(sys_get_temp_dir(), 'dblayer-commit-');
+    expect($file)->not->toBeFalse();
+    DB::purge();
+    DB::addConnection(['driver' => 'sqlite', 'database' => $file]);
+    $connection = DB::connection();
+    $schema = new SchemaManager($connection);
+    $reader = null;
+    try {
+        $writer = $connection->getPdo();
+        expect(strtolower((string) $writer->query('PRAGMA journal_mode = DELETE')->fetchColumn()))->toBe('delete');
+        $writer->exec('PRAGMA busy_timeout = 0');
+        $connection->statement('CREATE TABLE blocked_drop (id INTEGER CONSTRAINT positive CHECK (id > 0))');
+        $reader = new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $reader->beginTransaction();
+        try {
+            expect((int) $reader->query('SELECT COUNT(*) FROM blocked_drop')->fetchColumn())->toBe(0);
+            expect(fn() => $schema->table('blocked_drop', static fn(Blueprint $table) => $table->dropCheck('positive')))->toThrow(Throwable::class)
+                ->and($connection->managedTransactionLevel())->toBe(0)
+                ->and($writer->inTransaction())->toBeFalse();
+        } finally {
+            $reader->rollBack();
+        }
+        expect(array_column($schema->inspectChecks('blocked_drop'), 'name'))->toBe(['positive']);
+    } finally {
+        $reader = null;
+        unset($writer);
+        DB::purge();
+        unlink($file);
+    }
+});
+
 it('rejects a foreign PDO for pinned schema catalog reads', function (): void {
     $connection = schemaTestConnection();
     $writer = $connection->getPdo();

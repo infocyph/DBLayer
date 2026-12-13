@@ -21,12 +21,13 @@ final class SQLiteConstraintDrop
      */
     public static function execute(Connection $connection, ?string $namespace, string $table, array $statements, array $targets): void
     {
-        if ($connection->managedTransactionLevel() === 0 && $connection->hasActiveNativeTransaction()) {
+        $originalLevel = $connection->managedTransactionLevel();
+        if ($originalLevel === 0 && $connection->hasActiveNativeTransaction()) {
             throw SchemaException::invalid('Guarded SQLite constraint drops require a managed transaction.');
         }
         $writer = $connection->getPdo();
-        $connection->begin();
         try {
+            $connection->begin();
             foreach ($statements as $index => $statement) {
                 self::assertWriter($connection, $writer);
                 if (isset($targets[$index])) {
@@ -36,17 +37,16 @@ final class SQLiteConstraintDrop
                 $connection->executePinnedSchemaStatement($statement, $writer);
             }
             self::assertWriter($connection, $writer);
+            $connection->commitTransaction();
         } catch (Throwable $primary) {
             try {
-                self::assertWriter($connection, $writer);
-                $connection->rollbackTransaction();
+                self::rollbackOwnedLevel($connection, $writer, $originalLevel);
             } catch (Throwable $cleanup) {
                 throw MigrationException::cleanupAlsoFailed($primary, $cleanup);
             }
 
             throw $primary;
         }
-        $connection->commitTransaction();
     }
 
     /**
@@ -92,5 +92,19 @@ final class SQLiteConstraintDrop
         if (!$connection->isConnected() || $connection->getPdo() !== $writer || !$writer->inTransaction()) {
             throw SchemaException::invalid('Guarded SQLite constraint drop lost its transaction writer.');
         }
+    }
+
+    /** @throws Throwable */
+    private static function rollbackOwnedLevel(Connection $connection, PDO $writer, int $originalLevel): void
+    {
+        $level = $connection->managedTransactionLevel();
+        if ($level === $originalLevel) {
+            return;
+        }
+        if ($level !== $originalLevel + 1) {
+            throw SchemaException::invalid('Guarded SQLite constraint drop lost transaction level ownership.');
+        }
+        self::assertWriter($connection, $writer);
+        $connection->rollbackTransaction();
     }
 }
