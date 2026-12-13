@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h24 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h24, AS-11i1 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -898,6 +898,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/EXEC-03: SQLite fixture replaces the outer transaction in the SAVEPOINT query-executed observer. Require begin rejection, no fictitious nested-frame publication and preservation of the replacement transaction for explicit caller rollback. Deterministic event-driven test with no sleeps.
 - Tests only; exact-head qualification pending.
+
+## AS-11i1 — Detect native migration session namespace drift
+
+- DATA/CORE: snapshot the native database and effective PostgreSQL search path (including implicit schemas), or SQL Server database/default schema, on the original pinned writer at mutating runner entry. Verify snapshot at existing writer boundaries; reject reentrant operations on the same runner. MySQL-family checks current database. SQLite has no mutable current database and retains the existing writer check only.
+- This is boundary detection, not an atomic native namespace lock or guarantee against raw SQL/temporary-table shadowing. Ledger statement qualification and same-handle observer interleavings require further work. Extra catalog reads are confined to migrations. EXEC-03: committed; exact-head qualification pending.
 
 ## Completion gate
 

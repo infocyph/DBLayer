@@ -30,6 +30,8 @@ final class MigrationRunner
     /** @var array<string,Migration> */
     private array $migrations;
 
+    private ?MigrationNamespace $namespace = null;
+
     /**
      * @param iterable<Migration> $migrations
      * @throws \InvalidArgumentException
@@ -416,6 +418,9 @@ final class MigrationRunner
         if ($writer !== null && (!$this->connection->isConnected() || $this->connection->getPdo() !== $writer)) {
             throw new MigrationException('Migration lost its original physical writer; inspect the ledger before recovery.');
         }
+        if ($writer !== null) {
+            $this->namespace?->assertCurrent($this->connection, $writer);
+        }
     }
 
     /**
@@ -585,10 +590,34 @@ final class MigrationRunner
      */
     private function withOwnership(Closure $operation): mixed
     {
+        if ($this->namespace !== null) {
+            throw new MigrationException('A migration operation is already active on this runner.');
+        }
         $writer = $this->connection->getPdo();
+        $this->namespace = MigrationNamespace::capture($this->connection, $writer);
+
+        try {
+            return $this->withWriterOwnership($operation, $writer);
+        } finally {
+            $this->namespace = null;
+        }
+    }
+
+    /**
+     * @template TResult
+     * @param Closure(?LockHandle,PDO):TResult $operation
+     * @return TResult
+     * @throws Throwable
+     */
+    private function withWriterOwnership(Closure $operation, PDO $writer): mixed
+    {
         $this->assertNonTransactionalBoundary($writer);
+        $this->assertWriter($writer);
         if ($this->locks === null) {
-            return $operation(null, $writer);
+            $result = $operation(null, $writer);
+            $this->assertWriter($writer);
+
+            return $result;
         }
 
         $handle = $this->locks->acquire($this->lockKey, $this->lockWaitSeconds, $this->leaseSeconds);
