@@ -11,7 +11,7 @@ final class SchemaForeignKeyComparison
 {
     /**
      * @param list<array{id:string,name:?string,ordinal:int,column:string,referencedNamespace:string,referencedTable:string,referencedColumn:?string,onUpdate:string,onDelete:string,enabled:?bool,validated:?bool}> $members
-     * @param array{columns:array<array-key,string>,referencedColumns:array<array-key,string>,referencedNamespace:string,referencedTable:string,onUpdate:string,onDelete:string,name?:string,enabled?:bool,validated?:bool} $expected
+     * @param array<array-key,mixed> $expected
      * @return list<array{attribute:string,expected:list<string|bool>,actual:list<string|bool|null>|null}>
      * @throws SchemaException
      */
@@ -50,11 +50,14 @@ final class SchemaForeignKeyComparison
     }
 
     /**
-     * @param array{columns:array<array-key,string>,referencedColumns:array<array-key,string>,referencedNamespace:string,referencedTable:string,onUpdate:string,onDelete:string,name?:string,enabled?:bool,validated?:bool} $expected
+     * @param array<array-key,mixed> $expected
+     * @phpstan-assert array{columns:array<array-key,string>,referencedColumns:array<array-key,string>,referencedNamespace:string,referencedTable:string,onUpdate:string,onDelete:string,name?:string,enabled?:bool,validated?:bool} $expected
+     * @psalm-assert array{columns:array<array-key,string>,referencedColumns:array<array-key,string>,referencedNamespace:string,referencedTable:string,onUpdate:string,onDelete:string,name?:string,enabled?:bool,validated?:bool} $expected
      * @throws SchemaException
      */
     private static function validate(array $expected): void
     {
+        self::validateShape($expected);
         SchemaKeyComparison::validateColumns($expected['columns']);
         SchemaKeyComparison::validateColumns($expected['referencedColumns']);
         if ($expected['columns'] === [] || count($expected['columns']) !== count($expected['referencedColumns'])) {
@@ -68,6 +71,33 @@ final class SchemaForeignKeyComparison
         foreach ([$expected['onUpdate'], $expected['onDelete']] as $action) {
             if (!in_array($action, ['NO ACTION', 'RESTRICT', 'CASCADE', 'SET NULL', 'SET DEFAULT'], true)) {
                 throw SchemaException::invalid('Invalid expected native foreign key action.');
+            }
+        }
+    }
+
+    /**
+     * @param array<array-key,mixed> $expected
+     * @phpstan-assert array{columns:array<array-key,mixed>,referencedColumns:array<array-key,mixed>,referencedNamespace:string,referencedTable:string,onUpdate:string,onDelete:string,name?:string,enabled?:bool,validated?:bool} $expected
+     * @psalm-assert array{columns:array<array-key,mixed>,referencedColumns:array<array-key,mixed>,referencedNamespace:string,referencedTable:string,onUpdate:string,onDelete:string,name?:string,enabled?:bool,validated?:bool} $expected
+     * @throws SchemaException
+     */
+    private static function validateShape(array $expected): void
+    {
+        $required = [
+            'columns' => 'array',
+            'referencedColumns' => 'array',
+            'referencedNamespace' => 'string',
+            'referencedTable' => 'string',
+            'onUpdate' => 'string',
+            'onDelete' => 'string',
+        ];
+        $allowed = $required + ['name' => 'string', 'enabled' => 'boolean', 'validated' => 'boolean'];
+        if (array_diff_key($required, $expected) !== []) {
+            throw SchemaException::invalid('Foreign key comparison is missing required expectations.');
+        }
+        foreach ($expected as $attribute => $value) {
+            if (($allowed[$attribute] ?? null) !== gettype($value)) {
+                throw SchemaException::invalid('Unknown or incorrectly typed foreign key expectation: ' . $attribute);
             }
         }
     }

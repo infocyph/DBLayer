@@ -811,6 +811,28 @@ it('rejects malformed ordered key expectations before comparing native descripto
         ->and($schema->compareIndexColumns('key_expectations', 'key_label', ['label']))->toBe([]);
 });
 
+it('rejects malformed foreign key expectations with a schema exception', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE fk_expectation_parent (id INTEGER PRIMARY KEY)');
+    $connection->statement('CREATE TABLE fk_expectation_child (parent_id INTEGER REFERENCES fk_expectation_parent(id))');
+    $valid = [
+        'columns' => ['parent_id'],
+        'referencedColumns' => ['id'],
+        'referencedNamespace' => 'main',
+        'referencedTable' => 'fk_expectation_parent',
+        'onUpdate' => 'NO ACTION',
+        'onDelete' => 'NO ACTION',
+    ];
+    foreach ([[], array_replace($valid, ['columns' => 'parent_id']),
+        array_replace($valid, ['referencedColumns' => [null]]),
+        array_replace($valid, ['referencedTable' => 123]),
+        $valid + ['enabled' => null], $valid + ['unknown' => true]] as $expected) {
+        expect(fn(): array => $schema->compareForeignKeyColumns('fk_expectation_child', $expected))->toThrow(SchemaException::class);
+    }
+    expect($schema->compareForeignKeyColumns('fk_expectation_child', $valid))->toBe([]);
+});
+
 it('inspects SQLite rowid primary keys without inventing physical indexes', function (): void {
     $schema = new SchemaManager(schemaTestConnection());
     $schema->create('rowid_items', static fn(Blueprint $table) => $table->integer('id')->primary());

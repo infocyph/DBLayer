@@ -48,7 +48,7 @@ final readonly class SchemaManager
     /**
      * Compare one unambiguous ordered foreign key definition.
      *
-     * @param array{columns:array<array-key,string>,referencedColumns:array<array-key,string>,referencedNamespace:string,referencedTable:string,onUpdate:string,onDelete:string,name?:string,enabled?:bool,validated?:bool} $expected
+     * @param array<array-key,mixed> $expected
      * @return list<array{attribute:string,expected:list<string|bool>,actual:list<string|bool|null>|null}>
      * @throws \Throwable
      */
