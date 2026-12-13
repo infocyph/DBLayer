@@ -154,6 +154,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - PostgreSQL implicit primary drop uses the physical table leaf (not a flattened qualified name). Long table names require an explicit stored constraint name; conventional short names still assume native default naming, and custom/colliding names require explicit names. No catalog ownership claim.
 - Compiler regressions added. Actual catalog-resolved primary identity deferred to AS-07; naming ambiguity/collision work remains open. Hosted verification pending.
 
+## AS-02f — Table-level primary membership and SET NULL
+
+- Exclude columns participating in a table-level primary key from the nullable FK action set, even when a column definition has nullable() enabled. Five-dialect regression covers composite primary membership.
+- No change to standalone nullable column policy or native ALTER handling. SQLite's legacy nullable primary-key behavior is not treated as portable primary semantics. Native enforcement and actual server catalog qualification remain pending.
+- CORE-01/DATA-01/COMPAT-02/EXEC-03: source/test committed; hosted CI pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

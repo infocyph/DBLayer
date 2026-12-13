@@ -384,6 +384,17 @@ it('requires nullable local columns for SET NULL foreign key actions on create',
     expect($grammar->compile($valid)[0])->toContain('ON DELETE SET NULL')->toContain('ON UPDATE SET NULL');
 })->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql'])->with(['delete', 'update']);
 
+it('rejects SET NULL on columns participating in a table-level primary key', function (string $driver): void {
+    $table = new Blueprint('items', true);
+    $table->integer('owner_id')->nullable();
+    $table->integer('item_id')->nullable();
+    $table->primary(['owner_id', 'item_id']);
+    $table->foreign(['owner_id', 'item_id'])->references(['owner_id', 'id'])->on('parents')->onDelete('set null');
+
+    expect(fn(): array => (new SchemaGrammar($driver))->compile($table))
+        ->toThrow(SchemaException::class, 'SET NULL requires nullable foreign key columns.');
+})->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql']);
+
 it('allows keys on existing columns in alter blueprints', function (string $driver): void {
     $table = new Blueprint('items');
     $table->index(['owner_id', 'item_id']);

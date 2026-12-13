@@ -355,13 +355,16 @@ final readonly class SchemaGrammar
             throw SchemaException::invalid('Columns cannot be marked change() while creating a table.');
         }
         $columnNames = array_map(static fn(ColumnDefinition $column): string => $column->name, $blueprint->columns());
-        foreach ($blueprint->indexes() as $index) {
-            $this->validateKeyColumns($index['columns'], $columnNames);
-        }
         $nullableColumns = array_map(
             static fn(ColumnDefinition $column): string => $column->name,
             array_filter($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->nullable && !$column->primary),
         );
+        foreach ($blueprint->indexes() as $index) {
+            $this->validateKeyColumns($index['columns'], $columnNames);
+            if ($index['type'] === 'primary') {
+                $nullableColumns = array_diff($nullableColumns, $index['columns']);
+            }
+        }
         foreach ($blueprint->foreignKeys() as $foreign) {
             $this->validateKeyColumns($foreign->columns, $columnNames);
             if (($foreign->onDelete === 'SET NULL' || $foreign->onUpdate === 'SET NULL')
