@@ -121,6 +121,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Compiler regression covers attached-schema CREATE/DROP INDEX, table rename and cross-schema rejection. Real attached database execution and actual index ownership within namespace remain pending; FK references across attached databases are not addressed here. No normal query path modifications.
 - CORE-01/TYPE-01/DATA-01/COMPAT-02/EXEC-03: source changes committed; hosted verification pending.
 
+## AS-01f — Shared namespace helpers and native SQLite regression
+
+- Incoming head: `6d9e479af650540a11bc8910ce99cfee00466f7e`. Consolidated identical PostgreSQL/SQLite local rename and index namespace resolution into existing SchemaDialect; no new abstractions or changed SQL contract.
+- Added real SQLite attached-memory database regression with identically named indexes in main and aux, dropping only aux index and renaming only aux table. Uses SchemaManager and native catalog results, not SQL snapshots alone.
+- STRUCT-02/CORE-01/DATA-01/EXEC-03: source/test committed; hosted execution pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

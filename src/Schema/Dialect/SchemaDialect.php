@@ -168,6 +168,41 @@ abstract class SchemaDialect
         return implode('.', array_map(static fn(string $part): string => '"' . $part . '"', $this->validatedIdentifierParts($identifier)));
     }
 
+    /** @throws SchemaException */
+    protected function compileLocalRenameTable(string $from, string $to): string
+    {
+        $source = explode('.', $from);
+        $target = explode('.', $to);
+        $name = array_pop($target);
+        array_pop($source);
+        if ($target !== [] && $source !== $target) {
+            $this->unsupported('rename table across schemas');
+        }
+
+        return sprintf('ALTER TABLE %s RENAME TO %s', $this->wrap($from), $this->wrap($name));
+    }
+
+
+    /** @throws \Infocyph\DBLayer\Exceptions\SchemaException */
+    protected function indexInTableSchema(string $table, string $name): string
+    {
+        $parts = explode('.', $table);
+        array_pop($parts);
+        if ($parts === []) {
+            return $name;
+        }
+        $index = explode('.', $name);
+        if (count($index) === 1) {
+            return implode('.', [...$parts, $name]);
+        }
+        array_pop($index);
+        if ($index !== $parts) {
+            $this->unsupported('index operation across schemas');
+        }
+
+        return $name;
+    }
+
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */

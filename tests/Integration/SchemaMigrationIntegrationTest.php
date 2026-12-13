@@ -123,6 +123,28 @@ it('creates alters inspects renames and drops sqlite schemas', function (): void
     expect($schema->hasTable('users'))->toBeFalse();
 });
 
+it('isolates SQLite indexes and table renames across attached schemas', function (): void {
+    $connection = schemaTestConnection();
+    $connection->getPdo()->exec("ATTACH DATABASE ':memory:' AS aux");
+    $schema = new SchemaManager($connection);
+
+    foreach (['main.items', 'aux.items'] as $name) {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id');
+            $table->unique('id', 'items_id_unique');
+        });
+    }
+
+    $schema->table('aux.items', static fn(Blueprint $table) => $table->dropUnique('items_id_unique'));
+    expect($connection->select("SELECT name FROM main.sqlite_master WHERE type = 'index' AND name = 'items_id_unique'"))->toHaveCount(1)
+        ->and($connection->select("SELECT name FROM aux.sqlite_master WHERE type = 'index' AND name = 'items_id_unique'"))->toBe([]);
+
+    $schema->rename('aux.items', 'aux.renamed');
+    expect($schema->hasTable('main.items'))->toBeTrue()
+        ->and($schema->hasTable('aux.items'))->toBeFalse()
+        ->and($schema->hasTable('aux.renamed'))->toBeTrue();
+});
+
 it('compiles driver-specific column types and rejects unsafe ddl', function (string $driver): void {
     $grammar = new SchemaGrammar($driver);
     $blueprint = new Blueprint('events', true);

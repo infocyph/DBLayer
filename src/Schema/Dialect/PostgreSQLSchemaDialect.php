@@ -36,17 +36,8 @@ final class PostgreSQLSchemaDialect extends SchemaDialect
     #[\Override]
     public function compileRenameTable(string $from, string $to): string
     {
-        $source = explode('.', $from);
-        $target = explode('.', $to);
-        $name = array_pop($target);
-        array_pop($source);
-        if ($target !== [] && $source !== $target) {
-            $this->unsupported('rename table across schemas');
-        }
-
-        return sprintf('ALTER TABLE %s RENAME TO %s', $this->wrap($from), $this->wrap($name));
+        return $this->compileLocalRenameTable($from, $to);
     }
-
     #[\Override]
     public function dropTableSuffix(): string
     {
@@ -85,25 +76,5 @@ final class PostgreSQLSchemaDialect extends SchemaDialect
         unset($database);
 
         return ['sql' => 'SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = current_schema()', 'bindings' => [], 'key' => 'tablename'];
-    }
-
-    /** @throws \Infocyph\DBLayer\Exceptions\SchemaException */
-    private function indexInTableSchema(string $table, string $name): string
-    {
-        $parts = explode('.', $table);
-        array_pop($parts);
-        if ($parts === []) {
-            return $name;
-        }
-        $index = explode('.', $name);
-        if (count($index) === 1) {
-            return implode('.', [...$parts, $name]);
-        }
-        array_pop($index);
-        if ($index !== $parts) {
-            $this->unsupported('index operation across schemas');
-        }
-
-        return $name;
     }
 }
