@@ -112,9 +112,9 @@ class QueryBuilder
     private ?string $fromAlias = null;
 
     /**
-     * Structured child payload for a builder-backed derived source.
+     * Explicit raw SQL or a builder-backed derived source.
      */
-    private ?QueryBuilder $fromSubquery = null;
+    private QueryBuilder|string|null $fromSubquery = null;
 
     /**
      * GROUP BY columns.
@@ -552,9 +552,9 @@ class QueryBuilder
         }
 
         $this->validateRawFragment($query, $bindings);
-        $this->from = '(' . $query . ') as ' . $as;
-        $this->fromSubquery = null;
-        $this->fromAlias = null;
+        $this->from = null;
+        $this->fromSubquery = $query;
+        $this->fromAlias = $as;
         unset($this->bindingBuckets['from']);
         $this->appendBindingBucket('from', $bindings);
 

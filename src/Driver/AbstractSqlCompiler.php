@@ -103,8 +103,14 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $where === '' ? $sql : $sql . ' WHERE ' . $where;
     }
 
+    /** @throws LogicException */
     protected function compileFrom(QueryPayload $payload): string
     {
+        if ($payload->rawSource !== null) {
+            $alias = $payload->tableAlias ?? throw new LogicException('A raw FROM source requires an alias.');
+
+            return 'FROM (' . $payload->rawSource . ') AS ' . $this->wrapIdentifier(QueryPayload::validatedIdentifier($alias));
+        }
         if ($payload->sourceQuery !== null) {
             $alias = $payload->tableAlias ?? throw new LogicException('A derived FROM source requires an alias.');
 
@@ -441,22 +447,18 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $this->wrapColumnIdentifier(QueryPayload::validatedIdentifier($identifier));
     }
 
+    /** @throws LogicException */
     private function wrapTableIdentifier(string $table): string
     {
-        if (isset($this->virtualTables[$table])) {
-            return $this->wrapIdentifier($table);
-        }
-        if ($this->tablePrefix === '') {
-            return $this->wrapIdentifier($table);
-        }
         $table = trim($table);
-        if ($table === '' || str_contains($table, '(')) {
-            return $table;
-        }
+        $alias = null;
         if (preg_match('/^([^\s]+)\s+(?:as\s+)?([A-Za-z_][A-Za-z0-9_]*)$/iD', $table, $matches) === 1) {
-            return sprintf('%s AS %s', $this->wrapIdentifier(TablePrefixMapper::physicalTable($matches[1], $this->tablePrefix)), $this->wrapIdentifier($matches[2]));
+            $table = $matches[1];
+            $alias = $matches[2];
         }
+        $physical = isset($this->virtualTables[$table]) ? $table : TablePrefixMapper::physicalTable($table, $this->tablePrefix);
+        $wrapped = implode('.', array_map($this->wrapIdentifier(...), explode('.', QueryPayload::validatedIdentifier($physical))));
 
-        return $this->wrapIdentifier(TablePrefixMapper::physicalTable($table, $this->tablePrefix));
+        return $alias === null ? $wrapped : $wrapped . ' AS ' . $this->wrapIdentifier($alias);
     }
 }

@@ -98,7 +98,7 @@ final class SQLServerCompiler extends AbstractSqlCompiler
             return $from;
         }
 
-        if ($payload->sourceQuery !== null) {
+        if ($payload->sourceQuery !== null || $payload->rawSource !== null) {
             throw new LogicException('SQL Server lock hints are not supported on derived FROM sources.');
         }
 

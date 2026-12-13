@@ -1142,6 +1142,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - TYPE: declare the driver resolution exception contract and use explicit shared mutable state for the two-phase runner replacement regression. The fixture still exercises both replacement and successful reuse; no expected-failure marker.
 - Remaining nine taint traces require structured FROM/raw-source separation rather than suppression or removal of qualified native coverage. EXEC-03: committed; exact-head hosted qualification pending.
 
+## AS-11i10r2 — Separate structured table identifiers from explicit raw FROM sources
+
+- SEC/CORE: stop treating parenthesized or whitespace-containing table strings as implicit raw SQL in the structured table compiler. Plain table names are validated and quoted by component; explicit legacy simple aliases retain quoted alias output. Builder string fromSub keeps its dedicated raw source and alias, with binding order preserved. Payloads carry raw source independently through clones and infer raw provenance, rejecting mixed source shapes or mutation use. SQL Server rejects derived-source lock hints consistently.
+- Tests: direct structured payload injection-shaped table strings are rejected for SELECT and DELETE, raw SELECT sources preserve bindings, raw provenance and clone limits, and normal prefixed tables retain physical names. Existing builder API remains; direct payload callers formerly embedding raw SQL in table must use explicit rawSource and tableAlias. No analyzer annotation, no suppression, no disabled scanner.
+- EXEC-03: committed; exact-head hosted analysis and QA pending. Compiler raw-source compatibility, complexity and all taint traces require verification before closure.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

@@ -323,3 +323,28 @@ it('detaches validated wildcard and explicit projection lists from caller refere
         ->and($explicit->columns)->toBe(['id'])
         ->and($payload->containsRawFragments)->toBeFalse();
 });
+
+it('separates explicit raw FROM sources from structured table identifiers', function (): void {
+    $compiler = new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler();
+    $compiler->setTablePrefix('app_');
+    $payload = planV2QueryPayload()->with([
+        'table' => null,
+        'tableAlias' => 'source_rows',
+        'rawSource' => 'select id from app_users where id > ?',
+        'bindings' => [1],
+    ]);
+    $compiled = $compiler->compile($payload->with(['limit' => 5]));
+    expect($compiled->containsRawFragments)->toBeTrue()
+        ->and($compiled->bindings)->toBe([1])
+        ->and($compiled->sql)->toContain('FROM (select id from app_users where id > ?) AS "source_rows"')
+        ->and($compiler->compile(planV2QueryPayload()->with(['table' => 'users']))->sql)->toContain('FROM "app_users"');
+
+    foreach (['(SELECT id FROM users) AS x', 'users; DROP TABLE users', 'users JOIN other'] as $invalid) {
+        expect(fn() => $compiler->compile(planV2QueryPayload()->with(['table' => $invalid])))
+            ->toThrow(LogicException::class, 'plain qualified identifier')
+            ->and(fn() => $compiler->compile(planV2QueryPayload()->with(['table' => $invalid, 'type' => QueryType::DELETE])))
+            ->toThrow(LogicException::class, 'plain qualified identifier');
+    }
+    expect(fn() => $payload->with(['type' => QueryType::DELETE]))->toThrow(LogicException::class, 'raw source')
+        ->and(fn() => $payload->with(['table' => 'users']))->toThrow(LogicException::class, 'raw source');
+});

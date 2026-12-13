@@ -149,6 +149,7 @@ final readonly class QueryPayload
         array $returning = [],
         ?array $preparedWheres = null,
         array $rawWheres = [],
+        public ?string $rawSource = null,
     ) {
         $this->columns = self::normalizeColumns($columns);
         $this->wheres = $preparedWheres ?? $wheres;
@@ -176,12 +177,15 @@ final readonly class QueryPayload
         if ($sourceQuery !== null && $tableAlias === null) {
             throw new LogicException('QueryPayload structured source requires tableAlias.');
         }
+        if ($rawSource !== null && ($type !== QueryType::SELECT || $table !== null || $sourceQuery !== null || $tableAlias === null || trim($rawSource) === '')) {
+            throw new LogicException('QueryPayload raw source requires a non-empty SELECT source and alias, without a table or structured source.');
+        }
 
         if (!in_array($insertMode, ['insert', 'ignore', 'upsert', 'claim', 'claim-any'], true)) {
             throw new LogicException("Unsupported QueryPayload insert mode [{$insertMode}].");
         }
 
-        $this->containsRawFragments = $containsRawFragments || QueryRawProvenance::contains(
+        $this->containsRawFragments = $containsRawFragments || $rawSource !== null || QueryRawProvenance::contains(
             $this->columns,
             $this->wheres,
             $this->joins,
@@ -268,7 +272,8 @@ final readonly class QueryPayload
      *   insertMode?:mixed,
      *   uniqueBy?:list<string>,
      *   upsertUpdate?:list<string>,
-     *   returning?:list<string>
+     *   returning?:list<string>,
+     *   rawSource?:?string
      * } $overrides
      * @throws LogicException
      */
@@ -302,6 +307,7 @@ final readonly class QueryPayload
             $overrides['returning'] ?? $this->returning,
             isset($overrides['wheres']) ? null : $this->wheres,
             $this->rawWheres,
+            array_key_exists('rawSource', $overrides) ? $overrides['rawSource'] : $this->rawSource,
         );
     }
 

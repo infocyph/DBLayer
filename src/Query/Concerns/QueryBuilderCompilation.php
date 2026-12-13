@@ -146,9 +146,10 @@ trait QueryBuilderCompilation
             distinct: $this->distinct,
             ctes: $ctePayloads,
             tableAlias: $this->fromAlias,
-            sourceQuery: $this->fromSubquery?->toPayload(),
+            sourceQuery: $this->fromSubquery instanceof self ? $this->fromSubquery->toPayload() : null,
             preparedWheres: $wherePayloads,
             rawWheres: $this->rawWheres,
+            rawSource: is_string($this->fromSubquery) ? $this->fromSubquery : null,
         );
     }
 }
