@@ -1215,3 +1215,22 @@ it('rejects an SQLite attached ledger redirected to a different database file', 
         unlink($second);
     }
 });
+
+it('rejects migration ledger batch overflow before applying another migration', function (): void {
+    $connection = migrationEdgeConnection();
+    $repository = new MigrationRepository($connection);
+    $repository->ensureExists();
+    $connection->table('migrations')->insert([
+        'migration' => 'existing',
+        'batch' => PHP_INT_MAX - 1,
+        'applied_at' => '2026-01-01 00:00:00',
+    ]);
+    expect($repository->nextBatch())->toBe(PHP_INT_MAX);
+    $connection->table('migrations')->where('migration', 'existing')->update(['batch' => PHP_INT_MAX]);
+    expect(fn(): int => $repository->nextBatch())->toThrow(MigrationException::class, 'batch number is exhausted');
+
+    $migration = migrationEdgeCreateTable('new_migration', 'overflow_items');
+    $runner = new MigrationRunner($connection, [$migration]);
+    expect(fn() => $runner->run())->toThrow(MigrationException::class)
+        ->and(new SchemaManager($connection)->hasTable('overflow_items'))->toBeFalse();
+});

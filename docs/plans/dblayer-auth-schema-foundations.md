@@ -1222,6 +1222,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - EXEC-03: targeted and targetless SQLite regressions replace a managed frame or open an external native transaction during the executing observer. Require rejection before insertion, leave replacement ownership with caller, verify unchanged rows and cache and successful normal retry after explicit cleanup.
 - Boundary: does not identify indistinguishable raw same-handle transaction replacement or acquire concurrent-DDL metadata locks. No change to known native outcome accounting or ordinary DML. Exact-head hosted qualification pending.
 
+## AS-11i12: reject exhausted migration batch numbers
+
+- Incoming head: `1a1093aaad1185f6024d29a9a5709287eaf7cf17`. TYPE/DATA: normalize aggregate metadata before arithmetic and reject PHP integer overflow with a deliberate MigrationException. SQLite regression covers the last representable number and runner rejection before schema mutation. Existing signed nontransactional marker limits remain unchanged. Addresses the open nextBatch MixedAssignment trace.
+- EXEC-03: source and regression/contract changes committed; exact-head hosted qualification pending. No analyzer suppression, disabled gate or vendor patch.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

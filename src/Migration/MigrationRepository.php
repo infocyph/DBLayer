@@ -232,9 +232,15 @@ final readonly class MigrationRepository
         if (count($rows) !== 1 || !array_key_exists('maximum_batch', $rows[0])) {
             throw new MigrationException('Invalid migration ledger batch metadata.');
         }
-        $maximum = $rows[0]['maximum_batch'];
+        if ($rows[0]['maximum_batch'] === null) {
+            return 1;
+        }
+        $maximum = $this->intValue($rows[0]['maximum_batch'], 'batch');
+        if ($maximum === PHP_INT_MAX) {
+            throw new MigrationException('Migration ledger batch number is exhausted.');
+        }
 
-        return $maximum === null ? 1 : $this->intValue($maximum, 'batch') + 1;
+        return $maximum + 1;
     }
 
     /** @throws \Throwable */
