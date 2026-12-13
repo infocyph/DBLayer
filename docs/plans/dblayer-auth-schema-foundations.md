@@ -1086,6 +1086,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Native PostgreSQL regression switches search_path in batch SELECT and CREATE TABLE observers; require rejection before wrong-ledger access or creation and preserve independent ledgers. No ordinary query-path overhead; existing retry, cache invalidation and transaction-frame rules remain.
 - Remaining: runner-wide namespace handoff, physical ledger identity and temporary shadowing (especially MySQL/MariaDB and SQLite). No claim of transactional protection for completed nontransactional DDL after a post-execution observer. EXEC-03: committed; exact-head qualification pending.
 
+## AS-11i5 — Preserve runner-wide ledger namespace ownership
+
+- DATA/CORE: bind the repository to the runner's initial physical writer and native namespace snapshot for the complete owned operation. Repository operations reuse and verify that snapshot instead of independently adopting the currently selected namespace. Restore the unbound repository in the runner's finally block on success, lease failure, exception or cancellation.
+- Standalone repository usage continues capturing the current writer and namespace per operation. No new application-query overhead. Physical ledger identity and same-namespace temporary-table shadowing remain open; this is still namespace fencing, not a native relation lock.
+- EXEC-03: committed; runner-specific regression and exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

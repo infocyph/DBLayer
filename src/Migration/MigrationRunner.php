@@ -23,14 +23,14 @@ final class MigrationRunner
 {
     private readonly string $lockKey;
 
-    private readonly MigrationRepository $repository;
-
     private readonly SchemaManager $schema;
 
     /** @var array<string,Migration> */
     private array $migrations;
 
     private ?MigrationNamespace $namespace = null;
+
+    private MigrationRepository $repository;
 
     /**
      * @param iterable<Migration> $migrations
@@ -595,10 +595,14 @@ final class MigrationRunner
         }
         $writer = $this->connection->getPdo();
         $this->namespace = MigrationNamespace::capture($this->connection, $writer);
+        $repository = $this->repository;
 
         try {
+            $this->repository = $repository->withOwnership($this->namespace, $writer);
+
             return $this->withWriterOwnership($operation, $writer);
         } finally {
+            $this->repository = $repository;
             $this->namespace = null;
         }
     }

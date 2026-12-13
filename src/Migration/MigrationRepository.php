@@ -23,6 +23,8 @@ final readonly class MigrationRepository
     public function __construct(
         private Connection $connection,
         private string $table = 'migrations',
+        private ?MigrationNamespace $ownedNamespace = null,
+        private ?PDO $ownedWriter = null,
     ) {
         Blueprint::assertIdentifier($table);
     }
@@ -248,6 +250,19 @@ final readonly class MigrationRepository
         return $this->table;
     }
 
+    /**
+     * Bind the ledger to the runner's original native writer and namespace.
+     *
+     * @internal
+     * @throws Throwable
+     */
+    public function withOwnership(MigrationNamespace $namespace, PDO $writer): self
+    {
+        $namespace->assertCurrent($this->connection, $writer);
+
+        return new self($this->connection, $this->table, $namespace, $writer);
+    }
+
     /** @throws \Throwable */
     private function insertRecord(string $migration, int $batch, ?PDO $writer = null): void
     {
@@ -333,7 +348,11 @@ final readonly class MigrationRepository
      */
     private function namespaceGuard(PDO $writer): \Closure
     {
-        $namespace = MigrationNamespace::capture($this->connection, $writer);
+        if ($this->ownedWriter !== null && $writer !== $this->ownedWriter) {
+            throw new MigrationException('Migration ledger lost its original physical writer.');
+        }
+        $namespace = $this->ownedNamespace ?? MigrationNamespace::capture($this->connection, $writer);
+        $namespace->assertCurrent($this->connection, $writer);
 
         return fn() => $namespace->assertCurrent($this->connection, $writer);
     }
