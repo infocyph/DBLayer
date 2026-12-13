@@ -140,7 +140,9 @@ final readonly class MigrationRepository
      */
     public function ensureExists(?PDO $writer = null): void
     {
-        if ($this->exists($writer)) {
+        $writer ??= $this->connection->getPdo();
+        $assertNamespace = $this->namespaceGuard($writer);
+        if ($this->ledgerExists($writer, $assertNamespace)) {
             return;
         }
 
@@ -149,7 +151,8 @@ final readonly class MigrationRepository
             $table->integer('batch');
             $table->timestamp('applied_at')->useCurrent();
             $table->index(['batch', 'migration']);
-        }, $writer);
+        }, $writer, $assertNamespace);
+        $assertNamespace();
     }
 
     /**
@@ -162,7 +165,9 @@ final readonly class MigrationRepository
      */
     public function exists(?PDO $writer = null): bool
     {
-        return new SchemaManager($this->connection)->hasTable($this->table, $writer);
+        $writer ??= $this->connection->getPdo();
+
+        return $this->ledgerExists($writer, $this->namespaceGuard($writer));
     }
 
     /**
@@ -215,8 +220,11 @@ final readonly class MigrationRepository
      */
     public function nextBatch(?PDO $writer = null): int
     {
+        $writer ??= $this->connection->getPdo();
+        $assertNamespace = $this->namespaceGuard($writer);
         $query = $this->connection->table($this->table)->selectRaw('MAX(batch) AS maximum_batch');
-        $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings(), $writer);
+        $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings(), $writer, $assertNamespace);
+        $assertNamespace();
         if (count($rows) !== 1 || !array_key_exists('maximum_batch', $rows[0])) {
             throw new MigrationException('Invalid migration ledger batch metadata.');
         }
@@ -277,19 +285,32 @@ final readonly class MigrationRepository
         }
     }
 
+    /**
+     * @param \Closure():void $assertNamespace
+     * @throws Throwable
+     */
+    private function ledgerExists(PDO $writer, \Closure $assertNamespace): bool
+    {
+        $exists = new SchemaManager($this->connection)->hasTable($this->table, $writer, $assertNamespace);
+        $assertNamespace();
+
+        return $exists;
+    }
+
     /** @throws Throwable */
     private function mutate(QueryPayload $payload, ?PDO $writer): int
     {
         $writer ??= $this->connection->getPdo();
-        $namespace = MigrationNamespace::capture($this->connection, $writer);
+        $assertNamespace = $this->namespaceGuard($writer);
         $compiled = $this->connection->getCompiler()->compile($payload);
 
         try {
             $affected = $this->connection->executePinnedLedgerMutation(
                 $compiled,
                 $writer,
-                fn() => $namespace->assertCurrent($this->connection, $writer),
+                $assertNamespace,
             );
+            $assertNamespace();
         } catch (Throwable $primary) {
             try {
                 $this->invalidateLedgerCache();
@@ -307,12 +328,25 @@ final readonly class MigrationRepository
     }
 
     /**
+     * @return \Closure():void
+     * @throws Throwable
+     */
+    private function namespaceGuard(PDO $writer): \Closure
+    {
+        $namespace = MigrationNamespace::capture($this->connection, $writer);
+
+        return fn() => $namespace->assertCurrent($this->connection, $writer);
+    }
+
+    /**
      * @return list<array{migration:string,batch:int,applied_at:string}>
      * @throws \Throwable
      */
     private function records(?PDO $writer = null): array
     {
-        if (!$this->exists($writer)) {
+        $writer ??= $this->connection->getPdo();
+        $assertNamespace = $this->namespaceGuard($writer);
+        if (!$this->ledgerExists($writer, $assertNamespace)) {
             return [];
         }
 
@@ -321,7 +355,8 @@ final readonly class MigrationRepository
             ->select(['migration', 'batch', 'applied_at'])
             ->orderBy('batch')
             ->orderBy('migration');
-        $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings(), $writer);
+        $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings(), $writer, $assertNamespace);
+        $assertNamespace();
 
         return array_map(
             fn(array $row): array => [

@@ -1080,6 +1080,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - SEC/TYPE: consume actual validated identifier components in all SQL Server sp_rename compilation, rather than merely asserting and then reusing the unchecked dataflow. Explicitly describe the pre-existing full ASCII identifier allowlist as a SQL-only taint sanitizer on its validated return. This is a narrow runtime-validated identifier contract, not a sink suppression, raw SQL exemption or detector configuration change. Preserve emitted valid SQL and rejection of invalid names.
 - Add direct dialect regression of valid qualified rename output and malformed/injection-shaped input for table/column/index rename. EXEC-03: committed; exact-head hosted qualification pending.
 
+## AS-11i4 — Fence migration ledger reads, existence checks and creation
+
+- DATA/CORE: use a single writer and native namespace guard across each ledger read/creation operation, including existence checks, batch selection, inventory, and every compiled creation statement. Invoke the guard after query-executing observers and before native execution, and recheck after completion. Mutations now also verify the namespace after execution. Generic schema callers retain optional/default behavior.
+- Native PostgreSQL regression switches search_path in batch SELECT and CREATE TABLE observers; require rejection before wrong-ledger access or creation and preserve independent ledgers. No ordinary query-path overhead; existing retry, cache invalidation and transaction-frame rules remain.
+- Remaining: runner-wide namespace handoff, physical ledger identity and temporary shadowing (especially MySQL/MariaDB and SQLite). No claim of transactional protection for completed nontransactional DDL after a post-execution observer. EXEC-03: committed; exact-head qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

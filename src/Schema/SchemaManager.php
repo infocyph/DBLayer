@@ -88,6 +88,7 @@ final readonly class SchemaManager
     }
 
     /**
+     * @param (\Closure():void)|null $assertNamespace
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -95,9 +96,9 @@ final readonly class SchemaManager
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
      */
-    public function create(string $table, callable $definition, ?PDO $writer = null): void
+    public function create(string $table, callable $definition, ?PDO $writer = null, ?\Closure $assertNamespace = null): void
     {
-        $this->execute($this->build($table, true, $definition), [$table], $writer);
+        $this->execute($this->build($table, true, $definition), [$table], $writer, $assertNamespace);
     }
 
     /**
@@ -178,6 +179,7 @@ final readonly class SchemaManager
     }
 
     /**
+     * @param (\Closure():void)|null $assertNamespace
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
@@ -185,12 +187,12 @@ final readonly class SchemaManager
      * @throws \LogicException
      * @throws \Throwable
      */
-    public function hasTable(string $table, ?PDO $writer = null): bool
+    public function hasTable(string $table, ?PDO $writer = null, ?\Closure $assertNamespace = null): bool
     {
         Blueprint::assertIdentifier($table);
         [$namespace, $table] = $this->splitQualifiedTable($this->physicalTable($table));
         $query = $this->grammar->tableExistsQuery($namespace, $table, $this->connection->getDatabaseName());
-        $rows = $this->connection->selectSchemaRows($query['sql'], $query['bindings'], $writer);
+        $rows = $this->connection->selectSchemaRows($query['sql'], $query['bindings'], $writer, $assertNamespace);
         if ($query['key'] === null) {
             return $rows !== [];
         }
@@ -404,14 +406,15 @@ final readonly class SchemaManager
     /**
      * @param non-empty-list<string> $statements
      * @param list<string> $tables
+     * @param (\Closure():void)|null $assertNamespace
      * @throws \Throwable
      */
-    private function execute(array $statements, array $tables, ?PDO $writer = null): void
+    private function execute(array $statements, array $tables, ?PDO $writer = null, ?\Closure $assertNamespace = null): void
     {
-        $this->withInvalidation($tables, function () use ($statements, $writer): void {
+        $this->withInvalidation($tables, function () use ($statements, $writer, $assertNamespace): void {
             foreach ($statements as $statement) {
                 if ($writer !== null) {
-                    $this->connection->executePinnedSchemaStatement($statement, $writer);
+                    $this->connection->executePinnedSchemaStatement($statement, $writer, $assertNamespace);
                 } else {
                     $this->connection->statement($statement);
                 }

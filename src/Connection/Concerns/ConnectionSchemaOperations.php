@@ -124,13 +124,14 @@ trait ConnectionSchemaOperations
      * Never replay native failure through a caller-provided retry policy.
      *
      * @internal
+     * @param (\Closure():void)|null $assertNamespace
      * @throws Throwable
      */
-    public function executePinnedSchemaStatement(string $sql, PDO $writer): void
+    public function executePinnedSchemaStatement(string $sql, PDO $writer, ?\Closure $assertNamespace = null): void
     {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            $this->runWithRunwireBinding($binding, fn() => $this->executePinnedSchemaStatement($sql, $writer));
+            $this->runWithRunwireBinding($binding, fn() => $this->executePinnedSchemaStatement($sql, $writer, $assertNamespace));
 
             return;
         }
@@ -139,13 +140,15 @@ trait ConnectionSchemaOperations
         }
         $frame = $this->managedTransactionToken();
         $finalSql = $this->prepareSqlForExecution($sql, [], SqlOrigin::RAW);
-        $this->executeWithRetry($finalSql, [], true, function (PDO $pdo) use ($writer, $finalSql, $sql, $frame): PDOStatement {
+        $this->executeWithRetry($finalSql, [], true, function (PDO $pdo) use ($writer, $finalSql, $sql, $frame, $assertNamespace): PDOStatement {
             if ($pdo !== $writer || $this->pdo !== $writer) {
                 throw ConnectionException::invalidConfiguration('Schema reset requires its original real writer.');
             }
             $this->assertSchemaFrame($frame);
 
             try {
+                $assertNamespace?->__invoke();
+
                 return $this->runStatement($pdo, $finalSql, [], true, $sql);
             } catch (PDOException $failure) {
                 $this->stats['errors']++;
@@ -179,16 +182,17 @@ trait ConnectionSchemaOperations
      *
      * @internal
      * @param array<int|string,mixed> $bindings
+     * @param (\Closure():void)|null $assertNamespace
      * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Throwable
      */
-    public function selectSchemaRows(string $sql, array $bindings = [], ?PDO $writer = null): array
+    public function selectSchemaRows(string $sql, array $bindings = [], ?PDO $writer = null, ?\Closure $assertNamespace = null): array
     {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): array => $this->selectSchemaRows($sql, $bindings, $writer));
+            return $this->runWithRunwireBinding($binding, fn(): array => $this->selectSchemaRows($sql, $bindings, $writer, $assertNamespace));
         }
         $this->assertExpectedQueryType($sql, QueryType::SELECT);
         if ($this->pretending) {
@@ -202,13 +206,15 @@ trait ConnectionSchemaOperations
             $finalSql,
             $bindings,
             false,
-            function (PDO $pdo) use ($finalSql, $bindings, $sql, $writer, $frame): array {
+            function (PDO $pdo) use ($finalSql, $bindings, $sql, $writer, $frame, $assertNamespace): array {
                 $this->assertSchemaReadWriter($writer, $pdo);
                 if ($writer !== null) {
                     $this->assertSchemaFrame($frame);
                 }
 
                 try {
+                    $assertNamespace?->__invoke();
+
                     return $this->fetchSchemaResult($pdo, $finalSql, $bindings, $sql);
                 } catch (PDOException $failure) {
                     if ($writer === null) {

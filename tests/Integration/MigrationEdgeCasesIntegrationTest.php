@@ -859,3 +859,60 @@ it('rejects ledger mutations when a PostgreSQL execution observer changes search
         $pdo->exec("DROP SCHEMA IF EXISTS $first CASCADE");
     }
 });
+
+it('fences PostgreSQL ledger reads and creation against executing observer namespace changes', function (): void {
+    $connection = new Connection(
+        \Infocyph\DBLayer\Connection\ConnectionConfig::fromArray(dblayerRequireDriver('pgsql')),
+        'ledger_read_create_namespace',
+    );
+    $pdo = $connection->getPdo();
+    $first = dblayerTable('ledger_read_first');
+    $second = dblayerTable('ledger_read_second');
+    $ledger = dblayerTable('ledger_read_rows');
+    $repository = new MigrationRepository($connection, $ledger);
+    $original = new MigrationRepository($connection, $first . '.' . $ledger);
+    $replacement = new MigrationRepository($connection, $second . '.' . $ledger);
+    $pdo->exec("CREATE SCHEMA $first");
+    $pdo->exec("CREATE SCHEMA $second");
+
+    try {
+        $original->ensureExists();
+        $replacement->ensureExists();
+        $original->log('original', 1);
+        $replacement->log('replacement', 2);
+        $pdo->exec("SET search_path TO $first");
+        $readListener = static function (QueryExecuting $event) use ($connection, $pdo, $second): void {
+            if ($event->connection === $connection && str_contains(strtolower($event->sql), 'maximum_batch')) {
+                $pdo->exec("SET search_path TO $second");
+            }
+        };
+        Events::listen('db.query.executing', $readListener);
+        try {
+            expect(fn(): int => $repository->nextBatch())->toThrow(MigrationException::class, 'original session namespace');
+        } finally {
+            Events::forget('db.query.executing', $readListener);
+        }
+        $pdo->exec("SET search_path TO $first");
+        expect($repository->nextBatch())->toBe(2);
+
+        $newLedger = dblayerTable('ledger_create_rows');
+        $createListener = static function (QueryExecuting $event) use ($connection, $pdo, $second, $newLedger): void {
+            if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'CREATE TABLE') && str_contains($event->sql, $newLedger)) {
+                $pdo->exec("SET search_path TO $second");
+            }
+        };
+        Events::listen('db.query.executing', $createListener);
+        try {
+            expect(fn() => new MigrationRepository($connection, $newLedger)->ensureExists())
+                ->toThrow(MigrationException::class, 'original session namespace');
+        } finally {
+            Events::forget('db.query.executing', $createListener);
+        }
+        expect(new MigrationRepository($connection, $first . '.' . $newLedger)->exists())->toBeFalse()
+            ->and(new MigrationRepository($connection, $second . '.' . $newLedger)->exists())->toBeFalse();
+    } finally {
+        $pdo->exec('RESET search_path');
+        $pdo->exec("DROP SCHEMA IF EXISTS $second CASCADE");
+        $pdo->exec("DROP SCHEMA IF EXISTS $first CASCADE");
+    }
+});
