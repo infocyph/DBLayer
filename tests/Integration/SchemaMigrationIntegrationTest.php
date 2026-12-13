@@ -545,7 +545,7 @@ function schemaBinaryStream(string $bytes)
     return $stream;
 }
 
-it('preserves byte distinctions using bounded binary columns and native LOB bindings', function (string $driver): void {
+it('preserves byte distinctions using length-qualified bounded binary keys and native LOB bindings', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'binary_matrix');
     $connection = DB::connection('binary_matrix');
     $schema = new SchemaManager($connection);
@@ -555,12 +555,15 @@ it('preserves byte distinctions using bounded binary columns and native LOB bind
     try {
         $schema->create($name, static function (Blueprint $table): void {
             $table->integer('id')->primary();
-            $table->binary('key_bytes', 16)->unique();
+            $table->binary('key_bytes', 16);
+            $table->integer('key_length');
+            $table->check('key_length_valid', CheckPredicate::byteLengthEquals('key_bytes', 'key_length'));
+            $table->unique(['key_length', 'key_bytes']);
         });
         foreach ($values as $index => $bytes) {
             $stream = schemaBinaryStream($bytes);
             try {
-                expect($connection->table($name)->insert(['id' => $index + 1, 'key_bytes' => $stream]))->toBeTrue();
+                expect($connection->table($name)->insert(['id' => $index + 1, 'key_bytes' => $stream, 'key_length' => strlen($bytes)]))->toBeTrue();
             } finally {
                 fclose($stream);
             }
@@ -568,23 +571,60 @@ it('preserves byte distinctions using bounded binary columns and native LOB bind
         foreach ($values as $bytes) {
             $stream = schemaBinaryStream($bytes);
             try {
-                expect($connection->table($name)->where('key_bytes', $stream)->count())->toBe(1);
+                expect($connection->table($name)->where('key_length', strlen($bytes))->where('key_bytes', $stream)->count())->toBe(1);
             } finally {
                 fclose($stream);
             }
         }
         $duplicate = schemaBinaryStream($values[0]);
         try {
-            expect(fn(): bool => $connection->table($name)->insert(['id' => 99, 'key_bytes' => $duplicate]))
+            expect(fn(): bool => $connection->table($name)->insert(['id' => 99, 'key_bytes' => $duplicate, 'key_length' => strlen($values[0])]))
                 ->toThrow(QueryException::class);
         } finally {
             fclose($duplicate);
+        }
+        $invalid = schemaBinaryStream('A');
+        try {
+            expect(fn(): bool => $connection->table($name)->insert(['id' => 100, 'key_bytes' => $invalid, 'key_length' => 3]))
+                ->toThrow(QueryException::class);
+        } finally {
+            fclose($invalid);
         }
         expect($connection->table($name)->count())->toBe(count($values));
     } finally {
         $schema->dropIfExists($name);
     }
 })->with('dblayer_drivers');
+
+it('records SQL Server trailing zero equality for ordinary VARBINARY unique keys', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'binary_padding');
+    $connection = DB::connection('binary_padding');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('binary_padding');
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->binary('key_bytes', 16)->unique();
+        });
+        $first = schemaBinaryStream('A');
+        try {
+            expect($connection->table($name)->insert(['id' => 1, 'key_bytes' => $first]))->toBeTrue();
+        } finally {
+            fclose($first);
+        }
+        $second = schemaBinaryStream("A\0");
+        try {
+            expect(fn(): bool => $connection->table($name)->insert(['id' => 2, 'key_bytes' => $second]))
+                ->toThrow(QueryException::class);
+        } finally {
+            fclose($second);
+        }
+        expect($connection->table($name)->count())->toBe(1);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['mssql'])));
 
 it('uses explicit case-sensitive native collations in indexed character columns', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'collation_matrix');

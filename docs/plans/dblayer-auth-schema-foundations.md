@@ -49,7 +49,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
-| AS-06 | Bounded binary keys and binding | In progress (AS-06a–c committed) |
+| AS-06 | Bounded binary keys and binding | In progress (AS-06a–d committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
@@ -286,6 +286,13 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head `b908d9aa51dfa3ed06c19e4b8f2798d4dacb3c40`, [Security & Standards 49090154113](https://github.com/infocyph/DBLayer/actions/runs/49090154113): three analysis and six QA jobs failed; benchmarks, clean install and documentation passed. Inspected PHP 8.6 stable: PHPStan passed, Psalm reported two MissingThrowsDocblock diagnostics in binary test stream helper; Pest 1438 passed, one failed (SQL Server VARBINARY trailing-zero equality), Pint one blank-line-before-try issue; Rector passed.
 - Declare RuntimeException on test stream helper and normalize spacing in schema metadata reader. No suppressions or skipped tests. SQL Server observed equality mismatch is a separate storage contract finding (AS-06d), not a style issue.
 - EXEC-03: exact-head verification pending.
+
+## AS-06d — Length-qualified exact binary keys
+
+- Native SQL Server integration observed a duplicate-key error for 0x41 versus 0x4100 on ordinary VARBINARY. Do not promise byte-exact variable-length keys from storage type alone. Preserve a SQL Server regression for native padding behavior.
+- Introduce structured CheckPredicate::byteLengthEquals(binaryColumn, lengthColumn), compiling to octet_length, length (SQLite BLOB), DATALENGTH. Both referenced columns validated. Compose non-null bounded binary and length columns with native CHECK and composite unique key; use both columns in equality lookups. No extra query-path branching or artificial client-side hashing.
+- Five-engine compiler and integration tests cover byte variants, duplicate and invalid length rejection, SQL Server native padding regression. Docs explain non-null invariant, native semantics and key usage. Round-trip data and FK coverage still pending; hosted proof required.
+- DATA/SEC/COMPAT/EXEC-03: committed, verification pending.
 
 ## Completion gate
 

@@ -412,6 +412,28 @@ exact equality are qualified separately. PostgreSQL and SQLite bounded-column
 changes require explicit constraint migration; no implicit rebuild or
 constraint replacement is performed.
 
+Length-qualified binary keys
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+SQL Server's ordinary VARBINARY unique index treats trailing zero bytes as
+padding for equality (observed in hosted QA). For a portable variable-length
+binary key, use a non-null byte length discriminator, a native CHECK that
+verifies it, and a composite unique index:
+
+.. code-block:: php
+
+   $table->binary('key_bytes', 32);
+   $table->integer('key_length');
+   $table->check('key_length_valid',
+       CheckPredicate::byteLengthEquals('key_bytes', 'key_length'));
+   $table->unique(['key_length', 'key_bytes']);
+
+Supply the actual byte length and a binary stream on every write and use both
+columns for equality lookups and foreign keys. This CHECK is intended for
+binary data (SQLite length() counts bytes on BLOBs, not on text). Both columns
+must be NOT NULL for this key contract. Native runtime qualification is in
+progress; this does not change the database's ordinary binary equality rules.
+
 DDL Support Matrix
 ------------------
 

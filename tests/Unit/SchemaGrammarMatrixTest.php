@@ -381,6 +381,20 @@ it('rejects invalid binary lengths and unsupported bounded binary changes', func
         ->and(fn(): array => (new SchemaGrammar('sqlite'))->compile($alter))->toThrow(SchemaException::class);
 });
 
+it('compiles a structured byte length discriminator for binary keys', function (string $driver, string $expected): void {
+    $table = new Blueprint('items', true);
+    $table->binary('key_bytes', 16);
+    $table->integer('key_length');
+    $table->check('key_length_valid', CheckPredicate::byteLengthEquals('key_bytes', 'key_length'));
+    expect((new SchemaGrammar($driver))->compile($table)[0])->toContain($expected);
+})->with([
+    ['mysql', 'octet_length(`key_bytes`) = `key_length`'],
+    ['mariadb', 'octet_length(`key_bytes`) = `key_length`'],
+    ['pgsql', 'octet_length("key_bytes") = "key_length"'],
+    ['sqlite', 'length("key_bytes") = "key_length"'],
+    ['mssql', 'DATALENGTH([key_bytes]) = [key_length]'],
+]);
+
 it('reports transactional ddl support explicitly', function (): void {
     expect((new SchemaGrammar('mysql'))->supportsTransactionalDdl())->toBeFalse()
         ->and((new SchemaGrammar('pgsql'))->supportsTransactionalDdl())->toBeTrue()

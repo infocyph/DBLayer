@@ -26,6 +26,7 @@ final readonly class CheckPredicate
         private bool|float|int|string|array|null $value,
         private bool $columnValue = false,
         private array $children = [],
+        private bool $byteLength = false,
     ) {
         if ($children === []) {
             Blueprint::assertUnqualifiedIdentifier($column);
@@ -42,6 +43,14 @@ final readonly class CheckPredicate
     public static function anyOf(self $first, self ...$rest): self
     {
         return new self('', 'OR', null, children: [$first, ...array_values($rest)]);
+    }
+
+    /** @throws SchemaException */
+    public static function byteLengthEquals(string $column, string $lengthColumn): self
+    {
+        Blueprint::assertUnqualifiedIdentifier($lengthColumn);
+
+        return new self($column, '=', $lengthColumn, true, byteLength: true);
     }
 
     /** @throws SchemaException */
@@ -106,7 +115,7 @@ final readonly class CheckPredicate
         if ($this->children !== []) {
             return $this->compileGroup($dialect);
         }
-        $left = $dialect->wrap($this->column) . ' ' . $this->operator;
+        $left = $this->compileLeft($dialect) . ' ' . $this->operator;
         if ($this->value === null) {
             return $left;
         }
@@ -150,6 +159,21 @@ final readonly class CheckPredicate
         }
 
         return implode(' ' . $this->operator . ' ', $children);
+    }
+
+    /** @throws SchemaException */
+    private function compileLeft(SchemaDialect $dialect): string
+    {
+        $column = $dialect->wrap($this->column);
+        if (!$this->byteLength) {
+            return $column;
+        }
+
+        return match (true) {
+            $dialect->isSqlServer() => 'DATALENGTH(' . $column . ')',
+            $dialect->isSqlite() => 'length(' . $column . ')',
+            default => 'octet_length(' . $column . ')',
+        };
     }
 
     private function compileScalar(SchemaDialect $dialect, bool|float|int|string $value): string
