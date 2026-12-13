@@ -8,7 +8,6 @@ use Infocyph\CacheLayer\Cache\Adapter\ArrayCacheAdapter;
 use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\CacheLayer\Cache\CacheInterface;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
-use Infocyph\DBLayer\Connection\PoolSessionBaseline;
 use Infocyph\DBLayer\Connection\PrivateQueryCacheLockProvider;
 use Infocyph\DBLayer\Connection\QueryRuntimePolicy;
 use Infocyph\DBLayer\Connection\ReadReplicaSessionPolicy;
@@ -34,8 +33,6 @@ trait ConnectionInternals
      * Whether the current query-result cache was created privately by DBLayer.
      */
     private bool $ownsQueryCache = false;
-
-    private ?PoolSessionBaseline $poolSessionBaseline = null;
 
     /**
      * Query-result cache owned by this connection instance.
@@ -154,12 +151,6 @@ trait ConnectionInternals
     public function hasQueryCache(): bool
     {
         return $this->queryCache !== null || $this->queryCacheResolver !== null;
-    }
-
-    /** @internal */
-    public function markPoolManaged(): void
-    {
-        $this->poolSessionBaseline ??= new PoolSessionBaseline();
     }
 
     /**

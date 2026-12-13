@@ -9,10 +9,10 @@ use PDOException;
 use WeakMap;
 
 /** @internal */
-final class PoolSessionBaseline
+final readonly class PoolSessionBaseline
 {
     /** @var WeakMap<PDO,array<int,mixed>> */
-    private readonly WeakMap $identities;
+    private WeakMap $identities;
 
     public function __construct()
     {

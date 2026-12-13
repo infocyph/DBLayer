@@ -1167,6 +1167,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - MySQL-family: selected DB, autocommit, isolation, read-only, SQL mode and time zone. PostgreSQL: current/session role, namespace and transaction defaults/time zone. SQL Server: database/schema/user/login, session options and isolation. SQLite/custom retain existing restoration with active native transaction check. No arbitrary RESET/COMMIT or global server setting changes.
 - Native regression changes each network writer's session and requires wrapper/handle replacement and usable next checkout. Remaining: reader-specific regressions, native persistence/proxy policy, temporary objects, untracked settings and advisory locks. No universal session sanitation claim. EXEC-03: committed; exact-head CI pending.
 
+## AS-09h1r1 — Restore single pool ownership hook and mandatory Rector compliance
+
+- Incoming `08a166d1270bea27b055715806256119f013a1bb` [Security & Standards 49128161771](https://github.com/infocyph/DBLayer/actions/runs/49128161771): all three analysis and six QA jobs failed, one benchmark failed and two were cancelled; clean install and Documentation passed. Inspected PHP 8.6 analysis/QA identify fatal duplicate markPoolManaged across ConnectionStreaming and ConnectionInternals, and QA also identifies one ReadOnlyClassRector finding. PHPStan could not load Connection; Psalm passed but cannot establish runtime readiness.
+- CORE: preserve the existing streaming-owned pool lifecycle hook, initialize the session baseline there, and remove the duplicate method. Both stream lease fencing and native session comparison remain active. Use readonly class for the baseline's immutable WeakMap reference.
+- EXEC-03: committed; exact-head analysis, benchmarks and native QA required. No gates disabled.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
