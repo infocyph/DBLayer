@@ -161,6 +161,19 @@ final readonly class SchemaManager
     }
 
     /**
+     * Inspect physical index members (not a full uniqueness certificate).
+     *
+     * @return list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}>
+     * @throws \Throwable
+     */
+    public function inspectIndexColumns(string $table): array
+    {
+        $columns = $this->inspectColumns($table);
+
+        return SchemaIndexCatalog::read($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException

@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–g committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–i committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | Pending |
@@ -340,6 +340,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head `bee8b290f3a6f5f3bb7de0fca97bfaeac91b8d26`, [Security & Standards 49091799747](https://github.com/infocyph/DBLayer/actions/runs/49091799747): three analysis and benchmark jobs, clean install and documentation passed; six QA jobs failed. Inspected PHP 8.4/8.6 stable logs: 1460 passed, one failed (MySQL reserved GENERATED alias), one Pint blank_line_before_statement in SQLiteSchemaDialect. Other QA gates passed in inspected jobs.
 - Use generated_flag consistently as internal SQL alias, preserving public generated descriptor key. Correct spacing; no test weakening or suppression. Exact-head hosted proof pending (EXEC-03/FLOW-02).
 - Previous composite binary FK and SQLite namespace regressions passed in inspected jobs; no whole-batch certification yet.
+
+## AS-07i — Native physical index member inspection
+
+- Add writer-only inspectIndexColumns(table): resolved ordinary table identity, ordered native members, column/ordinal, unique/primary, included/partial, usable-state and prefix metadata. PostgreSQL uses pg_index and ordinality; SQL Server sys.indexes/index_columns; MySQL family statistics; SQLite index_list/index_xinfo. Unknown values remain explicit, expression members have nullable column identity. No per-query cost.
+- CORE-01/STRUCT/TYPE/DATA: separate native index catalog from column catalog, no reuse of specialized claim queries with different semantics, no speculative provider layer. Initial five-engine composite unique/primary fixture asserts member order and flags; missing table rejects. Native direction, expression/predicate, collation, logical rowid PK and privilege/snapshot completeness remain open. Reads are not an atomic snapshot and require DDL exclusion when used for readiness. Hosted verification pending (EXEC-03).
 
 ## Completion gate
 

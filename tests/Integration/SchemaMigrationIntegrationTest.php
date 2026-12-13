@@ -752,6 +752,36 @@ it('records SQL Server trailing zero equality for ordinary VARBINARY unique keys
     }
 })->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['mssql'])));
 
+it('inspects ordered physical composite index members across native catalogs', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'index_catalog');
+    $connection = DB::connection('index_catalog');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('index_catalog');
+    $index = dblayerTable('index_ordered');
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($index): void {
+            $table->integer('first_id');
+            $table->integer('second_id');
+            $table->string('label', 32);
+            $table->primary(['first_id', 'second_id']);
+            $table->unique(['label', 'second_id'], $index);
+        });
+
+        $members = $schema->inspectIndexColumns($name);
+        $unique = array_values(array_filter($members, static fn(array $member): bool => $member['index'] === $index));
+        $primary = array_values(array_filter($members, static fn(array $member): bool => $member['primary']));
+        expect(array_column($unique, 'column'))->toBe(['label', 'second_id'])
+            ->and(array_column($unique, 'ordinal'))->toBe([1, 2])
+            ->and(array_column($unique, 'unique'))->toBe([true, true])
+            ->and(array_column($unique, 'partial'))->toBe([false, false])
+            ->and(array_column($primary, 'column'))->toBe(['first_id', 'second_id']);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+    expect(fn(): array => $schema->inspectIndexColumns($name))->toThrow(SchemaException::class);
+})->with('dblayer_drivers');
+
 it('inspects authoritative native ordinary table column descriptors', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'column_catalog');
     $connection = DB::connection('column_catalog');

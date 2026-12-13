@@ -460,6 +460,22 @@ semantics, and the default representation is not normalized across engines.
 The initial column inspection API is not a full schema comparison or
 constraint-enforcement certificate.
 
+Native Index Member Inspection
+------------------------------
+
+``SchemaManager::inspectIndexColumns(table)`` returns native physical index
+members, ordered by index and native member ordinal, with uniqueness,
+primary, included-member, partial-index, usable-state and prefix-length
+attributes. An expression member may have no column name. Usable state is
+unknown when this catalog reader cannot establish it.
+
+SQLite rowid primary keys without a separate index are not index members.
+Index direction, expression text, collation, predicate text, and logical
+primary-key metadata are separate inspection concerns. The table identity
+is resolved first on the writer; the reads are not a transactional catalog
+snapshot, so prevent concurrent DDL when relying on inspection results.
+This API is not a uniqueness or readiness certificate.
+
 DDL Support Matrix
 ------------------
 
