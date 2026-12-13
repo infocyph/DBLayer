@@ -374,6 +374,20 @@ final class Connection
     }
 
     /**
+     * @internal
+     * @throws Throwable
+     */
+    public function beginOwnedTransaction(): \stdClass
+    {
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            return $this->runWithRunwireBinding($binding, fn(): \stdClass => $this->beginOwnedTransaction());
+        }
+
+        return $this->getTransactionManager()->forConnection($this)->beginOwned();
+    }
+
+    /**
      * Begin a managed transaction using the familiar PDO-style name.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException

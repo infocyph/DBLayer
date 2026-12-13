@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h19 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h20 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -873,6 +873,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: snapshot the managed frame for pinned schema statements (including savepoints), ledger mutations and pinned catalog reads, then verify immediately inside native execution after query observers. Same-PDO managed transaction replacement or unbalanced frame changes cannot redirect these operations. Unpinned reads and ordinary DML unchanged.
 - This checks managed identity only; raw PDO transaction control remains outside the guarantee. EXEC-03: exact-head qualification pending.
+
+## AS-11h20 — Apply owned-frame finalization to guarded schema operations
+
+- DATA/CORE: acquire the exact managed frame before beginning-event observers via a dedicated internal owned begin path. On beginning failure, recover only that frame. Guarded SQLite/PostgreSQL/SQL Server operations carry that token alongside the writer, verify it before and after proof/statement boundaries, and clean up only the owned frame. A caller replacement or unbalanced frame is never deliberately finalized.
+- Retain deterministic schema error behavior and original cleanup cause. Raw PDO replacement remains outside the guarantee. EXEC-03: committed; hosted qualification pending.
 
 ## Completion gate
 

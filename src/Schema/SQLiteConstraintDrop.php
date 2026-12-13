@@ -20,13 +20,13 @@ final class SQLiteConstraintDrop
      */
     public static function execute(Connection $connection, ?string $namespace, string $table, array $statements, array $targets): void
     {
-        SchemaWriterTransaction::execute($connection, static function (PDO $writer) use ($connection, $namespace, $table, $statements, $targets): void {
+        SchemaWriterTransaction::execute($connection, static function (PDO $writer, \stdClass $token) use ($connection, $namespace, $table, $statements, $targets): void {
             foreach ($statements as $index => $statement) {
-                SchemaWriterTransaction::assertWriter($connection, $writer);
+                SchemaWriterTransaction::assertWriter($connection, $writer, $token);
                 if (isset($targets[$index])) {
                     self::assertKind($connection, $writer, $namespace, $table, $targets[$index]);
                 }
-                SchemaWriterTransaction::assertWriter($connection, $writer);
+                SchemaWriterTransaction::assertWriter($connection, $writer, $token);
                 $connection->executePinnedSchemaStatement($statement, $writer);
             }
         });

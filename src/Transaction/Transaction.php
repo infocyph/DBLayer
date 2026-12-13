@@ -77,6 +77,29 @@ final class Transaction
     }
 
     /**
+     * Acquire a frame before dispatching observers and retain its identity.
+     *
+     * @internal
+     * @throws Throwable
+     */
+    public function beginOwned(): \stdClass
+    {
+        $writer = $this->connection->getPdo();
+        $token = $this->beginFrame();
+
+        try {
+            $this->dispatchBeginning();
+            $this->assertOwnedFrame($token, $writer);
+        } catch (Throwable $primary) {
+            $this->recoverFailedAttempt($token, $writer, false, $primary);
+
+            throw $primary;
+        }
+
+        return $token;
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Throwable

@@ -14,15 +14,15 @@ use Throwable;
 final class SchemaWriterTransaction
 {
     /** @throws Throwable */
-    public static function assertWriter(Connection $connection, PDO $writer): void
+    public static function assertWriter(Connection $connection, PDO $writer, \stdClass $token): void
     {
-        if (!$connection->isConnected() || $connection->getPdo() !== $writer || !$writer->inTransaction()) {
+        if (!$connection->isConnected() || $connection->getPdo() !== $writer || !$writer->inTransaction() || $connection->managedTransactionToken() !== $token) {
             throw SchemaException::invalid('Guarded schema change lost its transaction writer.');
         }
     }
 
     /**
-     * @param callable(PDO):void $operation
+     * @param callable(PDO,\stdClass):void $operation
      * @throws Throwable
      */
     public static function execute(Connection $connection, callable $operation): void
@@ -32,16 +32,17 @@ final class SchemaWriterTransaction
             throw SchemaException::invalid('Guarded schema changes require a managed transaction.');
         }
         $writer = $connection->getPdo();
+        $token = null;
 
         try {
-            $connection->begin();
-            self::assertWriter($connection, $writer);
-            $operation($writer);
-            self::assertWriter($connection, $writer);
+            $token = $connection->beginOwnedTransaction();
+            self::assertWriter($connection, $writer, $token);
+            $operation($writer, $token);
+            self::assertWriter($connection, $writer, $token);
             $connection->commitTransaction();
         } catch (Throwable $primary) {
             try {
-                self::rollbackOwnedLevel($connection, $writer, $originalLevel);
+                self::rollbackOwnedLevel($connection, $writer, $originalLevel, $token);
             } catch (Throwable $cleanup) {
                 throw MigrationException::cleanupAlsoFailed($primary, $cleanup);
             }
@@ -51,16 +52,16 @@ final class SchemaWriterTransaction
     }
 
     /** @throws Throwable */
-    private static function rollbackOwnedLevel(Connection $connection, PDO $writer, int $originalLevel): void
+    private static function rollbackOwnedLevel(Connection $connection, PDO $writer, int $originalLevel, ?\stdClass $token): void
     {
         $level = $connection->managedTransactionLevel();
-        if ($level === $originalLevel) {
+        if ($token === null || $level === $originalLevel) {
             return;
         }
         if ($level !== $originalLevel + 1) {
             throw SchemaException::invalid('Guarded schema change lost transaction level ownership.');
         }
-        self::assertWriter($connection, $writer);
+        self::assertWriter($connection, $writer, $token);
         $connection->rollbackTransaction();
     }
 }
