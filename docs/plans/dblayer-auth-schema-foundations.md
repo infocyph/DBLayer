@@ -55,7 +55,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h24, AS-11i1–i2 committed) |
-| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1–a4 committed) |
+| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1–a5 committed) |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
 | AS-15 | Exact-head release qualification and compatibility/version decision | Pending |
@@ -932,6 +932,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - TYPE/DATA: explicit null and non-string SQLite transaction modes fail validation; network drivers reject the SQLite-only named option rather than silently ignoring it. This also applies to merged network replica configurations through the existing driver validation path. Preserve absence of the option and existing PDO configuration semantics. Unit tests cover invalid null and all four network drivers.
 - EXEC-03: committed; hosted verification pending.
+
+## AS-12a5 — Native SQLite exclusive reader-barrier qualification
+
+- DATA/EXEC-03: independent file-backed connections with EXCLUSIVE owner and DEFERRED reader under verified rollback-journal mode. Require reader failure during exclusive begin, owner managed/native activity preserved, and successful reader after rollback. Older PHP explicitly exercises unsupported configuration rejection. Retain the existing concurrent DEFERRED reader fixture and IMMEDIATE writer-contention fixture; no claim that EXCLUSIVE blocks WAL readers.
+- Tests only. Exact-head hosted verification pending. Next audit network lock routing, claim eligibility/invalidation and recursive query bounds. MariaDB generic CHECK ownership remains open.
 
 ## Completion gate
 

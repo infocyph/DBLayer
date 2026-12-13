@@ -218,6 +218,47 @@ it('reserves SQLite write ownership at native immediate transaction begin', func
     }
 });
 
+it('holds an exclusive SQLite reader barrier in rollback journal mode', function (): void {
+    $config = ['driver' => 'sqlite', 'database' => ':memory:', 'transaction_mode' => 'exclusive'];
+    if (!defined('Pdo\\Sqlite::ATTR_TRANSACTION_MODE')) {
+        expect(fn(): ConnectionConfig => ConnectionConfig::fromArray($config))->toThrow(ConnectionException::class, 'requires PHP 8.5');
+        return;
+    }
+    $file = tempnam(sys_get_temp_dir(), 'dblayer-exclusive-');
+    Assert::assertIsString($file);
+    $config['database'] = $file;
+    $config['options'] = [PDO::ATTR_TIMEOUT => 0];
+    $owner = new Connection(ConnectionConfig::fromArray($config), 'exclusive_owner');
+    $reader = new Connection(ConnectionConfig::fromArray(array_replace($config, ['transaction_mode' => 'deferred'])), 'exclusive_reader');
+
+    try {
+        $owner->statement('CREATE TABLE exclusive_rows (id INTEGER PRIMARY KEY)');
+        $owner->statement('INSERT INTO exclusive_rows (id) VALUES (1)');
+        $journal = $owner->getPdo()->query('PRAGMA journal_mode = DELETE');
+        Assert::assertInstanceOf(PDOStatement::class, $journal);
+        try {
+            expect($journal->fetchColumn())->toBe('delete');
+        } finally {
+            $journal->closeCursor();
+        }
+        expect($reader->scalar('SELECT COUNT(*) FROM exclusive_rows'))->toBe(1);
+        $owner->begin();
+        try {
+            expect(fn(): mixed => $reader->scalar('SELECT COUNT(*) FROM exclusive_rows'))->toThrow(ConnectionException::class);
+            expect($owner->managedTransactionLevel())->toBe(1)
+                ->and($owner->getPdo()->inTransaction())->toBeTrue();
+        } finally {
+            $owner->rollbackTransaction();
+        }
+        expect($reader->scalar('SELECT COUNT(*) FROM exclusive_rows'))->toBe(1)
+            ->and($owner->managedTransactionLevel())->toBe(0);
+    } finally {
+        $owner->disconnect();
+        $reader->disconnect();
+        unlink($file);
+    }
+});
+
 it('allows concurrent SQLite readers with the default deferred transaction mode', function (): void {
     $databaseFile = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
         . DIRECTORY_SEPARATOR
