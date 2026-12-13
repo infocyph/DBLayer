@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g3 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -774,6 +774,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming head `865d6bb081a11c49cf344da9abcaac8d8b8805ac`: [Security & Standards 49109402977](https://github.com/infocyph/DBLayer/actions/runs/49109402977) three analysis jobs failed; PHPStan reported two redundant boolean diagnostics due to assuming repeated PDO-reading helper calls were pure, Psalm one missing LogicException contract from driver-name resolution. Three QA jobs, all benchmarks, clean installation and [Documentation 49109402788](https://github.com/infocyph/DBLayer/actions/runs/49109402788) passed at inspection; remaining QA in progress.
 - TYPE/DATA: execute each native PostgreSQL role query explicitly and validate its distinct result; preserve read-after-SET verification. Use concrete driver constant for MySQL-family capability branch instead of runtime name resolver. No suppression or weakened assertion. EXEC-03: exact-head verification pending.
+
+## AS-11h1 — Pin nontransactional migration callback boundaries
+
+- DATA/CORE: capture original physical writer before durable apply/rollback marker, verify native autocommit and writer after marker, after callback/lease checkpoint and after final ledger mutation. Catalog verification uses pinned reads; replacement writer cannot knowingly finalize the original marker. Preserve interrupted marker and existing explicit recovery contract. Do not claim that an already executed DDL or ledger write was rolled back.
+- Scope: boundary detection only; ledger mutation execution itself and callbacks using arbitrary connection APIs require further pin/no-replay review. Regression follows. EXEC-03: committed, hosted verification pending.
 
 ## Completion gate
 

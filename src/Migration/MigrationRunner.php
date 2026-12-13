@@ -10,6 +10,7 @@ use Infocyph\CacheLayer\Cache\Lock\LockProviderInterface;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Schema\SchemaManager;
+use PDO;
 use Throwable;
 
 /**
@@ -319,12 +320,15 @@ final class MigrationRunner
             if ($this->schema->supportsTransactionalDdl()) {
                 $this->connection->transaction(static fn() => $operation());
             } else {
-                $this->assertNonTransactionalBoundary();
+                $writer = $this->connection->getPdo();
+                $this->assertNonTransactionalBoundary($writer);
                 $this->repository->beginApply($migration->id(), $batch);
+                $this->assertNonTransactionalBoundary($writer);
                 $migration->up($this->schema, $this->context($handle));
                 $this->checkpoint($handle);
-                $this->assertNonTransactionalBoundary();
+                $this->assertNonTransactionalBoundary($writer);
                 $this->repository->completeApply($migration->id(), $batch);
+                $this->assertNonTransactionalBoundary($writer);
             }
         } catch (Throwable $error) {
             throw MigrationException::failed($migration->id(), $error);
@@ -367,7 +371,7 @@ final class MigrationRunner
     }
 
     /** @throws Throwable */
-    private function assertNonTransactionalBoundary(): void
+    private function assertNonTransactionalBoundary(?PDO $writer = null): void
     {
         if ($this->schema->supportsTransactionalDdl()) {
             return;
@@ -375,9 +379,19 @@ final class MigrationRunner
         if ($this->connection->managedTransactionLevel() > 0 || $this->connection->hasActiveNativeTransaction()) {
             throw new MigrationException('Nontransactional migrations require an autocommit connection.');
         }
-        $rows = $this->connection->selectSchemaRows('SELECT @@SESSION.autocommit AS autocommit_flag');
+        $this->assertWriter($writer);
+        $rows = $this->connection->selectSchemaRows('SELECT @@SESSION.autocommit AS autocommit_flag', [], $writer);
+        $this->assertWriter($writer);
         if (count($rows) !== 1 || !in_array($rows[0]['autocommit_flag'] ?? null, [1, '1'], true)) {
             throw new MigrationException('Nontransactional migrations require verified native autocommit.');
+        }
+    }
+
+    /** @throws Throwable */
+    private function assertWriter(?PDO $writer): void
+    {
+        if ($writer !== null && (!$this->connection->isConnected() || $this->connection->getPdo() !== $writer)) {
+            throw new MigrationException('Migration lost its original physical writer; inspect the ledger before recovery.');
         }
     }
 
@@ -479,12 +493,15 @@ final class MigrationRunner
             if ($this->schema->supportsTransactionalDdl()) {
                 $this->connection->transaction(static fn() => $operation());
             } else {
-                $this->assertNonTransactionalBoundary();
+                $writer = $this->connection->getPdo();
+                $this->assertNonTransactionalBoundary($writer);
                 $this->repository->beginRollback($migration->id(), $batch);
+                $this->assertNonTransactionalBoundary($writer);
                 $migration->down($this->schema, $this->context($handle));
                 $this->checkpoint($handle);
-                $this->assertNonTransactionalBoundary();
+                $this->assertNonTransactionalBoundary($writer);
                 $this->repository->completeRollback($migration->id(), $batch);
+                $this->assertNonTransactionalBoundary($writer);
             }
         } catch (Throwable $error) {
             throw MigrationException::failed($migration->id(), $error);
