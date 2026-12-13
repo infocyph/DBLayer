@@ -52,7 +52,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3, AS-07u5e1–e2, AS-07u5g1–g2, AS-07u5f1, AS-07u4g committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
-| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
+| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
@@ -749,6 +749,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming head `2faf6f0e320ccc9ffc3e816d97061b618bb98f02`: [Security & Standards 49108007495](https://github.com/infocyph/DBLayer/actions/runs/49108007495) three prefer-stable QA, three analysis, three benchmark, clean installation and preparation passed; all three prefer-lowest QA failed. [Documentation 49108007137](https://github.com/infocyph/DBLayer/actions/runs/49108007137) passed. PHP 8.6 prefer-lowest Pest 1559 passed/1 failed: older Pest treats Throwable interface as message substring. Native blocked commit error was SQLite BUSY. All other detectors passed.
 - TYPE/EXEC-03: assert actual native SQLITE_BUSY code 5 from either pinned connection wrapper or native commit PDO exception, with explicit failure if no exception. Preserve managed/native rollback and constraint preservation assertions. No suppression. MariaDB lock-survival and namespace regression passed in stable QA; production MariaDB guard remains open. Exact-head hosted verification pending.
+
+## AS-09f1 — Initialize MySQL-family session constraint controls
+
+- DATA/CORE: initialize and read back foreign_key_checks and unique_checks on MySQL and MariaDB; additionally check_constraint_checks on MariaDB. Require each native flag to be enabled before publishing a PDO handle, including reconnect and replica initialization. No reliance on server defaults; no normal statement-path work. Preserve explicit per-session mutation ability after connection, subject to pool hygiene follow-up.
+- EXEC-03: committed; exact-head hosted verification pending. Pool sanitation and native regression follow in AS-09f2–f3.
 
 ## Completion gate
 
