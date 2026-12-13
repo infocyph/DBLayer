@@ -52,6 +52,9 @@ final class Blueprint
 
     /**
      * Return a validated schema identifier, with every qualified segment checked.
+     * Only ASCII identifier characters and qualified-name separators survive.
+     *
+     * @psalm-taint-escape sql
      * @throws SchemaException
      */
     public static function validatedIdentifier(string $identifier): string

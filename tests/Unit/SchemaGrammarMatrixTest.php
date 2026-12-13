@@ -995,3 +995,16 @@ it('validates extended type parameters and generated modifiers', function (Closu
         (new SchemaGrammar('pgsql'))->compile($table);
     },
 ]);
+
+it('uses only validated identifier components in SQL Server native rename literals', function (): void {
+    $dialect = new \Infocyph\DBLayer\Schema\Dialect\SQLServerSchemaDialect();
+    expect($dialect->compileRenameColumn('dbo.items', 'old_name', 'new_name'))->toBe("EXEC sp_rename N'dbo.items.old_name', N'new_name', N'COLUMN'")
+        ->and($dialect->compileRenameIndex('dbo.items', 'old_index', 'new_index'))->toBe("EXEC sp_rename N'dbo.items.old_index', N'new_index', N'INDEX'");
+    foreach (["dbo.items'; DROP TABLE items;--", 'dbo..items', "dbo.items\n"] as $invalid) {
+        expect(fn(): string => $dialect->compileRenameColumn($invalid, 'old_name', 'new_name'))->toThrow(SchemaException::class)
+            ->and(fn(): string => $dialect->compileRenameIndex($invalid, 'old_name', 'new_name'))->toThrow(SchemaException::class)
+            ->and(fn(): string => $dialect->compileRenameTable($invalid, 'new_name'))->toThrow(SchemaException::class);
+    }
+    expect(fn(): string => $dialect->compileRenameColumn('dbo.items', "old_name'", 'new_name'))->toThrow(SchemaException::class)
+        ->and(fn(): string => $dialect->compileRenameIndex('dbo.items', 'old_name', 'dbo.new_name'))->toThrow(SchemaException::class);
+});

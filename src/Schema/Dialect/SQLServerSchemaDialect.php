@@ -62,22 +62,22 @@ final class SQLServerSchemaDialect extends SchemaDialect
     #[\Override]
     public function compileRenameColumn(string $table, string $from, string $to): string
     {
-        $this->validatedIdentifierParts($table);
-        $this->validateRenameLeaf($from);
-        $this->validateRenameLeaf($to);
+        $table = implode('.', $this->validatedIdentifierParts($table));
+        $from = $this->validatedRenameLeaf($from);
+        $to = $this->validatedRenameLeaf($to);
 
-        return sprintf("EXEC sp_rename N'%s', N'%s', N'COLUMN'", str_replace("'", "''", $table . '.' . $from), str_replace("'", "''", $to));
+        return sprintf("EXEC sp_rename N'%s', N'%s', N'COLUMN'", $table . '.' . $from, $to);
     }
 
     /** @throws SchemaException */
     #[\Override]
     public function compileRenameIndex(string $table, string $from, string $to): string
     {
-        $this->validatedIdentifierParts($table);
-        $this->validateRenameLeaf($from);
-        $this->validateRenameLeaf($to);
+        $table = implode('.', $this->validatedIdentifierParts($table));
+        $from = $this->validatedRenameLeaf($from);
+        $to = $this->validatedRenameLeaf($to);
 
-        return sprintf("EXEC sp_rename N'%s', N'%s', N'INDEX'", str_replace("'", "''", $table . '.' . $from), str_replace("'", "''", $to));
+        return sprintf("EXEC sp_rename N'%s', N'%s', N'INDEX'", $table . '.' . $from, $to);
     }
 
     /**
@@ -94,7 +94,7 @@ final class SQLServerSchemaDialect extends SchemaDialect
             throw SchemaException::unsupported('mssql', 'rename table across schemas');
         }
 
-        return sprintf("EXEC sp_rename N'%s', N'%s'", str_replace("'", "''", $from), str_replace("'", "''", end($toParts)));
+        return sprintf("EXEC sp_rename N'%s', N'%s'", implode('.', $fromParts), $toParts[count($toParts) - 1]);
     }
 
     #[\Override]
@@ -158,10 +158,13 @@ final class SQLServerSchemaDialect extends SchemaDialect
     }
 
     /** @throws SchemaException */
-    private function validateRenameLeaf(string $identifier): void
+    private function validatedRenameLeaf(string $identifier): string
     {
-        if (count($this->validatedIdentifierParts($identifier)) !== 1) {
+        $parts = $this->validatedIdentifierParts($identifier);
+        if (count($parts) !== 1) {
             throw SchemaException::invalid('Rename column and index names must be unqualified.');
         }
+
+        return $parts[0];
     }
 }

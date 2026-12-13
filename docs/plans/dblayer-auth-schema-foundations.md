@@ -1074,6 +1074,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - EXEC-03: PostgreSQL regression uses two schemas containing the same ledger name, changes search_path in an INSERT observer, and requires rejection and both ledgers unchanged; normal subsequent mutation succeeds.
 - Scope: this fences the mutation-time session identity, not native relation OIDs or same-namespace temp shadowing. Ledger reads, ledger creation, explicit physical identity and runner-level namespace handoff remain open. Committed; exact-head qualification pending.
 
+## AS-07u5f8 — Correct validated identifier dataflow at the SQL Server rename boundary
+
+- Incoming `095621e7094425f2edca4c3845405904f525f598` [Security & Standards 49122738041](https://github.com/infocyph/DBLayer/actions/runs/49122738041): all six QA, all three benchmarks, preparation, clean install and Documentation passed; three analysis jobs failed. Inspected PHP 8.6 logs: PHPStan passed; 14 Psalm TaintedSql traces stem from the configured database identifier (environment-derived) in the qualified MariaDB regression, flowing via polymorphic SQL Server rename compilation. AS-07u5f4–f7 and AS-11i3 native regressions passed.
+- SEC/TYPE: consume actual validated identifier components in all SQL Server sp_rename compilation, rather than merely asserting and then reusing the unchecked dataflow. Explicitly describe the pre-existing full ASCII identifier allowlist as a SQL-only taint sanitizer on its validated return. This is a narrow runtime-validated identifier contract, not a sink suppression, raw SQL exemption or detector configuration change. Preserve emitted valid SQL and rejection of invalid names.
+- Add direct dialect regression of valid qualified rename output and malformed/injection-shaped input for table/column/index rename. EXEC-03: committed; exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
