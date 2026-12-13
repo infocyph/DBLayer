@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e committed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–e committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–f committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -453,6 +453,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming head `31a7dfb83652f0ce6e5aba26f3e8907a56046344`: [Security & Standards 49095894475](https://github.com/infocyph/DBLayer/actions/runs/49095894475) three analysis jobs failed, all benchmarks, clean install and documentation passed; QA still running at inspection. PHP 8.6 analysis: two PHPStan findings (recovery complexity, always-true test condition), four Psalm internal-boundary diagnostics in reset dependency fixture.
 - Move marker lookup to repository, keep authorization/ownership at runner. Use separate failing and successful migration instances with same ID in recovery fixture. Move internal dependency integration test into Infocyph project namespace without changing internal visibility or assertions. No suppression or detector changes. FLOW-02/STRUCT/EXEC-03: exact-head verification pending.
+
+## AS-11f — Native autocommit boundary
+
+- CORE/DATA/OPS: for nontransactional DDL (MySQL/MariaDB), verify native session autocommit on authoritative writer in addition to managed/native transaction absence, before ownership operations, before marker insertion, and before apply finalization. No hidden SET or commit. Fail closed on missing/unexpected catalog state.
+- Native two-engine integration turns autocommit off, proves run rejects before ledger/table creation, restores session. Existing callbacks must preserve session and physical writer; callback changes between checks and custom retries remain open. FLOW-02/EXEC-03: hosted evidence pending.
 
 ## Completion gate
 

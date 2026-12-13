@@ -780,7 +780,10 @@ batch. After restoring a safe pre-migration state, call
 a subsequent normal run. The final argument is explicit authorization
 (or an authorization callback). Resolution does not run migration callbacks
 or verify application-specific schema correctness.
-Nontransactional mutation requires an autocommit connection. Nontransactional
+Nontransactional mutation requires an autocommit connection. MySQL and
+MariaDB native session autocommit must be enabled, not merely outside an
+active transaction; DBLayer checks the setting before execution and apply
+finalization. Nontransactional
 down() interruption tracking is a separate limitation.
 
 Never edit an already-deployed migration. Add a new migration for the repair.

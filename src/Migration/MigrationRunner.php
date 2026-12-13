@@ -296,6 +296,7 @@ final class MigrationRunner
             if ($this->schema->supportsTransactionalDdl()) {
                 $this->connection->transaction(static fn() => $operation());
             } else {
+                $this->assertNonTransactionalBoundary();
                 $this->repository->beginApply($migration->id(), $batch);
                 $migration->up($this->schema, $this->context($handle));
                 $this->checkpoint($handle);
@@ -342,12 +343,18 @@ final class MigrationRunner
         return $ran;
     }
 
-    /** @throws MigrationException */
+    /** @throws Throwable */
     private function assertNonTransactionalBoundary(): void
     {
-        if (!$this->schema->supportsTransactionalDdl()
-            && ($this->connection->managedTransactionLevel() > 0 || $this->connection->hasActiveNativeTransaction())) {
+        if ($this->schema->supportsTransactionalDdl()) {
+            return;
+        }
+        if ($this->connection->managedTransactionLevel() > 0 || $this->connection->hasActiveNativeTransaction()) {
             throw new MigrationException('Nontransactional migrations require an autocommit connection.');
+        }
+        $rows = $this->connection->selectSchemaRows('SELECT @@SESSION.autocommit AS autocommit_flag');
+        if (count($rows) !== 1 || !in_array($rows[0]['autocommit_flag'] ?? null, [1, '1'], true)) {
+            throw new MigrationException('Nontransactional migrations require verified native autocommit.');
         }
     }
 

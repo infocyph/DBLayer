@@ -414,6 +414,28 @@ it('preserves the primary migration failure when lock release also fails', funct
         ->toThrow(MigrationException::class, 'primary migration failure Cleanup also failed: release failure');
 });
 
+it('rejects disabled native autocommit before creating a nontransactional ledger', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'migration_autocommit');
+    $connection = DB::connection('migration_autocommit');
+    $pdo = $connection->getPdo();
+    $table = dblayerTable('autocommit_items');
+    $ledger = dblayerTable('autocommit_ledger');
+    $schema = new SchemaManager($connection);
+    $runner = new MigrationRunner($connection, [migrationEdgeCreateTable('autocommit_probe', $table)], table: $ledger);
+    $pdo->exec('SET SESSION autocommit = 0');
+
+    try {
+        expect(fn(): array => $runner->run())->toThrow(MigrationException::class, 'verified native autocommit');
+    } finally {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        $pdo->exec('SET SESSION autocommit = 1');
+    }
+    expect($schema->hasTable($table))->toBeFalse()
+        ->and($schema->hasTable($ledger))->toBeFalse();
+})->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['mysql', 'mariadb'])));
+
 it('persists interrupted MySQL apply markers until explicitly resolved', function (bool $completed): void {
     $config = dblayerRequireDriver('mysql');
     DB::addConnection($config, 'mysql_partial_ddl');
