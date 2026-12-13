@@ -959,3 +959,20 @@ active seed execution finishes or fails, including during after-commit callbacks
 DBLayer has no ORM, so model factories, mass-assignment bypasses, and model-event
 muting remain application or ORM concerns. Production confirmation belongs to
 the Console/Foundation command boundary rather than this execution library.
+
+Migration session namespace ownership
+-------------------------------------
+
+A mutating migration run captures the physical writer and checks its native
+session namespace at execution boundaries. For PostgreSQL this includes the
+effective search path and configured search path; for MySQL and MariaDB it
+includes the selected database, and for SQL Server the database and default
+schema. Keep these stable throughout the operation. A detected change rejects
+completion; transactional DDL can roll back where ownership is intact.
+Nontransactional DDL requires inspection and explicit recovery.
+
+This is not an atomic namespace lock. Do not change native namespace settings,
+create shadowing temporary ledger tables, or manipulate native transaction
+state inside migration callbacks or query observers. Use qualified identifiers
+where appropriate. The SQLite writer check does not establish a temporary-table
+or attached-database namespace certificate.

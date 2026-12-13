@@ -121,6 +121,44 @@ it('rejects replacement of the migration inventory writer before callbacks start
         ->and($schema->hasTable('migrations'))->toBeFalse();
 });
 
+it('rejects PostgreSQL migration search path drift before ledger finalization', function (): void {
+    dblayerAddConnectionForDriver('pgsql', 'migration_namespace');
+    $connection = DB::connection('migration_namespace');
+    $schema = new SchemaManager($connection);
+    $selected = dblayerTable('migration_scope_a');
+    $outside = dblayerTable('migration_scope_b');
+    $ledger = dblayerTable('scope_ledger');
+    $items = dblayerTable('scope_items');
+
+    try {
+        $connection->statement('CREATE SCHEMA ' . $selected);
+        $connection->statement('CREATE SCHEMA ' . $outside);
+        foreach ([$selected, $outside] as $namespace) {
+            $schema->create($namespace . '.' . $ledger, static function (Blueprint $table): void {
+                $table->string('migration', 255)->primary();
+                $table->integer('batch');
+                $table->timestamp('applied_at')->useCurrent();
+            });
+        }
+        $connection->statement('SET search_path TO ' . $selected);
+        $migration = migrationEdgeDefinition('scope_drift', static function (SchemaManager $schema) use ($connection, $items, $outside): void {
+            $schema->create($items, static fn(Blueprint $table) => $table->id());
+            $connection->statement('SET search_path TO ' . $outside);
+        });
+        $runner = new MigrationRunner($connection, [$migration], table: $ledger);
+        expect(fn(): array => $runner->run())->toThrow(MigrationException::class, 'original session namespace')
+            ->and($schema->hasTable($selected . '.' . $items))->toBeFalse()
+            ->and($connection->table($selected . '.' . $ledger)->count())->toBe(0)
+            ->and($connection->table($outside . '.' . $ledger)->count())->toBe(0)
+            ->and($connection->managedTransactionLevel())->toBe(0);
+        expect($runner->status()[0]['applied'])->toBeFalse();
+    } finally {
+        $connection->statement('RESET search_path');
+        $connection->statement('DROP SCHEMA IF EXISTS ' . $selected . ' CASCADE');
+        $connection->statement('DROP SCHEMA IF EXISTS ' . $outside . ' CASCADE');
+    }
+});
+
 it('rejects empty and duplicate migration identifiers', function (): void {
     $connection = migrationEdgeConnection();
     $empty = migrationEdgeDefinition('   ', static fn() => null);
