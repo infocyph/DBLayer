@@ -1442,6 +1442,46 @@ it('guards SQLite typed drops in the actual shadowing or qualified namespace', f
         ->and($schema->inspectColumns('items')[0]['declaredNotNull'])->toBeTrue();
 });
 
+it('cannot apply a SQLite constraint proof from a stale WAL schema snapshot', function (): void {
+    $file = tempnam(sys_get_temp_dir(), 'dblayer-guard-');
+    expect($file)->not->toBeFalse();
+    DB::purge();
+    DB::addConnection(['driver' => 'sqlite', 'database' => $file]);
+    $connection = DB::connection();
+    $schema = new SchemaManager($connection);
+    $other = null;
+    try {
+        $writer = $connection->getPdo();
+        expect(strtolower((string) $writer->query('PRAGMA journal_mode = WAL')->fetchColumn()))->toBe('wal');
+        $writer->exec('PRAGMA busy_timeout = 0');
+        $connection->statement('CREATE TABLE stale_parent (id INTEGER PRIMARY KEY)');
+        $connection->statement('CREATE TABLE stale_child (id INTEGER CONSTRAINT target_kind CHECK (id > 0))');
+        $other = new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $other->exec('PRAGMA busy_timeout = 0');
+
+        $connection->begin();
+        try {
+            expect(array_column($schema->inspectChecks('stale_child'), 'name'))->toBe(['target_kind']);
+            $other->beginTransaction();
+            $other->exec('DROP TABLE stale_child');
+            $other->exec('CREATE TABLE stale_child (id INTEGER CONSTRAINT target_kind REFERENCES stale_parent(id))');
+            $other->commit();
+
+            expect(fn() => $schema->table('stale_child', static fn(Blueprint $table) => $table->dropCheck('target_kind')))->toThrow(ConnectionException::class)
+                ->and($connection->managedTransactionLevel())->toBe(1);
+        } finally {
+            $connection->rollbackTransaction();
+        }
+        expect($schema->inspectChecks('stale_child'))->toBe([])
+            ->and(array_column($schema->inspectForeignKeyColumns('stale_child'), 'name'))->toBe(['target_kind']);
+    } finally {
+        $other = null;
+        unset($writer);
+        DB::purge();
+        unlink($file);
+    }
+});
+
 it('rejects a foreign PDO for pinned schema catalog reads', function (): void {
     $connection = schemaTestConnection();
     $writer = $connection->getPdo();
