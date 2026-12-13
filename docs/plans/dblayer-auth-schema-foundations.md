@@ -47,7 +47,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c verified; AS-01d–h committed) |
 | AS-02 | Composite FK and index validation | In progress (AS-02a–c verified; AS-02d committed) |
 | AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
-| AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–d committed) |
+| AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–g committed) |
 | AS-05 | Collation and comparison intent | Pending |
 | AS-06 | Bounded binary keys and binding | Pending |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | Pending |
@@ -221,6 +221,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Verified upstream 3.55.0 alter.c dropConstraintFunc allows CHECK, NOT NULL and named REFERENCES/FOREIGN constraints, but not PK/UNIQUE; native ADD FOREIGN KEY is absent from parser. Remove only SQLite DROP FOREIGN rejection, retain unsupported ADD/PK and no rebuild. Existing supportsAlterForeignKeys flag remains the ADD gate.
 - Five-dialect compiler coverage and actual SQLite test: FK blocks invalid inserts before drop, permits afterwards, existing rows/index and independent CHECK remain intact. No skips, old-version fallback or unsafe schema rewrite. Catalog proof of constraint kind before DROP remains an AS-07 concern.
 - Hosted runtime proof pending. CI must actually link current SQLite.
+
+## AS-04g — Documentation and current-engine qualification policy
+
+- Correct Sphinx title underline warning reported by [Documentation 49087550969](https://github.com/infocyph/DBLayer/actions/runs/49087550969). No documentation warning suppression.
+- Maintainer decision: implement current native database features, no legacy database compatibility branches or emulation for this work. Qualify against current engine versions; keep PHP 8.4/8.5/8.6 and supported dependency matrices. Session enforcement, actual catalog state, and failure semantics still matter. Existing version-aware unrelated APIs are not removed.
+- SQLite current-native tests are mandatory and not filtered by SQLite library version. If the hosted PDO SQLite library is outdated, update the CI environment rather than weakening coverage. Shared workflow configuration has no per-job SQLite provisioning hook observed; if needed, coordinate CI runtime support separately. Exact-head qualification pending.
 
 ## Completion gate
 

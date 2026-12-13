@@ -363,7 +363,7 @@ effective constraint enforcement. Use supported enforcing versions and
 settings; DBLayer's enforcement capability checks are still under development.
 
 Native Nullability Alteration
-----------------------------
+-----------------------------
 
 PostgreSQL and current SQLite support standalone ``setNotNull(column)`` and
 ``dropNotNull(column)`` in an alter blueprint. The database validates existing
