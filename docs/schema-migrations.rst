@@ -892,7 +892,30 @@ batch. After restoring a safe pre-migration state, call
 ``resolveInterruptedApply(id, false, true)`` to clear the marker and permit
 a subsequent normal run. The final argument is explicit authorization
 (or an authorization callback). Resolution does not run migration callbacks
-or verify application-specific schema correctness.
+or infer application-specific schema correctness. To require an explicit
+structural proof during recovery, supply a fourth argument, a read-only
+closure accepting the runner's SchemaManager and returning true only when
+the chosen final schema and data state is verified. The closure executes
+under the runner's existing writer and lease ownership, before any ledger
+transition; false or an exception retains the interruption marker. Both
+ownership and the lease are rechecked before finalization.
+
+.. code-block:: php
+
+   $runner->resolveInterruptedApply(
+       $migrationId,
+       true,
+       true,
+       static fn(SchemaManager $schema): bool =>
+           $schema->inspectPrimaryKeyColumns('items') === ['id'],
+   );
+
+Use the same fourth argument for rollback resolution. The example checks
+only one structural attribute; a real proof must cover all affected
+objects and data. The original three-argument operator-attestation API
+remains available. Neither path synchronizes arbitrary concurrent DDL;
+keep deployment schema changes quiescent.
+
 Nontransactional mutation requires an autocommit connection. MySQL and
 MariaDB native session autocommit must be enabled, not merely outside an
 active transaction; DBLayer checks the setting before execution and apply

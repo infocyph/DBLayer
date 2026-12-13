@@ -172,19 +172,23 @@ final class MigrationRunner
      * Record an operator-verified resolution; never run migration callbacks.
      *
      * @param callable(string):bool|bool $authorized
+     * @param (Closure(SchemaManager):bool)|null $verify Read-only proof of the chosen final state.
      * @throws \Throwable
      */
-    public function resolveInterruptedApply(string $migration, bool $completed, callable|bool $authorized = false): void
-    {
+    public function resolveInterruptedApply(
+        string $migration,
+        bool $completed,
+        callable|bool $authorized = false,
+        ?Closure $verify = null,
+    ): void {
         $this->authorize('resolve-interrupted-apply', $authorized);
-        $this->withOwnership(function (?LockHandle $handle, PDO $writer) use ($migration, $completed): void {
+        $this->withOwnership(function (?LockHandle $handle, PDO $writer) use ($migration, $completed, $verify): void {
             if ($this->schema->supportsTransactionalDdl() || !isset($this->migrations[$migration])) {
                 throw new MigrationException('Interrupted apply resolution requires a registered nontransactional migration.');
             }
             $this->assertNonTransactionalBoundary($writer);
             $batch = $this->repository->interruptedBatch($migration, 'apply', $writer);
-            $this->checkpoint($handle);
-            $this->assertNonTransactionalBoundary($writer);
+            $this->verifyInterruptedResolution($verify, $handle, $writer);
             if ($completed) {
                 $this->repository->completeApply($migration, $batch, $writer);
             } else {
@@ -198,19 +202,23 @@ final class MigrationRunner
      * Record an operator-verified resolution; never run migration callbacks.
      *
      * @param callable(string):bool|bool $authorized
+     * @param (Closure(SchemaManager):bool)|null $verify Read-only proof of the chosen final state.
      * @throws \Throwable
      */
-    public function resolveInterruptedRollback(string $migration, bool $completed, callable|bool $authorized = false): void
-    {
+    public function resolveInterruptedRollback(
+        string $migration,
+        bool $completed,
+        callable|bool $authorized = false,
+        ?Closure $verify = null,
+    ): void {
         $this->authorize('resolve-interrupted-rollback', $authorized);
-        $this->withOwnership(function (?LockHandle $handle, PDO $writer) use ($migration, $completed): void {
+        $this->withOwnership(function (?LockHandle $handle, PDO $writer) use ($migration, $completed, $verify): void {
             if ($this->schema->supportsTransactionalDdl() || !isset($this->migrations[$migration])) {
                 throw new MigrationException('Interrupted rollback resolution requires a registered nontransactional migration.');
             }
             $this->assertNonTransactionalBoundary($writer);
             $batch = $this->repository->interruptedBatch($migration, 'rollback', $writer);
-            $this->checkpoint($handle);
-            $this->assertNonTransactionalBoundary($writer);
+            $this->verifyInterruptedResolution($verify, $handle, $writer);
             if ($completed) {
                 $this->repository->completeRollback($migration, $batch, $writer);
             } else {
@@ -451,6 +459,23 @@ final class MigrationRunner
     {
         if ($handle !== null && !$this->locks?->refresh($handle, $this->leaseSeconds)) {
             throw MigrationException::leaseLost($this->lockKey);
+        }
+    }
+
+    /**
+     * @param (Closure(SchemaManager):bool)|null $verify
+     * @throws Throwable
+     */
+    private function verifyInterruptedResolution(?Closure $verify, ?LockHandle $handle, PDO $writer): void
+    {
+        $this->checkpoint($handle);
+        $this->assertNonTransactionalBoundary($writer);
+        if ($verify !== null) {
+            if ($verify($this->schema) !== true) {
+                throw new MigrationException('Interrupted migration structural verification failed; the recovery marker is retained.');
+            }
+            $this->checkpoint($handle);
+            $this->assertNonTransactionalBoundary($writer);
         }
     }
 

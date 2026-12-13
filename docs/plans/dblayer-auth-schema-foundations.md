@@ -1,6 +1,6 @@
 # DBLayer — native schema integrity and portability
 
-Date: 2026-12-13. Baseline: DBLayer 6.4, main `0ea677fe13d5c757f99fa5ac1307912b415142fe`, initial planning head `a5f7736cbaf991979733c426f9f567867ad6878c`. Status: feature implementation complete within the documented supported contract; final release qualification and two explicit acceptance decisions remain. No release version assigned.
+Date: 2026-12-13. Baseline: DBLayer 6.4, main `0ea677fe13d5c757f99fa5ac1307912b415142fe`, initial planning head `a5f7736cbaf991979733c426f9f567867ad6878c`. Status: feature implementation complete within the documented supported contract; final release qualification and compatibility audit remain. No release version assigned.
 
 ## Scope and governing rules
 
@@ -31,7 +31,7 @@ V01–V13 remain verified as recorded in the archived tracker. Q01–Q04 are now
 | R07 | AS-08; DBL-AUTH-03,11 | Closed with native boundaries | AS-08a–i3; ordered subset drift comparison, unknown and malformed expectations rejected or reported. Exact native CHECK text, not semantic expression equivalence. Index expression, collation, direction and FK deferrability/MATCH are not certified by simple subset APIs. |
 | R08 | AS-09; DBL-AUTH-04d | Closed with operating restriction | AS-09a–h6; verified enforcement, native session drift and MariaDB temporary table fencing. No unqualified guarantee for MySQL temp tables or family advisory locks. Session-local/raw workloads require dedicated nonpooled connections unless caller explicitly cleans and verifies state. |
 | R09 | AS-09; DBL-AUTH-04d | Closed with operating restriction | AS-09a–h6; SQL Server baseline/backend identity, persistent PDO prohibition, common pool ownership. Temp objects/application locks and external HA topology require dedicated connections or deployment qualification; no arbitrary native reset guarantee. |
-| R10 | AS-11; DBL-AUTH-04e | Decision required | Durable interrupted apply/down markers and explicit operator recovery verified AS-11a–i12. Original acceptance asked for structural proof before adoption; operator inspection is required but not mechanically enforced. Accept attestation contract or require a separate verified recovery API; do not silently equate authorization with proof. |
+| R10 | AS-11; DBL-AUTH-04e | Implemented; awaiting CI | Durable interrupted markers and operator recovery verified AS-11a–i12. Optional explicit read-only structural proof closure now executes under writer/lease ownership before either recovery transition; false/exception retains marker, ownership rechecked. Existing attestation API preserved for compatibility; no universal automatic proof. |
 | R11 | AS-10; DBL-AUTH-04f,10,16 | Closed with operating restriction | AS-10a–f/p1–p3; exact dedicated reset namespace, authorization, visible incoming dependency rejection, original writer/restoration and cache invalidation. Arbitrary selected-table reset remains out of supported contract: use explicit authorized migrations, no inferred ownership. |
 | R12 | AS-12; DBL-AUTH-05,15 | Closed | AS-12a1–d3; five-engine contention/process winner regressions, strict native eligibility, writer/frame fencing, nonreplay and known native result/cache isolation; uncertain commit remains explicit reconciliation, not automatic retry. |
 | R13 | AS-12; DBL-AUTH-05,09 | Closed with operating restriction | AS-12a–e1; native independent writer contention and bounded cyclic recursive CTE with tenant/prefix isolation. No portable cycle prevention or graph consistency from recursion alone; application must serialize graph writes using native lock/transaction policy. |
@@ -43,7 +43,7 @@ V01–V13 remain verified as recorded in the archived tracker. Q01–Q04 are now
 
 - 17 implementation milestones verified (V01–V13 and Q01–Q04).
 - 13 of 16 residual acceptance items closed (R01–R09, R11–R14); closures with restrictions are supported-contract dispositions, not additional code.
-- 3 residual items open: R10 (recovery proof decision), R15 (final audit/version assessment), R16 (exact-head qualification).
+- 2 residual items open: R15 (final audit/version assessment), R16 (exact-head qualification). R10 implementation awaiting hosted verification.
 - No new feature implementation claimed in this reconciliation. No hidden native fallback, analyzer suppression or test weakening.
 
 ### Release workflow restoration
@@ -52,4 +52,4 @@ AS-15/R16: restored the exact original pull_request triggers for Native Transpor
 
 ### Final completion policy
 
-R10 requires maintainer acceptance of the existing explicit operator verification contract or a bounded implementation of structural proof, before final release approval. R15 must record actual BC findings and PHPForge audit disposition. R16 is closed only after exact-head hosted qualification; do not claim release ready based on the previous green implementation revision alone. No automatic merge, tagging or publication. Do not reopen closed items absent an actionable defect or explicit change to the supported contract.
+R10 requires hosted verification of the explicit structural proof path; operator attestation remains a separate compatibility contract. R15 must record actual BC findings and PHPForge audit disposition. R16 is closed only after exact-head hosted qualification; do not claim release ready based on the previous green implementation revision alone. No automatic merge, tagging or publication. Do not reopen closed items absent an actionable defect or explicit change to the supported contract.

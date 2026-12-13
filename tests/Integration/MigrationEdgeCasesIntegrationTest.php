@@ -681,7 +681,17 @@ it('persists interrupted MySQL apply markers until explicitly resolved', functio
         if (!$completed) {
             $schema->drop($table);
         }
-        $reopened->resolveInterruptedApply($migration->id(), $completed, true);
+        expect(fn() => $reopened->resolveInterruptedApply($migration->id(), $completed, true, static fn(SchemaManager $schema): bool => false))
+            ->toThrow(MigrationException::class, 'structural verification failed')
+            ->and($reopened->interrupted()[0]['batch'])->toBe(-1);
+        $reopened->resolveInterruptedApply(
+            $migration->id(),
+            $completed,
+            true,
+            static fn(SchemaManager $schema): bool => $completed
+                ? $schema->inspectPrimaryKeyColumns($table) === ['id']
+                : !$schema->hasTable($table),
+        );
         expect($reopened->interrupted())->toBe([])
             ->and($reopened->status()[0]['applied'])->toBe($completed)
             ->and(fn() => $reopened->resolveInterruptedApply($migration->id(), $completed, true))
@@ -724,7 +734,17 @@ it('persists interrupted nontransactional rollback and requires direction-specif
         if (!$completed) {
             $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->id());
         }
-        $reopened->resolveInterruptedRollback($id, $completed, true);
+        expect(fn() => $reopened->resolveInterruptedRollback($id, $completed, true, static fn(SchemaManager $schema): bool => false))
+            ->toThrow(MigrationException::class, 'structural verification failed')
+            ->and($reopened->interrupted()[0]['operation'])->toBe('rollback');
+        $reopened->resolveInterruptedRollback(
+            $id,
+            $completed,
+            true,
+            static fn(SchemaManager $schema): bool => $completed
+                ? !$schema->hasTable($table)
+                : $schema->inspectPrimaryKeyColumns($table) === ['id'],
+        );
         expect($reopened->interrupted())->toBe([])
             ->and($reopened->status()[0]['applied'])->toBe(!$completed)
             ->and($reopened->run())->toBe($completed ? [$id] : [])
