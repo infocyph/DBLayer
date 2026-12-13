@@ -6,8 +6,11 @@ namespace Infocyph\DBLayer\Migration;
 
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Exceptions\MigrationException;
+use Infocyph\DBLayer\Query\Core\QueryPayload;
 use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\SchemaManager;
+use PDO;
+use Throwable;
 
 /**
  * Persistent migration ledger for one connection.
@@ -70,46 +73,46 @@ final readonly class MigrationRepository
     }
 
     /** @throws \Throwable */
-    public function beginApply(string $migration, int $batch): void
+    public function beginApply(string $migration, int $batch, ?PDO $writer = null): void
     {
-        $this->insertRecord($migration, MigrationMarker::encode($batch));
+        $this->insertRecord($migration, MigrationMarker::encode($batch), $writer);
     }
 
     /** @throws \Throwable */
-    public function beginRollback(string $migration, int $batch): void
+    public function beginRollback(string $migration, int $batch, ?PDO $writer = null): void
     {
-        if ($this->connection->table($this->table)->where('migration', $migration)->where('batch', $batch)
-            ->update(['batch' => MigrationMarker::encode($batch, true)]) !== 1) {
+        if ($this->mutate($this->connection->table($this->table)->where('migration', $migration)->where('batch', $batch)
+            ->toUpdatePayload(['batch' => MigrationMarker::encode($batch, true)]), $writer) !== 1) {
             throw new MigrationException('Applied migration row is absent or changed.');
         }
     }
 
     /** @throws \Throwable */
-    public function clearInterruptedApply(string $migration, int $batch): void
+    public function clearInterruptedApply(string $migration, int $batch, ?PDO $writer = null): void
     {
-        if ($this->connection->table($this->table)
+        if ($this->mutate($this->connection->table($this->table)
             ->where('migration', $migration)->where('batch', MigrationMarker::encode($batch))
-            ->delete() !== 1) {
+            ->toDeletePayload(), $writer) !== 1) {
             throw new MigrationException('Migration apply marker is absent or changed.');
         }
     }
 
     /** @throws \Throwable */
-    public function completeApply(string $migration, int $batch): void
+    public function completeApply(string $migration, int $batch, ?PDO $writer = null): void
     {
-        if ($this->connection->table($this->table)
+        if ($this->mutate($this->connection->table($this->table)
             ->where('migration', $migration)->where('batch', MigrationMarker::encode($batch))
-            ->update(['batch' => $batch, 'applied_at' => gmdate('Y-m-d H:i:s')]) !== 1) {
+            ->toUpdatePayload(['batch' => $batch, 'applied_at' => gmdate('Y-m-d H:i:s')]), $writer) !== 1) {
             throw new MigrationException('Migration apply marker is absent or changed.');
         }
     }
 
     /** @throws \Throwable */
-    public function completeRollback(string $migration, int $batch): void
+    public function completeRollback(string $migration, int $batch, ?PDO $writer = null): void
     {
-        if ($this->connection->table($this->table)
+        if ($this->mutate($this->connection->table($this->table)
             ->where('migration', $migration)->where('batch', MigrationMarker::encode($batch, true))
-            ->delete() !== 1) {
+            ->toDeletePayload(), $writer) !== 1) {
             throw new MigrationException('Migration rollback marker is absent or changed.');
         }
     }
@@ -122,9 +125,9 @@ final readonly class MigrationRepository
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \Throwable
      */
-    public function delete(string $migration): void
+    public function delete(string $migration, ?PDO $writer = null): void
     {
-        $this->connection->table($this->table)->where('migration', $migration)->delete();
+        $this->mutate($this->connection->table($this->table)->where('migration', $migration)->toDeletePayload(), $writer);
     }
 
     /**
@@ -195,12 +198,12 @@ final readonly class MigrationRepository
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \Throwable
      */
-    public function log(string $migration, int $batch): void
+    public function log(string $migration, int $batch, ?PDO $writer = null): void
     {
         if ($batch < 1) {
             throw new MigrationException('Migration batch must be positive.');
         }
-        $this->insertRecord($migration, $batch);
+        $this->insertRecord($migration, $batch, $writer);
     }
 
     /**
@@ -223,11 +226,11 @@ final readonly class MigrationRepository
     }
 
     /** @throws \Throwable */
-    public function restoreInterruptedRollback(string $migration, int $batch): void
+    public function restoreInterruptedRollback(string $migration, int $batch, ?PDO $writer = null): void
     {
-        if ($this->connection->table($this->table)
+        if ($this->mutate($this->connection->table($this->table)
             ->where('migration', $migration)->where('batch', MigrationMarker::encode($batch, true))
-            ->update(['batch' => $batch]) !== 1) {
+            ->toUpdatePayload(['batch' => $batch]), $writer) !== 1) {
             throw new MigrationException('Migration rollback marker is absent or changed.');
         }
     }
@@ -238,13 +241,13 @@ final readonly class MigrationRepository
     }
 
     /** @throws \Throwable */
-    private function insertRecord(string $migration, int $batch): void
+    private function insertRecord(string $migration, int $batch, ?PDO $writer = null): void
     {
-        if (!$this->connection->table($this->table)->insert([
+        if ($this->mutate($this->connection->table($this->table)->toInsertPayload([
             'migration' => $migration,
             'batch' => $batch,
             'applied_at' => gmdate('Y-m-d H:i:s'),
-        ])) {
+        ]), $writer) !== 1) {
             throw new MigrationException('Migration ledger insert failed.');
         }
     }
@@ -264,6 +267,37 @@ final readonly class MigrationRepository
         }
 
         throw new MigrationException(sprintf('Migration ledger column "%s" must contain an integer.', $column));
+    }
+
+    /** @throws Throwable */
+    private function invalidateLedgerCache(): void
+    {
+        if ($this->connection->hasQueryCache()) {
+            $this->connection->invalidateQueryCacheTagsAfterCommit([$this->connection->cacheTableTag($this->table)]);
+        }
+    }
+
+    /** @throws Throwable */
+    private function mutate(QueryPayload $payload, ?PDO $writer): int
+    {
+        $writer ??= $this->connection->getPdo();
+        $compiled = $this->connection->getCompiler()->compile($payload);
+        try {
+            $affected = $this->connection->executePinnedLedgerMutation($compiled, $writer);
+        } catch (Throwable $primary) {
+            try {
+                $this->invalidateLedgerCache();
+            } catch (Throwable $cleanup) {
+                throw MigrationException::cleanupAlsoFailed($primary, $cleanup);
+            }
+
+            throw $primary;
+        }
+        if ($affected > 0) {
+            $this->invalidateLedgerCache();
+        }
+
+        return $affected;
     }
 
     /**

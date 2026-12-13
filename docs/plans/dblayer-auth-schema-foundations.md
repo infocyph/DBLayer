@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h5 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h6 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -803,6 +803,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/SEC/CORE: add internal compiled INSERT/UPDATE/DELETE execution for a captured writer; reject pretend and foreign handles, check selected PDO after query observers, preserve generated SQL validation, native bound values, execution monitoring and cursor cleanup. Convert native PDO failure inside retry operation so ambiguous writes are not replayed. Return native affected-row count.
 - SQLite fixture covers foreign writer rejection, bound negative marker insertion, affected count, duplicate native failure. Repository integration and cache invalidation follow. EXEC-03: exact-head hosted verification pending.
+
+## AS-11h6 — Route ledger transitions through pinned compiled mutations
+
+- DATA/CORE: compile every ledger INSERT/UPDATE/DELETE via existing structured builder payloads and execute on a captured physical writer, optionally supplied by the runner. Preserve conditional marker predicates and exact affected-row checks; no retry of native failure. Keep table cache invalidation after success or attempted mutation failure, preserving primary/cleanup errors. No DML hot-path changes.
+- Public repository calls without a supplied writer capture their own writer. Runner must forward its operation writer in next batch. Existing ledger lifecycle tests retained. EXEC-03: exact-head qualification pending.
 
 ## Completion gate
 
