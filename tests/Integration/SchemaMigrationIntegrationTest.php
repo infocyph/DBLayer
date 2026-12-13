@@ -691,9 +691,6 @@ it('verifies stored binary octets and rejects oversized length-qualified writes'
 it('enforces byte-exact length-qualified composite foreign keys', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'binary_foreign');
     $connection = DB::connection('binary_foreign');
-    if ($driver === 'sqlite') {
-        $connection->getPdo()->exec('PRAGMA foreign_keys = ON');
-    }
     $schema = new SchemaManager($connection);
     $parent = dblayerTable('binary_parent');
     $child = dblayerTable('binary_child');
@@ -1055,7 +1052,6 @@ it('alters native nullability while preserving existing column values', function
 
 it('drops a named SQLite foreign key without rebuilding the table', function (): void {
     $connection = schemaTestConnection();
-    $connection->getPdo()->exec('PRAGMA foreign_keys = ON');
     $schema = new SchemaManager($connection);
     $schema->create('parents', static fn(Blueprint $table) => $table->integer('id')->primary());
     $schema->create('children', static function (Blueprint $table): void {
@@ -1084,9 +1080,6 @@ it('drops a named SQLite foreign key without rebuilding the table', function ():
 it('enforces composite foreign keys and confines native cascades to the owning tenant', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'composite_foreign');
     $connection = DB::connection('composite_foreign');
-    if ($driver === 'sqlite') {
-        $connection->getPdo()->exec('PRAGMA foreign_keys = ON');
-    }
 
     $schema = new SchemaManager($connection);
     $parent = dblayerTable('composite_parent');

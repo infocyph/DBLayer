@@ -52,7 +52,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
-| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
+| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–d committed) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | Pending |
 | AS-11 | Interrupted migrations and recovery | Pending |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
@@ -389,6 +389,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Resolve PostgreSQL via to_regclass and ordinary/partitioned relation kind, SQL Server via OBJECT_ID with native quoted identity and U type, SQLite via shared native resolution and table_xinfo (including generated columns), MySQL family via current DATABASE and BASE TABLE catalog rows. Reject qualified column names. View-only objects do not satisfy table/column readiness.
 - Five-engine view exclusion fixture and SQLite shadowing column lookup assertions. Intentional behavior change for callers treating views as tables; MySQL temporary tables and SQL Server tempdb catalog limitations remain explicit. Listing/reset scope unchanged. No DML overhead.
 - CORE/TYPE/COMPAT/DATA/EXEC-03: committed; hosted proof pending.
+
+## AS-09d — Qualify default enforcement without fixture overrides
+
+- Remove three explicit SQLite foreign_keys=ON fixture setup paths from the existing composite FK, binary FK and named FK removal tests so they now exercise default physical-handle initialization. Keep deliberate session toggle tests intact. Add direct writer/reader handle creation test, verifying both native enforcement flags without relying on SchemaManager or the connection wrapper.
+- CORE/DATA/OPS/EXEC-03: tests and tracker committed, no assertion weakening. AS-09a–d remain pending exact-head hosted verification; network pool session restoration, SQLite deferred enforcement and existing invalid data qualification remain open.
 
 ## Completion gate
 

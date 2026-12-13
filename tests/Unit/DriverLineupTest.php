@@ -28,6 +28,25 @@ it('keeps five built-in engines on distinct concrete pathways', function (): voi
         ->and(DriverRegistry::resolve('mariadb'))->not->toBeInstanceOf(MySQLDriver::class);
 });
 
+it('initializes SQLite constraint enforcement on both physical connection roles', function (): void {
+    $driver = new SQLiteDriver();
+    $config = ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']);
+
+    foreach ([false, true] as $readOnly) {
+        $pdo = $driver->createPdo($config, $readOnly);
+        $statement = $pdo->query('SELECT foreign_keys, ignore_check_constraints FROM pragma_foreign_keys CROSS JOIN pragma_ignore_check_constraints');
+        \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $statement);
+        try {
+            $row = $statement->fetch(PDO::FETCH_NUM);
+            \PHPUnit\Framework\Assert::assertIsArray($row);
+            expect(dblayerTestInt($row[0] ?? null))->toBe(1)
+                ->and(dblayerTestInt($row[1] ?? null))->toBe(0);
+        } finally {
+            $statement->closeCursor();
+        }
+    }
+});
+
 it('normalizes aliases without collapsing engine identity', function (): void {
     $maria = ConnectionConfig::fromArray(['driver' => 'mariadb', 'database' => 'app', 'username' => 'app']);
     $mssql = ConnectionConfig::fromArray(['driver' => 'sqlsrv', 'database' => 'app', 'username' => 'app']);
