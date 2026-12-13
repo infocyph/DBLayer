@@ -52,7 +52,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
-| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–d committed) |
+| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e committed) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | Pending |
 | AS-11 | Interrupted migrations and recovery | Pending |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
@@ -394,6 +394,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Remove three explicit SQLite foreign_keys=ON fixture setup paths from the existing composite FK, binary FK and named FK removal tests so they now exercise default physical-handle initialization. Keep deliberate session toggle tests intact. Add direct writer/reader handle creation test, verifying both native enforcement flags without relying on SchemaManager or the connection wrapper.
 - CORE/DATA/OPS/EXEC-03: tests and tracker committed, no assertion weakening. AS-09a–d remain pending exact-head hosted verification; network pool session restoration, SQLite deferred enforcement and existing invalid data qualification remain open.
+
+## AS-09e — Mandatory SQLite driver QA remediation
+
+- Incoming head `d7e3cdb9260c953235b1d9be993f8ad45a9aa4fd`, [Security & Standards 49093675230](https://github.com/infocyph/DBLayer/actions/runs/49093675230): three analysis and six QA jobs failed; three benchmarks, clean install and documentation passed. Inspected PHP 8.6 stable: Pest, PHPCS, Deptrac and Rector passed; Pint ordered_class_elements in SQLiteDriver; PHPStan passed, Psalm three MissingThrowsDocblock findings.
+- Move public static restoreConstraintEnforcement before instance methods as PHPForge Pint requires; document PDOException propagation through the initialization boundary. No test or runtime behavior change. Prior catalog alias, namespace and SQLite enforcement regressions passed in inspected Pest job; exact-head verification pending (EXEC-03/FLOW-02).
 
 ## Completion gate
 
