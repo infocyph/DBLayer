@@ -93,6 +93,34 @@ it('reads migration ledger state from the writer independent of reader and fetch
         ->and($connection->getFetchMode())->toBe(PDO::FETCH_NUM);
 });
 
+it('rejects replacement of the migration inventory writer before callbacks start', function (): void {
+    $connection = migrationEdgeConnection();
+    $schema = new SchemaManager($connection);
+    $migration = migrationEdgeCreateTable('inventory_writer', 'inventory_writer_items');
+    $runner = new MigrationRunner($connection, [$migration]);
+    $schema->create('migrations', static function (Blueprint $table): void {
+        $table->string('migration', 255)->primary();
+        $table->integer('batch');
+        $table->timestamp('applied_at')->useCurrent();
+    });
+    $original = $connection->getPdo();
+    $listener = static function (QueryExecuting $event) use ($connection, $original): void {
+        if ($event->connection === $connection && str_contains(strtolower($event->sql), 'max(batch)') && $connection->getPdo() === $original) {
+            $connection->reconnect(true);
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+
+    try {
+        expect(fn(): array => $runner->run())->toThrow(ConnectionException::class, 'original real writer');
+    } finally {
+        Events::forget('db.query.executing', $listener);
+    }
+    expect($connection->getPdo())->not->toBe($original)
+        ->and($schema->hasTable('inventory_writer_items'))->toBeFalse()
+        ->and($schema->hasTable('migrations'))->toBeFalse();
+});
+
 it('rejects empty and duplicate migration identifiers', function (): void {
     $connection = migrationEdgeConnection();
     $empty = migrationEdgeDefinition('   ', static fn() => null);
