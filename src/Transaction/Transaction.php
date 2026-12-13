@@ -381,7 +381,7 @@ final class Transaction
             throw TransactionException::failed(new \LogicException('Nested transactions require driver savepoint support.'));
         }
         $savepoint = 'trans_' . ++$this->savepointSequence;
-        $this->connection->executePinnedSchemaStatement(DriverProfile::createSavepointSql($this->connection->getDriverName(), $savepoint), $this->assertWriter());
+        $this->executeSavepoint(DriverProfile::createSavepointSql($this->connection->getDriverName(), $savepoint));
         $this->savepoints[$level] = $savepoint;
     }
 
@@ -421,6 +421,15 @@ final class Transaction
         $this->afterCommitCallbacks = [];
 
         return $callbacks;
+    }
+
+    /** @throws Throwable */
+    private function executeSavepoint(string $sql): void
+    {
+        $token = $this->token() ?? throw TransactionException::ownershipLost();
+        $writer = $this->assertWriter();
+        $this->connection->executePinnedSchemaStatement($sql, $writer);
+        $this->assertOwnedFrame($token, $writer);
     }
 
     private function finishTopLevel(): void
@@ -523,7 +532,7 @@ final class Transaction
         }
         $sql = DriverProfile::releaseSavepointSql($this->connection->getDriverName(), $this->savepointName($level));
         if ($sql !== null) {
-            $this->connection->executePinnedSchemaStatement($sql, $this->assertWriter());
+            $this->executeSavepoint($sql);
         }
     }
 
@@ -538,7 +547,7 @@ final class Transaction
         if (!$this->connection->getCapabilities()->supportsSavepoints) {
             throw TransactionException::failed(new \LogicException('Nested transactions require driver savepoint support.'));
         }
-        $this->connection->executePinnedSchemaStatement(DriverProfile::rollbackToSavepointSql($this->connection->getDriverName(), $this->savepointName($level)), $this->assertWriter());
+        $this->executeSavepoint(DriverProfile::rollbackToSavepointSql($this->connection->getDriverName(), $this->savepointName($level)));
     }
 
     /**

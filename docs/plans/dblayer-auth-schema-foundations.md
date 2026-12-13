@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h22 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h23 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -888,6 +888,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming `ec23b62eb9e63e3a8f782963807b6fea70039708`: [Security & Standards 49113071976](https://github.com/infocyph/DBLayer/actions/runs/49113071976) all three analysis jobs failed. PHPStan reported class complexity 81 in Connection and mixed test return, Psalm reported missing test closure return. All benchmarks, preparation, clean installation and [Documentation 49113071693](https://github.com/infocyph/DBLayer/actions/runs/49113071693) passed; QA running at inspection.
 - STRUCT/TYPE: move the internal guarded transaction acquisition method to existing schema operations concern, correct test closure return contracts to reflect the connection API. No behavioral changes or suppressions. EXEC-03: exact-head qualification pending.
+
+## AS-11h23 — Revalidate savepoint ownership after native execution
+
+- DATA/CORE: capture frame identity before each native SAVEPOINT/RELEASE/ROLLBACK TO operation, retain pinned writer and verify original frame after query execution observers return, before updating managed depth, names, statistics or after-commit callbacks. No extra database round trip. SQL Server's release no-op remains unchanged.
+- A callback that changes transaction ownership in a query observer is rejected; already executed native SQL is not claimed reversed. Native post-execution observer fixture follows. EXEC-03: committed; hosted qualification pending.
 
 ## Completion gate
 
