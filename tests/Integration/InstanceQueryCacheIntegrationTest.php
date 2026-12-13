@@ -596,17 +596,13 @@ it('preserves the native claim outcome when a completed-query observer fails', f
     };
     Events::listen('db.query.executed', $listener);
     try {
-        dblayerClaimCacheItem($connection->table('cache_items'), $id, $anyUnique);
-        throw new LogicException('Expected post-execution claim failure.');
-    } catch (\Infocyph\DBLayer\Exceptions\QueryException $failure) {
-        expect($failure->atomicClaimInserted())->toBe($inserted)
-            ->and($failure->nativeSqlState())->toBeNull()
-            ->and($failure->getMessage())->not->toContain('private observer failure');
+        expect(dblayerClaimCacheItem($connection->table('cache_items'), $id, $anyUnique))->toBe($inserted);
     } finally {
         Events::forget('db.query.executed', $listener);
     }
 
     expect($calls)->toBe(1)
+        ->and(array_column(Events::getDiagnostics(), 'error'))->toContain('private observer failure')
         ->and($read->get())->toBe($inserted ? [['id' => 1], ['id' => 2]] : [['id' => 1]])
         ->and(dblayerClaimCacheItem($connection->table('cache_items'), $id, $anyUnique))->toBeFalse();
 })->with([false, true])->with([false, true]);

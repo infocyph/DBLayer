@@ -1257,6 +1257,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head: `d50f90af6b643ddd401cd831f2338f2a49077857`. CORE/DATA: executed-event exceptions now preserve known native insert/conflict outcome through the existing redacted post-execution exception contract, after commit-scoped cache invalidation and outside retry. Both SQLite claim modes cover insertion and conflict, observer invocation count, cache visibility and normal subsequent duplicate. Ordinary query observer exceptions remain unchanged.
 - EXEC-03: exact-head hosted qualification pending; no analyzer suppression, detector changes or weakened tests.
 
+## AS-12d2r1: respect isolated event listener failure contract
+
+- Incoming head: `1d6bd381ce299a01d5cf0b41f4c2d3bfb69b0041`. CORE/COMPAT: deeper inspection of Events::invokeListener confirms listener exceptions are already captured as diagnostics and do not propagate; supersede AS-12d2's unnecessary wrapper and incorrect exception expectation. Retain positive native insert/conflict result, diagnostic, one invocation and cache assertions. The final source preserves the original execution path.
+- EXEC-03: exact-head hosted qualification pending; no analyzer suppression, detector changes or weakened native assertions.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
