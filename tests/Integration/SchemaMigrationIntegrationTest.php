@@ -527,6 +527,64 @@ it('creates and enforces the extended portable schema catalog on sqlite', functi
     ]))->toThrow(QueryException::class);
 });
 
+/**
+ * @return resource
+ */
+function schemaBinaryStream(string $bytes)
+{
+    $stream = fopen('php://memory', 'w+b');
+    if ($stream === false) {
+        throw new RuntimeException('Cannot open binary test stream.');
+    }
+    if (fwrite($stream, $bytes) !== strlen($bytes) || !rewind($stream)) {
+        fclose($stream);
+        throw new RuntimeException('Cannot prepare binary test stream.');
+    }
+
+    return $stream;
+}
+
+it('preserves byte distinctions using bounded binary columns and native LOB bindings', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'binary_matrix');
+    $connection = DB::connection('binary_matrix');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('binary_keys');
+    $values = ["A", "a", "A ", "A\0", "\xFF\x00"];
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->binary('key_bytes', 16)->unique();
+        });
+        foreach ($values as $index => $bytes) {
+            $stream = schemaBinaryStream($bytes);
+            try {
+                expect($connection->table($name)->insert(['id' => $index + 1, 'key_bytes' => $stream]))->toBeTrue();
+            } finally {
+                fclose($stream);
+            }
+        }
+        foreach ($values as $bytes) {
+            $stream = schemaBinaryStream($bytes);
+            try {
+                expect($connection->table($name)->where('key_bytes', $stream)->count())->toBe(1);
+            } finally {
+                fclose($stream);
+            }
+        }
+        $duplicate = schemaBinaryStream($values[0]);
+        try {
+            expect(fn(): bool => $connection->table($name)->insert(['id' => 99, 'key_bytes' => $duplicate]))
+                ->toThrow(QueryException::class);
+        } finally {
+            fclose($duplicate);
+        }
+        expect($connection->table($name)->count())->toBe(count($values));
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
 it('uses explicit case-sensitive native collations in indexed character columns', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'collation_matrix');
     $connection = DB::connection('collation_matrix');

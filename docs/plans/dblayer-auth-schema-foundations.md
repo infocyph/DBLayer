@@ -49,7 +49,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–g committed) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
-| AS-06 | Bounded binary keys and binding | In progress (AS-06a committed) |
+| AS-06 | Bounded binary keys and binding | In progress (AS-06a–c committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | Pending |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
@@ -267,6 +267,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Real five-engine integration test uses explicitly selected native case-sensitive collation, verifies distinct case variants coexist under a unique index, each equality lookup matches exactly one row, and identical duplicate writes fail. Does not assert padding or byte-exact behavior from collation naming.
 - Normalize accidental extra whitespace from AS-06b extraction before hosted QA. No SQL or detector changes. Native equality, Unicode and padding differences remain explicit follow-up targets.
 - DATA/COMPAT/EXEC-03: tests committed; exact-head evidence pending.
+
+## AS-06c — Existing native binary binding qualification
+
+- Source audit found existing resource-to-PDO LOB binding including SQL Server binary encoding, resource-aware statement-cache bypass. Reuse before adding any wrapper or hot-path branching.
+- Five-engine real integration test covers indexed binary equality, case distinction, trailing space, trailing NUL, arbitrary non-UTF8 octets, duplicate rejection, fresh stream ownership and closure. Does not assume SQL Server binary padding behavior or driver coercions are identical; any native mismatch must be addressed explicitly. Length overflow, round-trip bytes, FK equality, resource cache/retry semantics and binary convenience API remain pending.
+- Docs describe the existing stream boundary; no new runtime API or query path change. DATA/COMPAT/PERF/EXEC-03: hosted evidence pending.
 
 ## Completion gate
 

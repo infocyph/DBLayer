@@ -404,8 +404,11 @@ octet-length check; SQLite uses BLOB with a storage-class and length check.
 The length is a storage bound, not a guarantee of indexability at that
 size, strict write rejection under every session setting, or portable
 byte-exact comparison. Bind actual binary values rather than relying on
-implicit text conversions. Binary binding, native enforcement and exact
-equality are qualified separately. PostgreSQL and SQLite bounded-column
+implicit text conversions. Existing resource bindings use native PDO LOB
+parameters (with SQL Server binary encoding where available). Use a fresh,
+rewound stream for each independent operation and close it afterwards.
+Resource bindings are not ordinary text bindings; native enforcement and
+exact equality are qualified separately. PostgreSQL and SQLite bounded-column
 changes require explicit constraint migration; no implicit rebuild or
 constraint replacement is performed.
 
