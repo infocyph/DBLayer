@@ -52,6 +52,23 @@ final readonly class SchemaGrammar
     }
 
     /**
+     * @param list<string> $tables
+     * @return list<string>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
+    public function compileBulkDrop(array $tables): array
+    {
+        if ($tables === []) {
+            return [];
+        }
+        if ($this->dialect->isPostgreSql()) {
+            return ['DROP TABLE IF EXISTS ' . implode(', ', array_map($this->wrapTable(...), $tables)) . ' RESTRICT'];
+        }
+
+        return array_map(fn(string $table): string => $this->compileDrop($table, true), $tables);
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
     public function compileDrop(string $table, bool $ifExists = false): string

@@ -53,7 +53,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e committed) |
-| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–c committed) |
+| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d committed) |
 | AS-11 | Interrupted migrations and recovery | Pending |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
@@ -415,6 +415,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Common DDL execution boundary invalidates affected table tags on success or failure (CREATE/ALTER/DROP/rename/reset); compile before entering boundary. Bulk reset includes physical qualified and legacy table-name tags and covers preparatory DDL failures and restoration failures. Preserve primary error if cache cleanup also fails through MigrationException::cleanupAlsoFailed. Managed transaction cache publication retains existing after-commit ownership.
 - Native SQLite regression caches SELECT *, executes successful ADD nullable column followed by duplicate-column error, proves the first column survives and cached rows are refreshed. No new hot DML work; invalidation may conservatively evict on failed first statement. Cross-scope cascade cache effects and externally owned native transaction behavior remain open.
 - DATA/CORE/FLOW-02/EXEC-03: committed, hosted verification pending.
+
+## AS-10d — PostgreSQL scoped group reset without CASCADE
+
+- Compile all selected PostgreSQL tables into a single native DROP TABLE IF EXISTS ... RESTRICT group. Native internal dependencies between targets are permitted, external FK/view dependencies cause rejection rather than being removed by CASCADE. Preserve existing public single-drop compiler and dialect suffix API; bulk reset no longer uses the broad suffix.
+- PostgreSQL real integration fixture creates an isolated schema with internal FK plus a referencing table in another schema: reset rejects and retains every table, then succeeds when the external dependency is removed. No global catalog changes or per-query overhead.
+- Other-engine external FK protection and SQL Server preparation still open. CORE/SEC/DATA/EXEC-03: committed; hosted evidence pending.
 
 ## Completion gate
 

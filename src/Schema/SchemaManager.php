@@ -69,10 +69,7 @@ final readonly class SchemaManager
             return;
         }
         $targets = $this->bulkDropTargets($tables);
-        $statements = array_map(
-            fn(string $table): string => $this->grammar->compileDrop($table, true) . $this->grammar->dropTableSuffix(),
-            $targets,
-        );
+        $statements = $this->grammar->compileBulkDrop($targets);
         $session = SchemaResetSession::capture($this->connection);
 
         $this->withInvalidation([...$tables, ...$targets], function () use ($statements, $session): void {

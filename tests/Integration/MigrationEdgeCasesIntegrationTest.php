@@ -241,6 +241,39 @@ it('rejects a bulk reset inside an active native transaction', function (): void
     }
 });
 
+it('restricts PostgreSQL bulk reset to its explicit group of tables', function (): void {
+    $connection = new Connection(
+        \Infocyph\DBLayer\Connection\ConnectionConfig::fromArray(dblayerRequireDriver('pgsql')),
+        'restricted_reset',
+    );
+    $pdo = $connection->getPdo();
+    $local = dblayerTable('reset_local');
+    $external = dblayerTable('reset_external');
+    $schema = new SchemaManager($connection);
+
+    $pdo->exec("CREATE SCHEMA $local");
+    $pdo->exec("CREATE SCHEMA $external");
+    try {
+        $pdo->exec("CREATE TABLE $local.parent (id INTEGER PRIMARY KEY)");
+        $pdo->exec("CREATE TABLE $local.child (id INTEGER REFERENCES $local.parent(id))");
+        $pdo->exec("CREATE TABLE $external.child (id INTEGER REFERENCES $local.parent(id))");
+        $pdo->exec("SET search_path TO $local");
+        expect(fn() => $schema->dropAllTables(true))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\ConnectionException::class)
+            ->and($schema->hasTable("$local.parent"))->toBeTrue()
+            ->and($schema->hasTable("$local.child"))->toBeTrue()
+            ->and($schema->hasTable("$external.child"))->toBeTrue();
+
+        $pdo->exec("DROP TABLE $external.child");
+        $schema->dropAllTables(true);
+        expect($schema->tables())->toBe([]);
+    } finally {
+        $pdo->exec('RESET search_path');
+        $pdo->exec("DROP SCHEMA IF EXISTS $external CASCADE");
+        $pdo->exec("DROP SCHEMA IF EXISTS $local CASCADE");
+    }
+});
+
 it('always releases migration ownership after a failure', function (): void {
     $connection = migrationEdgeConnection();
     $provider = new class implements LockProviderInterface {
