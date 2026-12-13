@@ -529,6 +529,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Extend public CHECK descriptor shape to nullable name; existing four engine names unchanged. Comparison accepts exact native names (including quoted names with spaces/quotes, no NUL); duplicate names reject. Five-driver existing CHECK write/compare fixture now includes SQLite. Dedicated native namespace/temp/attached, quoted names and duplicate-name regressions. No DML overhead or additional dependency.
 - AS-07s/t further named FK and column metadata, AS-07u live ALTER/adversarial qualification and destructive constraint-kind proof remain open. EXEC-03: committed, exact-head hosted evidence pending.
 
+## AS-07u1 — Live CHECK declaration lifecycle qualification
+
+- DATA/COMPAT/EXEC-03: extend existing five-driver native ADD/DROP CHECK lifecycle fixture to assert catalog absence before and after failed ADD, named definition after successful ADD, and absence after DROP. Separate SQLite fixture verifies native rewritten column/table rename, preserved unnamed declaration, named CHECK drop and actual remaining write enforcement. Existing assertions retained; no runtime changes or skipped tests.
+- AS-07p–r implementation committed; AS-07s named FK/constraint extraction, AS-07t collation/generated/identity extraction, AS-07u remaining adversarial syntax and destructive kind proof still open. Hosted qualification pending at this revision.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

@@ -1134,14 +1134,20 @@ it('validates existing rows when adding CHECK and permits writes after dropping 
         $add = static function (Blueprint $table) use ($constraint): void {
             $table->check($constraint, CheckPredicate::compare('quantity', '>=', 0));
         };
-        expect($connection->table($name)->insert(['id' => 1, 'quantity' => -1]))->toBeTrue();
+        expect($schema->inspectChecks($name))->toBe([])
+            ->and($connection->table($name)->insert(['id' => 1, 'quantity' => -1]))->toBeTrue();
         schemaExpectConstraintDdlFailure(fn() => $schema->table($name, $add), $driver);
+        expect($schema->inspectChecks($name))->toBe([]);
         $connection->table($name)->where('id', 1)->update(['quantity' => 1]);
         $schema->table($name, $add);
+        $checks = $schema->inspectChecks($name);
+        expect(array_column($checks, 'name'))->toBe([$constraint])
+            ->and($checks[0]['expression'])->toContain('quantity');
         expect(fn(): bool => $connection->table($name)->insert(['id' => 2, 'quantity' => -1]))
             ->toThrow(QueryException::class);
         $schema->table($name, static fn(Blueprint $table) => $table->dropCheck($constraint));
-        expect($connection->table($name)->insert(['id' => 2, 'quantity' => -1]))->toBeTrue();
+        expect($schema->inspectChecks($name))->toBe([])
+            ->and($connection->table($name)->insert(['id' => 2, 'quantity' => -1]))->toBeTrue();
     } finally {
         $schema->dropIfExists($name);
     }
@@ -1171,6 +1177,34 @@ it('alters native nullability while preserving existing column values', function
         $schema->dropIfExists($name);
     }
 })->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['pgsql', 'sqlite'])));
+
+it('reads rewritten SQLite CHECK declarations after native rename and drop', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $pdo = $connection->getPdo();
+    $pdo->exec(<<<'SQL'
+        CREATE TABLE renamed_checks (
+            quantity INTEGER CHECK (quantity < 100),
+            description TEXT DEFAULT 'CHECK (quantity)',
+            CONSTRAINT valid_quantity CHECK (coalesce(quantity, 0) >= 0)
+        )
+        SQL);
+    $pdo->exec('ALTER TABLE renamed_checks RENAME COLUMN quantity TO amount');
+    $schema->rename('renamed_checks', 'current_checks');
+    $checks = $schema->inspectChecks('current_checks');
+    expect(array_column($checks, 'name'))->toBe([null, 'valid_quantity'])
+        ->and($checks[0]['expression'])->toContain('amount')
+        ->and($checks[1]['expression'])->toContain('amount')
+        ->and($schema->compareCheck('current_checks', 'valid_quantity', [
+            'expression' => $checks[1]['expression'],
+        ]))->toBe([]);
+
+    $schema->table('current_checks', static fn(Blueprint $table) => $table->dropCheck('valid_quantity'));
+    expect($schema->inspectChecks('current_checks'))->toBe([$checks[0]])
+        ->and($connection->table('current_checks')->insert(['amount' => -1]))->toBeTrue()
+        ->and(fn(): bool => $connection->table('current_checks')->insert(['amount' => 100]))
+        ->toThrow(QueryException::class);
+});
 
 it('drops a named SQLite foreign key without rebuilding the table', function (): void {
     $connection = schemaTestConnection();
