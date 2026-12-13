@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–e committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -641,6 +641,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/SEC/EXEC-03: native regression uses temp/main/attached tables with same physical name and same explicit constraint name but different kinds. Unqualified drop must reject the shadowing wrong-kind declaration; qualified attached drop removes only the intended CHECK and preserves main/temp constraints. A separate unmanaged PDO transaction test verifies rejection without altering caller ownership or constraint state.
 - Tests only; no broader session mutation or arbitrary SQL certification. Exact-head hosted verification pending; concurrent independent connection conflict qualification and network generic DROP safety remain open.
+
+## AS-07u3f — Mandatory guarded ALTER style remediation
+
+- Incoming head `5ca3e1ac869155ff5c9705a952ba558d8cf2175b`: [Security & Standards 49104658264](https://github.com/infocyph/DBLayer/actions/runs/49104658264) failed six QA jobs; all three analysis and benchmark jobs, preparation, clean installation and [Documentation 49104657911](https://github.com/infocyph/DBLayer/actions/runs/49104657911) passed. PHP 8.6 stable QA Pint reported one file with ordering/separation findings; other gates passed.
+- STRUCT: order SQLiteConstraintDrop methods alphabetically within visibility/static groups per PHPForge Pint configuration, normalize separation. No behavioral or detector changes. EXEC-03: exact-head verification pending.
 
 ## Completion gate
 

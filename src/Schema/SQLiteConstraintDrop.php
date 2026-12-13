@@ -15,27 +15,6 @@ use Throwable;
 final class SQLiteConstraintDrop
 {
     /**
-     * Guard commands using their compiled statement offsets. Alter commands
-     * are emitted after column, index and new constraint statements.
-     *
-     * @param non-empty-list<string> $statements
-     * @param list<array{type:string,from?:string,to?:string,name?:string}> $commands
-     * @return array<int,array{type:string,name:string}>
-     */
-    public static function targets(array $statements, array $commands): array
-    {
-        $offset = count($statements) - count($commands);
-        $targets = [];
-        foreach ($commands as $index => $command) {
-            if (in_array($command['type'], ['dropCheck', 'dropForeign'], true)) {
-                $targets[$offset + $index] = ['type' => $command['type'], 'name' => $command['name'] ?? ''];
-            }
-        }
-
-        return $targets;
-    }
-
-    /**
      * @param non-empty-list<string> $statements
      * @param array<int,array{type:string,name:string}> $targets
      * @throws Throwable
@@ -69,12 +48,25 @@ final class SQLiteConstraintDrop
         $connection->commitTransaction();
     }
 
-    /** @throws Throwable */
-    private static function assertWriter(Connection $connection, PDO $writer): void
+    /**
+     * Guard commands using their compiled statement offsets. Alter commands
+     * are emitted after column, index and new constraint statements.
+     *
+     * @param non-empty-list<string> $statements
+     * @param list<array{type:string,from?:string,to?:string,name?:string}> $commands
+     * @return array<int,array{type:string,name:string}>
+     */
+    public static function targets(array $statements, array $commands): array
     {
-        if (!$connection->isConnected() || $connection->getPdo() !== $writer || !$writer->inTransaction()) {
-            throw SchemaException::invalid('Guarded SQLite constraint drop lost its transaction writer.');
+        $offset = count($statements) - count($commands);
+        $targets = [];
+        foreach ($commands as $index => $command) {
+            if (in_array($command['type'], ['dropCheck', 'dropForeign'], true)) {
+                $targets[$offset + $index] = ['type' => $command['type'], 'name' => $command['name'] ?? ''];
+            }
         }
+
+        return $targets;
     }
 
     /**
@@ -91,5 +83,13 @@ final class SQLiteConstraintDrop
         }
         $definition = SQLiteStoredTable::definition($connection, $schema, $name);
         SQLiteNamedConstraints::assertDropKind($definition, $target['name'], $target['type']);
+    }
+
+    /** @throws Throwable */
+    private static function assertWriter(Connection $connection, PDO $writer): void
+    {
+        if (!$connection->isConnected() || $connection->getPdo() !== $writer || !$writer->inTransaction()) {
+            throw SchemaException::invalid('Guarded SQLite constraint drop lost its transaction writer.');
+        }
     }
 }
