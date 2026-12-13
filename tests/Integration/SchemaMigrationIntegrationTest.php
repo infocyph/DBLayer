@@ -1232,6 +1232,59 @@ it('qualifies MariaDB explicit metadata locking across an implicit-commit CHECK 
     }
 });
 
+it('exposes MariaDB session-local temporary table shadowing in native catalog metadata', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'maria_shadow_owner');
+    dblayerAddConnectionForDriver('mariadb', 'maria_shadow_contender');
+    $owner = DB::connection('maria_shadow_owner')->getPdo();
+    $contender = DB::connection('maria_shadow_contender')->getPdo();
+    $table = dblayerTable('maria_shadow');
+    $catalog = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '" . $table . "' AND table_type = 'TEMPORARY'";
+
+    $owner->exec('CREATE TABLE ' . $table . ' (id INTEGER PRIMARY KEY)');
+    try {
+        expect(schemaNativeScalar($owner, $catalog))->toBeIn([0, '0']);
+        $owner->exec('CREATE TEMPORARY TABLE ' . $table . ' (id INTEGER PRIMARY KEY)');
+        try {
+            $owner->exec('INSERT INTO ' . $table . ' (id) VALUES (2)');
+            expect(schemaNativeScalar($owner, $catalog))->toBeIn([1, '1'])
+                ->and(schemaNativeScalar($contender, $catalog))->toBeIn([0, '0'])
+                ->and(schemaNativeScalar($owner, 'SELECT id FROM ' . $table))->toBeIn([2, '2'])
+                ->and(schemaNativeScalar($contender, 'SELECT COUNT(*) FROM ' . $table))->toBeIn([0, '0']);
+        } finally {
+            $owner->exec('DROP TEMPORARY TABLE ' . $table);
+        }
+        expect(schemaNativeScalar($owner, $catalog))->toBeIn([0, '0']);
+    } finally {
+        $owner->exec('DROP TABLE ' . $table);
+    }
+});
+
+it('demonstrates MariaDB external table-lock ownership without an active native transaction', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'maria_external_lock_owner');
+    dblayerAddConnectionForDriver('mariadb', 'maria_external_lock_contender');
+    $owner = DB::connection('maria_external_lock_owner')->getPdo();
+    $contender = DB::connection('maria_external_lock_contender');
+    $table = dblayerTable('maria_external_lock');
+
+    $owner->exec('CREATE TABLE ' . $table . ' (id INTEGER PRIMARY KEY) ENGINE=MyISAM');
+    try {
+        $contender->statement('SET SESSION lock_wait_timeout = 1');
+        $owner->exec('LOCK TABLES ' . $table . ' WRITE');
+        try {
+            expect(schemaNativeScalar($owner, 'SELECT @@session.autocommit'))->toBeIn([1, '1'])
+                ->and(schemaNativeScalar($owner, 'SELECT @@session.in_transaction'))->toBeIn([0, '0'])
+                ->and($owner->inTransaction())->toBeFalse()
+                ->and(fn(): bool => $contender->statement('ALTER TABLE ' . $table . ' ADD COLUMN blocked INT'))
+                ->toThrow(ConnectionException::class);
+        } finally {
+            $owner->exec('UNLOCK TABLES');
+        }
+        expect($contender->statement('ALTER TABLE ' . $table . ' ADD COLUMN blocked INT'))->toBeTrue();
+    } finally {
+        $owner->exec('DROP TABLE ' . $table);
+    }
+});
+
 it('rejects network guarded constraint drops while an independent writer owns a conflicting lock', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'guard_lock_owner');
     dblayerAddConnectionForDriver($driver, 'guard_lock_contender');

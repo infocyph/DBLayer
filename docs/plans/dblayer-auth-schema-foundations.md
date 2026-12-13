@@ -1023,6 +1023,13 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Exercise materialized, streamed and unbuffered locking reads against a nonexistent table in autocommit with a retry policy that would otherwise accept every failure; require zero policy invocations, no managed/native transaction leak. SQLite unsupported locks are already qualified separately.
 - Tests only; exact-head hosted qualification pending. No release-readiness claim.
 
+## AS-07u5f2 — MariaDB guarded-drop ownership prerequisites and SQLite documentation correction
+
+- DATA/EXEC-03: add independent native fixtures for session-local temporary table shadowing (MariaDB 11.2+ exposes temporary objects in information_schema.TABLES) and for external explicit table locks that coexist with autocommit=1 and no native transaction (MyISAM). These distinguish target identity and session ownership from a simple transaction-state check.
+- Native references: [MariaDB TABLES metadata](https://mariadb.com/docs/server/reference/system-tables/information-schema/information-schema-tables/information-schema-tables-table), [LOCK TABLES](https://mariadb.com/docs/server/reference/sql-statements/transactions/lock-tables), [metadata lock instrumentation](https://mariadb.com/docs/server/reference/system-tables/performance-schema/performance-schema-tables/performance-schema-metadata_locks-table). Existing transaction absence alone cannot authorize taking/releasing explicit locks; optional metadata instrumentation is not a portable proof of absent caller locks. No global server setting changes or speculative unlocked CHECK preflight.
+- Next production step: design a provably owned writer session (including routing/namespace identity, temporary shadowing rejection, nonpersistent ownership, observer fencing and cleanup) before wiring typed MariaDB CHECK removal. Existing native generic drop remains an explicitly unresolved limitation; do not claim this batch fixes it.
+- DOC: remove stale claim that current SQLite cannot drop named foreign keys; align with native guarded support and no hidden table rebuild. EXEC-03: committed; exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

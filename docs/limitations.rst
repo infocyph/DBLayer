@@ -8,9 +8,10 @@ Scope Boundaries
   with explicit ``save()`` / ``delete()``. It does not provide lazy relationship
   properties, identity maps, a unit of work, or a full ORM entity lifecycle.
   Its relation loader is explicit and array-based.
-- SQLite cannot add/drop foreign keys or add primary keys to existing tables
-  through native ``ALTER TABLE``. DBLayer fails explicitly instead of silently
-  rebuilding a table.
+- SQLite cannot add foreign keys or primary keys to existing tables through
+  native ``ALTER TABLE``. Current SQLite supports guarded native removal of
+  named foreign keys; older engines without native DROP CONSTRAINT cannot
+  perform it. DBLayer does not silently rebuild tables.
 - SQLite cannot natively change a column definition or rename an index.
   DBLayer fails explicitly instead of using a hidden table-copy operation.
 - MySQL/MariaDB cannot guarantee transactional DDL. A failed migration can
