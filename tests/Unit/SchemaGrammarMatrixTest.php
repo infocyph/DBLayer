@@ -133,6 +133,26 @@ it('compiles driver-specific alter and drop operations', function (
     ]],
 ]);
 
+it('keeps PostgreSQL index and table operations in the declared schema', function (): void {
+    $grammar = new SchemaGrammar('pgsql');
+    $table = new Blueprint('tenant.items');
+    $table->dropIndex('items_code_index');
+    $table->renameIndex('items_old_index', 'items_new_index');
+
+    expect($grammar->compile($table))->toBe([
+        'DROP INDEX "tenant"."items_code_index"',
+        'ALTER INDEX "tenant"."items_old_index" RENAME TO "items_new_index"',
+    ])->and($grammar->compileRename('tenant.items', 'tenant.renamed'))
+        ->toBe('ALTER TABLE "tenant"."items" RENAME TO "renamed"');
+
+    expect(fn(): string => $grammar->compileRename('tenant.items', 'other.renamed'))
+        ->toThrow(SchemaException::class);
+
+    $other = new Blueprint('tenant.items');
+    $other->dropIndex('other.items_code_index');
+    expect(fn(): array => $grammar->compile($other))->toThrow(SchemaException::class);
+});
+
 it('reports transactional ddl support explicitly', function (): void {
     expect((new SchemaGrammar('mysql'))->supportsTransactionalDdl())->toBeFalse()
         ->and((new SchemaGrammar('pgsql'))->supportsTransactionalDdl())->toBeTrue()

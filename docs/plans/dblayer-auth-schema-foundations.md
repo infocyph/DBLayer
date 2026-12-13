@@ -44,7 +44,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | Batch | Scope | Status |
 | --- | --- | --- |
 | AS-00 | Baseline audit, dependencies, PR and hosted checks | In progress |
-| AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a committed; CI pending) |
+| AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a/b committed; CI pending) |
 | AS-02 | Composite FK and index validation | Pending |
 | AS-03 | Minimal CHECK definition and validation | Pending |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | Pending |
@@ -79,6 +79,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head: `ecc65d44856e43d2a638771858da148cf076d6d3`. Standard PostgreSQL 63-byte generated index/FK names now use the existing deterministic grammar shortening algorithm; unchanged shorter names, no existing object rename. Custom PostgreSQL builds with a different identifier limit remain a capability verification task.
 - Regression: compiler matrix checks deterministic names, length, distinct long names and FK/index distinction. Hosted CI pending; no local test execution. CORE-01, COMPAT-02, TYPE-01, DATA-01 and EXEC-03: targeted source change reviewed; runtime and analyzer evidence pending.
 - Remaining AS-01: explicit identifier limits/context, prefix and namespace lifecycle, ambiguity and collision policy; do not mark the batch complete based on this sub-batch alone.
+
+## AS-01b — PostgreSQL qualified schema operations
+
+- Incoming head: `f4bf62fbeb1d88ca4c285374e6d2e772b97537ad`. PostgreSQL DROP INDEX and ALTER INDEX RENAME now resolve an unqualified index in the explicitly qualified table schema and reject a conflicting explicit schema. Table rename emits a leaf destination and rejects an explicitly different schema.
+- Regression covers qualified index drop/rename, same-schema table rename and cross-schema rejection. Unqualified table/index behavior retained; this does not prove index ownership within a schema or solve unqualified search_path resolution. SQLite qualified lifecycle and PG implicit primary naming remain pending.
+- CORE-01, COMPAT-02, DATA-01, EXEC-03: source and test changes prepared; hosted evidence pending.
 
 ## Completion gate
 
