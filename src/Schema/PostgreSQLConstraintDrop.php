@@ -56,6 +56,7 @@ final class PostgreSQLConstraintDrop
         $kind = match ($target['type']) {
             'dropCheck' => 'c',
             'dropForeign' => 'f',
+            'dropPrimary' => 'p',
             default => throw SchemaException::invalid('Unsupported guarded PostgreSQL constraint drop.'),
         };
         if (count($rows) !== 1 || ($rows[0]['constraint_kind'] ?? null) !== $kind) {
@@ -77,11 +78,15 @@ final class PostgreSQLConstraintDrop
         if (self::resolveTable($connection, $writer, $identity) !== $resolved) {
             throw SchemaException::invalid('PostgreSQL constraint drop table changed while acquiring its lock.');
         }
+        if ($target['type'] === 'dropPrimary' && $target['name'] === '') {
+            $target['name'] = $resolved['table'] . '_pkey';
+        }
         self::assertKind($connection, $writer, $identity, $target);
 
         return match ($target['type']) {
             'dropCheck' => $dialect->compileDropCheck($physical, $target['name']),
             'dropForeign' => $dialect->compileDropForeign($physical, $target['name']),
+            'dropPrimary' => $dialect->compileDropPrimary($physical, $target['name']),
             default => throw SchemaException::invalid('Unsupported guarded PostgreSQL constraint drop.'),
         };
     }

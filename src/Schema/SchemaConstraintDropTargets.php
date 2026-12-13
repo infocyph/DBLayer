@@ -15,12 +15,13 @@ final class SchemaConstraintDropTargets
      * @param list<array{type:string,from?:string,to?:string,name?:string}> $commands
      * @return array<int,array{type:string,name:string}>
      */
-    public static function targets(array $statements, array $commands): array
+    public static function targets(array $statements, array $commands, bool $includePrimary = false): array
     {
         $offset = count($statements) - count($commands);
         $targets = [];
+        $kinds = $includePrimary ? ['dropCheck', 'dropForeign', 'dropPrimary'] : ['dropCheck', 'dropForeign'];
         foreach ($commands as $index => $command) {
-            if (in_array($command['type'], ['dropCheck', 'dropForeign'], true)) {
+            if (in_array($command['type'], $kinds, true)) {
                 $targets[$offset + $index] = ['type' => $command['type'], 'name' => $command['name'] ?? ''];
             }
         }
