@@ -79,6 +79,16 @@ final readonly class MigrationRepository
     }
 
     /** @throws \Throwable */
+    public function clearInterruptedApply(string $migration, int $batch): void
+    {
+        if ($batch < 1 || $this->connection->table($this->table)
+            ->where('migration', $migration)->where('batch', -$batch)
+            ->delete() !== 1) {
+            throw new MigrationException('Migration apply marker is absent or changed.');
+        }
+    }
+
+    /** @throws \Throwable */
     public function completeApply(string $migration, int $batch): void
     {
         if ($batch < 1 || $this->connection->table($this->table)

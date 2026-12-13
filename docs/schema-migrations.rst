@@ -773,6 +773,13 @@ marker blocks ordinary status, run, preview and rollback; inspect it with
 ``MigrationRunner::interrupted()``. The applied_at field on the marker is
 its start time. Never treat it as an applied migration. Recovery requires
 operator verification of actual schema and data; automatic replay is unsafe.
+After independently verifying that the migration completed, call
+``resolveInterruptedApply(id, true, true)`` to record its original intended
+batch. After restoring a safe pre-migration state, call
+``resolveInterruptedApply(id, false, true)`` to clear the marker and permit
+a subsequent normal run. The final argument is explicit authorization
+(or an authorization callback). Resolution does not run migration callbacks
+or verify application-specific schema correctness.
 Nontransactional mutation requires an autocommit connection. Nontransactional
 down() interruption tracking is a separate limitation.
 

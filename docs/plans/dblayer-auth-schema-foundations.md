@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e committed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–c committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–d committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -443,6 +443,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - CORE/DATA/OPS: write a negative intended batch in the existing signed ledger before nontransactional up(); conditional update to positive batch only after callback and lease checkpoint. No schema migration or additional table, positive legacy records unchanged. Any nonpositive entry blocks normal applied-ledger reads, status/run/pretend/rollback; interrupted() exposes exact marker for diagnosis. Reject active native/managed transaction on nontransactional mutation and before finalization. No automatic replay or inferred success.
 - Updated native MySQL partial-DDL fixture proves persisted table plus uncertain marker across runner reconstruction and blocked status/replay/rollback. Explicit operator resolution, down() interruption tracking, and native autocommit-off/session change detection remain open. Authorized fresh remains destructive escape hatch.
 - This intentionally changes the failure-status contract: an uncertain ledger is not equivalent to pending. Exact-head evidence pending (EXEC-03).
+
+## AS-11d — Explicit interrupted apply resolution
+
+- CORE/SEC/DATA/OPS: require explicit authorization, registered nontransactional migration, existing exact negative ledger marker and ownership checkpoint. Operator confirms completed state (promote original batch), or restored pre-migration state (conditionally remove marker for later normal run). No migration callbacks or inferred schema success in the recovery API. Missing/changed markers reject; no destructive schema operation.
+- Extend MySQL interrupted fixture with both recovery decisions, unauthorized rejection, repeated-resolution rejection, subsequent run behavior and rollback. Operator verification is mandatory; down() interruption tracking, autocommit-off protection and concurrent external mutation remain open. Hosted evidence pending (EXEC-03).
 
 ## Completion gate
 

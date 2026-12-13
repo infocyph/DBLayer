@@ -444,18 +444,21 @@ it('preserves the primary migration failure when lock release also fails', funct
         ->toThrow(MigrationException::class, 'primary migration failure Cleanup also failed: release failure');
 });
 
-it('persists an interrupted MySQL apply marker and blocks automatic replay', function (): void {
+it('persists interrupted MySQL apply markers until explicitly resolved', function (bool $completed): void {
     $config = dblayerRequireDriver('mysql');
     DB::addConnection($config, 'mysql_partial_ddl');
     $connection = DB::connection('mysql_partial_ddl');
     $table = dblayerTable('mysql_partial_ddl');
     $ledger = dblayerTable('mysql_partial_ledger');
     $schema = new SchemaManager($connection);
+    $fail = true;
     $migration = migrationEdgeDefinition(
         '20260729000000_' . $table,
-        static function (SchemaManager $schema) use ($table): void {
+        static function (SchemaManager $schema) use ($table, &$fail): void {
             $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->id());
-            throw new RuntimeException('mysql ddl failure');
+            if ($fail) {
+                throw new RuntimeException('mysql ddl failure');
+            }
         },
         static fn(SchemaManager $schema) => $schema->dropIfExists($table),
     );
@@ -471,12 +474,26 @@ it('persists an interrupted MySQL apply marker and blocks automatic replay', fun
             ->and(fn(): array => $runner->run())->toThrow(MigrationException::class, 'explicit recovery')
             ->and(fn(): array => $runner->rollback())->toThrow(MigrationException::class, 'explicit recovery');
         $reopened = new MigrationRunner($connection, [$migration], table: $ledger);
-        expect($reopened->interrupted()[0]['batch'])->toBe(-1);
+        expect($reopened->interrupted()[0]['batch'])->toBe(-1)
+            ->and(fn() => $reopened->resolveInterruptedApply($migration->id(), $completed))
+            ->toThrow(MigrationException::class, 'explicit authorization');
+        if (!$completed) {
+            $schema->drop($table);
+        }
+        $reopened->resolveInterruptedApply($migration->id(), $completed, true);
+        expect($reopened->interrupted())->toBe([])
+            ->and($reopened->status()[0]['applied'])->toBe($completed)
+            ->and(fn() => $reopened->resolveInterruptedApply($migration->id(), $completed, true))
+            ->toThrow(MigrationException::class, 'No matching');
+        $fail = false;
+        expect($reopened->run())->toBe($completed ? [] : [$migration->id()])
+            ->and($schema->hasTable($table))->toBeTrue()
+            ->and($reopened->rollback())->toBe([$migration->id()]);
     } finally {
         $schema->dropIfExists($table);
         $schema->dropIfExists($ledger);
     }
-});
+})->with([true, false]);
 
 it('skips conditional migrations without applying or previewing them', function (): void {
     $connection = migrationEdgeConnection();

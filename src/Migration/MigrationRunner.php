@@ -163,6 +163,38 @@ final class MigrationRunner
     }
 
     /**
+     * Record an operator-verified resolution; never run migration callbacks.
+     *
+     * @param callable(string):bool|bool $authorized
+     * @throws \Throwable
+     */
+    public function resolveInterruptedApply(string $migration, bool $completed, callable|bool $authorized = false): void
+    {
+        $this->authorize('resolve-interrupted-apply', $authorized);
+        $this->withOwnership(function (?LockHandle $handle) use ($migration, $completed): void {
+            if ($this->schema->supportsTransactionalDdl() || !isset($this->migrations[$migration])) {
+                throw new MigrationException('Interrupted apply resolution requires a registered nontransactional migration.');
+            }
+            foreach ($this->repository->interrupted() as $entry) {
+                if ($entry['migration'] !== $migration || $entry['batch'] >= 0 || $entry['batch'] === PHP_INT_MIN) {
+                    continue;
+                }
+                $this->checkpoint($handle);
+                $batch = -$entry['batch'];
+                if ($completed) {
+                    $this->repository->completeApply($migration, $batch);
+                } else {
+                    $this->repository->clearInterruptedApply($migration, $batch);
+                }
+
+                return;
+            }
+
+            throw new MigrationException('No matching interrupted apply marker exists.');
+        });
+    }
+
+    /**
      * Roll back the most recent migration batches.
      *
      * @return list<string> rolled-back identifiers
