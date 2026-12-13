@@ -70,6 +70,26 @@ function migrationEdgeCreateTable(string $id, string $table): Migration
     );
 }
 
+it('reads migration ledger state from the writer independent of reader and fetch mode', function (): void {
+    DB::purge();
+    DB::addConnection([
+        'driver' => 'sqlite',
+        'database' => ':memory:',
+        'sticky' => false,
+        'read' => [['database' => ':memory:']],
+    ], 'ledger_writer');
+    $connection = DB::connection('ledger_writer');
+    $connection->setFetchMode(PDO::FETCH_NUM);
+    $migration = migrationEdgeCreateTable('20260729000000_writer_ledger', 'ledger_items');
+    $runner = new MigrationRunner($connection, [$migration]);
+
+    expect($runner->run())->toBe([$migration->id()])
+        ->and($runner->status())->toBe([['id' => $migration->id(), 'applied' => true, 'batch' => 1]])
+        ->and($runner->run())->toBe([])
+        ->and($runner->rollback())->toBe([$migration->id()])
+        ->and($connection->getFetchMode())->toBe(PDO::FETCH_NUM);
+});
+
 it('rejects empty and duplicate migration identifiers', function (): void {
     $connection = migrationEdgeConnection();
     $empty = migrationEdgeDefinition('   ', static fn() => null);

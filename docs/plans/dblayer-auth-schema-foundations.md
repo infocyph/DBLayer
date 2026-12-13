@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e committed) |
-| AS-11 | Interrupted migrations and recovery | Pending |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -427,6 +427,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Baseline `17dd404d10a53448a7293c560aff2251502afcb2`: [Security & Standards 49094981918](https://github.com/infocyph/DBLayer/actions/runs/49094981918) and [Documentation 49094981624](https://github.com/infocyph/DBLayer/actions/runs/49094981624) both passed; all six QA, three analysis, three benchmarks, prepare and clean install succeeded. Previous findings resolved at exact head; optional workflows deferred.
 - CORE/SEC/DATA: inspect visible MySQL-family incoming FKs referencing configured database, reject any incoming dependency from outside exact selected tables; SQL Server native FK catalog plans only constraints owned by selected tables, rejects incoming external dependency before any mutation. Manager no longer invokes global SQL Server preparation. Preserve session restoration and original authorization. No normal DML changes.
 - Native three-engine fixture uses subset of actual catalog tables (never drops unrelated shared CI tables), verifies rejection, scoped preparation and preservation of FK. Catalog privilege completeness, case-sensitive physical identity and concurrent DDL exclusion remain requirements; no guarantee of invisible dependencies. Hosted verification pending (EXEC-03).
+
+## AS-11a — Authoritative migration ledger reads
+
+- CORE/DATA/TYPE: migration ledger all() and nextBatch() use the already established writer-only associative SELECT boundary rather than ordinary reader-routed query builder execution. Keep structured compiler SQL and bind values; no per-DML overhead. Invalid aggregate result fails explicitly.
+- Native SQLite fixture uses physically distinct reader/writer with sticky disabled and numeric caller fetch mode: apply/status/idempotent run/rollback must work against the writer and preserve caller fetch mode. Durable nontransactional progress markers and recovery remain open. Hosted evidence pending (EXEC-03).
 
 ## Completion gate
 

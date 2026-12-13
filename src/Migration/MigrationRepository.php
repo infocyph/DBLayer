@@ -41,12 +41,12 @@ final readonly class MigrationRepository
             return [];
         }
 
-        $rows = $this->connection
+        $query = $this->connection
             ->table($this->table)
             ->select(['migration', 'batch', 'applied_at'])
             ->orderBy('batch')
-            ->orderBy('migration')
-            ->get();
+            ->orderBy('migration');
+        $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings());
 
         return array_map(
             fn(array $row): array => [
@@ -154,7 +154,12 @@ final readonly class MigrationRepository
      */
     public function nextBatch(): int
     {
-        $maximum = $this->connection->table($this->table)->max('batch');
+        $query = $this->connection->table($this->table)->selectRaw('MAX(batch) AS maximum_batch');
+        $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings());
+        if (count($rows) !== 1 || !array_key_exists('maximum_batch', $rows[0])) {
+            throw new MigrationException('Invalid migration ledger batch metadata.');
+        }
+        $maximum = $rows[0]['maximum_batch'];
 
         return $maximum === null ? 1 : $this->intValue($maximum, 'batch') + 1;
     }
