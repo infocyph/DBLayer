@@ -102,8 +102,8 @@ final class SchemaColumnComparison
             if ($attributes === []) {
                 throw SchemaException::invalid('Column comparison requires at least one attribute per column.');
             }
-            foreach ($attributes as $attribute => $value) {
-                if ((self::ATTRIBUTES[$attribute] ?? null) !== gettype($value)) {
+            foreach (array_keys($attributes) as $attribute) {
+                if ((self::ATTRIBUTES[$attribute] ?? null) !== gettype($attributes[$attribute])) {
                     throw SchemaException::invalid('Unknown or incorrectly typed column expectation: ' . $attribute);
                 }
             }

@@ -46,7 +46,7 @@ final class SchemaForeignKeyComparison
         }
         $differences = [];
         foreach ($attributes as $attribute => $wanted) {
-            $actual = array_column($rows, $attribute);
+            $actual = array_map(static fn(array $row): string|bool|null => $row[$attribute], $rows);
             if ($actual !== $wanted) {
                 $differences[] = ['attribute' => $attribute, 'expected' => $wanted, 'actual' => $actual];
             }
@@ -101,8 +101,8 @@ final class SchemaForeignKeyComparison
         if (array_diff_key($required, $expected) !== []) {
             throw SchemaException::invalid('Foreign key comparison is missing required expectations.');
         }
-        foreach ($expected as $attribute => $value) {
-            if (($allowed[$attribute] ?? null) !== gettype($value)) {
+        foreach (array_keys($expected) as $attribute) {
+            if (($allowed[$attribute] ?? null) !== gettype($expected[$attribute])) {
                 throw SchemaException::invalid('Unknown or incorrectly typed foreign key expectation: ' . $attribute);
             }
         }

@@ -1227,6 +1227,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head: `1a1093aaad1185f6024d29a9a5709287eaf7cf17`. TYPE/DATA: normalize aggregate metadata before arithmetic and reject PHP integer overflow with a deliberate MigrationException. SQLite regression covers the last representable number and runner rejection before schema mutation. Existing signed nontransactional marker limits remain unchanged. Addresses the open nextBatch MixedAssignment trace.
 - EXEC-03: source and regression/contract changes committed; exact-head hosted qualification pending. No analyzer suppression, disabled gate or vendor patch.
 
+## AS-08i3: preserve typed catalog comparison results
+
+- Incoming head: `a6f5bfc7e49417ad284fc6a40401fe7e1e4ef526`. TYPE: project native FK members through a typed callback rather than dynamic array_column inference; validate original heterogeneous expectation values without assigning untyped locals. Preserve public comparison shape, validation, and existing malformed-input and named-FK regressions. Targets four open Psalm threads.
+- EXEC-03: source and regression/contract changes committed; exact-head hosted qualification pending. No analyzer suppression, disabled gate or vendor patch.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
