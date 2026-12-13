@@ -35,13 +35,13 @@ final readonly class CheckPredicate
     /** @throws SchemaException */
     public static function allOf(self $first, self ...$rest): self
     {
-        return new self('', 'AND', null, children: [$first, ...$rest]);
+        return new self('', 'AND', null, children: [$first, ...array_values($rest)]);
     }
 
     /** @throws SchemaException */
     public static function anyOf(self $first, self ...$rest): self
     {
-        return new self('', 'OR', null, children: [$first, ...$rest]);
+        return new self('', 'OR', null, children: [$first, ...array_values($rest)]);
     }
 
     /** @throws SchemaException */

@@ -199,6 +199,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Added hosted integration tests using existing driver matrix: named CHECK accepts valid rows and SQL UNKNOWN, rejects invalid inserts/updates; four ALTER-capable engines reject adding constraints over invalid existing rows, accept after correction, reject subsequent invalid writes, and permit them after drop.
 - Added user documentation for structured predicates, null semantics, supported lifecycle and current limitations. No local execution or skips added. Exact-head native evidence remains pending; unsupported version/session detection and trusted-expression decision remain open (DATA-01/OPS/EXEC-03).
 
+## AS-04c — Mandatory CHECK analyzer remediation
+
+- Incoming head `1db228bbe90a10b540ca8fb9e17dd644a78d7233`, [Security & Standards 49087057265](https://github.com/infocyph/DBLayer/actions/runs/49087057265): all three analysis jobs failed; PHP 8.6 log reports two PHPStan argument.type, two Psalm ArgumentTypeCoercion (named variadic keys), and one MissingClosureReturnType. Documentation and standard benchmarks passed, QA still running at inspection.
+- Normalize variadic predicate arguments to list values, preserving order even for PHP named variadic arguments. Give the reused integration callback an explicit void return. No suppressions or skipped tests; exact-head verification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

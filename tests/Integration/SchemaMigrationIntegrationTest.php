@@ -548,7 +548,9 @@ it('validates existing rows when adding CHECK and permits writes after dropping 
             $table->integer('id')->primary();
             $table->integer('quantity');
         });
-        $add = static fn(Blueprint $table) => $table->check($constraint, CheckPredicate::compare('quantity', '>=', 0));
+        $add = static function (Blueprint $table) use ($constraint): void {
+            $table->check($constraint, CheckPredicate::compare('quantity', '>=', 0));
+        };
         expect($connection->table($name)->insert(['id' => 1, 'quantity' => -1]))->toBeTrue()
             ->and(fn() => $schema->table($name, $add))->toThrow(QueryException::class);
         $connection->table($name)->where('id', 1)->update(['quantity' => 1]);
