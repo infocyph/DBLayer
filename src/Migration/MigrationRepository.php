@@ -354,7 +354,9 @@ final readonly class MigrationRepository
         $namespace = $this->ownedNamespace ?? MigrationNamespace::capture($this->connection, $writer);
         $namespace->assertCurrent($this->connection, $writer);
 
-        return fn() => $namespace->assertCurrent($this->connection, $writer);
+        return function () use ($namespace, $writer): void {
+            $namespace->assertCurrent($this->connection, $writer);
+        };
     }
 
     /**
