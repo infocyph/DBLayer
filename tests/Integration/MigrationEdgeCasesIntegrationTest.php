@@ -478,6 +478,34 @@ it('rejects a transactional migration callback that commits its owned transactio
         ->and($runner->status()[0]['applied'])->toBeFalse();
 });
 
+it('does not finalize a nontransactional ledger marker on an observer-replaced writer', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'migration_observed_writer');
+    $connection = DB::connection('migration_observed_writer');
+    $schema = new SchemaManager($connection);
+    $table = dblayerTable('observed_writer_items');
+    $ledger = dblayerTable('observed_writer_ledger');
+    $id = 'observed_writer_' . $table;
+    $runner = new MigrationRunner($connection, [migrationEdgeCreateTable($id, $table)], table: $ledger);
+    $replaced = false;
+    $listener = static function (QueryExecuting $event) use ($connection, $ledger, &$replaced): void {
+        if (!$replaced && $event->connection === $connection && str_contains(strtolower($event->sql), 'update ') && str_contains($event->sql, $ledger)) {
+            $replaced = true;
+            $connection->reconnect(true);
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+    try {
+        expect(fn(): array => $runner->run())->toThrow(MigrationException::class)
+            ->and($replaced)->toBeTrue()
+            ->and($schema->hasTable($table))->toBeTrue()
+            ->and($runner->interrupted()[0])->toMatchArray(['migration' => $id, 'operation' => 'apply', 'intendedBatch' => 1]);
+    } finally {
+        Events::forget('db.query.executing', $listener);
+        $schema->dropIfExists($table);
+        $schema->dropIfExists($ledger);
+    }
+})->with(['mysql', 'mariadb']);
+
 it('retains a nontransactional apply marker when a callback replaces the writer', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'migration_writer_apply');
     $connection = DB::connection('migration_writer_apply');

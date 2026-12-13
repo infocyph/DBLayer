@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h7 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h8 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -813,6 +813,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: explicitly pass the original callback or recovery writer to every transactional and nontransactional ledger mutation, and pin the interrupted-marker row read during explicit recovery. A replacement writer cannot be selected between the runner boundary assertion and repository execution. Existing repository callers may omit the writer.
 - Scope: repository existence discovery and initial migration inventory/batch selection remain separate catalog boundaries. EXEC-03: committed; exact-head hosted verification pending.
+
+## AS-11h8 — Qualify observer replacement at the ledger execution boundary
+
+- DATA/EXEC-03: add MySQL and MariaDB fixtures that reconnect from the ledger UPDATE query-executing observer after callback DDL succeeds. Require the observer to fire, the migration to fail and the original interrupted apply marker to survive; no success or replacement-writer finalization. Existing callback replacement and recovery regressions retained.
+- Tests only; exact-head hosted verification pending. Initial inventory/namespace identity, same-handle transaction replacement and MariaDB generic CHECK ownership remain open.
 
 ## Completion gate
 
