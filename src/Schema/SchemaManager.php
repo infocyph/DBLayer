@@ -21,11 +21,6 @@ final readonly class SchemaManager
         $this->grammar = new SchemaGrammar($connection->getDriverName(), $connection->getTablePrefix());
     }
 
-    public function connection(): Connection
-    {
-        return $this->connection;
-    }
-
     /**
      * Compare explicit native column attributes; unknown metadata is a difference.
      *
@@ -39,6 +34,18 @@ final readonly class SchemaManager
     }
 
     /**
+     * Compare a named simple index's observable key definition.
+     *
+     * @param list<string> $expected
+     * @return list<array{attribute:string,expected:bool|list<string|null>,actual:bool|list<string|null>|null}>
+     * @throws \Throwable
+     */
+    public function compareIndexColumns(string $table, string $index, array $expected, bool $unique = false, bool $requireUsable = false): array
+    {
+        return SchemaKeyComparison::index($this->inspectIndexColumns($table), $index, $expected, $unique, $requireUsable);
+    }
+
+    /**
      * Compare ordered logical primary key columns, including an empty key.
      *
      * @param list<string> $expected
@@ -48,6 +55,11 @@ final readonly class SchemaManager
     public function comparePrimaryKeyColumns(string $table, array $expected): array
     {
         return SchemaKeyComparison::primary($this->inspectPrimaryKeyColumns($table), $expected);
+    }
+
+    public function connection(): Connection
+    {
+        return $this->connection;
     }
 
     /**

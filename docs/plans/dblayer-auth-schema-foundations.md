@@ -51,7 +51,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; remaining catalog limitations open) |
-| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–b committed) |
+| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–c committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
@@ -484,6 +484,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Compare complete logical primary key order, including explicit no-key expectation; reject duplicate and qualified expected names. Reuse native primary catalog rather than reconstructing keys from SQL. Return deterministic expected/actual column lists for drift. Definition comparison only; no proof of effective enforcement or catalog privilege completeness.
 - Extend five-engine composite fixture with reversed-order mismatch and invalid duplicate expectation, SQLite rowid/no-key regression. CORE/TYPE/DATA/EXEC-03: committed; hosted proof pending.
+
+## AS-08c — Named simple index comparison
+
+- Compare explicit named index, ordered key columns, uniqueness and observable partial/included/prefix flags; optionally require known usable state. Missing index or unknown requested usability is not a match. Definition subset only; native direction, collation, expression equivalence and NULL uniqueness behavior remain unqualified. Keep comparison in migration/readiness path, no normal DML changes.
+- Extend existing five-engine fixture with matching/reversed order, uniqueness mismatch, missing index and requested unknown usability. Normalize SchemaManager public method order. CORE/TYPE/DATA/EXEC-03: committed, hosted verification pending.
 
 ## Completion gate
 

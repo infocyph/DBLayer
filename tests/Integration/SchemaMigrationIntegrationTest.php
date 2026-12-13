@@ -884,6 +884,19 @@ it('inspects ordered physical composite index members across native catalogs', f
                 ['attribute' => 'primaryKeyColumns', 'expected' => ['second_id', 'first_id'], 'actual' => ['first_id', 'second_id']],
             ])
             ->and(fn(): array => $schema->comparePrimaryKeyColumns($name, ['first_id', 'first_id']))->toThrow(SchemaException::class);
+        expect($schema->compareIndexColumns($name, $index, ['label', 'second_id'], true))->toBe([])
+            ->and($schema->compareIndexColumns($name, $index, ['second_id', 'label'], false))->toBe([
+                ['attribute' => 'indexColumns', 'expected' => ['second_id', 'label'], 'actual' => ['label', 'second_id']],
+                ['attribute' => 'unique', 'expected' => false, 'actual' => true],
+            ])
+            ->and($schema->compareIndexColumns($name, 'absent_index', ['label']))->toBe([
+                ['attribute' => 'indexColumns', 'expected' => ['label'], 'actual' => null],
+            ])
+            ->and($schema->compareIndexColumns($name, $index, ['label', 'second_id'], true, true))->toBe(
+                in_array($driver, ['pgsql', 'mssql'], true) ? [] : [
+                    ['attribute' => 'usable', 'expected' => true, 'actual' => null],
+                ],
+            );
     } finally {
         $schema->dropIfExists($name);
     }

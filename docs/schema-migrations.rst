@@ -572,6 +572,13 @@ logical primary key, including SQLite rowid aliases. An empty expected list
 requests no visible primary key. Column order matters; this does not certify
 physical index usability or effective enforcement.
 
+``compareIndexColumns(table, index, expected, unique, requireUsable)`` checks
+a named simple index's ordered key columns and uniqueness, rejects included
+members, partial indexes and prefix lengths, and optionally requires known
+usable state. Missing indexes and unknown requested usability are differences.
+Index direction, collation, expression semantics, uniqueness NULL behavior
+and effective write enforcement are not certified by this comparison.
+
 DDL Support Matrix
 ------------------
 
