@@ -65,6 +65,22 @@ final class SchemaKeyComparison
         ];
     }
 
+    /**
+     * @param array<array-key,string> $columns
+     * @phpstan-assert list<string> $columns
+     * @psalm-assert list<string> $columns
+     * @throws SchemaException
+     */
+    public static function validateColumns(array $columns): void
+    {
+        if (!array_is_list($columns) || count(array_unique($columns)) !== count($columns)) {
+            throw SchemaException::invalid('Expected key columns must be an ordered list of distinct names.');
+        }
+        foreach ($columns as $column) {
+            Blueprint::assertUnqualifiedIdentifier($column);
+        }
+    }
+
     /** @param list<bool|null> $flags */
     private static function usable(array $flags): ?bool
     {
@@ -73,21 +89,5 @@ final class SchemaKeyComparison
         }
 
         return in_array(null, $flags, true) ? null : true;
-    }
-
-    /**
-     * @param array<array-key,string> $columns
-     * @phpstan-assert list<string> $columns
-     * @psalm-assert list<string> $columns
-     * @throws SchemaException
-     */
-    private static function validateColumns(array $columns): void
-    {
-        if (!array_is_list($columns) || count(array_unique($columns)) !== count($columns)) {
-            throw SchemaException::invalid('Expected key columns must be an ordered list of distinct names.');
-        }
-        foreach ($columns as $column) {
-            Blueprint::assertUnqualifiedIdentifier($column);
-        }
     }
 }

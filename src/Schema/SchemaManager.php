@@ -34,6 +34,18 @@ final readonly class SchemaManager
     }
 
     /**
+     * Compare one unambiguous ordered foreign key definition.
+     *
+     * @param array{columns:array<array-key,string>,referencedColumns:array<array-key,string>,referencedNamespace:string,referencedTable:string,onUpdate:string,onDelete:string,name?:string,enabled?:bool,validated?:bool} $expected
+     * @return list<array{attribute:string,expected:list<string|bool>,actual:list<string|bool|null>|null}>
+     * @throws \Throwable
+     */
+    public function compareForeignKeyColumns(string $table, array $expected): array
+    {
+        return SchemaForeignKeyComparison::compare($this->inspectForeignKeyColumns($table), $expected);
+    }
+
+    /**
      * Compare a named simple index's observable key definition.
      *
      * @param array<array-key,string> $expected

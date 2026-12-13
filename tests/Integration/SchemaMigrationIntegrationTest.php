@@ -1158,6 +1158,30 @@ it('enforces composite foreign keys and confines native cascades to the owning t
             ->and($members[0]['validated'])->toBe(in_array($driver, ['pgsql', 'mssql'], true) ? true : null)
             ->and($schema->inspectForeignKeyColumns($parent))->toBe([]);
 
+        $expected = [
+            'columns' => ['tenant_id', 'order_id'],
+            'referencedColumns' => ['tenant_id', 'order_id'],
+            'referencedNamespace' => $schema->inspectColumns($parent)[0]['namespace'],
+            'referencedTable' => $parent,
+            'onUpdate' => 'CASCADE',
+            'onDelete' => 'CASCADE',
+        ];
+        expect($schema->compareForeignKeyColumns($child, $expected))->toBe([])
+            ->and($schema->compareForeignKeyColumns($child, array_replace($expected, ['referencedColumns' => ['order_id', 'tenant_id']])))->toBe([
+                ['attribute' => 'referencedColumn', 'expected' => ['order_id', 'tenant_id'], 'actual' => ['tenant_id', 'order_id']],
+            ])
+            ->and($schema->compareForeignKeyColumns($child, array_replace($expected, ['onDelete' => 'RESTRICT'])))->toBe([
+                ['attribute' => 'onDelete', 'expected' => ['RESTRICT', 'RESTRICT'], 'actual' => ['CASCADE', 'CASCADE']],
+            ])
+            ->and($schema->compareForeignKeyColumns($parent, $expected))->toBe([
+                ['attribute' => 'columns', 'expected' => ['tenant_id', 'order_id'], 'actual' => null],
+            ])
+            ->and($schema->compareForeignKeyColumns($child, $expected + ['validated' => true]))->toBe(
+                in_array($driver, ['pgsql', 'mssql'], true) ? [] : [
+                    ['attribute' => 'validated', 'expected' => [true, true], 'actual' => [null, null]],
+                ],
+            );
+
         expect($connection->table($parent)->insert([
             ['tenant_id' => 1, 'order_id' => 7],
             ['tenant_id' => 2, 'order_id' => 7],

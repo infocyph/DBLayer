@@ -51,7 +51,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; remaining catalog limitations open) |
-| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–d committed) |
+| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–e committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
@@ -495,6 +495,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head `bf6f5275a8ef757eff3e02d84feb40d6edb80b3f`: [Security & Standards 49097401987](https://github.com/infocyph/DBLayer/actions/runs/49097401987) six QA and three analysis failed; three benchmarks, clean install and documentation passed. Inspected PHP 8.6 stable QA: Pest, Pint, PHPCS and Deptrac passed, Rector flagged array_is_list() as redundant given list PHPDoc. PHPStan and Psalm reported the same contradiction.
 - TYPE/FLOW-02: broaden expectation input PHPDoc to the actual array boundary, narrow it using explicit assertion annotations after existing runtime validation. Preserve rejection of non-list arrays rather than deleting validation to satisfy detectors. Add associative-key rejection regression; no suppressions or detector changes.
 - EXEC-03: committed corrections, exact-head hosted verification pending.
+
+## AS-08e — Ordered native foreign key comparison
+
+- CORE/TYPE/DATA: compare unambiguous foreign key group selected by ordered local columns; check exact referenced namespace/table/ordered columns and native actions, optional name/enabled/validated. Missing group or unknown requested state differs; ambiguous groups reject. No guessed SQLite names, implicit referenced column mapping or effective session enforcement. Reuse ordered identifier validation.
+- Extend five-engine composite FK fixture with exact match, reversed target order, action mismatch, absent group and unknown validation. No query hot-path overhead. Deferrability/MATCH and constraint-name resolution remain open. Hosted evidence pending (EXEC-03).
 
 ## Completion gate
 

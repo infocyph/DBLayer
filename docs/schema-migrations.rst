@@ -579,6 +579,20 @@ usable state. Missing indexes and unknown requested usability are differences.
 Index direction, collation, expression semantics, uniqueness NULL behavior
 and effective write enforcement are not certified by this comparison.
 
+Foreign Key Drift Diagnostics
+-----------------------------
+
+``compareForeignKeyColumns(table, expected)`` selects a single native
+foreign key by its ordered local columns. Expectations specify columns,
+referencedColumns, referencedNamespace, referencedTable, onUpdate and
+onDelete; optionally name, enabled and validated. Referential actions
+use native uppercase catalog values. Ambiguous matching groups throw.
+Missing groups, different targets or actions and unknown requested
+constraint states produce differences. SQLite can match ordered pairs
+without exposing constraint names. An unknown implicit target column
+does not match a named target expectation. No session enforcement or
+deferrability equivalence is inferred.
+
 DDL Support Matrix
 ------------------
 
