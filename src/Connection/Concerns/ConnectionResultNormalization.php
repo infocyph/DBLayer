@@ -50,6 +50,7 @@ trait ConnectionResultNormalization
                 $query->bindings,
                 QueryType::SELECT,
                 $query->origin,
+                $query->lockingRead,
             );
 
             return new DriverResult(array_values($rows), count($rows));

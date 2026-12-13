@@ -1558,8 +1558,9 @@ final class Connection
         array $bindings,
         QueryType $type,
         SqlOrigin $origin = SqlOrigin::RAW,
+        bool $forceWriter = false,
     ): PDOStatement {
-        return $this->executeTypedStatement($sql, $bindings, $type !== QueryType::SELECT, $origin);
+        return $this->executeTypedStatement($sql, $bindings, $type !== QueryType::SELECT, $origin, $forceWriter);
     }
 
     /**
@@ -1575,10 +1576,11 @@ final class Connection
         array $bindings,
         bool $isWrite,
         SqlOrigin $origin = SqlOrigin::RAW,
+        bool $forceWriter = false,
     ): PDOStatement {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin));
+            return $this->runWithRunwireBinding($binding, fn(): PDOStatement => $this->executeTypedStatement($sql, $bindings, $isWrite, $origin, $forceWriter));
         }
 
         $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
@@ -1592,7 +1594,8 @@ final class Connection
             $finalSql,
             $bindings,
             $isWrite,
-            fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite, $sql),
+            fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite || $forceWriter, $sql),
+            forceWriter: $forceWriter,
         );
     }
 
@@ -1683,8 +1686,9 @@ final class Connection
         array $bindings,
         QueryType $type,
         SqlOrigin $origin = SqlOrigin::RAW,
+        bool $forceWriter = false,
     ): array {
-        $statement = $this->executeKnownType($sql, $bindings, $type, $origin);
+        $statement = $this->executeKnownType($sql, $bindings, $type, $origin, $forceWriter);
 
         /** @var array<int,array<string,mixed>> $rows */
         $rows = $this->fetchAllRows($statement, $this->fetchMode);
