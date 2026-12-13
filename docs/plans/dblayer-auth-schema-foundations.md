@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3, AS-07u5e1 committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3, AS-07u5e1–e2 committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -709,6 +709,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/DATA/SEC: route SQL Server CHECK/FK/primary-key generic drops through the same managed writer/savepoint boundary. Require READ COMMITTED, ordinary disk-based table, resolve native object identity, acquire TABLOCKX/HOLDLOCK on the qualified target, reconfirm object identity and verify native sys.objects kind C/F/PK before pinned qualified DROP. Retain original dialect default primary-name convention. [Microsoft locking guidance](https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide) describes table exclusive locks and schema modification incompatibility.
 - No support claim for memory-optimized tables, alternate isolation, or concurrent qualification yet. Live tests and documentation follow. EXEC-03: committed, exact-head verification pending.
+
+## AS-07u5e2 — SQL Server native typed-drop regression and dispatch
+
+- DATA/STRUCT/EXEC-03: native SQL Server fixture exercises wrong-kind CHECK/FK/PK operations on an empty table, verifies all original constraints and transaction level survive, and then exercises successful mixed typed drops. Explicit guarded dispatch avoids using void-returning calls as match values. Document READ COMMITTED and disk-based table requirement, plus locking behavior.
+- Independent competing-session lock qualification and MariaDB nontransactional DDL safety remain open. Exact-head hosted verification pending.
 
 ## Completion gate
 

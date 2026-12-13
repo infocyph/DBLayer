@@ -1186,6 +1186,47 @@ it('uses explicit case-sensitive native collations in indexed character columns'
     }
 })->with('dblayer_drivers');
 
+it('guards SQL Server typed constraint drops and preserves other constraint kinds', function (): void {
+    dblayerAddConnectionForDriver('mssql', 'mssql_guarded_drop');
+    $connection = DB::connection('mssql_guarded_drop');
+    $schema = new SchemaManager($connection);
+    $parent = dblayerTable('guarded_ms_parent');
+    $child = dblayerTable('guarded_ms_child');
+    $pk = dblayerTable('guarded_ms_pk');
+    $fk = dblayerTable('guarded_ms_fk');
+    $check = dblayerTable('guarded_ms_check');
+
+    try {
+        $schema->create($parent, static fn(Blueprint $table) => $table->integer('id')->primary());
+        $schema->create($child, static function (Blueprint $table) use ($parent, $pk, $fk, $check): void {
+            $table->integer('id');
+            $table->primary('id', $pk);
+            $table->integer('parent_id')->nullable();
+            $table->foreign('parent_id', $fk)->references('id')->on($parent);
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+        expect(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropForeign($check)))->toThrow(SchemaException::class)
+            ->and(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropCheck($fk)))->toThrow(SchemaException::class)
+            ->and(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropPrimary($check)))->toThrow(SchemaException::class)
+            ->and($schema->inspectPrimaryKeyColumns($child))->toBe(['id'])
+            ->and(array_column($schema->inspectChecks($child), 'name'))->toBe([$check])
+            ->and(array_column($schema->inspectForeignKeyColumns($child), 'name'))->toBe([$fk])
+            ->and($connection->managedTransactionLevel())->toBe(0);
+        $schema->table($child, static function (Blueprint $table) use ($check, $fk, $pk): void {
+            $table->dropCheck($check);
+            $table->dropForeign($fk);
+            $table->dropPrimary($pk);
+        });
+        expect($schema->inspectChecks($child))->toBe([])
+            ->and($schema->inspectForeignKeyColumns($child))->toBe([])
+            ->and($schema->inspectPrimaryKeyColumns($child))->toBe([])
+            ->and($connection->managedTransactionLevel())->toBe(0);
+    } finally {
+        $schema->dropIfExists($child);
+        $schema->dropIfExists($parent);
+    }
+});
+
 it('guards PostgreSQL explicit and default primary-key constraint names', function (): void {
     dblayerAddConnectionForDriver('pgsql', 'pg_guarded_primary');
     $connection = DB::connection('pg_guarded_primary');

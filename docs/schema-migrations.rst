@@ -702,6 +702,11 @@ snapshots; higher isolation levels are rejected for these operations.
 An omitted primary-key name retains the conventional table_pkey name;
 a different actual name must be provided explicitly. A same-named CHECK
 or other non-primary constraint cannot satisfy the primary-key proof.
+SQL Server CHECK/FK/primary-key drops require READ COMMITTED isolation
+and an ordinary disk-based table. They acquire a transaction-held exclusive
+table lock with TABLOCKX and HOLDLOCK before verifying the native object
+identity and constraint kind. Memory-optimized tables and other isolation
+levels are rejected for these operations.
 SQL preview remains offline and does not certify a live target.
 Adding a foreign key to an existing table remains unsupported. Specify the
 actual constraint name when dropping it.

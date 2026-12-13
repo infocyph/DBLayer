@@ -311,11 +311,7 @@ final readonly class SchemaManager
                 [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
                 $this->withInvalidation([$table], function () use ($namespace, $physical, $statements, $targets): void {
                     $identity = $namespace === null ? $physical : $namespace . '.' . $physical;
-                    match ($this->grammar->driver()) {
-                        'pgsql' => PostgreSQLConstraintDrop::execute($this->connection, $identity, $statements, $targets),
-                        'mssql' => SQLServerConstraintDrop::execute($this->connection, $identity, $statements, $targets),
-                        default => SQLiteConstraintDrop::execute($this->connection, $namespace, $physical, $statements, $targets),
-                    };
+                    $this->executeGuardedAlter($namespace, $physical, $identity, $statements, $targets);
                 });
 
                 return;
@@ -441,6 +437,27 @@ final readonly class SchemaManager
             throw $primary;
         }
         $session->restore();
+    }
+
+    /**
+     * @param non-empty-list<string> $statements
+     * @param array<int,array{type:string,name:string}> $targets
+     * @throws Throwable
+     */
+    private function executeGuardedAlter(?string $namespace, string $physical, string $identity, array $statements, array $targets): void
+    {
+        switch ($this->grammar->driver()) {
+            case 'pgsql':
+                PostgreSQLConstraintDrop::execute($this->connection, $identity, $statements, $targets);
+
+                break;
+            case 'mssql':
+                SQLServerConstraintDrop::execute($this->connection, $identity, $statements, $targets);
+
+                break;
+            default:
+                SQLiteConstraintDrop::execute($this->connection, $namespace, $physical, $statements, $targets);
+        }
     }
 
     /**
