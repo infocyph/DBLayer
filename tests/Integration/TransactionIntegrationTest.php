@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
 use Infocyph\DBLayer\Events\DatabaseEvents\TransactionBeginning;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
@@ -166,6 +167,33 @@ it('does not run a callback after a beginning observer replaces its transaction 
             ->and($connection->managedTransactionLevel())->toBe(1);
     } finally {
         Events::forget('db.transaction.beginning', $listener);
+        if ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+    }
+});
+
+it('does not publish a savepoint frame after an executed observer replaces the outer transaction', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $connection->begin();
+    $replaced = false;
+    $listener = static function (QueryExecuted $event) use ($connection, &$replaced): void {
+        if ($event->connection === $connection && !$replaced && str_starts_with(strtoupper($event->sql), 'SAVEPOINT ')) {
+            $replaced = true;
+            $connection->commitTransaction();
+            $connection->begin();
+        }
+    };
+    Events::listen('db.query.executed', $listener);
+
+    try {
+        expect(fn() => $connection->begin())->toThrow(TransactionException::class, 'owned transaction boundary');
+        expect($replaced)->toBeTrue()
+            ->and($connection->managedTransactionLevel())->toBe(1)
+            ->and($connection->getPdo()->inTransaction())->toBeTrue();
+    } finally {
+        Events::forget('db.query.executed', $listener);
         if ($connection->managedTransactionLevel() > 0) {
             $connection->rollbackTransaction();
         }

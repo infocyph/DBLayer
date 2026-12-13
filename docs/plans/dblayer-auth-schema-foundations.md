@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h23 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h24 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -893,6 +893,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: capture frame identity before each native SAVEPOINT/RELEASE/ROLLBACK TO operation, retain pinned writer and verify original frame after query execution observers return, before updating managed depth, names, statistics or after-commit callbacks. No extra database round trip. SQL Server's release no-op remains unchanged.
 - A callback that changes transaction ownership in a query observer is rejected; already executed native SQL is not claimed reversed. Native post-execution observer fixture follows. EXEC-03: committed; hosted qualification pending.
+
+## AS-11h24 — Native savepoint observer regression
+
+- DATA/EXEC-03: SQLite fixture replaces the outer transaction in the SAVEPOINT query-executed observer. Require begin rejection, no fictitious nested-frame publication and preservation of the replacement transaction for explicit caller rollback. Deterministic event-driven test with no sleeps.
+- Tests only; exact-head qualification pending.
 
 ## Completion gate
 
