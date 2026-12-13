@@ -13,7 +13,7 @@ final class SchemaKeyComparison
      * Compare the observable definition of a named simple index.
      *
      * @param list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}> $members
-     * @param list<string> $expected
+     * @param array<array-key,string> $expected
      * @return list<array{attribute:string,expected:bool|list<string|null>,actual:bool|list<string|null>|null}>
      * @throws SchemaException
      */
@@ -52,7 +52,7 @@ final class SchemaKeyComparison
 
     /**
      * @param list<string> $actual
-     * @param list<string> $expected
+     * @param array<array-key,string> $expected
      * @return list<array{attribute:string,expected:list<string>,actual:list<string>}>
      * @throws SchemaException
      */
@@ -76,7 +76,9 @@ final class SchemaKeyComparison
     }
 
     /**
-     * @param list<string> $columns
+     * @param array<array-key,string> $columns
+     * @phpstan-assert list<string> $columns
+     * @psalm-assert list<string> $columns
      * @throws SchemaException
      */
     private static function validateColumns(array $columns): void

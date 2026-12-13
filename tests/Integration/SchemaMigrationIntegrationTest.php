@@ -883,7 +883,8 @@ it('inspects ordered physical composite index members across native catalogs', f
             ->and($schema->comparePrimaryKeyColumns($name, ['second_id', 'first_id']))->toBe([
                 ['attribute' => 'primaryKeyColumns', 'expected' => ['second_id', 'first_id'], 'actual' => ['first_id', 'second_id']],
             ])
-            ->and(fn(): array => $schema->comparePrimaryKeyColumns($name, ['first_id', 'first_id']))->toThrow(SchemaException::class);
+            ->and(fn(): array => $schema->comparePrimaryKeyColumns($name, ['first_id', 'first_id']))->toThrow(SchemaException::class)
+            ->and(fn(): array => $schema->comparePrimaryKeyColumns($name, ['first' => 'first_id', 'second' => 'second_id']))->toThrow(SchemaException::class);
         expect($schema->compareIndexColumns($name, $index, ['label', 'second_id'], true))->toBe([])
             ->and($schema->compareIndexColumns($name, $index, ['second_id', 'label'], false))->toBe([
                 ['attribute' => 'indexColumns', 'expected' => ['second_id', 'label'], 'actual' => ['label', 'second_id']],

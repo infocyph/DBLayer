@@ -36,7 +36,7 @@ final readonly class SchemaManager
     /**
      * Compare a named simple index's observable key definition.
      *
-     * @param list<string> $expected
+     * @param array<array-key,string> $expected
      * @return list<array{attribute:string,expected:bool|list<string|null>,actual:bool|list<string|null>|null}>
      * @throws \Throwable
      */
@@ -48,7 +48,7 @@ final readonly class SchemaManager
     /**
      * Compare ordered logical primary key columns, including an empty key.
      *
-     * @param list<string> $expected
+     * @param array<array-key,string> $expected
      * @return list<array{attribute:string,expected:list<string>,actual:list<string>}>
      * @throws \Throwable
      */
