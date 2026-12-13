@@ -273,6 +273,35 @@ it('rejects invalid schema definitions before execution', function (Closure $ope
     },
 ]);
 
+it('rejects invalid composite key definitions before compiling DDL', function (string $driver, string $invalid): void {
+    $table = new Blueprint('items', true);
+    $table->integer('owner_id');
+    $table->integer('item_id');
+
+    match ($invalid) {
+        'arity' => $table->foreign(['owner_id', 'item_id'])->references('id')->on('parents'),
+        'duplicate local' => $table->foreign(['owner_id', 'owner_id'])->references(['owner_id', 'id'])->on('parents'),
+        'duplicate remote' => $table->foreign(['owner_id', 'item_id'])->references(['id', 'id'])->on('parents'),
+        'missing local' => $table->foreign('missing_id')->references('id')->on('parents'),
+        'qualified remote' => $table->foreign('item_id')->references('parents.id')->on('parents'),
+        'duplicate index' => $table->index(['owner_id', 'owner_id']),
+        'missing unique' => $table->unique(['owner_id', 'missing_id']),
+        'missing primary' => $table->primary('missing_id'),
+        default => throw new LogicException('Unexpected test case.'),
+    };
+
+    expect(fn(): array => (new SchemaGrammar($driver))->compile($table))->toThrow(SchemaException::class);
+})->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql'])->with([
+    'arity', 'duplicate local', 'duplicate remote', 'missing local',
+    'qualified remote', 'duplicate index', 'missing unique', 'missing primary',
+]);
+
+it('allows keys on existing columns in alter blueprints', function (string $driver): void {
+    $table = new Blueprint('items');
+    $table->index(['owner_id', 'item_id']);
+    expect((new SchemaGrammar($driver))->compile($table))->toHaveCount(1);
+})->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql']);
+
 it('bounds generated mysql index names to the vendor limit', function (): void {
     $table = new Blueprint('extremely_long_table_name_used_for_index_name_generation', true);
     $table->integer('extremely_long_column_name_used_for_index_generation')->index();

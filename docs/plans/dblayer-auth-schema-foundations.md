@@ -45,7 +45,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | --- | --- | --- |
 | AS-00 | Baseline audit, dependencies, PR and hosted checks | In progress |
 | AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a/b committed; CI pending) |
-| AS-02 | Composite FK and index validation | Pending |
+| AS-02 | Composite FK and index validation | In progress (AS-02a committed; CI pending) |
 | AS-03 | Minimal CHECK definition and validation | Pending |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | Pending |
 | AS-05 | Collation and comparison intent | Pending |
@@ -85,6 +85,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head: `f4bf62fbeb1d88ca4c285374e6d2e772b97537ad`. PostgreSQL DROP INDEX and ALTER INDEX RENAME now resolve an unqualified index in the explicitly qualified table schema and reject a conflicting explicit schema. Table rename emits a leaf destination and rejects an explicitly different schema.
 - Regression covers qualified index drop/rename, same-schema table rename and cross-schema rejection. Unqualified table/index behavior retained; this does not prove index ownership within a schema or solve unqualified search_path resolution. SQLite qualified lifecycle and PG implicit primary naming remain pending.
 - CORE-01, COMPAT-02, DATA-01, EXEC-03: source and test changes prepared; hosted evidence pending.
+
+## AS-02a — Native composite key validation
+
+- Incoming head: `5cb38cbe90fcc72f214fb642a99a2cccf31c6996`. Shared grammar validation rejects empty/duplicate key columns, qualified key column names, FK arity mismatch and undeclared local columns on CREATE. ALTER continues to allow existing columns outside the current blueprint. Foreign target types and parent keys remain native DB/inspection responsibilities.
+- Tests: five-dialect compiler matrix, eight negative definitions and valid ALTER controls. Native integration, SET NULL policy, case-folding semantics and exact-head analyzer evidence remain pending.
+- CORE-01, TYPE-01, SEC-01, DATA-01, COMPAT-02, EXEC-03: minimal shared DDL-only checks; no query hot-path changes. Hosted evidence pending.
 
 ## Completion gate
 

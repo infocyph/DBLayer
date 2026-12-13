@@ -183,6 +183,13 @@ final readonly class SchemaGrammar
         if (array_any($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->change)) {
             throw SchemaException::invalid('Columns cannot be marked change() while creating a table.');
         }
+        $columnNames = array_map(static fn(ColumnDefinition $column): string => $column->name, $blueprint->columns());
+        foreach ($blueprint->indexes() as $index) {
+            $this->validateKeyColumns($index['columns'], $columnNames);
+        }
+        foreach ($blueprint->foreignKeys() as $foreign) {
+            $this->validateKeyColumns($foreign->columns, $columnNames);
+        }
         $definitions = array_map($this->columnCompiler->compile(...), $blueprint->columns());
         $primaryCount = count(array_filter($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->primary))
             + count(array_filter($blueprint->indexes(), static fn(array $index): bool => $index['type'] === 'primary'));
@@ -217,6 +224,7 @@ final readonly class SchemaGrammar
      */
     private function compileCreateIndex(string $table, array $columns, bool $unique, ?string $name): string
     {
+        $this->validateKeyColumns($columns);
         $resolvedName = $name ?? $this->defaultIndexName($table, $columns, $unique ? 'unique' : 'index');
 
         return sprintf('CREATE %sINDEX %s ON %s (%s)', $unique ? 'UNIQUE ' : '', $this->wrap($resolvedName), $this->wrapTable($table), $this->wrapList($columns));
@@ -255,8 +263,10 @@ final readonly class SchemaGrammar
             throw SchemaException::invalid('A foreign key must define its referenced table with on().');
         }
         Blueprint::assertIdentifier($foreign->referencedTable);
-        foreach ($foreign->referencedColumns as $column) {
-            Blueprint::assertIdentifier($column);
+        $this->validateKeyColumns($foreign->columns);
+        $this->validateKeyColumns($foreign->referencedColumns);
+        if (count($foreign->columns) !== count($foreign->referencedColumns)) {
+            throw SchemaException::invalid('Foreign key column counts must match.');
         }
         $name = $foreign->name ?? $this->defaultIndexName($table, $foreign->columns, 'foreign');
         $sql = sprintf('CONSTRAINT %s FOREIGN KEY (%s) REFERENCES %s (%s)', $this->wrap($name), $this->wrapList($foreign->columns), $this->wrapTable($foreign->referencedTable), $this->wrapList($foreign->referencedColumns));
@@ -273,6 +283,7 @@ final readonly class SchemaGrammar
     /** @param list<string> $columns */
     private function compilePrimaryConstraint(array $columns, ?string $name, ?string $table = null): string
     {
+        $this->validateKeyColumns($columns);
         if ($name === null && $table !== null) {
             $name = $this->dialect->defaultPrimaryName($this->physicalTable($table));
         }
@@ -287,6 +298,24 @@ final readonly class SchemaGrammar
     private function compileRenameIndex(string $table, string $from, string $to): string
     {
         return $this->dialect->compileRenameIndex($this->physicalTable($table), $from, $to);
+    }
+
+    /**
+     * @param list<string> $columns
+     * @param list<string>|null $declared
+     * @throws SchemaException
+     */
+    private function validateKeyColumns(array $columns, ?array $declared = null): void
+    {
+        if ($columns === [] || count(array_unique($columns)) !== count($columns)) {
+            throw SchemaException::invalid('Key columns must be nonempty and distinct.');
+        }
+        foreach ($columns as $column) {
+            Blueprint::assertIdentifier($column);
+            if (str_contains($column, '.') || ($declared !== null && !in_array($column, $declared, true))) {
+                throw SchemaException::invalid(sprintf('Invalid key column "%s".', $column));
+            }
+        }
     }
 
     /** @param list<string> $columns */
