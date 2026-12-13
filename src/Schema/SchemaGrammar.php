@@ -358,8 +358,16 @@ final readonly class SchemaGrammar
         foreach ($blueprint->indexes() as $index) {
             $this->validateKeyColumns($index['columns'], $columnNames);
         }
+        $nullableColumns = array_map(
+            static fn(ColumnDefinition $column): string => $column->name,
+            array_filter($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->nullable && !$column->primary),
+        );
         foreach ($blueprint->foreignKeys() as $foreign) {
             $this->validateKeyColumns($foreign->columns, $columnNames);
+            if (($foreign->onDelete === 'SET NULL' || $foreign->onUpdate === 'SET NULL')
+                && array_diff($foreign->columns, $nullableColumns) !== []) {
+                throw SchemaException::invalid('SET NULL requires nullable foreign key columns.');
+            }
         }
     }
 

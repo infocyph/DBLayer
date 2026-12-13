@@ -332,6 +332,29 @@ it('rejects invalid composite key definitions before compiling DDL', function (s
     'qualified remote', 'duplicate index', 'missing unique', 'missing primary',
 ]);
 
+it('requires nullable local columns for SET NULL foreign key actions on create', function (string $driver, string $action): void {
+    $table = new Blueprint('items', true);
+    $table->integer('owner_id')->nullable();
+    $table->integer('item_id');
+    $foreign = $table->foreign(['owner_id', 'item_id'])->references(['owner_id', 'id'])->on('parents');
+
+    if ($action === 'delete') {
+        $foreign->onDelete('set null');
+    } else {
+        $foreign->onUpdate('set null');
+    }
+
+    $grammar = new SchemaGrammar($driver);
+    expect(fn(): array => $grammar->compile($table))->toThrow(SchemaException::class, 'SET NULL requires nullable foreign key columns.');
+
+    $valid = new Blueprint('items', true);
+    $valid->integer('owner_id')->nullable();
+    $valid->integer('item_id')->nullable();
+    $valid->foreign(['owner_id', 'item_id'])->references(['owner_id', 'id'])->on('parents')
+        ->onDelete('set null')->onUpdate('set null');
+    expect($grammar->compile($valid)[0])->toContain('ON DELETE SET NULL')->toContain('ON UPDATE SET NULL');
+})->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql'])->with(['delete', 'update']);
+
 it('allows keys on existing columns in alter blueprints', function (string $driver): void {
     $table = new Blueprint('items');
     $table->index(['owner_id', 'item_id']);

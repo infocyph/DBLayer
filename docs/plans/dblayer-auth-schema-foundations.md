@@ -44,8 +44,8 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | Batch | Scope | Status |
 | --- | --- | --- |
 | AS-00 | Baseline audit, dependencies, PR and hosted checks | In progress |
-| AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c verified; AS-01d committed) |
-| AS-02 | Composite FK and index validation | In progress (AS-02a–c verified) |
+| AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c verified; AS-01d–h committed) |
+| AS-02 | Composite FK and index validation | In progress (AS-02a–c verified; AS-02d committed) |
 | AS-03 | Minimal CHECK definition and validation | Pending |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | Pending |
 | AS-05 | Collation and comparison intent | Pending |
@@ -136,6 +136,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head: `26839d3f223c44aab7bbe9091eafba3805eb67c8`. Validate individual column names, key columns, FK/PK constraint names and rename targets as unqualified identifiers. Preserve qualified table and source index names for schema-aware operations. Direct column compiler also validates leaf names.
 - Regression exercises invalid qualified column/constraint positions, including direct compiler usage. This rejects malformed DDL earlier without changing legitimate qualified table or index lifecycle operations.
 - TYPE-01/SEC-01/COMPAT-02/EXEC-03: committed; exact-head QA and analysis pending. Remaining SQL Server rename length, naming collision policy, logical/physical ambiguity and FK nullability remain open.
+
+## AS-02d — Foreign-key SET NULL validation
+
+- Incoming head: `d7830a85b18b9e7085676a61a339255b384d2c49`. CREATE validates ON DELETE/UPDATE SET NULL against declared nullable local columns, including all members of composite keys. ALTER keeps native validation for pre-existing columns. Primary-key membership declared separately and dialect-specific enforcement remain qualification targets.
+- Five-engine compiler coverage: both referential actions reject partially nonnullable composite keys and accept all-nullable keys. Actual rejected writes and native FK enforcement are still pending. No application-specific fixtures or normal query path changes.
+- CORE-01/TYPE-01/DATA-01/COMPAT-02/EXEC-03: source and tests committed; exact-head CI pending.
 
 ## Completion gate
 
