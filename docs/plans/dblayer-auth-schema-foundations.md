@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–b committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–c committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -626,6 +626,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/DATA: require exactly one explicit ASCII-case-insensitive matching name across all kinds before a typed CHECK or FK drop; inline REFERENCES and table FOREIGN are FK kinds. Missing, ambiguous, mismatched and unsupported requests fail with SchemaException. Never treat unknown kind as safe. Unit tests cover cross-kind targeting, duplicate names across kinds, case-insensitive names, absent and unsupported targets.
 - Proof is a pure stored-DDL prerequisite; runtime integration and concurrency/physical writer ownership still open. EXEC-03: hosted verification pending.
+
+## AS-07u3c — Guard live SQLite constraint drops within the writer transaction
+
+- CORE/DATA/SEC: retain the blueprint's typed command identity through execution (command suffix aligns with compiled ALTER statements). On SQLite only, run a guarded ALTER blueprint in a managed transaction/savepoint; resolve the actual ordinary table on the writer immediately before each generic DROP CONSTRAINT, require unique correct-kind declaration and check the same active native PDO before pinned execution. No replay of a native DDL failure. Roll back on failure; preserve primary/cleanup errors and existing cache invalidation. Unmanaged active native transactions reject; offline SQL preview remains compilation only.
+- Native regression exercises wrong-kind, duplicate case-insensitive names, missing name, surviving catalogs, valid case-insensitive drop and transaction cleanup; existing positive lifecycle tests retained. Network-engine generic DROP safety remains open. EXEC-03: committed; exact-head verification pending.
 
 ## Completion gate
 

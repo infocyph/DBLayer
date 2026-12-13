@@ -302,7 +302,21 @@ final readonly class SchemaManager
      */
     public function table(string $table, callable $definition): void
     {
-        $this->execute($this->build($table, false, $definition), [$table]);
+        $blueprint = new Blueprint($table, false);
+        $definition($blueprint);
+        $statements = $this->grammar->compile($blueprint);
+        if ($this->grammar->driver() === 'sqlite') {
+            $targets = SQLiteConstraintDrop::targets($statements, $blueprint->commands());
+            if ($targets !== []) {
+                [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
+                $this->withInvalidation([$table], function () use ($namespace, $physical, $statements, $targets): void {
+                    SQLiteConstraintDrop::execute($this->connection, $namespace, $physical, $statements, $targets);
+                });
+
+                return;
+            }
+        }
+        $this->execute($statements, [$table]);
     }
 
     /**

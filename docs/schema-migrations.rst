@@ -691,6 +691,10 @@ DDL Support Matrix
      - yes
 
 Current SQLite supports dropping named foreign keys using native DROP CONSTRAINT.
+SchemaManager guards typed SQLite CHECK/FK drops using a unique matching
+explicit constraint name across all kinds on the resolved writer inside a
+managed transaction/savepoint. Wrong-kind, ambiguous and missing names are
+rejected. SQL preview remains offline and does not certify a live target.
 Adding a foreign key to an existing table remains unsupported. Specify the
 actual constraint name when dropping it.
 

@@ -1361,6 +1361,32 @@ it('reads rewritten SQLite CHECK declarations after native rename and drop', fun
         ->toThrow(QueryException::class);
 });
 
+it('rejects wrong-kind and ambiguous SQLite constraint drops without changing the schema', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE guarded_parent (id INTEGER PRIMARY KEY)');
+    $connection->statement(<<<'SQL'
+        CREATE TABLE guarded_child (
+            id INTEGER PRIMARY KEY,
+            parent_id INTEGER,
+            quantity INTEGER CONSTRAINT duplicate NOT NULL,
+            CONSTRAINT Duplicate CHECK (quantity > 0),
+            CONSTRAINT valid_quantity CHECK (quantity < 100),
+            CONSTRAINT parent_fk FOREIGN KEY (parent_id) REFERENCES guarded_parent(id)
+        )
+        SQL);
+    expect(fn() => $schema->table('guarded_child', static fn(Blueprint $table) => $table->dropForeign('valid_quantity')))->toThrow(SchemaException::class)
+        ->and(fn() => $schema->table('guarded_child', static fn(Blueprint $table) => $table->dropCheck('parent_fk')))->toThrow(SchemaException::class)
+        ->and(fn() => $schema->table('guarded_child', static fn(Blueprint $table) => $table->dropCheck('duplicate')))->toThrow(SchemaException::class)
+        ->and(fn() => $schema->table('guarded_child', static fn(Blueprint $table) => $table->dropCheck('missing')))->toThrow(SchemaException::class)
+        ->and(array_column($schema->inspectChecks('guarded_child'), 'name'))->toBe(['Duplicate', 'valid_quantity'])
+        ->and(array_column($schema->inspectForeignKeyColumns('guarded_child'), 'name'))->toBe(['parent_fk'])
+        ->and($connection->managedTransactionLevel())->toBe(0);
+
+    $schema->table('guarded_child', static fn(Blueprint $table) => $table->dropCheck('VALID_QUANTITY'));
+    expect(array_column($schema->inspectChecks('guarded_child'), 'name'))->toBe(['Duplicate']);
+});
+
 it('drops a named SQLite foreign key without rebuilding the table', function (): void {
     $connection = schemaTestConnection();
     $schema = new SchemaManager($connection);
