@@ -39,7 +39,7 @@ final class SchemaColumnCatalog
 
         $columns = array_map(self::normalize(...), $rows);
         if ($driver === 'sqlite') {
-            return self::sqliteCollations($connection, $columns);
+            return self::sqliteDeclarations($connection, $columns);
         }
 
         return $columns;
@@ -241,12 +241,16 @@ final class SchemaColumnCatalog
      * @return non-empty-list<ColumnRow>
      * @throws \Throwable
      */
-    private static function sqliteCollations(Connection $connection, array $columns): array
+    private static function sqliteDeclarations(Connection $connection, array $columns): array
     {
         $definition = SQLiteStoredTable::definition($connection, $columns[0]['namespace'], $columns[0]['table']);
-        $collations = SQLiteColumnDeclarations::collations($definition);
+        $declarations = SQLiteColumnDeclarations::read($definition);
         foreach ($columns as &$column) {
-            $column['collation'] = $collations[SQLiteColumnDeclarations::key($column['name'])] ?? null;
+            $declaration = $declarations[SQLiteColumnDeclarations::key($column['name'])] ?? null;
+            $column['collation'] = $declaration['collation'] ?? null;
+            if ($column['generated'] === true) {
+                $column['generatedExpression'] = $declaration['generatedExpression'] ?? null;
+            }
         }
         unset($column);
 

@@ -1014,6 +1014,27 @@ it('reads explicit SQLite column collations without confusing expression and ind
     ])->and($schema->compareColumns('collation_declarations', ['label' => ['collation' => 'NOCASE']]))->toBe([]);
 });
 
+it('reads native SQLite generated expressions with original nested text', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement(<<<'SQL'
+        CREATE TABLE generated_declarations (
+            id INTEGER PRIMARY KEY,
+            label TEXT DEFAULT ('AS (ignored)'),
+            short TEXT AS (printf('%s,)', label /* preserve */)) VIRTUAL,
+            full TEXT GENERATED ALWAYS AS (upper(coalesce(label, ''))) STORED
+        )
+        SQL);
+    $columns = array_column($schema->inspectColumns('generated_declarations'), null, 'name');
+    expect($columns['label']['generated'])->toBeFalse()
+        ->and($columns['label']['generatedExpression'])->toBeNull()
+        ->and($columns['short']['generated'])->toBeTrue()
+        ->and($columns['short']['generatedExpression'])->toBe("printf('%s,)', label /* preserve */)")
+        ->and($columns['full']['generated'])->toBeTrue()
+        ->and($columns['full']['generatedExpression'])->toBe("upper(coalesce(label, ''))")
+        ->and($schema->compareColumns('generated_declarations', ['full' => ['generatedExpression' => "upper(coalesce(label, ''))"]]))->toBe([]);
+});
+
 it('uses explicit case-sensitive native collations in indexed character columns', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'collation_matrix');
     $connection = DB::connection('collation_matrix');

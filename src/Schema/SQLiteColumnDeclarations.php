@@ -7,33 +7,35 @@ namespace Infocyph\DBLayer\Schema;
 /** @internal */
 final class SQLiteColumnDeclarations
 {
-    /**
-     * Read explicit column collation clauses, not expression or index collations.
-     *
-     * @return array<string,string>
-     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
-     */
-    public static function collations(string $sql): array
-    {
-        $collations = [];
-        foreach (SQLiteTableDefinitionScanner::entries($sql) as $entry) {
-            $first = $entry[0] ?? '';
-            if (in_array(strtoupper($first), ['CONSTRAINT', 'PRIMARY', 'UNIQUE', 'CHECK', 'FOREIGN'], true)) {
-                continue;
-            }
-            $collation = self::collation($entry);
-            if ($collation !== null) {
-                $collations[self::key(SQLiteTableDefinitionScanner::decodeName($first))] = $collation;
-            }
-        }
-
-        return $collations;
-    }
-
     public static function key(string $column): string
     {
         return 'c:' . strtolower($column);
     }
+
+    /**
+     * Read explicit column declarations, not expression or index collations.
+     *
+     * @return array<string,array{collation:?string,generatedExpression:?string}>
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
+    public static function read(string $sql): array
+    {
+        $declarations = [];
+        foreach (SQLiteTableDefinitionScanner::entryTokens($sql) as $entry) {
+            $tokens = array_column($entry, 'token');
+            $first = $tokens[0] ?? '';
+            if (in_array(strtoupper($first), ['CONSTRAINT', 'PRIMARY', 'UNIQUE', 'CHECK', 'FOREIGN'], true)) {
+                continue;
+            }
+            $declarations[self::key(SQLiteTableDefinitionScanner::decodeName($first))] = [
+                'collation' => self::collation($tokens),
+                'generatedExpression' => self::generatedExpression($sql, $entry),
+            ];
+        }
+
+        return $declarations;
+    }
+
 
     /**
      * @param list<string> $entry
@@ -55,5 +57,42 @@ final class SQLiteColumnDeclarations
         }
 
         return $collation;
+    }
+
+    /**
+     * @param list<array{token:string,offset:int}> $entry
+     */
+    private static function generatedExpression(string $sql, array $entry): ?string
+    {
+        $depth = 0;
+        foreach ($entry as $index => $token) {
+            if ($index > 0 && $depth === 0 && strtoupper($token['token']) === 'AS'
+                && ($entry[$index + 1]['token'] ?? null) === '(') {
+                return self::groupExpression($sql, $entry, $index + 1);
+            }
+            $depth += match ($token['token']) {
+                '(' => 1,
+                ')' => -1,
+                default => 0,
+            };
+        }
+
+        return null;
+    }
+
+    /** @param list<array{token:string,offset:int}> $entry */
+    private static function groupExpression(string $sql, array $entry, int $opening): ?string
+    {
+        $start = ($entry[$opening]['offset'] ?? 0) + 1;
+        $depth = 0;
+        foreach (array_slice($entry, $opening) as $token) {
+            if ($token['token'] === '(') {
+                $depth++;
+            } elseif ($token['token'] === ')' && --$depth === 0) {
+                return trim(substr($sql, $start, $token['offset'] - $start));
+            }
+        }
+
+        return null;
     }
 }
