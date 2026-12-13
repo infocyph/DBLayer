@@ -228,6 +228,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Maintainer decision: implement current native database features, no legacy database compatibility branches or emulation for this work. Qualify against current engine versions; keep PHP 8.4/8.5/8.6 and supported dependency matrices. Session enforcement, actual catalog state, and failure semantics still matter. Existing version-aware unrelated APIs are not removed.
 - SQLite current-native tests are mandatory and not filtered by SQLite library version. If the hosted PDO SQLite library is outdated, update the CI environment rather than weakening coverage. Shared workflow configuration has no per-job SQLite provisioning hook observed; if needed, coordinate CI runtime support separately. Exact-head qualification pending.
 
+## AS-04h — DDL failure contract and Unicode SQL assertion
+
+- Incoming head `0ee19608ee8ae4694ecbf84416c84d572bca2956`, [Security & Standards 49087677380](https://github.com/infocyph/DBLayer/actions/runs/49087677380): all three analysis and benchmark jobs passed, clean install passed; six QA failures. Inspected PHP 8.4/8.6 stable: 1403 passed, nine failed; Pint and Rector passed. Documentation passed. DDL uses ConnectionException (not QueryException), SQLite native DROP CONSTRAINT returns syntax error on hosted library, SQL Server emits correct N-prefixed Unicode literals.
+- DDL test assertions now verify structured native constraint error codes/states rather than accepting any exception (syntax errors must still fail). SQL Server expected SQL includes Unicode prefix. No test skipped or weakened. Current SQLite provisioning remains required; exact-head evidence pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

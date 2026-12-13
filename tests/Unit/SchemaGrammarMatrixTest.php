@@ -256,7 +256,7 @@ it('compiles nested CHECK logic with explicit grouping', function (string $drive
     ));
 
     $sql = (new SchemaGrammar($driver))->compile($table)[0];
-    expect($sql)->toContain(') AND (')->toContain(') OR (NOT (')->toContain("IN ('blocked', 'closed')");
+    expect($sql)->toContain(') AND (')->toContain(') OR (NOT (')->toContain($driver === 'mssql' ? "IN (N'blocked', N'closed')" : "IN ('blocked', 'closed')");
 })->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql']);
 
 it('validates columns inside nested CHECK logic', function (): void {

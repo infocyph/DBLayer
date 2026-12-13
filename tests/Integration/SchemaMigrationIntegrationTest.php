@@ -7,6 +7,7 @@ use Infocyph\CacheLayer\Cache\Lock\LockHandle;
 use Infocyph\CacheLayer\Cache\Lock\LockProviderInterface;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Exceptions\SchemaException;
@@ -18,6 +19,30 @@ use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\CheckPredicate;
 use Infocyph\DBLayer\Schema\SchemaGrammar;
 use Infocyph\DBLayer\Schema\SchemaManager;
+
+function schemaExpectConstraintDdlFailure(Closure $operation, string $driver, bool $notNull = false): void
+{
+    try {
+        $operation();
+    } catch (ConnectionException $failure) {
+        if ($driver === 'pgsql') {
+            expect($failure->nativeSqlState())->toBe($notNull ? '23502' : '23514');
+        } else {
+            $code = $failure->nativeDriverCode();
+            expect($code)->not->toBeNull();
+            expect(match ($driver) {
+                'sqlite' => in_array($code, [19, 275, 1299], true),
+                'mysql' => $code === 3819,
+                'mariadb' => $code === 4025,
+                'mssql' => $code === 547,
+                default => false,
+            })->toBeTrue();
+        }
+
+        return;
+    }
+    \PHPUnit\Framework\Assert::fail('Expected a native constraint violation during DDL.');
+}
 
 function schemaTestMigration(
     string $id,
@@ -551,8 +576,8 @@ it('validates existing rows when adding CHECK and permits writes after dropping 
         $add = static function (Blueprint $table) use ($constraint): void {
             $table->check($constraint, CheckPredicate::compare('quantity', '>=', 0));
         };
-        expect($connection->table($name)->insert(['id' => 1, 'quantity' => -1]))->toBeTrue()
-            ->and(fn() => $schema->table($name, $add))->toThrow(QueryException::class);
+        expect($connection->table($name)->insert(['id' => 1, 'quantity' => -1]))->toBeTrue();
+        schemaExpectConstraintDdlFailure(fn() => $schema->table($name, $add), $driver);
         $connection->table($name)->where('id', 1)->update(['quantity' => 1]);
         $schema->table($name, $add);
         expect(fn(): bool => $connection->table($name)->insert(['id' => 2, 'quantity' => -1]))
@@ -576,8 +601,7 @@ it('alters native nullability while preserving existing column values', function
             $table->integer('quantity')->nullable();
         });
         $connection->table($name)->insert(['id' => 1, 'quantity' => null]);
-        expect(fn() => $schema->table($name, static fn(Blueprint $table) => $table->setNotNull('quantity')))
-            ->toThrow(QueryException::class);
+        schemaExpectConstraintDdlFailure(fn() => $schema->table($name, static fn(Blueprint $table) => $table->setNotNull('quantity')), $driver, true);
         $connection->table($name)->where('id', 1)->update(['quantity' => 5]);
         $schema->table($name, static fn(Blueprint $table) => $table->setNotNull('quantity'));
         expect(fn(): bool => $connection->table($name)->insert(['id' => 2, 'quantity' => null]))
