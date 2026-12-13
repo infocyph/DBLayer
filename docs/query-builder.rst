@@ -443,6 +443,18 @@ need to verify emitted dialect-specific lock clauses. SQLite has no row-level
 locking clauses; both methods throw instead of silently compiling an unlocked
 SELECT. Use an atomic conditional write or an explicit SQLite write transaction.
 
+Structured locking reads, including compiled child queries, select the writer
+rather than a read replica and bypass query-result caching even with explicit
+cache tags. ``get()``, ``stream()`` and ``unbufferedStream()`` preserve this
+intent without marking the read as a write. Native SQL syntax restrictions
+still apply to locks inside derived sources, CTEs and UNION branches. A grouped
+WHERE predicate cannot specify an independent row lock.
+
+For locks that must survive a statement or iterator, use an explicit managed
+transaction and consume the complete iterator inside it. Autocommit does not
+provide a portable transaction-scoped locking guarantee. Raw SQL entry points
+do not infer structured locking intent.
+
 .. note::
 
    Use ``chunkById()`` + deterministic ordering for long-running jobs. It is

@@ -969,6 +969,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - COMPAT: raw stream entry points retain existing signatures and SQL classification. No blanket cross-engine cursor or transaction-lifetime claim; explicit transaction ownership and protection against observer handle/frame replacement during deferred streaming remain to be qualified. Raw SQL is not automatically inferred to be a locking read.
 - EXEC-03: committed; native route, read accounting and contention tests follow. Exact-head hosted qualification pending.
 
+## AS-12b3a — Native replica routing and cache/accounting qualification
+
+- DATA/EXEC-03: extend the existing required physical primary/replica fixture for MySQL, MariaDB, PostgreSQL and SQL Server. Before any ordinary read selects a replica, materialize, stream and unbuffer both update/shared locking queries; require identical native results, no replica selection, six read operations, zero writes, no sticky write and no result-cache hits or misses. Then prove an ordinary SELECT selects the actual physical replica. Enable the statement cache and sticky routing in this fixture.
+- DOC/COMPAT: document writer selection, cache bypass, supported structured child intent, grouped predicate rejection and explicit transaction scope. Raw SQL does not infer structured locks.
+- Tests/docs only; exact-head hosted qualification pending. PostgreSQL cursor and SQL Server native type normalization assertions remain subject to hosted results. Deferred iterator frame fencing, observer replacement and independent shared-lock contention still open.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
@@ -122,9 +123,33 @@ it('routes reads to PHPForge physical replicas after primary writes replicate', 
             $splitConfig = $topology['primary'];
             $splitConfig['read'] = [$topology['replica']];
             $splitConfig['write'] = [$topology['primary']];
+            $splitConfig['sticky'] = true;
+            $splitConfig['statement_cache_enabled'] = true;
             DB::addConnection($splitConfig, $splitName);
 
             $splitConnection = DB::connection($splitName);
+            $cache = Cache::memory('locking_replica_' . $driver);
+            $splitConnection->setQueryCache($cache);
+            $query = $splitConnection->table($table)->where('id', '=', 1)->cacheFor(60);
+
+            foreach ([$query->cloneBuilder()->lockForUpdate(), $query->cloneBuilder()->sharedLock()] as $locked) {
+                $materialized = $locked->get();
+                $streamed = iterator_to_array($locked->stream());
+                $unbuffered = iterator_to_array($locked->unbufferedStream(fetchSize: 1));
+
+                expect($materialized)->toHaveCount(1)
+                    ->and($materialized[0])->toMatchArray(['marker' => $marker])
+                    ->and($streamed)->toBe($materialized)
+                    ->and($unbuffered)->toBe($materialized);
+            }
+
+            expect($splitConnection->getReadReplicaInfo()['selected_index'])->toBeNull()
+                ->and($splitConnection->getStats()['reads'])->toBe(6)
+                ->and($splitConnection->getStats()['writes'])->toBe(0)
+                ->and($splitConnection->hasStickyWrite())->toBeFalse()
+                ->and($cache->exportMetrics()['array']['remember_miss'] ?? 0)->toBe(0)
+                ->and($cache->exportMetrics()['array']['remember_hit'] ?? 0)->toBe(0);
+
             expect($splitConnection->scalar(sprintf('select marker from %s where id = 1', $table)))
                 ->toBe($marker)
                 ->and($splitConnection->getReadReplicaInfo()['selected_index'] ?? null)
