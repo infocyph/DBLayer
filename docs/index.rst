@@ -41,6 +41,7 @@ as lookup pages after reading the guides.
    quickstart
    upgrade-6.0
    upgrade-production-remediation
+   upgrade-schema-integrity
    architecture
 
 .. toctree::

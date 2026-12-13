@@ -36,7 +36,7 @@ V01–V13 remain verified as recorded in the archived tracker. Q01–Q04 are now
 | R12 | AS-12; DBL-AUTH-05,15 | Closed | AS-12a1–d3; five-engine contention/process winner regressions, strict native eligibility, writer/frame fencing, nonreplay and known native result/cache isolation; uncertain commit remains explicit reconciliation, not automatic retry. |
 | R13 | AS-12; DBL-AUTH-05,09 | Closed with operating restriction | AS-12a–e1; native independent writer contention and bounded cyclic recursive CTE with tenant/prefix isolation. No portable cycle prevention or graph consistency from recursion alone; application must serialize graph writes using native lock/transaction policy. |
 | R14 | AS-13 | Closed within supported contract | Existing green five-engine SchemaMigrationIntegrationTest, PinnedSchemaReadIntegrationTest, SchemaResetDependenciesIntegrationTest, MigrationEdgeCasesIntegrationTest, LockingIntegrationTest, AdvancedQueryFeaturesIntegrationTest, transaction/cache/pool regressions constitute integrated library qualification. No new duplicate harness. |
-| R15 | AS-00/14 | Open final gate | Final PHPForge rule-by-rule and BC review of the complete candidate, not merely green tools. Existing analyzer/QA/docs evidence is green; no exhaustive full-source sign-off claimed. Decide release version only after BC review. |
+| R15 | AS-00/14 | Open final gate | Risk-based PHPForge and public BC assessment documented below; upgrade guide added. Complete audit sign-off and maintainer version decision remain; no exhaustive full-source sign-off claimed. |
 | R16 | AS-15 | Open final gate | Original PR workflow triggers restored; verify all mandatory plus Native Transport, Release Performance, Downstream Smoke at exact candidate. No thresholds relaxed; no auto merge/tag/publication. |
 
 ### Current counts
@@ -44,11 +44,35 @@ V01–V13 remain verified as recorded in the archived tracker. Q01–Q04 are now
 - 17 implementation milestones verified (V01–V13 and Q01–Q04).
 - 13 of 16 residual acceptance items closed (R01–R09, R11–R14); closures with restrictions are supported-contract dispositions, not additional code.
 - 2 residual items open: R15 (final audit/version assessment), R16 (exact-head qualification). R10 implementation awaiting hosted verification.
-- No new feature implementation claimed in this reconciliation. No hidden native fallback, analyzer suppression or test weakening.
+- Reconciliation itself added no feature; R10 subsequently added the bounded recovery proof path. No hidden native fallback, analyzer suppression or test weakening.
 
 ### Release workflow restoration
 
 AS-15/R16: restored the exact original pull_request triggers for Native Transport, Release Performance and Downstream Smoke (main/master), retaining manual dispatch, concurrency cancellation and unchanged jobs/thresholds. Candidate qualification is pending, not closed.
+
+### Final compatibility and PHPForge review (R15)
+
+Compared baseline `0ea677f` against `1c44d8386135d9e853f6b1d11ed5f1ab47fe3fe5`: 109 changed files before this documentation commit. Reviewed public declarations in SchemaManager, Blueprint, ColumnDefinition, QueryBuilder, ConnectionConfig and MigrationRunner against baseline. Existing signatures retained or extended with optional parameters in these APIs; behavior changes are nevertheless material. Composer PHP floor and production/dev dependency ranges unchanged. A new upgrade guide documents structured alias rejection, SQLite lock rejection, enforcement/pooling restrictions, table/view distinction, generated names, reset and claim eligibility, plus recovery. Recommend 7.0.0 because these are intentional compatibility breaks; version remains unassigned until maintainer approval.
+
+PHPForge review disposition (current engineering principles):
+
+| Section | Evidence and disposition |
+| --- | --- |
+| Core | Native integrity contracts, supported scope and explicit failure paths; no feature duplication or external application work. |
+| Tooling/workflow | Hosted stable/lowest QA, analyzers, docs, restored optional workflows; latest candidate runs pending. |
+| Performance | Native metadata checks limited to explicit inspection/claim, schema/migration and pool lifecycle boundaries; no new ordinary-query catalog reads. Exact release workload and soak remain R16. |
+| Runtime/public contracts | PHP 8.4 floor, additive signatures and explicit behavior breaks; upgrade guide, release version approval pending. |
+| Types/control flow | Structured validation, bounded inputs, fail-closed metadata, typed analyzer evidence at green ancestor; candidate analyzer checks pending. |
+| Classes/abstraction | Added catalog/lexer/constraint and transaction ownership components reflect separate native responsibilities; final complete source-level complexity/cohesion sign-off not claimed. |
+| Request/data loading | Preserve structured payloads, bound values, streaming ownership, cache bypass for locks. |
+| Collections/memory | Bounded scanner and traversal contracts, no unbounded recursive guarantee; exact worker soak R16. |
+| Security | Validated identifier dataflow, no new raw fallback, verified trust/enforcement and destructive authorization. |
+| DB/I/O/cache | Native constraint qualification, pinned writer/transaction state, rollback/commit-aware cache invalidation, explicit uncertain outcomes. |
+| Events/observability | Observer isolation, native result accounting, redacted native failure metadata. |
+| Dependencies/configuration | Existing dependency ranges, current SQLite CI-only provisioning, explicit session and PDO configuration. |
+| Processes/operations | Durable interruption markers, leases, dedicated session restrictions, restored release workflows. |
+
+This is a risk-based changed-surface review and evidence reconciliation, not a claim that every line of the unchanged codebase was manually re-audited. R15's remaining conditions are complete audit sign-off and maintainer release-version decision; R16 owns all exact-head runtime and performance gates.
 
 ### Final completion policy
 
