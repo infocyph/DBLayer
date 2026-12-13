@@ -28,9 +28,6 @@ final class Transaction
 
     private ?float $startedAt = null;
 
-    /** @var array<int,\stdClass> */
-    private array $tokens = [];
-
     /**
      * @var array{
      *     total:int,
@@ -44,6 +41,9 @@ final class Transaction
      * }
      */
     private array $stats = ['total' => 0, 'committed' => 0, 'rolled_back' => 0, 'deadlocks' => 0, 'in_transaction' => false, 'current_level' => 0, 'savepoints' => 0, 'elapsed_time' => 0.0];
+
+    /** @var array<int,\stdClass> */
+    private array $tokens = [];
 
     public function __construct(private readonly Connection $connection) {}
 

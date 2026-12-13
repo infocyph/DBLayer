@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h14 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h15 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -848,6 +848,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: capture frame token at transactional callback entry; verify token alongside original physical writer, native activity and expected nesting at subsequent boundaries. Same-depth commit-and-begin replacement is not treated as the original transaction. Balanced nested work preserves the outer frame token.
 - SQLite regression commits callback DDL, begins a replacement transaction on the same PDO and requires failure without ledger completion. Already committed DDL is not rolled back. General transaction executor cleanup ownership and raw PDO commit/begin replacement remain open. EXEC-03: committed; hosted verification pending.
+
+## AS-11h15 — Mandatory transaction identity style remediation
+
+- Incoming `464e35d5d716490ec9a639329dd0de63f8d24e92`: [Security & Standards 49111549949](https://github.com/infocyph/DBLayer/actions/runs/49111549949) all three analysis and benchmark jobs, preparation and clean install passed; all six QA failed. PHP 8.6 stable Pest passed, Pint flagged Transaction class ordering/braces. [Documentation 49111549555](https://github.com/infocyph/DBLayer/actions/runs/49111549555) passed.
+- STRUCT: align frame token property with alphabetic property ordering; subsequent ownership changes also normalize the executor. No suppression or detector relaxation. EXEC-03: exact-head qualification pending.
 
 ## Completion gate
 
