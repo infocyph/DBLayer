@@ -434,6 +434,22 @@ binary data (SQLite length() counts bytes on BLOBs, not on text). Both columns
 must be NOT NULL for this key contract. Native runtime qualification is in
 progress; this does not change the database's ordinary binary equality rules.
 
+Native Column Inspection
+------------------------
+
+``SchemaManager::inspectColumns(table)`` returns ordered native column
+descriptors for an ordinary table, including the actual namespace, table
+and column name, native ordinal, native type, declared NOT NULL flag and
+native default representation. It uses the writer and is independent of
+the caller's fetch mode. Missing or invisible tables fail explicitly.
+
+SQLite defaults to the main namespace; qualify attached and temporary
+tables explicitly. PostgreSQL and SQL Server resolve the native table
+identity. The declared nullability flag does not infer implicit primary-key
+semantics, and the default representation is not normalized across engines.
+The initial column inspection API is not a full schema comparison or
+constraint-enforcement certificate.
+
 DDL Support Matrix
 ------------------
 

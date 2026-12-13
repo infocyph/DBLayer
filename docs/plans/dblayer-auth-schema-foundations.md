@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–d committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–c committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | Pending |
@@ -293,6 +293,13 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Introduce structured CheckPredicate::byteLengthEquals(binaryColumn, lengthColumn), compiling to octet_length, length (SQLite BLOB), DATALENGTH. Both referenced columns validated. Compose non-null bounded binary and length columns with native CHECK and composite unique key; use both columns in equality lookups. No extra query-path branching or artificial client-side hashing.
 - Five-engine compiler and integration tests cover byte variants, duplicate and invalid length rejection, SQL Server native padding regression. Docs explain non-null invariant, native semantics and key usage. Round-trip data and FK coverage still pending; hosted proof required.
 - DATA/SEC/COMPAT/EXEC-03: committed, verification pending.
+
+## AS-07c — Initial native column descriptors
+
+- Add SchemaManager::inspectColumns with an internal native catalog reader, no metadata on normal DML. Five engines return actual table/namespace, ordered column names and native ordinals, type spelling, declared NOT NULL flag and native default representation. Absent or invisible ordinary tables fail rather than return a valid empty schema. Values validated at catalog boundary; no fallback to replica.
+- PostgreSQL resolves to_regclass, SQL Server OBJECT_ID; SQLite explicitly defaults to main and allows attached/temp namespace, table_xinfo includes generated columns. MySQL family uses current database for unqualified tables. Native type details, identity/generated flags, collation, constraints, privilege completeness and semantic comparison remain outstanding. SQLite declared not-null differs from implicit PK semantics; do not claim full nullability.
+- Five-engine native integration fixture checks order, native identity, null flags, default and missing-table failure. Docs expose narrow column-inspection contract, not readiness certificate.
+- CORE/TYPE/DATA/SEC/EXEC-03: committed; exact-head hosted verification pending.
 
 ## Completion gate
 

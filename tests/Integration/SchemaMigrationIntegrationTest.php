@@ -626,6 +626,33 @@ it('records SQL Server trailing zero equality for ordinary VARBINARY unique keys
     }
 })->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['mssql'])));
 
+it('inspects authoritative native ordinary table column descriptors', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'column_catalog');
+    $connection = DB::connection('column_catalog');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('column_catalog');
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->string('label', 32)->nullable();
+            $table->integer('quantity')->default(7);
+        });
+        $columns = $schema->inspectColumns($name);
+        expect(array_column($columns, 'name'))->toBe(['id', 'label', 'quantity'])
+            ->and(array_column($columns, 'ordinal'))->toBe([1, 2, 3])
+            ->and($columns[1]['table'])->toBe($name)
+            ->and($columns[1]['namespace'])->not->toBeEmpty()
+            ->and($columns[1]['nativeType'])->not->toBeEmpty()
+            ->and($columns[1]['declaredNotNull'])->toBeFalse()
+            ->and($columns[2]['declaredNotNull'])->toBeTrue()
+            ->and($columns[2]['nativeDefault'])->toContain('7');
+    } finally {
+        $schema->dropIfExists($name);
+    }
+    expect(fn(): array => $schema->inspectColumns($name))->toThrow(SchemaException::class);
+})->with('dblayer_drivers');
+
 it('uses explicit case-sensitive native collations in indexed character columns', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'collation_matrix');
     $connection = DB::connection('collation_matrix');

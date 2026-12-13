@@ -146,6 +146,21 @@ final readonly class SchemaManager
     }
 
     /**
+     * Inspect native column metadata for an ordinary table. SQLite defaults
+     * to main; specify the namespace explicitly for attached or temp tables.
+     *
+     * @return non-empty-list<array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string}>
+     * @throws \Throwable
+     */
+    public function inspectColumns(string $table): array
+    {
+        Blueprint::assertIdentifier($table);
+        [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
+
+        return SchemaColumnCatalog::read($this->connection, $namespace, $physical);
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
