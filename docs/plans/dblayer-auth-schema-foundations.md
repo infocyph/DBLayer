@@ -51,7 +51,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t3 committed) |
-| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2 committed) |
+| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1 committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
@@ -600,6 +600,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - TYPE/CORE/DATA: enforce required fields, reject unknown attributes and validate actual value types before reading expectation offsets; reuse ordered-key element validation, native action and identifier checks. Optional flags must be booleans, never null or integers. Preserve existing matching and mismatch order.
 - Native SQLite public-boundary regression covers absent fields, non-array and malformed columns, mistyped table identity, null flag and unknown attribute, with a valid comparison control. No hot-path work or weakened gate. EXEC-03: committed; exact-head verification pending.
+
+## AS-08i1 — Validate public column expectation containers
+
+- TYPE/CORE: reject non-string column keys, non-array attribute containers and malformed expectation values with deliberate schema exceptions; preserve existing deterministic sorting, missing/unknown/mismatch diagnostics and valid attribute comparisons. Public input annotations reflect the runtime boundary and validate before narrowing.
+- Native regression covers empty, scalar, null, numeric-key and mistyped expectations plus valid control. No normal DML changes. EXEC-03: exact-head hosted verification pending.
 
 ## Completion gate
 

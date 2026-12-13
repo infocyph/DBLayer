@@ -32,7 +32,7 @@ final class SchemaColumnComparison
 
     /**
      * @param list<array<string,string|int|bool|null>> $actual
-     * @param array<string,array<string,string|int|bool>> $expected
+     * @param array<array-key,mixed> $expected
      * @return list<Difference>
      * @throws SchemaException
      */
@@ -83,7 +83,9 @@ final class SchemaColumnComparison
     }
 
     /**
-     * @param array<string,array<string,string|int|bool>> $expected
+     * @param array<array-key,mixed> $expected
+     * @phpstan-assert array<string,array<string,string|int|bool>> $expected
+     * @psalm-assert array<string,array<string,string|int|bool>> $expected
      * @throws SchemaException
      */
     private static function validate(array $expected): void
@@ -92,6 +94,9 @@ final class SchemaColumnComparison
             throw SchemaException::invalid('Column comparison requires explicit expectations.');
         }
         foreach ($expected as $name => $attributes) {
+            if (!is_string($name) || !is_array($attributes)) {
+                throw SchemaException::invalid('Column expectation requires a column name and attribute array.');
+            }
             Blueprint::assertUnqualifiedIdentifier($name);
             if ($attributes === []) {
                 throw SchemaException::invalid('Column comparison requires at least one attribute per column.');

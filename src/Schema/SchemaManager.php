@@ -36,7 +36,7 @@ final readonly class SchemaManager
     /**
      * Compare explicit native column attributes; unknown metadata is a difference.
      *
-     * @param array<string,array<string,string|int|bool>> $expected
+     * @param array<array-key,mixed> $expected
      * @return list<array{column:string,attribute:string,reason:'missing'|'unknown'|'mismatch',expected:string|int|bool,actual:string|int|bool|null}>
      * @throws \Throwable
      */

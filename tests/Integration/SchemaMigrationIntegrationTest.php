@@ -988,6 +988,17 @@ it('reports deterministic column differences without treating unknown metadata a
     expect(fn(): array => $schema->compareColumns($name, ['label' => ['ordinal' => 2]]))->toThrow(SchemaException::class);
 })->with('dblayer_drivers');
 
+it('rejects malformed column comparison expectation containers', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE column_expectations (id INTEGER PRIMARY KEY)');
+    foreach ([[], ['id' => null], ['id' => 'ordinal'], ['id' => []], [0 => ['ordinal' => 1]],
+        ['id' => [0 => 1]], ['id' => ['ordinal' => '1']]] as $expected) {
+        expect(fn(): array => $schema->compareColumns('column_expectations', $expected))->toThrow(SchemaException::class);
+    }
+    expect($schema->compareColumns('column_expectations', ['id' => ['ordinal' => 1]]))->toBe([]);
+});
+
 it('inspects authoritative native ordinary table column descriptors', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'column_catalog');
     $connection = DB::connection('column_catalog');
