@@ -1098,6 +1098,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Remove the SQL taint escape annotation entirely; DBLayer's zero-skip policy does not allow it. Keep actual validated-component SQL Server rename compilation and injection regression tests. Requalify taint analysis without the annotation; if traces recur, resolve dataflow rather than changing the scanner.
 - Use an explicit void closure for namespace assertions. No detector/configuration changes. EXEC-03: committed; exact-head hosted qualification pending.
 
+## AS-11i6 — Reject SQLite migration ledger shadow targets
+
+- DATA/CORE: use SQLite native object resolution (temp, main, attached search order) with bound identifiers immediately before ledger SQL. Reject temporary ledgers, virtual/view/shadow objects, and unqualified resolution to an attached database; explicitly qualified ordinary attached ledgers remain supported. Apply the physical table prefix before the proof. Absent targets remain eligible for ledger creation.
+- EXEC-03: add native regressions for temporary shadows before read/mutation/creation, a temporary shadow introduced by an executing observer, explicit main isolation and attached database qualification. No catalog accesses on ordinary application queries.
+- This is native target-kind/namespace resolution, not a cross-session stable relation identity or a lock against concurrent DDL. PostgreSQL and network-engine shadow/identity work remains open. Exact-head qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

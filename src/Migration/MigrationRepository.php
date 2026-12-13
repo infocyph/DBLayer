@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Migration;
 
 use Infocyph\DBLayer\Connection\Connection;
+use Infocyph\DBLayer\Driver\Support\TablePrefixMapper;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Query\Core\QueryPayload;
 use Infocyph\DBLayer\Schema\Blueprint;
@@ -352,11 +353,15 @@ final readonly class MigrationRepository
             throw new MigrationException('Migration ledger lost its original physical writer.');
         }
         $namespace = $this->ownedNamespace ?? MigrationNamespace::capture($this->connection, $writer);
-        $namespace->assertCurrent($this->connection, $writer);
-
-        return function () use ($namespace, $writer): void {
+        $guard = function () use ($namespace, $writer): void {
             $namespace->assertCurrent($this->connection, $writer);
+            if ($this->connection->getDriverName() === 'sqlite') {
+                SQLiteLedgerTarget::assertSafe($writer, TablePrefixMapper::physicalTable($this->table, $this->connection->getTablePrefix()));
+            }
         };
+        $guard();
+
+        return $guard;
     }
 
     /**

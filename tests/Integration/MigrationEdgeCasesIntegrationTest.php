@@ -916,3 +916,50 @@ it('fences PostgreSQL ledger reads and creation against executing observer names
         $pdo->exec("DROP SCHEMA IF EXISTS $first CASCADE");
     }
 });
+
+it('rejects SQLite temporary migration ledger shadows before reading or mutating', function (): void {
+    $connection = migrationEdgeConnection();
+    $pdo = $connection->getPdo();
+    $repository = new MigrationRepository($connection, 'ledger_shadow');
+    $permanent = new MigrationRepository($connection, 'main.ledger_shadow');
+    $permanent->ensureExists();
+    $permanent->log('original', 1);
+    $pdo->exec('CREATE TEMP TABLE ledger_shadow (migration TEXT PRIMARY KEY, batch INTEGER, applied_at TEXT)');
+    try {
+        expect(fn(): array => $repository->all())->toThrow(MigrationException::class, 'shadowed')
+            ->and(fn() => $repository->log('unexpected', 2))->toThrow(MigrationException::class, 'shadowed')
+            ->and(fn() => $repository->ensureExists())->toThrow(MigrationException::class, 'shadowed')
+            ->and($permanent->applied())->toBe(['original' => 1]);
+    } finally {
+        $pdo->exec('DROP TABLE temp.ledger_shadow');
+    }
+    expect($repository->applied())->toBe(['original' => 1]);
+
+    $listener = static function (QueryExecuting $event) use ($connection, $pdo): void {
+        if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT') && str_contains($event->sql, 'ledger_shadow')) {
+            $pdo->exec('CREATE TEMP TABLE ledger_shadow (migration TEXT PRIMARY KEY, batch INTEGER, applied_at TEXT)');
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+    try {
+        expect(fn() => $repository->log('observer', 2))->toThrow(MigrationException::class, 'shadowed');
+    } finally {
+        Events::forget('db.query.executing', $listener);
+    }
+    expect($permanent->applied())->toBe(['original' => 1]);
+    $pdo->exec('DROP TABLE temp.ledger_shadow');
+});
+
+it('requires explicit qualification for SQLite attached database migration ledgers', function (): void {
+    $connection = migrationEdgeConnection();
+    $pdo = $connection->getPdo();
+    $pdo->exec("ATTACH DATABASE ':memory:' AS auxiliary");
+    $attached = new MigrationRepository($connection, 'auxiliary.attached_ledger');
+    $attached->ensureExists();
+    $attached->log('attached', 1);
+
+    $unqualified = new MigrationRepository($connection, 'attached_ledger');
+    expect(fn(): array => $unqualified->all())->toThrow(MigrationException::class, 'shadowed')
+        ->and(fn() => $unqualified->ensureExists())->toThrow(MigrationException::class, 'shadowed')
+        ->and($attached->applied())->toBe(['attached' => 1]);
+});
