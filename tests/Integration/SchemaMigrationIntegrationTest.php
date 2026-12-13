@@ -1186,6 +1186,32 @@ it('uses explicit case-sensitive native collations in indexed character columns'
     }
 })->with('dblayer_drivers');
 
+it('guards PostgreSQL explicit and default primary-key constraint names', function (): void {
+    dblayerAddConnectionForDriver('pgsql', 'pg_guarded_primary');
+    $connection = DB::connection('pg_guarded_primary');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('guarded_pg_pk');
+    $pk = dblayerTable('guarded_pg_actual_pk');
+    $default = $name . '_pkey';
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($pk, $default): void {
+            $table->integer('id');
+            $table->primary('id', $pk);
+            $table->check($default, CheckPredicate::compare('id', '>', 0));
+        });
+        expect(fn() => $schema->table($name, static fn(Blueprint $table) => $table->dropPrimary($default)))->toThrow(SchemaException::class)
+            ->and(fn() => $schema->table($name, static fn(Blueprint $table) => $table->dropPrimary()))->toThrow(SchemaException::class)
+            ->and($schema->inspectPrimaryKeyColumns($name))->toBe(['id'])
+            ->and(array_column($schema->inspectChecks($name), 'name'))->toBe([$default]);
+        $schema->table($name, static fn(Blueprint $table) => $table->dropPrimary($pk));
+        expect($schema->inspectPrimaryKeyColumns($name))->toBe([])
+            ->and(array_column($schema->inspectChecks($name), 'name'))->toBe([$default]);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+});
+
 it('guards PostgreSQL generic constraint drops by their native kind', function (): void {
     dblayerAddConnectionForDriver('pgsql', 'pg_guarded_drop');
     $connection = DB::connection('pg_guarded_drop');

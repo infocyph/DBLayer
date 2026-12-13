@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d2 committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3 committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -699,6 +699,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/DATA: extend typed target mapping for PostgreSQL primary-key drops, including the existing unnamed default constraint convention. Under the same locked resolved relation and fresh snapshot, require pg_constraint contype p. A supplied CHECK/FK/UNIQUE name or a default-name collision cannot remove a different constraint. Explicit names still supported; do not guess alternative actual primary names. SQLite unsupported primary ALTER behavior unchanged.
 - Existing SQL preview semantics retained. Native regression and docs follow. EXEC-03: exact-head hosted verification pending.
+
+## AS-07u5d3 — PostgreSQL primary-key destructive regression
+
+- DATA/COMPAT/EXEC-03: exercise explicit wrong-kind primary-key drop, conventional default-name collision with a CHECK, preservation of native PK and CHECK metadata, and successful explicit actual primary-key drop. Document default-name behavior and no inference of alternate names. Existing positive lifecycle tests retained.
+- Tests/docs only. Exact-head hosted verification pending.
 
 ## Completion gate
 
