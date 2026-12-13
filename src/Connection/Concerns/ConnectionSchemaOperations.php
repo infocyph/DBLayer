@@ -60,11 +60,10 @@ trait ConnectionSchemaOperations
         $finalSql = $this->prepareSqlForExecution($sql, [], SqlOrigin::RAW);
         $this->executeWithRetry($finalSql, [], true, function (PDO $selected) use ($writer, $namespace, $database, $table, $name, $finalSql): int {
             $this->assertSchemaReadWriter($writer, $selected);
-            if ($namespace === null && MariaDBConstraintDrop::database($writer) !== $database) {
-                throw SchemaException::invalid('MariaDB guarded CHECK removal lost its original namespace.');
-            }
-
             try {
+                if ($namespace === null && MariaDBConstraintDrop::database($writer) !== $database) {
+                    throw SchemaException::invalid('MariaDB guarded CHECK removal lost its original namespace.');
+                }
                 $isolated = $this->openMariaDBSchemaWriter($writer);
 
                 return MariaDBConstraintDrop::execute($writer, $isolated, $database, $table, $name, $finalSql);

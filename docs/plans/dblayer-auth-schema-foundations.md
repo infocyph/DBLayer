@@ -1049,6 +1049,13 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - DATA/CORE: route MariaDB typed CHECK drops only through the private same-backend session, preserve the selected namespace across executing observers, reject temporary/view/ambiguous targets, require permanent InnoDB, acquire explicit WRITE lock with autocommit off and native metadata timeout, recheck table and exact unique CHECK kind under the lock, then execute the fully qualified validated statement once. Private session remains unexposed to callbacks and is discarded on every exit. Native execution failures cannot enter the retry policy. Parent event/statistics/security/cache invalidation lifecycle remains active.
 - COMPAT: reject mixed or multiple ALTER commands containing MariaDB CHECK removal before any statement executes. Dedicated FK/index/primary removal remains unchanged. No claim of transactional DDL or proxy multiplexing support. Native contention, wrong-kind, namespace/temporary and cleanup regressions follow; exact-head qualification pending.
 
+## AS-07u5f5 — Native MariaDB typed-drop regressions and retry boundary
+
+- DATA/EXEC-03: cover wrong-kind CHECK requests against FK/unique/primary names, missing names, rejection before mixed ALTER mutation, successful qualified removal, preservation of unrelated constraint/index definitions and original writer/session identity. Cover temporary shadowing and managed transaction rejection; after failure, prove legitimate removal still works.
+- Extend the independent writer lock-timeout fixture to MariaDB native error 1205, and require the original CHECK to remain intact until the conflicting transaction ends. Qualify caller-owned explicit lock preservation without assuming the caller catalog is readable under its external lock.
+- CORE: include post-observer namespace reads in the non-replay native failure boundary. Native failures from namespace inspection must not enter custom retry policy.
+- EXEC-03: committed; exact-head hosted qualification pending. Mixed ALTER and non-InnoDB tables remain explicit unsupported boundaries; no release-readiness claim.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

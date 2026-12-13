@@ -1285,6 +1285,134 @@ it('demonstrates MariaDB external table-lock ownership without an active native 
     }
 });
 
+it('guards MariaDB CHECK removal without dropping other constraint kinds', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'maria_typed_drop');
+    $connection = DB::connection('maria_typed_drop');
+    $schema = new SchemaManager($connection);
+    $parent = dblayerTable('maria_typed_parent');
+    $child = dblayerTable('maria_typed_child');
+    $check = dblayerTable('maria_typed_check');
+    $fk = dblayerTable('maria_typed_fk');
+    $unique = dblayerTable('maria_typed_unique');
+
+    try {
+        $schema->create($parent, static fn(Blueprint $table) => $table->integer('id')->primary());
+        $schema->create($child, static function (Blueprint $table) use ($parent, $check, $fk, $unique): void {
+            $table->integer('id')->primary();
+            $table->integer('parent_id')->nullable();
+            $table->integer('label')->unique($unique);
+            $table->foreign('parent_id', $fk)->references('id')->on($parent);
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+
+        foreach ([$fk, $unique, 'PRIMARY', 'missing_check'] as $wrong) {
+            expect(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropCheck($wrong)))
+                ->toThrow(SchemaException::class, 'missing, ambiguous or belongs to another kind');
+        }
+        expect(fn() => $schema->table($child, static function (Blueprint $table) use ($check): void {
+            $table->integer('extra')->nullable();
+            $table->dropCheck($check);
+        }))->toThrow(SchemaException::class, 'standalone ALTER')
+            ->and($schema->hasColumn($child, 'extra'))->toBeFalse()
+            ->and(array_column($schema->inspectChecks($child), 'name'))->toBe([$check])
+            ->and(array_column($schema->inspectForeignKeyColumns($child), 'name'))->toBe([$fk])
+            ->and($schema->inspectPrimaryKeyColumns($child))->toBe(['id'])
+            ->and(array_column($schema->inspectIndexColumns($child), 'index'))->toContain($unique);
+
+        $writer = $connection->getPdo();
+        $database = schemaNativeScalar($writer, 'SELECT DATABASE()');
+        \PHPUnit\Framework\Assert::assertIsString($database);
+        $schema->table($database . '.' . $child, static fn(Blueprint $table) => $table->dropCheck($check));
+
+        expect($schema->inspectChecks($child))->toBe([])
+            ->and(array_column($schema->inspectForeignKeyColumns($child), 'name'))->toBe([$fk])
+            ->and(array_column($schema->inspectIndexColumns($child), 'index'))->toContain($unique)
+            ->and($connection->getPdo())->toBe($writer)
+            ->and(schemaNativeScalar($writer, 'SELECT @@SESSION.autocommit'))->toBeIn([1, '1'])
+            ->and($writer->inTransaction())->toBeFalse();
+    } finally {
+        $schema->dropIfExists($child);
+        $schema->dropIfExists($parent);
+    }
+});
+
+it('rejects MariaDB guarded CHECK removal against a temporary shadow or active transaction', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'maria_guard_shadow');
+    $connection = DB::connection('maria_guard_shadow');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('maria_guard_shadow');
+    $check = dblayerTable('maria_guard_positive');
+    $writer = $connection->getPdo();
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($check): void {
+            $table->integer('id')->primary();
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+        $writer->exec('CREATE TEMPORARY TABLE ' . $name . ' (id INTEGER PRIMARY KEY)');
+        try {
+            expect(fn() => $schema->table($name, static fn(Blueprint $table) => $table->dropCheck($check)))
+                ->toThrow(SchemaException::class);
+        } finally {
+            $writer->exec('DROP TEMPORARY TABLE ' . $name);
+        }
+        $connection->begin();
+        try {
+            expect(fn() => $schema->table($name, static fn(Blueprint $table) => $table->dropCheck($check)))
+                ->toThrow(SchemaException::class)
+                ->and($connection->managedTransactionLevel())->toBe(1);
+        } finally {
+            $connection->rollbackTransaction();
+        }
+        expect(array_column($schema->inspectChecks($name), 'name'))->toBe([$check])
+            ->and($writer->inTransaction())->toBeFalse();
+        $schema->table($name, static fn(Blueprint $table) => $table->dropCheck($check));
+        expect($schema->inspectChecks($name))->toBe([]);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+});
+
+it('preserves MariaDB caller-owned explicit locks when a private guarded drop cannot proceed', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'maria_guard_owner');
+    dblayerAddConnectionForDriver('mariadb', 'maria_guard_other');
+    $connection = DB::connection('maria_guard_owner');
+    $other = DB::connection('maria_guard_other');
+    $writer = $connection->getPdo();
+    $schema = new SchemaManager($connection);
+    $target = dblayerTable('maria_guard_target');
+    $check = dblayerTable('maria_guard_check');
+    $locked = dblayerTable('maria_guard_caller_lock');
+
+    try {
+        $schema->create($target, static function (Blueprint $table) use ($check): void {
+            $table->integer('id')->primary();
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+        $writer->exec('CREATE TABLE ' . $locked . ' (id INTEGER PRIMARY KEY) ENGINE=MyISAM');
+        $other->statement('SET SESSION lock_wait_timeout = 1');
+        $writer->exec('SET SESSION lock_wait_timeout = 1');
+        $writer->exec('LOCK TABLES ' . $locked . ' WRITE');
+        try {
+            // Whether the caller catalog is readable under this lock is server-dependent.
+            // Neither a successful private drop nor a rejected preflight may release it.
+            try {
+                $schema->table($target, static fn(Blueprint $table) => $table->dropCheck($check));
+            } catch (SchemaException|ConnectionException) {
+            }
+            expect(fn(): bool => $other->statement('ALTER TABLE ' . $locked . ' ADD COLUMN blocked INTEGER'))
+                ->toThrow(ConnectionException::class)
+                ->and(schemaNativeScalar($writer, 'SELECT @@SESSION.autocommit'))->toBeIn([1, '1']);
+        } finally {
+            $writer->exec('UNLOCK TABLES');
+        }
+        expect($other->statement('ALTER TABLE ' . $locked . ' ADD COLUMN blocked INTEGER'))->toBeTrue();
+    } finally {
+        $schema->dropIfExists($target);
+        $schema->dropIfExists($locked);
+    }
+});
+
 it('rejects network guarded constraint drops while an independent writer owns a conflicting lock', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'guard_lock_owner');
     dblayerAddConnectionForDriver($driver, 'guard_lock_contender');
@@ -1303,6 +1431,8 @@ it('rejects network guarded constraint drops while an independent writer owns a 
         expect($owner->table($name)->insert(['id' => 1]))->toBeTrue();
         if ($driver === 'pgsql') {
             $contender->statement("SET lock_timeout = '250ms'");
+        } elseif ($driver === 'mariadb') {
+            $contender->statement('SET SESSION lock_wait_timeout = 1');
         } else {
             $contender->unprepared('SET LOCK_TIMEOUT 250');
         }
@@ -1316,7 +1446,7 @@ it('rejects network guarded constraint drops while an independent writer owns a 
                 if ($driver === 'pgsql') {
                     expect($failure->nativeSqlState())->toBe('55P03');
                 } else {
-                    expect($failure->nativeDriverCode())->toBe(1222);
+                    expect($failure->nativeDriverCode())->toBe($driver === 'mariadb' ? 1205 : 1222);
                 }
             }
             expect($owner->managedTransactionLevel())->toBe(1)
@@ -1331,7 +1461,7 @@ it('rejects network guarded constraint drops while an independent writer owns a 
     } finally {
         $schema->dropIfExists($name);
     }
-})->with(['pgsql', 'mssql']);
+})->with(['pgsql', 'mssql', 'mariadb']);
 
 it('guards SQL Server typed constraint drops and preserves other constraint kinds', function (): void {
     dblayerAddConnectionForDriver('mssql', 'mssql_guarded_drop');
