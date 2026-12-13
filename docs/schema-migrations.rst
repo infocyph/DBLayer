@@ -372,6 +372,23 @@ introduced in 3.53.0. These commands do not change the column type, default,
 or other attributes. MySQL, MariaDB and SQL Server require a complete column
 definition for this operation; use the existing column change API instead.
 
+Explicit Column Collation
+-------------------------
+
+Character columns accept ``collation(name)`` to select a native database
+collation. PostgreSQL accepts schema-qualified names; other engines use a
+single native identifier. Existing default collation behavior is unchanged.
+
+.. code-block:: php
+
+   $table->string('label', 100)->collation('utf8mb4_bin');
+
+The collation must exist on the target server and be compatible with the
+column type and encoding. A binary-named or case-sensitive collation is not
+a portable guarantee of byte-exact equality, especially for trailing spaces.
+Use the appropriate native type and comparison semantics. SQLite cannot
+change an existing column's collation through a general column alteration.
+
 DDL Support Matrix
 ------------------
 

@@ -323,6 +323,41 @@ it('rejects invalid nullability alteration declarations', function (): void {
         ->and(fn() => (new Blueprint('items'))->dropNotNull('items.quantity'))->toThrow(SchemaException::class);
 });
 
+it('compiles explicit native column collations without altering defaults', function (string $driver, string $collation, string $expected): void {
+    $table = new Blueprint('items', true);
+    $table->string('label', 40)->collation($collation);
+    $table->string('ordinary', 40);
+    $sql = (new SchemaGrammar($driver))->compile($table)[0];
+    expect($sql)->toContain($expected)->and(substr_count($sql, ' COLLATE '))->toBe(1);
+})->with([
+    ['mysql', 'utf8mb4_bin', 'COLLATE utf8mb4_bin'],
+    ['mariadb', 'utf8mb4_bin', 'COLLATE utf8mb4_bin'],
+    ['pgsql', 'pg_catalog.C', 'COLLATE "pg_catalog"."C"'],
+    ['sqlite', 'BINARY', 'COLLATE "BINARY"'],
+    ['mssql', 'Latin1_General_100_BIN2', 'COLLATE Latin1_General_100_BIN2'],
+]);
+
+it('rejects invalid explicit collation definitions', function (): void {
+    $table = new Blueprint('items', true);
+    $table->integer('quantity')->collation('BINARY');
+    expect(fn(): array => (new SchemaGrammar('sqlite'))->compile($table))->toThrow(SchemaException::class);
+    expect(fn() => (new Blueprint('items'))->string('label')->collation('x; DROP TABLE items'))->toThrow(SchemaException::class);
+    $qualified = new Blueprint('items', true);
+    $qualified->string('label')->collation('schema.BINARY');
+    expect(fn(): array => (new SchemaGrammar('sqlite'))->compile($qualified))->toThrow(SchemaException::class);
+});
+
+it('retains native collation in supported full column changes', function (string $driver, string $collation, string $expected): void {
+    $table = new Blueprint('items');
+    $table->string('label', 40)->collation($collation)->change();
+    expect((new SchemaGrammar($driver))->compile($table)[0])->toContain($expected);
+})->with([
+    ['mysql', 'utf8mb4_bin', 'COLLATE utf8mb4_bin'],
+    ['mariadb', 'utf8mb4_bin', 'COLLATE utf8mb4_bin'],
+    ['pgsql', 'C', 'COLLATE "C"'],
+    ['mssql', 'Latin1_General_100_BIN2', 'COLLATE Latin1_General_100_BIN2'],
+]);
+
 it('reports transactional ddl support explicitly', function (): void {
     expect((new SchemaGrammar('mysql'))->supportsTransactionalDdl())->toBeFalse()
         ->and((new SchemaGrammar('pgsql'))->supportsTransactionalDdl())->toBeTrue()

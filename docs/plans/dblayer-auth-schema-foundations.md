@@ -48,7 +48,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-02 | Composite FK and index validation | In progress (AS-02a–c verified; AS-02d committed) |
 | AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–g committed) |
-| AS-05 | Collation and comparison intent | Pending |
+| AS-05 | Collation and comparison intent | In progress (AS-05a committed) |
 | AS-06 | Bounded binary keys and binding | Pending |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | Pending |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
@@ -238,6 +238,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Confirmed old hosted PDO SQLite via actual DROP CONSTRAINT syntax failure in prior QA. Upstream latest release 3.55.0 (2026-12-07); pin official amalgamation and published SHA3-256, build an isolated shared library inside RUNNER_TEMP, verify PDO version and native ALTER before writing the loader path to GITHUB_ENV for the following QA step.
 - PHPForge shared workflow exposes no setup hook. DBLayer root Composer post-update-cmd calls a CI-only guard (GitHub Actions reusable job id run and SQLite service env); no changes to external repos, no sudo, no global install, no vendor patches, no skips. Consumers do not execute root dependency scripts. Local Composer updates are no-op. This is temporary CI provisioning until the shared runner provides a current library.
 - Risk: static PDO linkage or shared job guard mismatch must fail/ be investigated; actual hosted evidence pending. No release readiness claim.
+
+## AS-05a — Explicit native character collation
+
+- Add ColumnDefinition::collation(name) and shared CREATE/full ALTER character-column compilation, preserving default behavior. PostgreSQL supports qualified collation identifiers, other engines use validated unqualified names. Native server validates existence/encoding; computed SQL Server columns and noncharacter types reject explicit modifiers.
+- Five-dialect CREATE and four-dialect ALTER compiler tests; invalid types, unsafe names, and namespace rejection coverage. No byte-exact promise from collation naming; runtime equality, index behavior, and exact binary contract remain pending. SQLite general change() remains unsupported.
+- TYPE/SEC/DATA/COMPAT/EXEC-03: source/tests/docs committed, hosted proof pending.
 
 ## Completion gate
 

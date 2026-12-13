@@ -93,6 +93,27 @@ final readonly class SchemaColumnCompiler
         };
     }
 
+    /** @throws SchemaException */
+    private function collation(ColumnDefinition $column): string
+    {
+        if ($column->collation === null) {
+            return '';
+        }
+        if (!in_array($column->type, ['char', 'string', 'text', 'tinyText', 'mediumText', 'longText'], true)) {
+            throw SchemaException::invalid('Explicit collation requires a character column.');
+        }
+        $name = $column->collation;
+        if (!$this->dialect->isPostgreSql()) {
+            Blueprint::assertUnqualifiedIdentifier($name);
+        }
+        $wrapped = $this->dialect->wrap($name);
+        if ($this->dialect->isMySqlFamily() || $this->dialect->isSqlServer()) {
+            return ' COLLATE ' . $name;
+        }
+
+        return ' COLLATE ' . $wrapped;
+    }
+
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */

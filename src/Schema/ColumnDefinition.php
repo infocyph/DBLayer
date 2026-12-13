@@ -18,6 +18,8 @@ final class ColumnDefinition
 
     public bool $change = false;
 
+    public ?string $collation = null;
+
     public mixed $default = null;
 
     public ?Expression $generatedExpression = null;
@@ -65,6 +67,15 @@ final class ColumnDefinition
     public function change(bool $enabled = true): self
     {
         $this->change = $enabled;
+
+        return $this;
+    }
+
+    /** @throws \Infocyph\DBLayer\Exceptions\SchemaException */
+    public function collation(string $name): self
+    {
+        Blueprint::assertIdentifier($name);
+        $this->collation = $name;
 
         return $this;
     }
