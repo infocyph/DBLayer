@@ -450,6 +450,38 @@ it('uses the physical prefixed table for generated schema names', function (stri
         ->toContain('items_owner_id_foreign');
 })->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql']);
 
+it('detects ambiguous generated index names before emitting any DDL', function (string $driver): void {
+    $table = new Blueprint('items', true);
+    $table->integer('a_b');
+    $table->integer('c');
+    $table->integer('a');
+    $table->integer('b_c');
+    $table->index(['a_b', 'c']);
+    $table->index(['a', 'b_c']);
+    $grammar = new SchemaGrammar($driver);
+
+    expect(fn(): array => $grammar->compile($table))->toThrow(SchemaException::class, 'Duplicate schema object names');
+
+    $valid = new Blueprint('items', true);
+    $valid->integer('a_b');
+    $valid->integer('c');
+    $valid->integer('a');
+    $valid->integer('b_c');
+    $valid->index(['a_b', 'c']);
+    $valid->index(['a', 'b_c'], 'items_second_index');
+    expect($grammar->compile($valid))->toHaveCount(3);
+})->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql']);
+
+it('rejects duplicate resolved foreign key names before DDL', function (): void {
+    $table = new Blueprint('items', true);
+    $table->integer('owner_id');
+    $table->foreign('owner_id')->references('id')->on('owners');
+    $table->foreign('owner_id')->references('id')->on('other_owners');
+
+    expect(fn(): array => (new SchemaGrammar('pgsql'))->compile($table))
+        ->toThrow(SchemaException::class, 'Duplicate schema object names');
+});
+
 it('bounds generated mysql index names to the vendor limit', function (): void {
     $table = new Blueprint('extremely_long_table_name_used_for_index_name_generation', true);
     $table->integer('extremely_long_column_name_used_for_index_generation')->index();

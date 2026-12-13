@@ -325,7 +325,9 @@ Unnamed index and foreign-key names are deterministic. Newly generated names
 include the physical table prefix, when configured. Existing database objects
 are not renamed: migrations dropping or renaming previously installed indexes
 or constraints must continue to use their actual stored names. Explicit names
-and unprefixed generated names retain their existing behavior.
+and unprefixed generated names retain their existing behavior. When names
+collide within one blueprint, specify distinct explicit names. Cross-table
+and existing-object conflicts are still resolved by the database catalog.
 Name a constraint
 explicitly when a later migration must drop or rename it, especially across
 database engines.

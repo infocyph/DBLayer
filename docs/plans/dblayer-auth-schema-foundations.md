@@ -160,6 +160,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - No change to standalone nullable column policy or native ALTER handling. SQLite's legacy nullable primary-key behavior is not treated as portable primary semantics. Native enforcement and actual server catalog qualification remain pending.
 - CORE-01/DATA-01/COMPAT-02/EXEC-03: source/test committed; hosted CI pending.
 
+## AS-01j — Deterministic naming collision rejection
+
+- Validate resolved index names and FK names independently before compiling any CREATE or ALTER statements. Detect delimiter collisions and duplicate generated or explicit names within a blueprint without changing historical unprefixed naming conventions.
+- Five-dialect negative/explicit-override regression and duplicate FK name regression. Catalog-wide collisions, case-equivalent explicit names on engine-specific collations, and logical/physical prefix ambiguity remain outside this local check. Existing stored names are not rewritten; docs explain the explicit-name escape hatch.
+- CORE-01/COMPAT-02/DATA-01/EXEC-03: committed; hosted evidence pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

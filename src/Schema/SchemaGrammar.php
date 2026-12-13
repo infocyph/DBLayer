@@ -46,6 +46,8 @@ final readonly class SchemaGrammar
      */
     public function compile(Blueprint $blueprint): array
     {
+        $this->validateObjectNames($blueprint);
+
         return $blueprint->creating ? $this->compileCreate($blueprint) : $this->compileAlter($blueprint);
     }
 
@@ -389,6 +391,24 @@ final readonly class SchemaGrammar
             if ($declared !== null && !in_array($column, $declared, true)) {
                 throw SchemaException::invalid(sprintf('Invalid key column "%s".', $column));
             }
+        }
+    }
+
+    /** @throws SchemaException */
+    private function validateObjectNames(Blueprint $blueprint): void
+    {
+        $indexes = [];
+        foreach ($this->effectiveIndexes($blueprint) as $index) {
+            if ($index['type'] !== 'primary') {
+                $indexes[] = $index['name'] ?? $this->defaultIndexName($blueprint->table, $index['columns'], $index['type']);
+            }
+        }
+        $foreignKeys = array_map(
+            fn(ForeignKeyDefinition $foreign): string => $foreign->name ?? $this->defaultIndexName($blueprint->table, $foreign->columns, 'foreign'),
+            $blueprint->foreignKeys(),
+        );
+        if (count(array_unique($indexes)) !== count($indexes) || count(array_unique($foreignKeys)) !== count($foreignKeys)) {
+            throw SchemaException::invalid('Duplicate schema object names; use distinct explicit index or foreign key names.');
         }
     }
 
