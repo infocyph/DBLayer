@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e committed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–d committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–e committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -448,6 +448,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/SEC/DATA/OPS: require explicit authorization, registered nontransactional migration, existing exact negative ledger marker and ownership checkpoint. Operator confirms completed state (promote original batch), or restored pre-migration state (conditionally remove marker for later normal run). No migration callbacks or inferred schema success in the recovery API. Missing/changed markers reject; no destructive schema operation.
 - Extend MySQL interrupted fixture with both recovery decisions, unauthorized rejection, repeated-resolution rejection, subsequent run behavior and rollback. Operator verification is mandatory; down() interruption tracking, autocommit-off protection and concurrent external mutation remain open. Hosted evidence pending (EXEC-03).
+
+## AS-11e — Mandatory recovery analysis remediation
+
+- Incoming head `31a7dfb83652f0ce6e5aba26f3e8907a56046344`: [Security & Standards 49095894475](https://github.com/infocyph/DBLayer/actions/runs/49095894475) three analysis jobs failed, all benchmarks, clean install and documentation passed; QA still running at inspection. PHP 8.6 analysis: two PHPStan findings (recovery complexity, always-true test condition), four Psalm internal-boundary diagnostics in reset dependency fixture.
+- Move marker lookup to repository, keep authorization/ownership at runner. Use separate failing and successful migration instances with same ID in recovery fixture. Move internal dependency integration test into Infocyph project namespace without changing internal visibility or assertions. No suppression or detector changes. FLOW-02/STRUCT/EXEC-03: exact-head verification pending.
 
 ## Completion gate
 

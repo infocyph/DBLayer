@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Infocyph\DBLayer\Tests\Integration;
+
+use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Exceptions\SchemaException;
+use Infocyph\DBLayer\Schema\Blueprint;
+use Infocyph\DBLayer\Schema\SchemaManager;
+use Infocyph\DBLayer\Schema\SchemaResetDependencies;
+
+it('rejects visible incoming foreign keys before preparing a scoped network reset', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'reset_dependencies');
+    $connection = DB::connection('reset_dependencies');
+    $schema = new SchemaManager($connection);
+    $parent = dblayerTable('reset_dependency_parent');
+    $child = dblayerTable('reset_dependency_child');
+    $foreign = dblayerTable('reset_dependency_fk');
+
+    try {
+        $schema->create($parent, static fn(Blueprint $table) => $table->integer('id')->primary());
+        $schema->create($child, static function (Blueprint $table) use ($parent, $foreign): void {
+            $table->integer('parent_id');
+            $table->foreign('parent_id', $foreign)->references('id')->on($parent);
+        });
+        $columns = $schema->inspectColumns($parent);
+        $namespace = $columns[0]['namespace'];
+        expect(fn(): array => SchemaResetDependencies::prepare($connection, ["$namespace.$parent"]))
+            ->toThrow(SchemaException::class, 'incoming foreign key');
+        $preparation = SchemaResetDependencies::prepare($connection, ["$namespace.$parent", "$namespace.$child"]);
+        expect($preparation)->toHaveCount($driver === 'mssql' ? 1 : 0);
+        if ($driver === 'mssql') {
+            expect($preparation[0])->toContain($child)->toContain($foreign);
+        }
+        expect($schema->inspectForeignKeyColumns($child))->toHaveCount(1);
+    } finally {
+        $schema->dropIfExists($child);
+        $schema->dropIfExists($parent);
+    }
+})->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['mysql', 'mariadb', 'mssql'])));

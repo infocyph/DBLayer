@@ -175,22 +175,13 @@ final class MigrationRunner
             if ($this->schema->supportsTransactionalDdl() || !isset($this->migrations[$migration])) {
                 throw new MigrationException('Interrupted apply resolution requires a registered nontransactional migration.');
             }
-            foreach ($this->repository->interrupted() as $entry) {
-                if ($entry['migration'] !== $migration || $entry['batch'] >= 0 || $entry['batch'] === PHP_INT_MIN) {
-                    continue;
-                }
-                $this->checkpoint($handle);
-                $batch = -$entry['batch'];
-                if ($completed) {
-                    $this->repository->completeApply($migration, $batch);
-                } else {
-                    $this->repository->clearInterruptedApply($migration, $batch);
-                }
-
-                return;
+            $batch = $this->repository->interruptedApplyBatch($migration);
+            $this->checkpoint($handle);
+            if ($completed) {
+                $this->repository->completeApply($migration, $batch);
+            } else {
+                $this->repository->clearInterruptedApply($migration, $batch);
             }
-
-            throw new MigrationException('No matching interrupted apply marker exists.');
         });
     }
 

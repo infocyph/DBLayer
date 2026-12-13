@@ -310,36 +310,6 @@ it('restricts PostgreSQL bulk reset to its explicit group of tables', function (
     }
 });
 
-it('rejects visible incoming foreign keys before preparing a scoped network reset', function (string $driver): void {
-    dblayerAddConnectionForDriver($driver, 'reset_dependencies');
-    $connection = DB::connection('reset_dependencies');
-    $schema = new SchemaManager($connection);
-    $parent = dblayerTable('reset_dependency_parent');
-    $child = dblayerTable('reset_dependency_child');
-    $foreign = dblayerTable('reset_dependency_fk');
-
-    try {
-        $schema->create($parent, static fn(Blueprint $table) => $table->integer('id')->primary());
-        $schema->create($child, static function (Blueprint $table) use ($parent, $foreign): void {
-            $table->integer('parent_id');
-            $table->foreign('parent_id', $foreign)->references('id')->on($parent);
-        });
-        $columns = $schema->inspectColumns($parent);
-        $namespace = $columns[0]['namespace'];
-        expect(fn(): array => \Infocyph\DBLayer\Schema\SchemaResetDependencies::prepare($connection, ["$namespace.$parent"]))
-            ->toThrow(\Infocyph\DBLayer\Exceptions\SchemaException::class, 'incoming foreign key');
-        $preparation = \Infocyph\DBLayer\Schema\SchemaResetDependencies::prepare($connection, ["$namespace.$parent", "$namespace.$child"]);
-        expect($preparation)->toHaveCount($driver === 'mssql' ? 1 : 0);
-        if ($driver === 'mssql') {
-            expect($preparation[0])->toContain($child)->toContain($foreign);
-        }
-        expect($schema->inspectForeignKeyColumns($child))->toHaveCount(1);
-    } finally {
-        $schema->dropIfExists($child);
-        $schema->dropIfExists($parent);
-    }
-})->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['mysql', 'mariadb', 'mssql'])));
-
 it('always releases migration ownership after a failure', function (): void {
     $connection = migrationEdgeConnection();
     $provider = new class implements LockProviderInterface {
@@ -451,14 +421,11 @@ it('persists interrupted MySQL apply markers until explicitly resolved', functio
     $table = dblayerTable('mysql_partial_ddl');
     $ledger = dblayerTable('mysql_partial_ledger');
     $schema = new SchemaManager($connection);
-    $fail = true;
     $migration = migrationEdgeDefinition(
         '20260729000000_' . $table,
-        static function (SchemaManager $schema) use ($table, &$fail): void {
+        static function (SchemaManager $schema) use ($table): void {
             $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->id());
-            if ($fail) {
-                throw new RuntimeException('mysql ddl failure');
-            }
+            throw new RuntimeException('mysql ddl failure');
         },
         static fn(SchemaManager $schema) => $schema->dropIfExists($table),
     );
@@ -485,10 +452,10 @@ it('persists interrupted MySQL apply markers until explicitly resolved', functio
             ->and($reopened->status()[0]['applied'])->toBe($completed)
             ->and(fn() => $reopened->resolveInterruptedApply($migration->id(), $completed, true))
             ->toThrow(MigrationException::class, 'No matching');
-        $fail = false;
-        expect($reopened->run())->toBe($completed ? [] : [$migration->id()])
+        $retry = new MigrationRunner($connection, [migrationEdgeCreateTable($migration->id(), $table)], table: $ledger);
+        expect($retry->run())->toBe($completed ? [] : [$migration->id()])
             ->and($schema->hasTable($table))->toBeTrue()
-            ->and($reopened->rollback())->toBe([$migration->id()]);
+            ->and($retry->rollback())->toBe([$migration->id()]);
     } finally {
         $schema->dropIfExists($table);
         $schema->dropIfExists($ledger);

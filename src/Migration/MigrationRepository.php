@@ -157,6 +157,18 @@ final readonly class MigrationRepository
         return array_values(array_filter($this->records(), static fn(array $row): bool => $row['batch'] <= 0));
     }
 
+    /** @throws \Throwable */
+    public function interruptedApplyBatch(string $migration): int
+    {
+        foreach ($this->interrupted() as $entry) {
+            if ($entry['migration'] === $migration && $entry['batch'] < 0 && $entry['batch'] !== PHP_INT_MIN) {
+                return -$entry['batch'];
+            }
+        }
+
+        throw new MigrationException('No matching interrupted apply marker exists.');
+    }
+
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
