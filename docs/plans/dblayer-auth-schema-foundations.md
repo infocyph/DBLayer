@@ -1252,6 +1252,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head: `9aef5f5658552119c64017e38576a496df1808e1`. TYPE: retain numeric PDO option filtering, integer key normalization and last-value-wins behavior without assigning a heterogeneous option directly. Targets the one remaining open Psalm thread. Incoming 9aef5f5 passed Documentation 49131830269 and Security & Standards 49131830877; the preceding five batches are verified at that revision, and ten of eleven prior review threads resolved.
 - EXEC-03: exact-head hosted qualification pending; no analyzer suppression, detector changes or weakened tests.
 
+## AS-12d2: preserve known claim outcomes across executed observers
+
+- Incoming head: `d50f90af6b643ddd401cd831f2338f2a49077857`. CORE/DATA: executed-event exceptions now preserve known native insert/conflict outcome through the existing redacted post-execution exception contract, after commit-scoped cache invalidation and outside retry. Both SQLite claim modes cover insertion and conflict, observer invocation count, cache visibility and normal subsequent duplicate. Ordinary query observer exceptions remain unchanged.
+- EXEC-03: exact-head hosted qualification pending; no analyzer suppression, detector changes or weakened tests.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

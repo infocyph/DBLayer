@@ -580,3 +580,33 @@ it('rejects an atomic claim redirected into an observer-created native transacti
     }
     expect(dblayerClaimCacheItem($connection->table('cache_items'), 2, $anyUnique))->toBeTrue();
 })->with(['targeted' => [false], 'targetless' => [true]]);
+
+it('preserves the native claim outcome when a completed-query observer fails', function (bool $anyUnique, bool $inserted): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCache(Cache::memory('claim-completed-observer'));
+    $read = $connection->table('cache_items')->orderBy('id')->cacheFor(60);
+    expect($read->get())->toBe([['id' => 1]]);
+    $id = $inserted ? 2 : 1;
+    $calls = 0;
+    $listener = static function (QueryExecuted $event) use ($connection, &$calls): void {
+        if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT')) {
+            $calls++;
+            throw new RuntimeException('private observer failure');
+        }
+    };
+    Events::listen('db.query.executed', $listener);
+    try {
+        dblayerClaimCacheItem($connection->table('cache_items'), $id, $anyUnique);
+        throw new LogicException('Expected post-execution claim failure.');
+    } catch (\Infocyph\DBLayer\Exceptions\QueryException $failure) {
+        expect($failure->atomicClaimInserted())->toBe($inserted)
+            ->and($failure->nativeSqlState())->toBeNull()
+            ->and($failure->getMessage())->not->toContain('private observer failure');
+    } finally {
+        Events::forget('db.query.executed', $listener);
+    }
+
+    expect($calls)->toBe(1)
+        ->and($read->get())->toBe($inserted ? [['id' => 1], ['id' => 2]] : [['id' => 1]])
+        ->and(dblayerClaimCacheItem($connection->table('cache_items'), $id, $anyUnique))->toBeFalse();
+})->with([false, true])->with([false, true]);

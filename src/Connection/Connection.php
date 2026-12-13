@@ -1626,7 +1626,15 @@ final class Connection
             $this->recordPerformanceSample($durationMs, $success);
 
             if ($success) {
-                $this->dispatchQueryExecutedEvent($sql, $bindings, $durationMs, $rowsAffected);
+                try {
+                    $this->dispatchQueryExecutedEvent($sql, $bindings, $durationMs, $rowsAffected);
+                } catch (Throwable $observerFailure) {
+                    if (!$atomicClaim || $rowsAffected === null) {
+                        throw $observerFailure;
+                    }
+
+                    throw ConnectionException::atomicClaimPostExecutionFailed($rowsAffected === 1);
+                }
             } elseif ($failure instanceof Throwable) {
                 $this->dispatchQueryFailedEvent(
                     $sql,
