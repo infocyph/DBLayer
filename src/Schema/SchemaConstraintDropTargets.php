@@ -8,6 +8,21 @@ namespace Infocyph\DBLayer\Schema;
 final class SchemaConstraintDropTargets
 {
     /**
+     * @param non-empty-list<string> $statements
+     * @param list<array{type:string,from?:string,to?:string,name?:string}> $commands
+     * @return array<int,array{type:string,name:string}>
+     */
+    public static function forDriver(string $driver, array $statements, array $commands): array
+    {
+        return match ($driver) {
+            'sqlite' => self::targets($statements, $commands),
+            'pgsql', 'mssql' => self::targets($statements, $commands, true),
+            'mariadb' => array_filter(self::targets($statements, $commands), static fn(array $target): bool => $target['type'] === 'dropCheck'),
+            default => [],
+        };
+    }
+
+    /**
      * Guard commands using their compiled statement offsets. Alter commands
      * are emitted after column, index and new constraint statements.
      *

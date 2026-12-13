@@ -307,17 +307,15 @@ final readonly class SchemaManager
         $blueprint = new Blueprint($table, false);
         $definition($blueprint);
         $statements = $this->grammar->compile($blueprint);
-        if (in_array($this->grammar->driver(), ['sqlite', 'pgsql', 'mssql'], true)) {
-            $targets = SchemaConstraintDropTargets::targets($statements, $blueprint->commands(), $this->grammar->driver() !== 'sqlite');
-            if ($targets !== []) {
-                [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
-                $this->withInvalidation([$table], function () use ($namespace, $physical, $statements, $targets): void {
-                    $identity = $namespace === null ? $physical : $namespace . '.' . $physical;
-                    $this->executeGuardedAlter($namespace, $physical, $identity, $statements, $targets);
-                });
+        $targets = SchemaConstraintDropTargets::forDriver($this->grammar->driver(), $statements, $blueprint->commands());
+        if ($targets !== []) {
+            [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
+            $this->withInvalidation([$table], function () use ($namespace, $physical, $statements, $targets): void {
+                $identity = $namespace === null ? $physical : $namespace . '.' . $physical;
+                $this->executeGuardedAlter($namespace, $physical, $identity, $statements, $targets);
+            });
 
-                return;
-            }
+            return;
         }
         $this->execute($statements, [$table]);
     }
@@ -462,6 +460,14 @@ final readonly class SchemaManager
         }
         if ($this->grammar->driver() === 'mssql') {
             SQLServerConstraintDrop::execute($this->connection, $identity, $statements, $targets);
+
+            return;
+        }
+        if ($this->grammar->driver() === 'mariadb') {
+            if (count($statements) !== 1 || !isset($targets[0])) {
+                throw SchemaException::invalid('MariaDB guarded CHECK removal must be a standalone ALTER operation.');
+            }
+            $this->connection->executeMariaDBCheckDrop($namespace, $physical, $targets[0]['name']);
 
             return;
         }

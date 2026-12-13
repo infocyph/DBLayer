@@ -6,9 +6,12 @@ namespace Infocyph\DBLayer\Connection\Concerns;
 
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
+use Infocyph\DBLayer\Exceptions\SchemaException;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
 use Infocyph\DBLayer\Query\Core\QueryType;
 use Infocyph\DBLayer\Query\Core\SqlOrigin;
+use Infocyph\DBLayer\Schema\Dialect\MariaDBSchemaDialect;
+use Infocyph\DBLayer\Schema\MariaDBConstraintDrop;
 use Infocyph\DBLayer\Schema\MariaDBSchemaWriter;
 use PDO;
 use PDOException;
@@ -32,6 +35,46 @@ trait ConnectionSchemaOperations
         }
 
         return $this->getTransactionManager()->forConnection($this)->beginOwned();
+    }
+
+    /**
+     * Execute a standalone typed MariaDB CHECK drop on a private writer session.
+     *
+     * @internal
+     * @throws Throwable
+     */
+    public function executeMariaDBCheckDrop(?string $namespace, string $table, string $name): void
+    {
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            $this->runWithRunwireBinding($binding, fn() => $this->executeMariaDBCheckDrop($namespace, $table, $name));
+
+            return;
+        }
+        if ($this->pretending || $this->getDriverName() !== 'mariadb' || $this->managedTransactionLevel() !== 0) {
+            throw SchemaException::invalid('MariaDB guarded CHECK removal requires a real idle writer.');
+        }
+        $writer = $this->getPdo();
+        $database = $namespace ?? MariaDBConstraintDrop::database($writer);
+        $sql = new MariaDBSchemaDialect()->compileDropCheck($database . '.' . $table, $name);
+        $finalSql = $this->prepareSqlForExecution($sql, [], SqlOrigin::RAW);
+        $this->executeWithRetry($finalSql, [], true, function (PDO $selected) use ($writer, $namespace, $database, $table, $name, $finalSql): int {
+            $this->assertSchemaReadWriter($writer, $selected);
+            if ($namespace === null && MariaDBConstraintDrop::database($writer) !== $database) {
+                throw SchemaException::invalid('MariaDB guarded CHECK removal lost its original namespace.');
+            }
+
+            try {
+                $isolated = $this->openMariaDBSchemaWriter($writer);
+
+                return MariaDBConstraintDrop::execute($writer, $isolated, $database, $table, $name, $finalSql);
+            } catch (PDOException $failure) {
+                $this->stats['errors']++;
+                $this->recordPretend($finalSql, []);
+
+                throw ConnectionException::queryFailed($finalSql, $failure->getMessage(), $failure);
+            }
+        });
     }
 
     /**

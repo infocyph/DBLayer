@@ -707,6 +707,11 @@ and an ordinary disk-based table. They acquire a transaction-held exclusive
 table lock with TABLOCKX and HOLDLOCK before verifying the native object
 identity and constraint kind. Memory-optimized tables and other isolation
 levels are rejected for these operations.
+MariaDB typed CHECK removal requires a standalone ALTER on a permanent InnoDB
+table and an idle writer. It uses a distinct nonpersistent same-backend
+session, an explicit WRITE lock, and a unique native CHECK constraint proof.
+Caller temporary tables, ambiguous names and mixed ALTER commands are
+rejected. The private session is discarded instead of releasing caller locks.
 SQL preview remains offline and does not certify a live target.
 
 Session integrity is initialized before publishing SQLite, MySQL, MariaDB and
