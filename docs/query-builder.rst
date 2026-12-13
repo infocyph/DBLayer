@@ -273,6 +273,14 @@ heuristic even when its values are bound; do not disable security to bypass it.
    $rows = $db->query()->withRecursive('descendants', $anchor->unionAll($step))
        ->from('descendants')->select('id', 'depth')->orderBy('id')->get();
 
+The bound depth predicate limits recursion even when the data contains a cycle.
+Validate the maximum depth as a nonnegative, application-bounded integer before
+building the query. Depth zero returns only the anchor. Repeated nodes are
+possible with UNION ALL; depth limiting does not detect or eliminate cycles,
+bound total rows in a branching graph, or serialize concurrent graph changes.
+Native recursion limits and query deadlines still apply. DBLayer does not infer
+a termination condition from an arbitrary recursive query.
+
 Other advanced query helpers:
 
 - Subquery source: ``fromSub()``

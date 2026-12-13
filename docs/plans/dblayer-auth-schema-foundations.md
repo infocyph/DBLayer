@@ -55,7 +55,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; AS-09h1–h3 verified at 73ad0ae; AS-09h4–h6 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h24, AS-11i1–i12 and remediations committed) |
-| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1–a6, AS-12b1–b3f and remediations, AS-12c1–c2, AS-12d1/d1r1 committed; recursive qualification open) |
+| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1–a6, AS-12b1–b3f and remediations, AS-12c1–c2, AS-12d1–d3 and AS-12e1 committed; further recursive and concurrency qualification open) |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
 | AS-15 | Exact-head release qualification and compatibility/version decision | Pending |
@@ -1265,6 +1265,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 ## AS-12d3: qualify native claim lock failure without query retry
 
 - Incoming head: `1a39d59aa66f487b3716b4defa0d884646b2936e`. DATA/FLOW: independent file-backed SQLite writer holds an actual write transaction. Both claim modes with statement cache on/off must fail rather than consult custom retry policy; verify no leaked managed/native transaction, unchanged rows, successful explicit retry and subsequent duplicate. No production retry behavior changed.
+- EXEC-03: exact-head hosted qualification pending; no analyzer suppression, detector changes or weakened native assertions.
+
+## AS-12e1: qualify bounded recursive cycles across native drivers
+
+- Incoming head: `23290b30e251e300aad6b5607f3f58b4941db5e6`. DATA/PERF: extend the existing structured, tenant-correlated recursive fixture on five engines with and without prefixes to cover depth zero, two-node cycles, self-loops and tenant isolation. Deterministic ordering includes depth. Document application-bound depth, duplicate nodes, branching growth, native limits and concurrent mutation boundaries; no new recursive framework or ordinary-query overhead.
 - EXEC-03: exact-head hosted qualification pending; no analyzer suppression, detector changes or weakened native assertions.
 
 ## Completion gate
