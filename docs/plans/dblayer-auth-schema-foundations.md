@@ -210,6 +210,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Remove SQLite-specific rejection overrides and use common native DDL. Add SQLite to existing compiler and actual write/lifecycle tests without skips. Document minimum native feature requirement; no old-version emulation or legacy gates. CI must use PDO SQLite linked to a current library; PHPForge shared workflow has no custom SQLite provisioning input, so verify actual hosted support before qualifying. Keep the existing PHP matrix.
 - Native ALTER NOT NULL is a separate batch; arbitrary column type, FK and PK operations still require separate design. Effective enforcement and catalog truth remain mandatory regardless of engine version. EXEC-03: committed, hosted verification pending.
 
+## AS-04e — Native standalone nullability alteration
+
+- Add Blueprint::setNotNull and dropNotNull commands for PostgreSQL and current SQLite via native ALTER COLUMN syntax. Explicitly reject engines that need full column definitions and create-time changes. Do not reinterpret general change() as nullability-only.
+- Compiler tests cover supported SQL, unsupported dialects, create-time and qualified column rejection; integration tests cover existing NULL rejection, successful change, rejected subsequent writes, reversal and data preservation.
+- No old-version emulation. Document the current SQLite requirement and native CHECK/NOT NULL matrix. Hosted evidence pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

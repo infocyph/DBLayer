@@ -46,6 +46,17 @@ abstract class SchemaDialect
         return sprintf('ALTER TABLE %s ADD COLUMN %s', $this->wrap($table), $definition);
     }
 
+    /** @throws SchemaException */
+    public function compileAlterNullability(string $table, string $column, bool $nullable): string
+    {
+        if (!$this->isPostgreSql() && !$this->isSqlite()) {
+            $this->unsupported('alter nullability without a complete column definition');
+        }
+        Blueprint::assertUnqualifiedIdentifier($column);
+
+        return sprintf('ALTER TABLE %s ALTER COLUMN %s %s NOT NULL', $this->wrap($table), $this->wrap($column), $nullable ? 'DROP' : 'SET');
+    }
+
     /**
      * @param list<string> $columns
      * @throws SchemaException

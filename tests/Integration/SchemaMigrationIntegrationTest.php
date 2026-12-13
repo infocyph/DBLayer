@@ -564,6 +564,32 @@ it('validates existing rows when adding CHECK and permits writes after dropping 
     }
 })->with('dblayer_drivers');
 
+it('alters native nullability while preserving existing column values', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'native_nullability');
+    $connection = DB::connection('native_nullability');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('nullable_items');
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->integer('quantity')->nullable();
+        });
+        $connection->table($name)->insert(['id' => 1, 'quantity' => null]);
+        expect(fn() => $schema->table($name, static fn(Blueprint $table) => $table->setNotNull('quantity')))
+            ->toThrow(QueryException::class);
+        $connection->table($name)->where('id', 1)->update(['quantity' => 5]);
+        $schema->table($name, static fn(Blueprint $table) => $table->setNotNull('quantity'));
+        expect(fn(): bool => $connection->table($name)->insert(['id' => 2, 'quantity' => null]))
+            ->toThrow(QueryException::class);
+        $schema->table($name, static fn(Blueprint $table) => $table->dropNotNull('quantity'));
+        expect($connection->table($name)->insert(['id' => 2, 'quantity' => null]))->toBeTrue()
+            ->and(dblayerTestInt($connection->table($name)->where('id', 1)->value('quantity')))->toBe(5);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['pgsql', 'sqlite'])));
+
 it('enforces composite foreign keys and confines native cascades to the owning tenant', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'composite_foreign');
     $connection = DB::connection('composite_foreign');

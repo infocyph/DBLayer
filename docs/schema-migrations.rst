@@ -362,6 +362,16 @@ CHECK compilation does not itself verify the server version or session's
 effective constraint enforcement. Use supported enforcing versions and
 settings; DBLayer's enforcement capability checks are still under development.
 
+Native Nullability Alteration
+----------------------------
+
+PostgreSQL and current SQLite support standalone ``setNotNull(column)`` and
+``dropNotNull(column)`` in an alter blueprint. The database validates existing
+rows when adding NOT NULL. SQLite requires native ALTER COLUMN support
+introduced in 3.53.0. These commands do not change the column type, default,
+or other attributes. MySQL, MariaDB and SQL Server require a complete column
+definition for this operation; use the existing column change API instead.
+
 DDL Support Matrix
 ------------------
 
@@ -384,6 +394,14 @@ DDL Support Matrix
      - modify column
      - alter type/null/default
      - explicit unsupported error
+   * - Standalone set/drop NOT NULL
+     - use full column change
+     - yes
+     - yes (current SQLite)
+   * - Named CHECK add/drop
+     - yes
+     - yes
+     - yes (current SQLite)
    * - Create/drop normal and unique index
      - yes
      - yes

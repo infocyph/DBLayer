@@ -303,6 +303,27 @@ it('rejects create-time CHECK drops', function (): void {
     expect(fn() => (new Blueprint('items', true))->dropCheck('positive'))->toThrow(SchemaException::class);
 });
 
+it('compiles native nullability alteration without redefining the column', function (string $driver): void {
+    $table = new Blueprint('tenant.items');
+    $table->setNotNull('quantity');
+    $table->dropNotNull('label');
+    expect((new SchemaGrammar($driver))->compile($table))->toBe([
+        'ALTER TABLE "tenant"."items" ALTER COLUMN "quantity" SET NOT NULL',
+        'ALTER TABLE "tenant"."items" ALTER COLUMN "label" DROP NOT NULL',
+    ]);
+})->with(['pgsql', 'sqlite']);
+
+it('rejects standalone nullability alteration where a full column definition is required', function (string $driver): void {
+    $table = new Blueprint('items');
+    $table->setNotNull('quantity');
+    expect(fn(): array => (new SchemaGrammar($driver))->compile($table))->toThrow(SchemaException::class);
+})->with(['mysql', 'mariadb', 'mssql']);
+
+it('rejects invalid nullability alteration declarations', function (): void {
+    expect(fn() => (new Blueprint('items', true))->setNotNull('quantity'))->toThrow(SchemaException::class)
+        ->and(fn() => (new Blueprint('items'))->dropNotNull('items.quantity'))->toThrow(SchemaException::class);
+});
+
 it('reports transactional ddl support explicitly', function (): void {
     expect((new SchemaGrammar('mysql'))->supportsTransactionalDdl())->toBeFalse()
         ->and((new SchemaGrammar('pgsql'))->supportsTransactionalDdl())->toBeTrue()

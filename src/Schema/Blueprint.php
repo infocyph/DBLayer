@@ -203,6 +203,12 @@ final class Blueprint
     }
 
     /** @throws SchemaException */
+    public function dropNotNull(string $column): void
+    {
+        $this->alterNullability($column, true);
+    }
+
+    /** @throws SchemaException */
     public function dropPrimary(?string $name = null): void
     {
         if ($name !== null) {
@@ -432,6 +438,12 @@ final class Blueprint
     public function set(string $name, array $allowed): ColumnDefinition
     {
         return $this->addChoiceColumn('set', $name, $allowed);
+    }
+
+    /** @throws SchemaException */
+    public function setNotNull(string $column): void
+    {
+        $this->alterNullability($column, false);
     }
 
     /** @throws SchemaException */
@@ -706,6 +718,16 @@ final class Blueprint
             spatialSubtype: strtolower($subtype),
             srid: $srid,
         );
+    }
+
+    /** @throws SchemaException */
+    private function alterNullability(string $column, bool $nullable): void
+    {
+        self::assertUnqualifiedIdentifier($column);
+        if ($this->creating) {
+            throw SchemaException::invalid('Cannot alter nullability while creating a table; define the column modifier instead.');
+        }
+        $this->commands[] = ['type' => $nullable ? 'dropNotNull' : 'setNotNull', 'name' => $column];
     }
 
     /**

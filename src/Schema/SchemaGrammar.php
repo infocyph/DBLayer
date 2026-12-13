@@ -171,6 +171,7 @@ final readonly class SchemaGrammar
         $wrappedTable = $this->wrapTable($table);
 
         return match ($command['type']) {
+            'dropNotNull', 'setNotNull' => $this->dialect->compileAlterNullability($this->physicalTable($table), $command['name'] ?? '', $command['type'] === 'dropNotNull'),
             'dropCheck' => $this->dialect->compileDropCheck($this->physicalTable($table), $command['name'] ?? ''),
             'dropColumn' => sprintf('ALTER TABLE %s DROP COLUMN %s', $wrappedTable, $this->wrap($command['name'] ?? '')),
             'renameColumn' => $this->dialect->compileRenameColumn($this->physicalTable($table), $command['from'] ?? '', $command['to'] ?? ''),
