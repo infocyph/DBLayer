@@ -52,7 +52,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3, AS-07u5e1–e2, AS-07u5g1–g2, AS-07u5f1, AS-07u4g committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
-| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g2 committed; remaining network session policy open) |
+| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g3 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
@@ -769,6 +769,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: apply the same native PostgreSQL origin role verification/restoration to connected writer and reader handles during existing pool sanitation. A failed repair returns false to the pool and prevents reuse. Native pooled writer regression changes to replica under the CI service role and requires the same PDO to return with active origin trigger role. Document network session guarantees and limits; no normal DML-path changes.
 - EXEC-03: committed, exact-head hosted verification pending. MariaDB generic CHECK-drop production ownership still open despite successful native lock-survival evidence at 2faf6f0; no unsafe unlocked preflight introduced.
+
+## AS-09g3 — Mandatory native session analyzer remediation
+
+- Incoming head `865d6bb081a11c49cf344da9abcaac8d8b8805ac`: [Security & Standards 49109402977](https://github.com/infocyph/DBLayer/actions/runs/49109402977) three analysis jobs failed; PHPStan reported two redundant boolean diagnostics due to assuming repeated PDO-reading helper calls were pure, Psalm one missing LogicException contract from driver-name resolution. Three QA jobs, all benchmarks, clean installation and [Documentation 49109402788](https://github.com/infocyph/DBLayer/actions/runs/49109402788) passed at inspection; remaining QA in progress.
+- TYPE/DATA: execute each native PostgreSQL role query explicitly and validate its distinct result; preserve read-after-SET verification. Use concrete driver constant for MySQL-family capability branch instead of runtime name resolver. No suppression or weakened assertion. EXEC-03: exact-head verification pending.
 
 ## Completion gate
 

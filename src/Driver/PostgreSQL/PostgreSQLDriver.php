@@ -8,6 +8,7 @@ use Infocyph\DBLayer\Driver\AbstractPdoDriver;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use PDO;
 use PDOException;
+use PDOStatement;
 
 /**
  * PostgreSQL driver.
@@ -53,10 +54,10 @@ final class PostgreSQLDriver extends AbstractPdoDriver
      */
     public static function restoreConstraintEnforcement(PDO $pdo): void
     {
-        if (self::originTriggersActive($pdo)) {
+        if (self::originTriggersActive($pdo->query("SELECT current_setting('session_replication_role')"))) {
             return;
         }
-        if ($pdo->exec("SET SESSION session_replication_role = 'origin'") === false || !self::originTriggersActive($pdo)) {
+        if ($pdo->exec("SET SESSION session_replication_role = 'origin'") === false || !self::originTriggersActive($pdo->query("SELECT current_setting('session_replication_role')"))) {
             throw new PDOException('PostgreSQL origin trigger enforcement is not active.');
         }
     }
@@ -248,9 +249,8 @@ final class PostgreSQLDriver extends AbstractPdoDriver
     }
 
     /** @throws PDOException */
-    private static function originTriggersActive(PDO $pdo): bool
+    private static function originTriggersActive(PDOStatement|false $statement): bool
     {
-        $statement = $pdo->query("SELECT current_setting('session_replication_role')");
         if ($statement === false) {
             throw new PDOException('Unable to verify PostgreSQL origin trigger enforcement.');
         }

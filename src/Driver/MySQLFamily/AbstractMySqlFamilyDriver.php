@@ -80,7 +80,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
      */
     public function restoreConstraintEnforcement(PDO $pdo): void
     {
-        $maria = $this->getName() === 'mariadb';
+        $maria = static::DRIVER_NAME === 'mariadb';
         $set = 'SET SESSION foreign_key_checks = 1, SESSION unique_checks = 1';
         $select = 'SELECT @@SESSION.foreign_key_checks, @@SESSION.unique_checks';
         if ($maria) {
