@@ -1041,29 +1041,25 @@ it('enforces named CHECK constraints on writes and preserves SQL unknown semanti
             ));
         });
 
-        if ($driver === 'sqlite') {
-            expect(fn(): array => $schema->inspectChecks($name))->toThrow(SchemaException::class);
-        } else {
-            $checks = $schema->inspectChecks($name);
-            expect(array_column($checks, 'name'))->toBe([$constraint])
-                ->and($checks[0]['expression'])->toContain('quantity')
-                ->and($checks[0]['enabled'])->toBe(in_array($driver, ['mysql', 'mssql'], true) ? true : null)
-                ->and($checks[0]['validated'])->toBe(in_array($driver, ['pgsql', 'mssql'], true) ? true : null);
+        $checks = $schema->inspectChecks($name);
+        expect(array_column($checks, 'name'))->toBe([$constraint])
+            ->and($checks[0]['expression'])->toContain('quantity')
+            ->and($checks[0]['enabled'])->toBe(in_array($driver, ['mysql', 'mssql'], true) ? true : null)
+            ->and($checks[0]['validated'])->toBe(in_array($driver, ['pgsql', 'mssql'], true) ? true : null);
 
-            $expression = $checks[0]['expression'];
-            expect($schema->compareCheck($name, $constraint, ['expression' => $expression]))->toBe([])
-                ->and($schema->compareCheck($name, $constraint, ['expression' => '1 = 1']))->toBe([
-                    ['attribute' => 'expression', 'expected' => '1 = 1', 'actual' => $expression],
-                ])
-                ->and($schema->compareCheck($name, 'absent_check', ['expression' => $expression]))->toBe([
-                    ['attribute' => 'expression', 'expected' => $expression, 'actual' => null],
-                ])
-                ->and($schema->compareCheck($name, $constraint, ['expression' => $expression, 'enabled' => true]))->toBe(
-                    in_array($driver, ['mysql', 'mssql'], true) ? [] : [
-                        ['attribute' => 'enabled', 'expected' => true, 'actual' => null],
-                    ],
-                );
-        }
+        $expression = $checks[0]['expression'];
+        expect($schema->compareCheck($name, $constraint, ['expression' => $expression]))->toBe([])
+            ->and($schema->compareCheck($name, $constraint, ['expression' => '1 = 1']))->toBe([
+                ['attribute' => 'expression', 'expected' => '1 = 1', 'actual' => $expression],
+            ])
+            ->and($schema->compareCheck($name, 'absent_check', ['expression' => $expression]))->toBe([
+                ['attribute' => 'expression', 'expected' => $expression, 'actual' => null],
+            ])
+            ->and($schema->compareCheck($name, $constraint, ['expression' => $expression, 'enabled' => true]))->toBe(
+                in_array($driver, ['mysql', 'mssql'], true) ? [] : [
+                    ['attribute' => 'enabled', 'expected' => true, 'actual' => null],
+                ],
+            );
 
         expect($connection->table($name)->insert([
             ['id' => 1, 'quantity' => 5, 'minimum' => 3],
@@ -1080,6 +1076,48 @@ it('enforces named CHECK constraints on writes and preserves SQL unknown semanti
         $schema->dropIfExists($name);
     }
 })->with('dblayer_drivers');
+
+it('extracts native SQLite CHECK definitions with quoted names and namespace isolation', function (): void {
+    $connection = schemaTestConnection();
+    $pdo = $connection->getPdo();
+    $pdo->exec("ATTACH DATABASE ':memory:' AS auxiliary");
+    $pdo->exec(<<<'SQL'
+        CREATE TABLE main.checked_native (
+            id INTEGER PRIMARY KEY,
+            quantity INTEGER CHECK (quantity >= 0),
+            description TEXT DEFAULT 'CHECK (ignored)',
+            "CHECK" TEXT,
+            computed INTEGER GENERATED ALWAYS AS (length(description)) VIRTUAL,
+            CONSTRAINT "quoted ""name" CHECK (round(coalesce(quantity, 0), 2) >= 0),
+            CONSTRAINT [with space] CHECK (description IN ('active)', 'it''s ok'))
+        ) STRICT
+        SQL);
+    $pdo->exec('CREATE TEMP TABLE checked_native (quantity INTEGER CHECK (quantity > 10))');
+    $pdo->exec('CREATE TABLE auxiliary.checked_native (quantity INTEGER CHECK (quantity > 20))');
+    $schema = new SchemaManager($connection);
+
+    expect($schema->inspectChecks('checked_native'))->toBe([
+        ['name' => null, 'expression' => 'quantity > 10', 'enabled' => null, 'validated' => null],
+    ])->and($schema->inspectChecks('auxiliary.checked_native'))->toBe([
+        ['name' => null, 'expression' => 'quantity > 20', 'enabled' => null, 'validated' => null],
+    ])->and($schema->inspectChecks('main.checked_native'))->toBe([
+        ['name' => null, 'expression' => 'quantity >= 0', 'enabled' => null, 'validated' => null],
+        ['name' => 'quoted "name', 'expression' => 'round(coalesce(quantity, 0), 2) >= 0', 'enabled' => null, 'validated' => null],
+        ['name' => 'with space', 'expression' => "description IN ('active)', 'it''s ok')", 'enabled' => null, 'validated' => null],
+    ])->and($schema->compareCheck('main.checked_native', 'quoted "name', [
+        'expression' => 'round(coalesce(quantity, 0), 2) >= 0',
+    ]))->toBe([]);
+});
+
+it('preserves duplicate explicit SQLite CHECK names and rejects ambiguous comparison', function (): void {
+    $connection = schemaTestConnection();
+    $connection->getPdo()->exec('CREATE TABLE ambiguous_checks (id INT, CONSTRAINT repeated CHECK (id > 0), CONSTRAINT repeated CHECK (id < 10))');
+    $schema = new SchemaManager($connection);
+
+    expect(array_column($schema->inspectChecks('ambiguous_checks'), 'name'))->toBe(['repeated', 'repeated'])
+        ->and(fn(): array => $schema->compareCheck('ambiguous_checks', 'repeated', ['expression' => 'id > 0']))
+        ->toThrow(SchemaException::class, 'Ambiguous');
+});
 
 it('validates existing rows when adding CHECK and permits writes after dropping it', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'named_check_alter');

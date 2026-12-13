@@ -197,9 +197,9 @@ final readonly class SchemaManager
     }
 
     /**
-     * Inspect native CHECK definitions where the server exposes a catalog.
+     * Inspect native CHECK definitions, including explicit SQLite declarations.
      *
-     * @return list<array{name:string,expression:string,enabled:?bool,validated:?bool}>
+     * @return list<array{name:?string,expression:string,enabled:?bool,validated:?bool}>
      * @throws \Throwable
      */
     public function inspectChecks(string $table): array

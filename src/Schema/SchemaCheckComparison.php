@@ -10,14 +10,16 @@ use Infocyph\DBLayer\Exceptions\SchemaException;
 final class SchemaCheckComparison
 {
     /**
-     * @param list<array{name:string,expression:string,enabled:?bool,validated:?bool}> $checks
+     * @param list<array{name:?string,expression:string,enabled:?bool,validated:?bool}> $checks
      * @param array{expression:string,enabled?:bool,validated?:bool} $expected
      * @return list<array{attribute:string,expected:string|bool,actual:string|bool|null}>
      * @throws SchemaException
      */
     public static function compare(array $checks, string $name, array $expected): array
     {
-        Blueprint::assertUnqualifiedIdentifier($name);
+        if (str_contains($name, "\0")) {
+            throw SchemaException::invalid('Invalid CHECK name.');
+        }
         if (trim($expected['expression']) === '') {
             throw SchemaException::invalid('Expected native CHECK expression cannot be empty.');
         }

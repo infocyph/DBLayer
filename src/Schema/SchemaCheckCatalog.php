@@ -12,8 +12,8 @@ use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
  * Native CHECK expressions and catalog state, not effective session enforcement.
  *
  * @internal
- * @phpstan-type CheckRow array{name:string,expression:string,enabled:?bool,validated:?bool}
- * @psalm-type CheckRow = array{name:string,expression:string,enabled:?bool,validated:?bool}
+ * @phpstan-type CheckRow array{name:?string,expression:string,enabled:?bool,validated:?bool}
+ * @psalm-type CheckRow = array{name:?string,expression:string,enabled:?bool,validated:?bool}
  */
 final class SchemaCheckCatalog
 {
@@ -24,6 +24,9 @@ final class SchemaCheckCatalog
     public static function read(Connection $connection, string $namespace, string $table): array
     {
         $driver = $connection->getDriverName();
+        if ($driver === 'sqlite') {
+            return self::readSqlite($connection, $namespace, $table);
+        }
         $identity = SchemaDialectRegistry::resolve($driver)->wrap($namespace . '.' . $table);
         [$sql, $bindings] = self::query($driver, $namespace, $table, $identity);
 
@@ -121,5 +124,27 @@ final class SchemaCheckCatalog
             ],
             default => throw SchemaException::unsupported($driver, 'inspect CHECK constraints without a native definition catalog'),
         };
+    }
+
+    /**
+     * @return list<CheckRow>
+     * @throws \Throwable
+     */
+    private static function readSqlite(Connection $connection, string $namespace, string $table): array
+    {
+        $catalog = SchemaDialectRegistry::resolve('sqlite')->wrap($namespace . '.sqlite_schema');
+        $rows = $connection->selectSchemaRows(
+            "SELECT sql AS definition FROM " . $catalog . " WHERE type = 'table' AND name = ? COLLATE NOCASE",
+            [$table],
+        );
+        $definition = $rows[0]['definition'] ?? null;
+        if (count($rows) !== 1 || !is_string($definition) || $definition === '') {
+            throw SchemaException::invalid('SQLite ordinary table definition is absent or unreadable.');
+        }
+
+        return array_map(
+            static fn(array $check): array => $check + ['enabled' => null, 'validated' => null],
+            SQLiteTableDefinitionScanner::checks($definition),
+        );
     }
 }

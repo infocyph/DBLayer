@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–q committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–r committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–f committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -522,6 +522,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/TYPE/STRUCT/PERF: consume lexer stream at table-body depth only; balanced groups skip default/generated/type expressions and preserve exact inner CHECK text. Decode explicit quoted constraint names; unnamed names remain null and duplicates preserved. Recognize native ordinary CREATE TABLE header and STRICT/WITHOUT ROWID suffixes; malformed or unsupported boundaries throw. Do not parse expression semantics or infer native diagnostic names.
 - Tests cover nested expressions, CASE, quotes/comments, false positives in default/identifier/generated clauses, duplicate and unnamed constraints, and unsupported/truncated definitions. No query path changes or new dependencies. Integration and live ALTER lifecycle remain AS-07r/u. EXEC-03: hosted verification pending.
+
+## AS-07r — Writer-authoritative SQLite CHECK catalog integration
+
+- CORE/DATA/TYPE/SEC: read resolved physical SQLite namespace sqlite_schema.sql via existing writer-only associative boundary, bound table name, validated dialect-wrapped namespace. Require exactly one readable ordinary table definition, never execute stored expression text. Return lexical declarations in source order, nullable names and unknown per-constraint flags. No inference of native diagnostic name or effective enforcement.
+- Extend public CHECK descriptor shape to nullable name; existing four engine names unchanged. Comparison accepts exact native names (including quoted names with spaces/quotes, no NUL); duplicate names reject. Five-driver existing CHECK write/compare fixture now includes SQLite. Dedicated native namespace/temp/attached, quoted names and duplicate-name regressions. No DML overhead or additional dependency.
+- AS-07s/t further named FK and column metadata, AS-07u live ALTER/adversarial qualification and destructive constraint-kind proof remain open. EXEC-03: committed, exact-head hosted evidence pending.
 
 ## Completion gate
 

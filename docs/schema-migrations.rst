@@ -516,14 +516,17 @@ Do not use a catalog grouping ID as a stable cross-migration identifier.
 Native CHECK Inspection
 -----------------------
 
-``SchemaManager::inspectChecks(table)`` returns named native CHECK
-definitions and observable enabled/validated attributes for MySQL,
-MariaDB, PostgreSQL and SQL Server. Expression text is native and not
-a portable canonical form. A null flag is unknown, not proof of
-enforcement. SQLite 3.55 has no CHECK-definition pragma; inspection fails
-explicitly instead of reporting that no CHECK constraints exist. The
-SQLite table-definition parser and effective session enforcement checks
-are separate work.
+``SchemaManager::inspectChecks(table)`` returns native CHECK definitions
+and observable enabled/validated attributes. MySQL, MariaDB, PostgreSQL
+and SQL Server expose catalog rows; SQLite reads the resolved physical
+writer's sqlite_schema.sql and extracts CHECK declarations using a
+SQLite-specific lexical scanner. SQLite expressions preserve the native
+inner expression text (outer whitespace trimmed). The name is null for
+an unnamed declaration; duplicate explicit names remain distinct rows.
+Names are syntactic declarations, not inferred SQLite diagnostic names.
+Unsupported or unreadable table definitions fail explicitly. Expression
+text is not a portable canonical form. SQLite per-constraint flags are
+null; inspectSessionIntegrity() exposes the separate session switch.
 
 Session Integrity Inspection
 ----------------------------
@@ -602,8 +605,9 @@ against an explicit expression string and optional enabled and validated
 flags. A missing constraint or unknown requested flag is a difference.
 The expression must match the server's catalog text exactly; it is never
 executed and is not normalized into a cross-dialect semantic expression.
-SQLite CHECK inspection remains unsupported until a definition reader is
-available. Effective session state remains a separate observation.
+SQLite named declarations participate in exact-text comparison; ambiguous
+names reject. Unnamed declarations can be inspected but cannot be selected
+by name. Effective session state remains a separate observation.
 
 DDL Support Matrix
 ------------------
