@@ -13,17 +13,14 @@ it('compiles lock clauses according to each SQL dialect', function (string $driv
     dblayerAddConnectionForDriver($driver, $connectionName);
     $schemaDriver = dblayerConnectionDriver($connectionName);
 
-    $updateSql = strtolower(DB::table('users', $connectionName)->lockForUpdate()->toSql());
-    $sharedSql = strtolower(DB::table('users', $connectionName)->sharedLock()->toSql());
-
     if ($schemaDriver === 'sqlite') {
-        expect($updateSql)->not->toContain('for update');
-        expect($updateSql)->not->toContain('share');
-        expect($sharedSql)->not->toContain('for share');
-        expect($sharedSql)->not->toContain('share mode');
+        expect(fn(): string => DB::table('users', $connectionName)->lockForUpdate()->toSql())->toThrow(LogicException::class, 'does not support row-level lock')
+            ->and(fn(): string => DB::table('users', $connectionName)->sharedLock()->toSql())->toThrow(LogicException::class, 'does not support row-level lock');
 
         return;
     }
+    $updateSql = strtolower(DB::table('users', $connectionName)->lockForUpdate()->toSql());
+    $sharedSql = strtolower(DB::table('users', $connectionName)->sharedLock()->toSql());
 
     if ($schemaDriver === 'mssql') {
         expect($updateSql)->toContain('with (updlock, rowlock)')
@@ -59,6 +56,15 @@ it('executes lockForUpdate flows inside transactions on available drivers', func
         'value' => 10,
     ]);
 
+    if ($schemaDriver === 'sqlite') {
+        DB::transaction(static function (Connection $connection) use ($table): void {
+            expect(fn(): mixed => $connection->table($table)->lockForUpdate()->first())->toThrow(LogicException::class)
+                ->and(fn(): array => $connection->table($table)->sharedLock()->get())->toThrow(LogicException::class);
+            expect($connection->table($table)->count())->toBe(1);
+        }, 1, $connectionName);
+
+        return;
+    }
     DB::transaction(static function (Connection $connection) use ($table): void {
         $row = $connection->table($table)
             ->where('id', '=', 1)

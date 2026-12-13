@@ -36,8 +36,7 @@ DB::addConnection([
     'password' => 'secret',
 ], 'pgsql_conn');
 
-$writeLine('SQLite lockForUpdate SQL:');
-$writeLine(DB::table('users', 'sqlite_conn')->lockForUpdate()->toSql());
+$writeLine('SQLite: row-level locking is unsupported; use atomic writes or an explicit write transaction.');
 
 $writeLine('MySQL lockForUpdate SQL:');
 $writeLine(DB::table('users', 'mysql_conn')->lockForUpdate()->toSql());

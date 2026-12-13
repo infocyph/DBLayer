@@ -29,13 +29,11 @@ final class SQLiteCompiler extends AbstractSqlCompiler
         return preg_replace('/\AINSERT\s+/i', 'INSERT OR IGNORE ', $insertSql, 1) ?? $insertSql;
     }
 
+    /** @throws \LogicException */
     #[\Override]
     protected function compileLock(string $lock): string
     {
-        return match ($lock) {
-            'update', 'shared' => '',
-            default => throw new \LogicException("Unsupported SQLite lock mode [{$lock}]."),
-        };
+        throw new \LogicException("SQLite does not support row-level lock mode [{$lock}]. Use an atomic write or an explicit write transaction.");
     }
 
     /** @param list<string> $returning */

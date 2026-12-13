@@ -439,7 +439,9 @@ Locks
 - ``sharedLock()``
 
 Lock syntax is compiled per driver. You can inspect SQL via ``toSql()`` if you
-need to verify emitted dialect-specific lock clauses.
+need to verify emitted dialect-specific lock clauses. SQLite has no row-level
+locking clauses; both methods throw instead of silently compiling an unlocked
+SELECT. Use an atomic conditional write or an explicit SQLite write transaction.
 
 .. note::
 

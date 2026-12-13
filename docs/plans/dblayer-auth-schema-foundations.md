@@ -55,7 +55,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h24, AS-11i1–i2 committed) |
-| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
+| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1 committed) |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
 | AS-15 | Exact-head release qualification and compatibility/version decision | Pending |
@@ -908,6 +908,15 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/EXEC-03: native PostgreSQL regression creates two schemas with identically named ledger tables, starts a migration in one, changes search path inside its transactional callback, and requires rejection, rollback of callback DDL, unchanged ledgers and restored managed depth. Document scope contract, recovery and remaining temporary-table/observer interleavings.
 - Tests/docs only; hosted qualification pending. No atomic namespace lock or general raw session manipulation guarantee. AS-12 is not yet advanced.
+
+## Exact-head acceptance — bd9b00b
+
+- [Security & Standards 49113682655](https://github.com/infocyph/DBLayer/actions/runs/49113682655) passed all six QA, three analysis, three benchmark, preparation and clean installation jobs; [Documentation 49113682385](https://github.com/infocyph/DBLayer/actions/runs/49113682385) passed. AS-11h and i1–i2 regressions verified at this exact head. Optional release/security report skipped by existing conditions.
+
+## AS-12a1 — Reject unsupported SQLite row-level locks
+
+- CORE/DATA/COMPAT: SQLite does not implement SELECT row locks; compiler now rejects update/shared lock requests rather than silently dropping the requested guarantee. Keep network dialects unchanged. Update native locking fixture and runnable example, document atomic write or explicit write transaction alternative. [SQLite native transaction semantics](https://sqlite.org/lang_transaction.html).
+- Intentional behavioral incompatibility: existing SQLite callers requesting row locks must migrate. Default deferred transactions remain unchanged. EXEC-03: exact-head verification pending.
 
 ## Completion gate
 
