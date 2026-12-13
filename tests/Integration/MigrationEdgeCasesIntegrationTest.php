@@ -13,6 +13,7 @@ use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Migration\ConditionalMigration;
 use Infocyph\DBLayer\Migration\Migration;
 use Infocyph\DBLayer\Migration\MigrationContext;
+use Infocyph\DBLayer\Migration\MigrationRepository;
 use Infocyph\DBLayer\Migration\MigrationRunner;
 use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\SchemaManager;
@@ -812,4 +813,49 @@ it('refreshes the schema only after explicit authorization', function (): void {
         ->and($runner->refresh(true))->toBe([$migration->id()])
         ->and($schema->hasTable('refresh_items'))->toBeTrue()
         ->and($runner->status()[0]['applied'])->toBeTrue();
+});
+
+it('rejects ledger mutations when a PostgreSQL execution observer changes search path', function (): void {
+    $connection = new Connection(
+        \Infocyph\DBLayer\Connection\ConnectionConfig::fromArray(dblayerRequireDriver('pgsql')),
+        'ledger_observer_namespace',
+    );
+    $pdo = $connection->getPdo();
+    $first = dblayerTable('ledger_observer_first');
+    $second = dblayerTable('ledger_observer_second');
+    $ledger = dblayerTable('ledger_observer_rows');
+    $repository = new MigrationRepository($connection, $ledger);
+    $original = new MigrationRepository($connection, $first . '.' . $ledger);
+    $replacement = new MigrationRepository($connection, $second . '.' . $ledger);
+    $pdo->exec("CREATE SCHEMA $first");
+    $pdo->exec("CREATE SCHEMA $second");
+
+    try {
+        $original->ensureExists();
+        $replacement->ensureExists();
+        $pdo->exec("SET search_path TO $first");
+        $listener = static function (QueryExecuting $event) use ($connection, $pdo, $ledger, $second): void {
+            if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT') && str_contains($event->sql, $ledger)) {
+                $pdo->exec("SET search_path TO $second");
+            }
+        };
+        Events::listen('db.query.executing', $listener);
+        try {
+            expect(fn() => $repository->log('observer_migration', 1))
+                ->toThrow(MigrationException::class, 'original session namespace');
+        } finally {
+            Events::forget('db.query.executing', $listener);
+        }
+
+        expect($original->all())->toBe([])
+            ->and($replacement->all())->toBe([]);
+        $pdo->exec("SET search_path TO $first");
+        $repository->log('observer_migration', 1);
+        expect($original->applied())->toBe(['observer_migration' => 1])
+            ->and($replacement->all())->toBe([]);
+    } finally {
+        $pdo->exec('RESET search_path');
+        $pdo->exec("DROP SCHEMA IF EXISTS $second CASCADE");
+        $pdo->exec("DROP SCHEMA IF EXISTS $first CASCADE");
+    }
 });

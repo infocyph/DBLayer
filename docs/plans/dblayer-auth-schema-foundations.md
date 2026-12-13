@@ -1068,6 +1068,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - TYPE/SEC: the qualified fixture uses the trusted configured database identifier and asserts the independently fetched native database matches it, instead of injecting generic database-result data into the identifier. Production retains strict identifier validation, parameterized catalog queries and namespace checks; no analyzer suppression, taint exemption or detector change.
 - STYLE: fix missing blank line before try and unnecessary double quotation. EXEC-03: committed; exact-head hosted qualification pending.
 
+## AS-11i3 — Revalidate migration ledger mutation namespace at native execution
+
+- DATA/CORE: use a direct native identity probe on the already pinned writer, with no query observer dispatch during namespace proof. Capture namespace for repository mutations before query compilation/security processing, revalidate inside the pinned mutation callback after executing observers and immediately before native SQL. Preserve frame/writer guards and non-replay handling. No new overhead on ordinary application queries.
+- EXEC-03: PostgreSQL regression uses two schemas containing the same ledger name, changes search_path in an INSERT observer, and requires rejection and both ledgers unchanged; normal subsequent mutation succeeds.
+- Scope: this fences the mutation-time session identity, not native relation OIDs or same-namespace temp shadowing. Ledger reads, ledger creation, explicit physical identity and runner-level namespace handoff remain open. Committed; exact-head qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

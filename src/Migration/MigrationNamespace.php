@@ -46,7 +46,21 @@ final readonly class MigrationNamespace
         if ($sql === '') {
             return [];
         }
-        $rows = $connection->selectSchemaRows($sql, [], $writer);
+        if (!$connection->isConnected() || $connection->getPdo() !== $writer) {
+            throw new MigrationException('Migration lost its original physical writer; inspect the ledger before recovery.');
+        }
+        // Identity probes must not dispatch query observers between proof and use.
+        $statement = $writer->query($sql);
+        if ($statement === false) {
+            throw new MigrationException('Cannot read the active migration namespace.');
+        }
+
+        try {
+            /** @var list<array<string,mixed>> $rows */
+            $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        } finally {
+            $statement->closeCursor();
+        }
         if (count($rows) !== 1 || !is_string($rows[0]['database_name'] ?? null)
             || !array_all($rows[0], static fn(mixed $value): bool => is_string($value) && $value !== '')) {
             throw new MigrationException('Cannot verify the active migration namespace.');

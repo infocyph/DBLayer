@@ -81,13 +81,14 @@ trait ConnectionSchemaOperations
      * Execute one compiled ledger mutation on an explicitly owned writer.
      *
      * @internal
+     * @param (\Closure():void)|null $assertNamespace
      * @throws Throwable
      */
-    public function executePinnedLedgerMutation(CompiledQuery $query, PDO $writer): int
+    public function executePinnedLedgerMutation(CompiledQuery $query, PDO $writer, ?\Closure $assertNamespace = null): int
     {
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
-            return $this->runWithRunwireBinding($binding, fn(): int => $this->executePinnedLedgerMutation($query, $writer));
+            return $this->runWithRunwireBinding($binding, fn(): int => $this->executePinnedLedgerMutation($query, $writer, $assertNamespace));
         }
         if ($this->pretending || !in_array($query->type, [QueryType::INSERT, QueryType::UPDATE, QueryType::DELETE], true)) {
             throw ConnectionException::invalidConfiguration('Pinned ledger mutation requires a real INSERT, UPDATE or DELETE.');
@@ -96,11 +97,12 @@ trait ConnectionSchemaOperations
         $frame = $this->managedTransactionToken();
         $finalSql = $this->prepareSqlForExecution($query->sql, $query->bindings, $query->origin);
 
-        return $this->executeWithRetry($finalSql, $query->bindings, true, function (PDO $pdo) use ($query, $writer, $finalSql, $frame): int {
+        return $this->executeWithRetry($finalSql, $query->bindings, true, function (PDO $pdo) use ($query, $writer, $finalSql, $frame, $assertNamespace): int {
             $this->assertSchemaReadWriter($writer, $pdo);
             $this->assertSchemaFrame($frame);
 
             try {
+                $assertNamespace?->__invoke();
                 $statement = $this->runStatement($pdo, $finalSql, $query->bindings, true, $query->sql);
 
                 try {

@@ -281,10 +281,15 @@ final readonly class MigrationRepository
     private function mutate(QueryPayload $payload, ?PDO $writer): int
     {
         $writer ??= $this->connection->getPdo();
+        $namespace = MigrationNamespace::capture($this->connection, $writer);
         $compiled = $this->connection->getCompiler()->compile($payload);
 
         try {
-            $affected = $this->connection->executePinnedLedgerMutation($compiled, $writer);
+            $affected = $this->connection->executePinnedLedgerMutation(
+                $compiled,
+                $writer,
+                fn() => $namespace->assertCurrent($this->connection, $writer),
+            );
         } catch (Throwable $primary) {
             try {
                 $this->invalidateLedgerCache();
