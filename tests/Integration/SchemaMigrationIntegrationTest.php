@@ -1186,6 +1186,50 @@ it('uses explicit case-sensitive native collations in indexed character columns'
     }
 })->with('dblayer_drivers');
 
+it('qualifies MariaDB explicit metadata locking across an implicit-commit CHECK drop', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'maria_drop_owner');
+    dblayerAddConnectionForDriver('mariadb', 'maria_drop_contender');
+    $owner = DB::connection('maria_drop_owner');
+    $contender = DB::connection('maria_drop_contender');
+    $schema = new SchemaManager($owner);
+    $name = dblayerTable('maria_lock_check');
+    $check = dblayerTable('maria_lock_positive');
+    $pdo = $owner->getPdo();
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($check): void {
+            $table->integer('id')->primary();
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+        $contender->statement('SET SESSION lock_wait_timeout = 1');
+        expect(schemaNativeScalar($pdo, 'SELECT @@session.autocommit'))->toBeIn([1, '1'])
+            ->and(schemaNativeScalar($pdo, 'SELECT @@session.innodb_table_locks'))->toBeIn([1, '1']);
+        $pdo->exec('SET SESSION autocommit = 0');
+        try {
+            $pdo->exec('LOCK TABLES ' . $name . ' WRITE');
+            try {
+                expect(array_column($schema->inspectChecks($name), 'name'))->toBe([$check]);
+                expect(fn(): bool => $contender->statement('ALTER TABLE ' . $name . ' DROP CONSTRAINT ' . $check))
+                    ->toThrow(ConnectionException::class);
+                $pdo->exec('ALTER TABLE ' . $name . ' DROP CONSTRAINT ' . $check);
+                expect($schema->inspectChecks($name))->toBe([]);
+                expect(fn(): bool => $contender->statement('ALTER TABLE ' . $name . ' ADD COLUMN blocked INT'))
+                    ->toThrow(ConnectionException::class);
+            } finally {
+                $pdo->exec('UNLOCK TABLES');
+            }
+        } finally {
+            $pdo->exec('SET SESSION autocommit = 1');
+        }
+        expect(schemaNativeScalar($pdo, 'SELECT @@session.autocommit'))->toBeIn([1, '1'])
+            ->and($schema->inspectChecks($name))->toBe([]);
+        expect($contender->statement('ALTER TABLE ' . $name . ' ADD COLUMN blocked INT'))->toBeTrue()
+            ->and($schema->hasColumn($name, 'blocked'))->toBeTrue();
+    } finally {
+        $schema->dropIfExists($name);
+    }
+});
+
 it('rejects network guarded constraint drops while an independent writer owns a conflicting lock', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'guard_lock_owner');
     dblayerAddConnectionForDriver($driver, 'guard_lock_contender');

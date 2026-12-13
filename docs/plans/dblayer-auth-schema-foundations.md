@@ -735,6 +735,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - DATA/CORE: capture and validate the real writer before any destructive reset catalog read; pin inventory, PostgreSQL namespace resolution and dependency preflight to that writer. Empty inventory no longer bypasses active transaction rejection. Public tables() behavior unchanged. Native SQLite empty inventory/transaction ownership regression added.
 - This prevents reconnect-based mixing of catalog results, not general concurrent DDL. Dedicated reset scope and existing cache invalidation preserved. EXEC-03: exact-head verification pending.
 
+## AS-07u5f1 — Qualify MariaDB explicit lock survival across DDL
+
+- DATA/EXEC-03: MariaDB 12.1 [sql_table.cc](https://github.com/MariaDB/server/blob/12.1/sql/sql_table.cc) rewrites generic CHECK-constraint drops to FK/UNIQUE drops where applicable; explicit LOCK TABLES branches retain/reopen metadata locks across ALTER. [Native LOCK TABLES documentation](https://mariadb.com/docs/server/reference/sql-statements/transactions/lock-tables) requires autocommit off and innodb_table_locks enabled for InnoDB locking.
+- Add independent writer fixture: autocommit off, explicit WRITE lock, inspect CHECK under lock, reject competing ALTER, execute native generic drop, verify competing ALTER still blocked after implicit commit, release lock, restore autocommit, verify competing DDL now succeeds. No sleeps or production guard changes. Exact-head hosted proof pending. Existing external lock ownership, temporary table shadowing and session cleanup still require a safe design before integrating this route.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
