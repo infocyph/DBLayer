@@ -62,8 +62,9 @@ Connection and Consistency Notes
   PostgreSQL rejects sessions retaining native temporary relations or advisory
   locks. SQLite rejects temporary objects and changed attachment mappings or
   query-only state; discarding an in-memory database also discards its data.
-  This is not a complete native session reset: MySQL-family and SQL Server
-  temporary objects and advisory locks, untracked settings, indistinguishable
+  MariaDB also rejects sessions retaining catalog-visible temporary tables.
+  This is not a complete native session reset: MySQL and SQL Server temporary
+  objects, MySQL-family and SQL Server advisory locks, untracked settings, indistinguishable
   SQLite attachments and external driver/proxy pooling remain outside the
   guarantee. DBLayer pools reject native persistent PDO configuration on the
   base connection and every read/write endpoint.

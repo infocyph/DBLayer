@@ -1192,6 +1192,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Remaining boundaries: MySQL-family and SQL Server session-local object/lock detection, externally pooled sessions, arbitrary untracked native settings, and indistinguishable SQLite attachment replacement. Discarding a private in-memory SQLite database loses its data; document this deliberate safety tradeoff. No claim that retained external PDO references are forcibly destroyed.
 - Exact-head hosted qualification pending.
 
+## AS-09h4 — MariaDB session-local temporary table fencing
+
+- Exact incoming `73ad0ae4a55a0c18321a9637b87eaf33619631ca` [Security & Standards 49129908202](https://github.com/infocyph/DBLayer/actions/runs/49129908202) passed all six QA, three analysis, three benchmarks, preparation and clean install; [Documentation 49129907976](https://github.com/infocyph/DBLayer/actions/runs/49129907976) passed. AS-09h1–h3 qualified without skips or analyzer findings.
+- DATA/CORE: reuse the MariaDB native session-local TEMPORARY catalog evidence already qualified in AS-07u5f2, across all visible databases. Require zero temporary table residue at pool connection establishment and release, without dropping caller-owned objects. Native regression holds an external reference to the discarded handle and verifies a distinct clean checkout.
+- MySQL and SQL Server do not inherit this MariaDB-specific catalog assumption. Their temporary-object detection and MySQL-family/SQL Server advisory locks remain explicitly outside this guarantee. EXEC-03: committed; exact-head qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

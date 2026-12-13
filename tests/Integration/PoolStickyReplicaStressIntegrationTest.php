@@ -279,3 +279,29 @@ it('discards PostgreSQL pooled sessions with remaining temporary relations or ad
     'CREATE TEMP TABLE pool_local_rows (id INTEGER)',
     'SELECT pg_advisory_lock(721634589)',
 ]);
+
+it('discards MariaDB pooled sessions retaining native temporary tables', function (): void {
+    $name = 'pool_mariadb_local_state';
+    dblayerAddConnectionForDriver('mariadb', $name);
+    $manager = DB::poolManager(['max_connections' => 1]);
+    $first = $manager->checkout($name);
+    $original = $first->connection();
+    $pdo = $original->getPdo();
+
+    try {
+        $pdo->exec('CREATE TEMPORARY TABLE pool_local_rows (id INTEGER)');
+    } finally {
+        $first->release();
+    }
+
+    $second = $manager->checkout($name);
+    try {
+        expect($second->connection())->not->toBe($original)
+            ->and($second->connection()->getPdo())->not->toBe($pdo)
+            ->and($second->connection()->scalar("SELECT COUNT(*) FROM information_schema.tables WHERE table_type = 'TEMPORARY'"))->toBeIn([0, '0']);
+    } finally {
+        $pdo->exec('DROP TEMPORARY TABLE IF EXISTS pool_local_rows');
+        $second->release();
+        $manager->getPool()->closeAll();
+    }
+});
