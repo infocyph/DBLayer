@@ -176,13 +176,17 @@ final class MigrationRunner
             if ($this->schema->supportsTransactionalDdl() || !isset($this->migrations[$migration])) {
                 throw new MigrationException('Interrupted apply resolution requires a registered nontransactional migration.');
             }
+            $writer = $this->connection->getPdo();
+            $this->assertNonTransactionalBoundary($writer);
             $batch = $this->repository->interruptedBatch($migration, 'apply');
             $this->checkpoint($handle);
+            $this->assertNonTransactionalBoundary($writer);
             if ($completed) {
                 $this->repository->completeApply($migration, $batch);
             } else {
                 $this->repository->clearInterruptedApply($migration, $batch);
             }
+            $this->assertNonTransactionalBoundary($writer);
         });
     }
 
@@ -199,13 +203,17 @@ final class MigrationRunner
             if ($this->schema->supportsTransactionalDdl() || !isset($this->migrations[$migration])) {
                 throw new MigrationException('Interrupted rollback resolution requires a registered nontransactional migration.');
             }
+            $writer = $this->connection->getPdo();
+            $this->assertNonTransactionalBoundary($writer);
             $batch = $this->repository->interruptedBatch($migration, 'rollback');
             $this->checkpoint($handle);
+            $this->assertNonTransactionalBoundary($writer);
             if ($completed) {
                 $this->repository->completeRollback($migration, $batch);
             } else {
                 $this->repository->restoreInterruptedRollback($migration, $batch);
             }
+            $this->assertNonTransactionalBoundary($writer);
         });
     }
 
