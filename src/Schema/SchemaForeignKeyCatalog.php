@@ -31,7 +31,7 @@ final class SchemaForeignKeyCatalog
         if ($driver === 'sqlite' && $members !== []) {
             $definition = SQLiteStoredTable::definition($connection, $namespace, $table);
 
-            return SQLiteForeignKeyNames::correlate($members, SQLiteForeignKeyDeclarations::read($definition));
+            return SQLiteForeignKeyDeclarations::correlate($members, SQLiteForeignKeyDeclarations::read($definition));
         }
 
         return $members;

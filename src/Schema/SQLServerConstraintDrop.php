@@ -20,17 +20,13 @@ final class SQLServerConstraintDrop
      */
     public static function execute(Connection $connection, string $table, array $statements, array $targets): void
     {
-        SchemaWriterTransaction::execute($connection, static function (PDO $writer, \stdClass $token) use ($connection, $table, $statements, $targets): void {
-            self::assertIsolation($connection, $writer);
-            foreach ($statements as $index => $statement) {
-                SchemaWriterTransaction::assertWriter($connection, $writer, $token);
-                if (isset($targets[$index])) {
-                    $statement = self::guardedStatement($connection, $writer, $table, $targets[$index]);
-                }
-                SchemaWriterTransaction::assertWriter($connection, $writer, $token);
-                $connection->executePinnedSchemaStatement($statement, $writer);
-            }
-        });
+        SchemaWriterTransaction::execute(
+            $connection,
+            $statements,
+            $targets,
+            static fn(PDO $writer, array $target): string => self::guardedStatement($connection, $writer, $table, $target),
+            static fn(PDO $writer) => self::assertIsolation($connection, $writer),
+        );
     }
 
     /** @throws Throwable */
