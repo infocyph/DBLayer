@@ -1104,6 +1104,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - EXEC-03: add native regressions for temporary shadows before read/mutation/creation, a temporary shadow introduced by an executing observer, explicit main isolation and attached database qualification. No catalog accesses on ordinary application queries.
 - This is native target-kind/namespace resolution, not a cross-session stable relation identity or a lock against concurrent DDL. PostgreSQL and network-engine shadow/identity work remains open. Exact-head qualification pending.
 
+## AS-11i6r1 — Mandatory SQLite target analysis and writer fencing
+
+- Incoming `ee6fff546ed4c552827945fbe68796076290722d` [Security & Standards 49124699483](https://github.com/infocyph/DBLayer/actions/runs/49124699483): all three analysis jobs failed; inspected PHP 8.6 diagnostics are one PHPStan always-true array check and one equivalent Psalm TypeDoesNotContainType. No SQL-taint diagnostics remain after removing the forbidden annotation. Three benchmarks, clean install and Documentation passed; QA running.
+- TYPE/CORE: PDO::FETCH_ASSOC returns an associative row or false, so remove the unreachable type branch while retaining field validation. Check original writer identity even for SQLite's empty namespace query, before a native target proof. Make temporary namespace predicate precedence explicit.
+- EXEC-03: committed; exact-head hosted qualification pending. No detector or scanner changes.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

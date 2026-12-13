@@ -15,7 +15,7 @@ final class SQLiteLedgerTarget
     public static function assertSafe(PDO $writer, string $table): void
     {
         $parts = explode('.', $table);
-        if (count($parts) > 2 || strtolower($parts[0]) === 'temp' && count($parts) === 2) {
+        if (count($parts) > 2 || (count($parts) === 2 && strtolower($parts[0]) === 'temp')) {
             throw new MigrationException('SQLite migration ledger requires a permanent database namespace.');
         }
         $name = $parts[count($parts) - 1];
@@ -36,7 +36,7 @@ final class SQLiteLedgerTarget
         if ($row === false) {
             return;
         }
-        if (!is_array($row) || ($row['type'] ?? null) !== 'table'
+        if (($row['type'] ?? null) !== 'table'
             || !is_string($row['schema'] ?? null)
             || strcasecmp($row['schema'], $namespace ?? 'main') !== 0) {
             throw new MigrationException('SQLite migration ledger target is shadowed or is not a permanent ordinary table.');

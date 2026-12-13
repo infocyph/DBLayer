@@ -43,11 +43,11 @@ final readonly class MigrationNamespace
      */
     private static function read(Connection $connection, PDO $writer, string $sql): array
     {
-        if ($sql === '') {
-            return [];
-        }
         if (!$connection->isConnected() || $connection->getPdo() !== $writer) {
             throw new MigrationException('Migration lost its original physical writer; inspect the ledger before recovery.');
+        }
+        if ($sql === '') {
+            return [];
         }
         // Identity probes must not dispatch query observers between proof and use.
         $statement = $writer->query($sql);
