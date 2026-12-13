@@ -160,6 +160,32 @@ it('escapes delimiter characters in direct structured identifier components', fu
         ->and($sqlserver->compile(planV2QueryPayload(columns: ['users.a]b']))->sql)->toBe('SELECT [users].[a]]b] FROM [users]');
 });
 
+it('preserves wildcard selection and identifier escaping on simple and qualified paths', function (): void {
+    $sqlite = new \Infocyph\DBLayer\Driver\SQLite\SQLiteCompiler();
+    $postgres = new \Infocyph\DBLayer\Driver\PostgreSQL\PostgreSQLCompiler();
+    $mysql = new \Infocyph\DBLayer\Driver\MySQL\MySQLCompiler();
+    $mariadb = new \Infocyph\DBLayer\Driver\MariaDB\MariaDBCompiler();
+
+    foreach ([$sqlite, $postgres] as $compiler) {
+        expect($compiler->compile(planV2QueryPayload(columns: ['a"b']))->sql)
+            ->toBe('SELECT "a""b" FROM "users"')
+            ->and($compiler->compile(planV2QueryPayload(columns: ['*'])->with(['distinct' => true]))->sql)
+            ->toBe('SELECT DISTINCT * FROM "users"');
+        $compiler->setTablePrefix('app_');
+        expect($compiler->compile(planV2QueryPayload(columns: ['users.*']))->sql)
+            ->toBe('SELECT "app_users".* FROM "app_users"')
+            ->and($compiler->compile(planV2QueryPayload()->with(['table' => 'public.users']))->sql)
+            ->toBe('SELECT "id" FROM "public"."users"');
+    }
+
+    foreach ([$mysql, $mariadb] as $compiler) {
+        expect($compiler->compile(planV2QueryPayload(columns: ['a`b']))->sql)
+            ->toBe('SELECT `a``b` FROM `users`')
+            ->and($compiler->compile(planV2QueryPayload(columns: ['*'])->with(['distinct' => true]))->sql)
+            ->toBe('SELECT DISTINCT * FROM `users`');
+    }
+});
+
 it('requires explicit raw expressions for nonstandard direct window functions', function (): void {
     expect(fn() => new WindowExpression('sum(amount)', 'total', [], []))
         ->toThrow(LogicException::class, 'supported parameterless window function');

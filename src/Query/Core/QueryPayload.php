@@ -170,7 +170,9 @@ final readonly class QueryPayload
         $this->upsertUpdate = array_map(self::validatedIdentifier(...), self::normalizeStringList($upsertUpdate));
         $this->returning = self::normalizeStringList($returning);
 
-        QueryRawProvenance::assertSource($type, $table, $tableAlias, $sourceQuery, $rawSource);
+        if ($tableAlias !== null || $sourceQuery !== null || $rawSource !== null) {
+            QueryRawProvenance::assertSource($type, $table, $tableAlias, $sourceQuery, $rawSource);
+        }
 
         if (!in_array($insertMode, ['insert', 'ignore', 'upsert', 'claim', 'claim-any'], true)) {
             throw new LogicException("Unsupported QueryPayload insert mode [{$insertMode}].");

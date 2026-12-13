@@ -276,6 +276,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         if ($payload->columns === []) {
             return 'SELECT *';
         }
+        if ($payload->columns === ['*']) {
+            return $payload->distinct ? 'SELECT DISTINCT *' : 'SELECT *';
+        }
         $parts = array_map($this->compileSelectColumn(...), $payload->columns);
 
         return ($payload->distinct ? 'SELECT DISTINCT ' : 'SELECT ') . implode(', ', $parts);
@@ -350,6 +353,10 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         }
         if (str_contains($identifier, '(') || str_contains($identifier, ' ')) {
             return $identifier;
+        }
+
+        if (!str_contains($identifier, '.')) {
+            return $quote . str_replace($quote, $quote . $quote, $identifier) . $quote;
         }
 
         return implode('.', array_map(
@@ -452,7 +459,13 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
     {
         $table = QueryPayload::validatedIdentifier(trim($table));
         $physical = isset($this->virtualTables[$table]) ? $table : TablePrefixMapper::physicalTable($table, $this->tablePrefix);
+        if ($physical !== $table) {
+            $physical = QueryPayload::validatedIdentifier($physical);
+        }
+        if (!str_contains($physical, '.')) {
+            return $this->wrapIdentifier($physical);
+        }
 
-        return implode('.', array_map($this->wrapIdentifier(...), explode('.', QueryPayload::validatedIdentifier($physical))));
+        return implode('.', array_map($this->wrapIdentifier(...), explode('.', $physical)));
     }
 }
