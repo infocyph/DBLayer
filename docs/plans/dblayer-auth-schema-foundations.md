@@ -44,7 +44,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | Batch | Scope | Status |
 | --- | --- | --- |
 | AS-00 | Baseline audit, dependencies, PR and hosted checks | In progress |
-| AS-01 | Identifier length and context; physical generated names and namespace lifecycle | Pending |
+| AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a committed; CI pending) |
 | AS-02 | Composite FK and index validation | Pending |
 | AS-03 | Minimal CHECK definition and validation | Pending |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | Pending |
@@ -67,6 +67,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - No open issues or PRs and no feature-branch runs at initial inspection. Preserve Security & Standards, Native Transport, Release Performance, Downstream Smoke and Documentation. PR triggers ordinary baseline; no test execution yet.
 - Earlier DBLayer feedback records corrected structured recursive CTE, qualified pluck, native transaction ambiguity, pool ownership and TLS fixes. Carry relevant regression coverage forward, not the external consumer queue.
 - EXEC-03: source inventory and targeted observations verified; full source review, runtime reproductions, compatible resolution, CI, performance and release evidence pending. No release-readiness claim.
+
+## AS-01a — PostgreSQL generated identifier limit
+
+- Incoming head: `ecc65d44856e43d2a638771858da148cf076d6d3`. Standard PostgreSQL 63-byte generated index/FK names now use the existing deterministic grammar shortening algorithm; unchanged shorter names, no existing object rename. Custom PostgreSQL builds with a different identifier limit remain a capability verification task.
+- Regression: compiler matrix checks deterministic names, length, distinct long names and FK/index distinction. Hosted CI pending; no local test execution. CORE-01, COMPAT-02, TYPE-01, DATA-01 and EXEC-03: targeted source change reviewed; runtime and analyzer evidence pending.
+- Remaining AS-01: explicit identifier limits/context, prefix and namespace lifecycle, ambiguity and collision policy; do not mark the batch complete based on this sub-batch alone.
 
 ## Completion gate
 

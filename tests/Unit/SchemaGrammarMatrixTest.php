@@ -264,6 +264,29 @@ it('bounds generated mysql index names to the vendor limit', function (): void {
     expect(strlen($matches[1]))->toBeLessThanOrEqual(64);
 });
 
+it('bounds generated PostgreSQL index and foreign key names deterministically', function (): void {
+    $table = new Blueprint('long_table_name_for_schema_identifier_generation', true);
+    $table->integer('long_column_name_for_schema_identifier_generation')->index();
+    $table->integer('long_column_name_for_schema_identifier_generatiox')->index();
+    $table->foreign('long_column_name_for_schema_identifier_generation')->references('id')->on('parents');
+
+    $grammar = new SchemaGrammar('pgsql');
+    $sql = $grammar->compile($table);
+    expect($grammar->compile($table))->toBe($sql);
+
+    preg_match('/CONSTRAINT "([^"]+)"/', $sql[0], $foreign);
+    preg_match('/INDEX "([^"]+)"/', $sql[1], $first);
+    preg_match('/INDEX "([^"]+)"/', $sql[2], $second);
+
+    foreach ([$foreign, $first, $second] as $match) {
+        \PHPUnit\Framework\Assert::assertIsString($match[1] ?? null);
+        expect(strlen($match[1]))->toBeLessThanOrEqual(63);
+    }
+
+    expect($first[1])->not->toBe($second[1])
+        ->and($foreign[1])->not->toBe($first[1]);
+});
+
 it('compiles the extended portable column catalog for every dialect', function (
     string $driver,
     array $expected,

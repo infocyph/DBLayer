@@ -27,6 +27,12 @@ final class PostgreSQLSchemaDialect extends SchemaDialect
     }
 
     #[\Override]
+    public function maxIdentifierLength(): int
+    {
+        return 63;
+    }
+
+    #[\Override]
     public function name(): string
     {
         return 'pgsql';
