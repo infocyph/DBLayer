@@ -116,6 +116,7 @@ final class SQLiteSchemaDialect extends SchemaDialect
     public function tableExistsQuery(?string $namespace, string $table, string $database): array
     {
         unset($database);
+
         return ['sql' => 'SELECT 1 FROM (' . self::RESOLVED_OBJECT_SQL . ") AS resolved WHERE type IN ('table', 'virtual', 'shadow')", 'bindings' => [$table, $namespace], 'key' => null, 'value' => null];
     }
 

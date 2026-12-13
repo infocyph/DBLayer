@@ -335,6 +335,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Add native SQLite test covering attached-only, main shadowing, temp shadowing, explicit qualification and view rejection. Column inspection remains ordinary-table only; hasTable continues accepting virtual/shadow tables as previously exposed by sqlite_master. No normal query overhead.
 - CORE/DATA/COMPAT/EXEC-03: committed; hosted evidence pending. PostgreSQL/SQL Server legacy existence helpers and SQLite catalog attributes not exposed by pragmas remain open.
 
+## AS-07h — Native catalog SQL and style remediation
+
+- Incoming head `bee8b290f3a6f5f3bb7de0fca97bfaeac91b8d26`, [Security & Standards 49091799747](https://github.com/infocyph/DBLayer/actions/runs/49091799747): three analysis and benchmark jobs, clean install and documentation passed; six QA jobs failed. Inspected PHP 8.4/8.6 stable logs: 1460 passed, one failed (MySQL reserved GENERATED alias), one Pint blank_line_before_statement in SQLiteSchemaDialect. Other QA gates passed in inspected jobs.
+- Use generated_flag consistently as internal SQL alias, preserving public generated descriptor key. Correct spacing; no test weakening or suppression. Exact-head hosted proof pending (EXEC-03/FLOW-02).
+- Previous composite binary FK and SQLite namespace regressions passed in inspected jobs; no whole-batch certification yet.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
