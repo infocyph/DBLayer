@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–d committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–e committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | Pending |
@@ -317,6 +317,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Five-engine native integration regression uses bounded binary plus checked byte length as a composite primary/foreign key. Both A and A followed by NUL exist independently; orphan differing only by trailing NUL must fail, and native DELETE CASCADE removes only the exact parent/child pair.
 - Reuse native LOB resource bindings with explicit ownership; SQLite test enables FK enforcement on the actual handle as prior FK fixtures do. Connection policy remains AS-09. No runtime API changes or skips.
 - Prior head 21a6e97 inspected PHP 8.6 stable Pest passed length-qualified uniqueness and overflow/round-trip coverage. This new FK evidence remains pending (DATA/EXEC-03).
+
+## AS-07e — Native collation, identity and generated metadata
+
+- Extend native ordered column descriptors with collation, native identity/auto-increment, generated flag and generation expression. PostgreSQL differentiates native identity from sequence defaults, and separates generation expression from default. SQL Server reads computed-column metadata; MySQL family reads generation_expression and extra. SQLite reports generated flag from table_xinfo and explicitly unknown collation, identity and expression (null).
+- Strictly validate catalog field presence and native value shapes; null is unavailable/not applicable, not a proof of absence. No per-query work. Existing five-driver integration fixture checks ordinary character collation, nongenerated state and identity semantics; generated-column-specific and type length/precision tests still pending.
+- TYPE/DATA/CORE/EXEC-03: committed, hosted evidence pending.
 
 ## Completion gate
 

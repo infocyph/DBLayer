@@ -440,7 +440,12 @@ Native Column Inspection
 ``SchemaManager::inspectColumns(table)`` returns ordered native column
 descriptors for an ordinary table, including the actual namespace, table
 and column name, native ordinal, native type, declared NOT NULL flag and
-native default representation. It uses the writer and is independent of
+native default representation. It also exposes native collation name,
+identity/auto-increment flag, generated-column flag and native generation
+expression when available. A null metadata attribute is not proof that a
+feature is absent: SQLite does not expose column collation, identity or
+generation expression through table_xinfo. PostgreSQL serial sequence defaults
+are distinct from native identity columns. It uses the writer and is independent of
 the caller's fetch mode. Missing or invisible tables fail explicitly.
 
 SQLite defaults to the main namespace; qualify attached and temporary

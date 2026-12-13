@@ -12,8 +12,8 @@ use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
  * Authoritative ordinary-table column catalog reads.
  *
  * @internal
- * @phpstan-type ColumnRow array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string}
- * @psalm-type ColumnRow = array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string}
+ * @phpstan-type ColumnRow array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,generated:?bool,generatedExpression:?string}
+ * @psalm-type ColumnRow = array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,generated:?bool,generatedExpression:?string}
  */
 final class SchemaColumnCatalog
 {
@@ -67,7 +67,41 @@ final class SchemaColumnCatalog
             'nativeType' => $type,
             'declaredNotNull' => $notNull === 1 || $notNull === '1',
             'nativeDefault' => $default === null ? null : (string) $default,
+            'collation' => self::nullableString($row, 'collation_name'),
+            'nativeIdentity' => self::nullableFlag($row, 'native_identity'),
+            'generated' => self::nullableFlag($row, 'generated'),
+            'generatedExpression' => self::nullableString($row, 'generated_expression'),
         ];
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @throws SchemaException
+     */
+    private static function nullableFlag(array $row, string $key): ?bool
+    {
+        if (!array_key_exists($key, $row) || !in_array($row[$key], [null, 0, 1, '0', '1'], true)) {
+            throw SchemaException::invalid(sprintf('Invalid catalog flag "%s".', $key));
+        }
+
+        return match ($row[$key]) {
+            null => null,
+            1, '1' => true,
+            default => false,
+        };
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @throws SchemaException
+     */
+    private static function nullableString(array $row, string $key): ?string
+    {
+        if (!array_key_exists($key, $row) || ($row[$key] !== null && !is_string($row[$key]))) {
+            throw SchemaException::invalid(sprintf('Invalid catalog string "%s".', $key));
+        }
+
+        return $row[$key];
     }
 
     /**
@@ -82,7 +116,10 @@ final class SchemaColumnCatalog
                 SELECT c.table_schema AS namespace_name, c.table_name AS table_name,
                        c.column_name AS column_name, c.ordinal_position AS ordinal_position,
                        c.column_type AS native_type, CASE WHEN c.is_nullable = 'NO' THEN 1 ELSE 0 END AS not_null,
-                       c.column_default AS native_default
+                       c.column_default AS native_default, c.collation_name AS collation_name,
+                       CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END AS native_identity,
+                       CASE WHEN c.generation_expression IS NOT NULL AND c.generation_expression <> '' THEN 1 ELSE 0 END AS generated,
+                       NULLIF(c.generation_expression, '') AS generated_expression
                 FROM information_schema.columns AS c
                 JOIN information_schema.tables AS t
                   ON t.table_schema = c.table_schema AND t.table_name = c.table_name
@@ -98,11 +135,15 @@ final class SchemaColumnCatalog
                        c.attname AS column_name, c.attnum AS ordinal_position,
                        pg_catalog.format_type(c.atttypid, c.atttypmod) AS native_type,
                        CASE WHEN c.attnotnull THEN 1 ELSE 0 END AS not_null,
-                       pg_catalog.pg_get_expr(d.adbin, d.adrelid) AS native_default
+                       CASE WHEN c.attgenerated = '' THEN pg_catalog.pg_get_expr(d.adbin, d.adrelid) ELSE NULL END AS native_default,
+                       co.collname AS collation_name, CASE WHEN c.attidentity <> '' THEN 1 ELSE 0 END AS native_identity,
+                       CASE WHEN c.attgenerated <> '' THEN 1 ELSE 0 END AS generated,
+                       CASE WHEN c.attgenerated <> '' THEN pg_catalog.pg_get_expr(d.adbin, d.adrelid) ELSE NULL END AS generated_expression
                 FROM pg_catalog.pg_class AS t
                 JOIN pg_catalog.pg_namespace AS n ON n.oid = t.relnamespace
                 JOIN pg_catalog.pg_attribute AS c ON c.attrelid = t.oid
                 LEFT JOIN pg_catalog.pg_attrdef AS d ON d.adrelid = t.oid AND d.adnum = c.attnum
+                LEFT JOIN pg_catalog.pg_collation AS co ON co.oid = c.attcollation
                 WHERE t.oid = pg_catalog.to_regclass(?) AND t.relkind IN ('r', 'p')
                   AND c.attnum > 0 AND NOT c.attisdropped
                 ORDER BY c.attnum
@@ -114,12 +155,16 @@ final class SchemaColumnCatalog
                 SELECT s.name AS namespace_name, t.name AS table_name,
                        c.name AS column_name, c.column_id AS ordinal_position,
                        ty.name AS native_type, CASE WHEN c.is_nullable = 0 THEN 1 ELSE 0 END AS not_null,
-                       d.definition AS native_default
+                       d.definition AS native_default, c.collation_name AS collation_name,
+                       CASE WHEN c.is_identity = 1 THEN 1 ELSE 0 END AS native_identity,
+                       CASE WHEN c.is_computed = 1 THEN 1 ELSE 0 END AS generated,
+                       cc.definition AS generated_expression
                 FROM sys.tables AS t
                 JOIN sys.schemas AS s ON s.schema_id = t.schema_id
                 JOIN sys.columns AS c ON c.object_id = t.object_id
                 JOIN sys.types AS ty ON ty.user_type_id = c.user_type_id
                 LEFT JOIN sys.default_constraints AS d ON d.object_id = c.default_object_id
+                LEFT JOIN sys.computed_columns AS cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id
                 WHERE t.object_id = OBJECT_ID(?, 'U')
                 ORDER BY c.column_id
                 SQL,
@@ -129,7 +174,9 @@ final class SchemaColumnCatalog
                 <<<'SQL'
                 SELECT t.schema AS namespace_name, t.name AS table_name,
                        c.name AS column_name, c.cid + 1 AS ordinal_position,
-                       c.type AS native_type, c."notnull" AS not_null, c.dflt_value AS native_default
+                       c.type AS native_type, c."notnull" AS not_null, c.dflt_value AS native_default, NULL AS collation_name,
+                       NULL AS native_identity, CASE WHEN c.hidden IN (2, 3) THEN 1 ELSE 0 END AS generated,
+                       NULL AS generated_expression
                 FROM pragma_table_list AS t, pragma_table_xinfo(?, ?) AS c
                 WHERE t.schema = ? AND t.name = ? COLLATE NOCASE AND t.type = 'table'
                 ORDER BY c.cid

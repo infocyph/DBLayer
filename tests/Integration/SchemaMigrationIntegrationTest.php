@@ -738,7 +738,7 @@ it('inspects authoritative native ordinary table column descriptors', function (
 
     try {
         $schema->create($name, static function (Blueprint $table): void {
-            $table->integer('id')->primary();
+            $table->id();
             $table->string('label', 32)->nullable();
             $table->integer('quantity')->default(7);
         });
@@ -750,7 +750,14 @@ it('inspects authoritative native ordinary table column descriptors', function (
             ->and($columns[1]['nativeType'])->not->toBeEmpty()
             ->and($columns[1]['declaredNotNull'])->toBeFalse()
             ->and($columns[2]['declaredNotNull'])->toBeTrue()
-            ->and($columns[2]['nativeDefault'])->toContain('7');
+            ->and($columns[2]['nativeDefault'])->toContain('7')
+            ->and($columns[1]['generated'])->toBeFalse()
+            ->and($columns[1]['collation'] === null)->toBe($driver === 'sqlite')
+            ->and($columns[0]['nativeIdentity'])->toBe(match ($driver) {
+                'sqlite' => null,
+                'pgsql' => false, // BIGSERIAL is a sequence default, not native identity.
+                default => true,
+            });
     } finally {
         $schema->dropIfExists($name);
     }
