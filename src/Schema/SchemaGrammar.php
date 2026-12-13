@@ -257,6 +257,7 @@ final readonly class SchemaGrammar
             throw SchemaException::invalid('Foreign key column counts must match.');
         }
         $name = $foreign->name ?? $this->defaultIndexName($table, $foreign->columns, 'foreign');
+        Blueprint::assertUnqualifiedIdentifier($name);
         $sql = sprintf('CONSTRAINT %s FOREIGN KEY (%s) REFERENCES %s (%s)', $this->wrap($name), $this->wrapList($foreign->columns), $this->wrapTable($foreign->referencedTable), $this->wrapList($foreign->referencedColumns));
         if ($foreign->onDelete !== null) {
             $sql .= ' ON DELETE ' . $this->foreignAction($foreign->onDelete);
@@ -277,6 +278,9 @@ final readonly class SchemaGrammar
         $this->validateKeyColumns($columns);
         if ($name === null && $table !== null) {
             $name = $this->dialect->defaultPrimaryName($this->physicalTable($table));
+        }
+        if ($name !== null) {
+            Blueprint::assertUnqualifiedIdentifier($name);
         }
         $prefix = $name === null ? '' : 'CONSTRAINT ' . $this->wrap($name) . ' ';
 
@@ -370,8 +374,8 @@ final readonly class SchemaGrammar
             throw SchemaException::invalid('Key columns must be nonempty and distinct.');
         }
         foreach ($columns as $column) {
-            Blueprint::assertIdentifier($column);
-            if (str_contains($column, '.') || ($declared !== null && !in_array($column, $declared, true))) {
+            Blueprint::assertUnqualifiedIdentifier($column);
+            if ($declared !== null && !in_array($column, $declared, true)) {
                 throw SchemaException::invalid(sprintf('Invalid key column "%s".', $column));
             }
         }

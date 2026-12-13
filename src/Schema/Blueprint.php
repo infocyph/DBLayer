@@ -38,6 +38,15 @@ final class Blueprint
         self::validatedIdentifier($identifier);
     }
 
+    /** @throws SchemaException */
+    public static function assertUnqualifiedIdentifier(string $identifier): void
+    {
+        self::assertIdentifier($identifier);
+        if (str_contains($identifier, '.')) {
+            throw SchemaException::invalid(sprintf('Expected an unqualified schema identifier, got "%s".', $identifier));
+        }
+    }
+
     /**
      * Return a validated schema identifier, with every qualified segment checked.
      * @throws SchemaException
@@ -145,7 +154,7 @@ final class Blueprint
         }
 
         foreach ($columns as $column) {
-            self::assertIdentifier($column);
+            self::assertUnqualifiedIdentifier($column);
             $this->commands[] = ['type' => 'dropColumn', 'name' => $column];
         }
     }
@@ -153,7 +162,7 @@ final class Blueprint
     /** @throws SchemaException */
     public function dropForeign(string $name): void
     {
-        self::assertIdentifier($name);
+        self::assertUnqualifiedIdentifier($name);
         $this->commands[] = ['type' => 'dropForeign', 'name' => $name];
     }
 
@@ -168,7 +177,7 @@ final class Blueprint
     public function dropPrimary(?string $name = null): void
     {
         if ($name !== null) {
-            self::assertIdentifier($name);
+            self::assertUnqualifiedIdentifier($name);
         }
 
         $command = ['type' => 'dropPrimary'];
@@ -374,8 +383,8 @@ final class Blueprint
     /** @throws SchemaException */
     public function renameColumn(string $from, string $to): void
     {
-        self::assertIdentifier($from);
-        self::assertIdentifier($to);
+        self::assertUnqualifiedIdentifier($from);
+        self::assertUnqualifiedIdentifier($to);
         $this->commands[] = ['type' => 'renameColumn', 'from' => $from, 'to' => $to];
     }
 
@@ -383,7 +392,7 @@ final class Blueprint
     public function renameIndex(string $from, string $to): void
     {
         self::assertIdentifier($from);
-        self::assertIdentifier($to);
+        self::assertUnqualifiedIdentifier($to);
         $this->commands[] = ['type' => 'renameIndex', 'from' => $from, 'to' => $to];
     }
 
@@ -605,7 +614,7 @@ final class Blueprint
         ?int $srid = null,
         ?int $dimensions = null,
     ): ColumnDefinition {
-        self::assertIdentifier($name);
+        self::assertUnqualifiedIdentifier($name);
 
         foreach ($this->columns as $column) {
             if ($column->name === $name) {
@@ -677,7 +686,7 @@ final class Blueprint
     private function assertIdentifiers(array $identifiers): void
     {
         foreach ($identifiers as $identifier) {
-            self::assertIdentifier($identifier);
+            self::assertUnqualifiedIdentifier($identifier);
         }
     }
 

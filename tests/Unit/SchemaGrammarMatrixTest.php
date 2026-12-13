@@ -297,6 +297,18 @@ it('rejects invalid schema definitions before execution', function (Closure $ope
     },
 ]);
 
+it('rejects qualified names in leaf-only schema positions', function (): void {
+    $table = new Blueprint('tenant.items', true);
+    expect(fn() => $table->integer('items.id'))->toThrow(SchemaException::class)
+        ->and(fn() => $table->dropColumn('items.id'))->toThrow(SchemaException::class)
+        ->and(fn() => $table->renameColumn('id', 'items.new_id'))->toThrow(SchemaException::class)
+        ->and(fn() => $table->dropForeign('tenant.foreign_name'))->toThrow(SchemaException::class)
+        ->and(fn() => $table->dropPrimary('tenant.primary_name'))->toThrow(SchemaException::class)
+        ->and(fn() => $table->renameIndex('old_index', 'tenant.new_index'))->toThrow(SchemaException::class)
+        ->and(fn() => (new SchemaColumnCompiler('pgsql'))->compile(new ColumnDefinition('items.id', 'integer')))
+        ->toThrow(SchemaException::class);
+});
+
 it('rejects invalid composite key definitions before compiling DDL', function (string $driver, string $invalid): void {
     $table = new Blueprint('items', true);
     $table->integer('owner_id');

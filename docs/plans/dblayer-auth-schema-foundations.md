@@ -131,6 +131,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming head: `04b213e37f0287a000de58090ef7aa40dc9eb98e`. Source reinspection found spacing defects from the helper extraction; corrected before qualification. No SQL behavior changes. Hosted checks pending.
 
+## AS-01h — Leaf-only schema identifiers
+
+- Incoming head: `26839d3f223c44aab7bbe9091eafba3805eb67c8`. Validate individual column names, key columns, FK/PK constraint names and rename targets as unqualified identifiers. Preserve qualified table and source index names for schema-aware operations. Direct column compiler also validates leaf names.
+- Regression exercises invalid qualified column/constraint positions, including direct compiler usage. This rejects malformed DDL earlier without changing legitimate qualified table or index lifecycle operations.
+- TYPE-01/SEC-01/COMPAT-02/EXEC-03: committed; exact-head QA and analysis pending. Remaining SQL Server rename length, naming collision policy, logical/physical ambiguity and FK nullability remain open.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
