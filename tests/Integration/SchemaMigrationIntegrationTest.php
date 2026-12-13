@@ -1180,6 +1180,50 @@ it('uses explicit case-sensitive native collations in indexed character columns'
     }
 })->with('dblayer_drivers');
 
+it('guards PostgreSQL generic constraint drops by their native kind', function (): void {
+    dblayerAddConnectionForDriver('pgsql', 'pg_guarded_drop');
+    $connection = DB::connection('pg_guarded_drop');
+    $schema = new SchemaManager($connection);
+    $parent = dblayerTable('guarded_pg_parent');
+    $child = dblayerTable('guarded_pg_child');
+    $fk = dblayerTable('guarded_pg_fk');
+    $check = dblayerTable('guarded_pg_check');
+
+    try {
+        $schema->create($parent, static fn(Blueprint $table) => $table->integer('id')->primary());
+        $schema->create($child, static function (Blueprint $table) use ($parent, $fk, $check): void {
+            $table->integer('id')->primary();
+            $table->integer('parent_id')->nullable();
+            $table->foreign('parent_id', $fk)->references('id')->on($parent);
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+        expect(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropForeign($check)))->toThrow(SchemaException::class)
+            ->and(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropCheck($fk)))->toThrow(SchemaException::class)
+            ->and(array_column($schema->inspectChecks($child), 'name'))->toBe([$check])
+            ->and(array_column($schema->inspectForeignKeyColumns($child), 'name'))->toBe([$fk])
+            ->and($connection->managedTransactionLevel())->toBe(0);
+        $connection->begin();
+        try {
+            $connection->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+            expect(fn() => $schema->table($child, static fn(Blueprint $table) => $table->dropCheck($check)))->toThrow(SchemaException::class)
+                ->and($connection->managedTransactionLevel())->toBe(1)
+                ->and($schema->inspectChecks($child))->toHaveCount(1);
+        } finally {
+            $connection->rollbackTransaction();
+        }
+        $schema->table($child, static function (Blueprint $table) use ($check, $fk): void {
+            $table->dropCheck($check);
+            $table->dropForeign($fk);
+        });
+        expect($schema->inspectChecks($child))->toBe([])
+            ->and($schema->inspectForeignKeyColumns($child))->toBe([])
+            ->and($connection->managedTransactionLevel())->toBe(0);
+    } finally {
+        $schema->dropIfExists($child);
+        $schema->dropIfExists($parent);
+    }
+});
+
 it('enforces named CHECK constraints on writes and preserves SQL unknown semantics', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'named_check_create');
     $connection = DB::connection('named_check_create');

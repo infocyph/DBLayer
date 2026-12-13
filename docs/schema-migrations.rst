@@ -694,7 +694,12 @@ Current SQLite supports dropping named foreign keys using native DROP CONSTRAINT
 SchemaManager guards typed SQLite CHECK/FK drops using a unique matching
 explicit constraint name across all kinds on the resolved writer inside a
 managed transaction/savepoint. Wrong-kind, ambiguous and missing names are
-rejected. SQL preview remains offline and does not certify a live target.
+rejected. PostgreSQL CHECK/FK drops also require a unique native constraint
+kind on the resolved table, holding an ACCESS EXCLUSIVE relation lock in a
+managed transaction/savepoint until the transaction ends. PostgreSQL requires
+READ COMMITTED (or its equivalent READ UNCOMMITTED) for fresh catalog
+snapshots; higher isolation levels are rejected for these operations.
+SQL preview remains offline and does not certify a live target.
 Adding a foreign key to an existing table remains unsupported. Specify the
 actual constraint name when dropping it.
 
