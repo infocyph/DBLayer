@@ -153,6 +153,30 @@ it('keeps PostgreSQL index and table operations in the declared schema', functio
     expect(fn(): array => $grammar->compile($other))->toThrow(SchemaException::class);
 });
 
+it('qualifies SQLite index names instead of indexed table names', function (): void {
+    $grammar = new SchemaGrammar('sqlite');
+    $table = new Blueprint('aux.items', true);
+    $table->integer('id')->index();
+    $table->unique('id', 'explicit_unique');
+
+    expect($grammar->compile($table))->toBe([
+        'CREATE TABLE "aux"."items" ("id" INTEGER NOT NULL)',
+        'CREATE UNIQUE INDEX "aux"."explicit_unique" ON "items" ("id")',
+        'CREATE INDEX "aux"."aux_items_id_index" ON "items" ("id")',
+    ]);
+
+    $alter = new Blueprint('aux.items');
+    $alter->dropIndex('aux_items_id_index');
+    expect($grammar->compile($alter))->toBe(['DROP INDEX "aux"."aux_items_id_index"'])
+        ->and($grammar->compileRename('aux.items', 'aux.renamed'))
+        ->toBe('ALTER TABLE "aux"."items" RENAME TO "renamed"');
+
+    $invalid = new Blueprint('aux.items');
+    $invalid->dropIndex('main.items_id_index');
+    expect(fn(): array => $grammar->compile($invalid))->toThrow(SchemaException::class)
+        ->and(fn(): string => $grammar->compileRename('aux.items', 'main.renamed'))->toThrow(SchemaException::class);
+});
+
 it('reports transactional ddl support explicitly', function (): void {
     expect((new SchemaGrammar('mysql'))->supportsTransactionalDdl())->toBeFalse()
         ->and((new SchemaGrammar('pgsql'))->supportsTransactionalDdl())->toBeTrue()

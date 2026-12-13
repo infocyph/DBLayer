@@ -115,6 +115,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Generated index/FK names now use the physical table identity, including prefix. Explicit and unprefixed names unchanged. Existing prefixed installations keep their original stored names; no automatic rename. Document compatibility and require explicit actual names for legacy drop/rename operations.
 - Five-dialect compiler coverage added. Separator/case collisions, qualified SQLite lifecycle and real shared-database isolation remain pending. CORE-01/COMPAT-02/DATA-01/EXEC-03: source and docs committed; exact-head hosted verification pending.
 
+## AS-01e — SQLite qualified index and table syntax
+
+- Incoming head: `0df89d4ed663a38f393d3d6315486411bb8d4075`. Move CREATE INDEX formatting to native dialect boundary; SQLite qualifies the index name, not the table in its ON clause. DROP INDEX follows explicitly qualified table namespace, conflicting index namespace rejected. Same-schema table rename emits the required leaf destination.
+- Compiler regression covers attached-schema CREATE/DROP INDEX, table rename and cross-schema rejection. Real attached database execution and actual index ownership within namespace remain pending; FK references across attached databases are not addressed here. No normal query path modifications.
+- CORE-01/TYPE-01/DATA-01/COMPAT-02/EXEC-03: source changes committed; hosted verification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

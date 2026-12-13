@@ -29,6 +29,22 @@ final class SQLiteSchemaDialect extends SchemaDialect
     }
 
     /**
+     * @param list<string> $columns
+     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
+     */
+    #[\Override]
+    public function compileCreateIndex(string $table, string $name, array $columns, bool $unique): string
+    {
+        $parts = explode('.', $table);
+        $leaf = array_pop($parts);
+        if (count($parts) > 1) {
+            $this->unsupported('index operation with multiple namespace segments');
+        }
+
+        return parent::compileCreateIndex($leaf, $this->indexInTableSchema($table, $name), $columns, $unique);
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
     #[\Override]
@@ -36,6 +52,13 @@ final class SQLiteSchemaDialect extends SchemaDialect
     {
         unset($table, $name);
         $this->unsupported('drop foreign key');
+    }
+
+    /** @throws \Infocyph\DBLayer\Exceptions\SchemaException */
+    #[\Override]
+    public function compileDropIndex(string $table, string $name): string
+    {
+        return 'DROP INDEX ' . $this->wrap($this->indexInTableSchema($table, $name));
     }
 
     /**
@@ -56,6 +79,21 @@ final class SQLiteSchemaDialect extends SchemaDialect
     {
         unset($table, $from, $to);
         $this->unsupported('rename index');
+    }
+
+    /** @throws \Infocyph\DBLayer\Exceptions\SchemaException */
+    #[\Override]
+    public function compileRenameTable(string $from, string $to): string
+    {
+        $source = explode('.', $from);
+        $target = explode('.', $to);
+        $name = array_pop($target);
+        array_pop($source);
+        if ($target !== [] && $source !== $target) {
+            $this->unsupported('rename table across schemas');
+        }
+
+        return sprintf('ALTER TABLE %s RENAME TO %s', $this->wrap($from), $this->wrap($name));
     }
 
     #[\Override]
@@ -97,5 +135,25 @@ final class SQLiteSchemaDialect extends SchemaDialect
         unset($database);
 
         return ['sql' => "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'", 'bindings' => [], 'key' => 'name'];
+    }
+
+    /** @throws \Infocyph\DBLayer\Exceptions\SchemaException */
+    private function indexInTableSchema(string $table, string $name): string
+    {
+        $parts = explode('.', $table);
+        array_pop($parts);
+        if ($parts === []) {
+            return $name;
+        }
+        $index = explode('.', $name);
+        if (count($index) === 1) {
+            return implode('.', [...$parts, $name]);
+        }
+        array_pop($index);
+        if ($index !== $parts) {
+            $this->unsupported('index operation across schemas');
+        }
+
+        return $name;
     }
 }

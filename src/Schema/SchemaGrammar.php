@@ -215,7 +215,7 @@ final readonly class SchemaGrammar
         $this->validateKeyColumns($columns);
         $resolvedName = $name ?? $this->defaultIndexName($table, $columns, $unique ? 'unique' : 'index');
 
-        return sprintf('CREATE %sINDEX %s ON %s (%s)', $unique ? 'UNIQUE ' : '', $this->wrap($resolvedName), $this->wrapTable($table), $this->wrapList($columns));
+        return $this->dialect->compileCreateIndex($this->physicalTable($table), $resolvedName, $columns, $unique);
     }
 
     /**

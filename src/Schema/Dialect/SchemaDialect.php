@@ -41,6 +41,15 @@ abstract class SchemaDialect
     }
 
     /**
+     * @param list<string> $columns
+     * @throws SchemaException
+     */
+    public function compileCreateIndex(string $table, string $name, array $columns, bool $unique): string
+    {
+        return sprintf('CREATE %sINDEX %s ON %s (%s)', $unique ? 'UNIQUE ' : '', $this->wrap($name), $this->wrap($table), implode(', ', array_map($this->wrap(...), $columns)));
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
     public function compileDropForeign(string $table, string $name): string
