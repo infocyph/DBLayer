@@ -11,6 +11,7 @@ use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
 use Infocyph\DBLayer\Query\Core\DriverResult;
 use Infocyph\DBLayer\Query\Core\QueryType;
+use Infocyph\DBLayer\Query\Core\SqlOrigin;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -142,6 +143,48 @@ trait ConnectionResultNormalization
         }
 
         return $row[array_key_first($row)];
+    }
+
+    /**
+     * Read one authoritative catalog result from the writer, independent of
+     * configured result fetch mode or read replicas. Not a write operation.
+     *
+     * @internal
+     * @param array<int|string,mixed> $bindings
+     * @return list<array<string,mixed>>
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Throwable
+     */
+    public function selectSchemaRows(string $sql, array $bindings = []): array
+    {
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            return $this->runWithRunwireBinding($binding, fn(): array => $this->selectSchemaRows($sql, $bindings));
+        }
+        $this->assertExpectedQueryType($sql, QueryType::SELECT);
+        if ($this->pretending) {
+            throw ConnectionException::invalidConfiguration('Authoritative schema inspection requires real database execution.');
+        }
+        $finalSql = $this->prepareSqlForExecution($sql, $bindings, SqlOrigin::RAW);
+
+        return $this->executeWithRetry(
+            $finalSql,
+            $bindings,
+            false,
+            function (PDO $pdo) use ($finalSql, $bindings, $sql): array {
+                $statement = $this->runStatement($pdo, $finalSql, $bindings, true, $sql);
+                try {
+                    /** @var list<array<string,mixed>> $rows */
+                    $rows = array_values($this->fetchAllRows($statement, PDO::FETCH_ASSOC));
+
+                    return $rows;
+                } finally {
+                    $statement->closeCursor();
+                }
+            },
+            forceWriter: true,
+        );
     }
 
     /**

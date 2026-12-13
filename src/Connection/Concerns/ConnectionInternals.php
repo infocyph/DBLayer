@@ -1065,13 +1065,15 @@ trait ConnectionInternals
         int &$attemptsUsed,
         bool $atomicClaim,
         array $claimCacheTags,
+        bool $forceWriter,
     ): array {
         if ($this->queryBudgetActive) {
             $this->assertNotCancelled();
             $this->assertWithinQueryBudget($start);
         }
 
-        $pdo = $isWrite ? $this->getPdo() : $this->getReadPdo();
+        $useWriter = $isWrite || $forceWriter;
+        $pdo = $useWriter ? $this->getPdo() : $this->getReadPdo();
         $attempt = 0;
 
         while (true) {
@@ -1092,7 +1094,7 @@ trait ConnectionInternals
                     $sql,
                     $bindings,
                     $pdo,
-                    $isWrite,
+                    $useWriter,
                     $atomicClaim,
                 );
 

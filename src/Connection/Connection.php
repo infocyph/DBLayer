@@ -1606,6 +1606,7 @@ final class Connection
         callable $operation,
         bool $atomicClaim = false,
         array $claimCacheTags = [],
+        bool $forceWriter = false,
     ): mixed {
         if (
             $isWrite
@@ -1635,6 +1636,7 @@ final class Connection
                 $attempts,
                 $atomicClaim,
                 $claimCacheTags,
+                $forceWriter,
             );
             $success = true;
 

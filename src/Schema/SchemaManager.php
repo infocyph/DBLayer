@@ -281,10 +281,7 @@ final readonly class SchemaManager
      */
     private function readSchemaRows(string $sql, array $bindings): array
     {
-        $rows = $this->connection->selectResultSets($sql, $bindings)[0] ?? [];
-
-        /** @var list<array<string,mixed>> $rows */
-        return $rows;
+        return $this->connection->selectSchemaRows($sql, $bindings);
     }
 
     /**

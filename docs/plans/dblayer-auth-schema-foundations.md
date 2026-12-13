@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–g committed) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–c committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | Pending |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | Pending |
@@ -273,6 +273,13 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Source audit found existing resource-to-PDO LOB binding including SQL Server binary encoding, resource-aware statement-cache bypass. Reuse before adding any wrapper or hot-path branching.
 - Five-engine real integration test covers indexed binary equality, case distinction, trailing space, trailing NUL, arbitrary non-UTF8 octets, duplicate rejection, fresh stream ownership and closure. Does not assume SQL Server binary padding behavior or driver coercions are identical; any native mismatch must be addressed explicitly. Length overflow, round-trip bytes, FK equality, resource cache/retry semantics and binary convenience API remain pending.
 - Docs describe the existing stream boundary; no new runtime API or query path change. DATA/COMPAT/PERF/EXEC-03: hosted evidence pending.
+
+## AS-07a — Writer-authoritative schema metadata
+
+- Route SchemaManager's single-result catalog queries through internal Connection::selectSchemaRows, using the writer even with sticky disabled or replicas available, explicit associative fetch, normal security/event/budget pipeline, consume and close cursor before post-execution observers. Reject pretend-mode inspection rather than invent catalog truth. Reads retain read accounting; writer-selected recovery is conservative (no default reconnect retry) and cannot switch to a reader.
+- Use bound table-valued SQLite pragma_table_info rather than generic multi-result PRAGMA execution. Native namespace/visibility, catalog descriptors, cross-catalog errors and structural comparison remain pending. No swallowing nextRowset errors in the new single-result path.
+- Regression uses physically distinct SQLite in-memory writer/reader, non-associative configured fetch mode and sticky disabled. Assert real writer schema visible, reader unaffected, no sticky-write mutation. Normal DML gets one routing boolean; benchmark before release.
+- CORE/SEC/DATA/PERF/EXEC-03: committed, hosted verification pending.
 
 ## Completion gate
 

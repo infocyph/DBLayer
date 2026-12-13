@@ -22,10 +22,10 @@ final class SQLiteSchemaDialect extends SchemaDialect
     public function columnExistsQuery(?string $namespace, string $table, string $column, string $database): array
     {
         unset($database);
-        $quote = '"' . str_replace('"', '""', $table) . '"';
-        $sql = $namespace === null ? sprintf('PRAGMA table_info(%s)', $quote) : sprintf('PRAGMA "%s".table_info(%s)', str_replace('"', '""', $namespace), $quote);
+        $sql = $namespace === null ? 'SELECT name FROM pragma_table_info(?)' : 'SELECT name FROM pragma_table_info(?, ?)';
+        $bindings = $namespace === null ? [$table] : [$table, $namespace];
 
-        return ['sql' => $sql, 'bindings' => [], 'key' => 'name', 'value' => $column];
+        return ['sql' => $sql, 'bindings' => $bindings, 'key' => 'name', 'value' => $column];
     }
 
     /**
