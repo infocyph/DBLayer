@@ -1232,6 +1232,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head: `a6f5bfc7e49417ad284fc6a40401fe7e1e4ef526`. TYPE: project native FK members through a typed callback rather than dynamic array_column inference; validate original heterogeneous expectation values without assigning untyped locals. Preserve public comparison shape, validation, and existing malformed-input and named-FK regressions. Targets four open Psalm threads.
 - EXEC-03: source and regression/contract changes committed; exact-head hosted qualification pending. No analyzer suppression, disabled gate or vendor patch.
 
+## AS-07u5f9: retain native PDO option values without mixed locals
+
+- Incoming head: `b9db850e82fd978ef67ad3348c9e60c65e02be6f`. TYPE/COMPAT: preserve actual heterogeneous PDO option values and normalized integer keys for the private MariaDB writer; remove redundant mixed local assignment, retain every existing option override and rejection. Two open Psalm diagnostics targeted; native guarded drop regressions retained.
+- EXEC-03: source and regression/contract changes committed; exact-head hosted qualification pending. No analyzer suppression, disabled gate or vendor patch.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

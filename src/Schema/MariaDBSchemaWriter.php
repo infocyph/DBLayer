@@ -81,9 +81,9 @@ final class MariaDBSchemaWriter
             throw SchemaException::invalid('MariaDB guarded DDL received invalid PDO options.');
         }
         $normalized = [];
-        foreach ($options as $key => $value) {
+        foreach (array_keys($options) as $key) {
             if (is_int($key) || ctype_digit($key)) {
-                $normalized[(int) $key] = $value;
+                $normalized[(int) $key] = $options[$key];
             }
         }
         if (array_key_exists(Mysql::ATTR_INIT_COMMAND, $normalized)) {
