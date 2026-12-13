@@ -50,10 +50,10 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; remaining catalog limitations open) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
-| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e committed) |
-| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d committed) |
+| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
+| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e committed) |
 | AS-11 | Interrupted migrations and recovery | Pending |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
@@ -421,6 +421,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Compile all selected PostgreSQL tables into a single native DROP TABLE IF EXISTS ... RESTRICT group. Native internal dependencies between targets are permitted, external FK/view dependencies cause rejection rather than being removed by CASCADE. Preserve existing public single-drop compiler and dialect suffix API; bulk reset no longer uses the broad suffix.
 - PostgreSQL real integration fixture creates an isolated schema with internal FK plus a referencing table in another schema: reset rejects and retains every table, then succeeds when the external dependency is removed. No global catalog changes or per-query overhead.
 - Other-engine external FK protection and SQL Server preparation still open. CORE/SEC/DATA/EXEC-03: committed; hosted evidence pending.
+
+## AS-10e — Native reset dependency preflight
+
+- Baseline `17dd404d10a53448a7293c560aff2251502afcb2`: [Security & Standards 49094981918](https://github.com/infocyph/DBLayer/actions/runs/49094981918) and [Documentation 49094981624](https://github.com/infocyph/DBLayer/actions/runs/49094981624) both passed; all six QA, three analysis, three benchmarks, prepare and clean install succeeded. Previous findings resolved at exact head; optional workflows deferred.
+- CORE/SEC/DATA: inspect visible MySQL-family incoming FKs referencing configured database, reject any incoming dependency from outside exact selected tables; SQL Server native FK catalog plans only constraints owned by selected tables, rejects incoming external dependency before any mutation. Manager no longer invokes global SQL Server preparation. Preserve session restoration and original authorization. No normal DML changes.
+- Native three-engine fixture uses subset of actual catalog tables (never drops unrelated shared CI tables), verifies rejection, scoped preparation and preservation of FK. Catalog privilege completeness, case-sensitive physical identity and concurrent DDL exclusion remain requirements; no guarantee of invisible dependencies. Hosted verification pending (EXEC-03).
 
 ## Completion gate
 

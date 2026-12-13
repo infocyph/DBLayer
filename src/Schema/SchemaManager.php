@@ -71,9 +71,12 @@ final readonly class SchemaManager
         $targets = $this->bulkDropTargets($tables);
         $statements = $this->grammar->compileBulkDrop($targets);
         $session = SchemaResetSession::capture($this->connection);
+        $dependencies = SchemaResetDependencies::prepare($this->connection, $targets);
+        $preparation = $this->grammar->driver() === 'mssql' ? $dependencies : $this->grammar->beforeDropAllStatements();
+        $session->assertPinned($this->connection);
 
-        $this->withInvalidation([...$tables, ...$targets], function () use ($statements, $session): void {
-            $this->executeBulkReset($statements, $session);
+        $this->withInvalidation([...$tables, ...$targets], function () use ($statements, $session, $preparation): void {
+            $this->executeBulkReset($statements, $session, $preparation);
         });
     }
 
@@ -336,12 +339,13 @@ final readonly class SchemaManager
 
     /**
      * @param list<string> $statements
+     * @param list<string> $preparation
      * @throws Throwable
      */
-    private function executeBulkReset(array $statements, SchemaResetSession $session): void
+    private function executeBulkReset(array $statements, SchemaResetSession $session, array $preparation): void
     {
         try {
-            foreach ($this->grammar->beforeDropAllStatements() as $statement) {
+            foreach ($preparation as $statement) {
                 $this->connection->statement($statement);
                 $session->assertPinned($this->connection);
             }

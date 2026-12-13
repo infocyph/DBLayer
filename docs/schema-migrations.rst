@@ -87,8 +87,11 @@ check setting on the original physical writer, including on preparation or
 drop failure. A changed writer or unverified session state fails explicitly.
 Confirm the environment and operator authorization before using it. PostgreSQL drops the selected tables in one native RESTRICT statement,
 allowing dependencies within the group while rejecting dependent objects
-outside it. Other engines may still affect external dependencies; use
-explicit migrations for shared schemas and databases.
+outside it. MySQL/MariaDB reject visible incoming foreign keys from outside the target
+set. SQL Server prepares only foreign keys owned by selected tables, and
+rejects visible incoming foreign keys from outside that set. These checks
+require sufficient catalog privileges and exclusion of concurrent DDL;
+use explicit migrations for shared schemas and databases.
 Schema operations conservatively invalidate affected query-cache tags even
 when execution fails after an attempted statement; earlier DDL may have
 persisted. Managed transaction invalidation still follows commit ownership.
