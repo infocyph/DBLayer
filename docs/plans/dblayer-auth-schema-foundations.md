@@ -106,6 +106,10 @@ STRUCT-04/05/08, TYPE/DATA: consolidate six repeated nullable flag/string method
 - A01's original SQL Server encrypted uncertain-COMMIT failure is resolved on its hosted Native Transport run 49136468448 and subsequent A02/A03 transport runs. All A01 analyzers and three standard benchmarks passed; A03 exposed one PHPStan complexity regression, addressed by A05 without changing limits. The full A06 candidate remains subject to hosted verification. Intermediate canceled jobs do not constitute a pass.
 - Structural review/remediation is performed; no additional speculative audit backlog. R15 remains pending final qualification evidence and maintainer approval of the proposed 7.0.0 version. No throughput improvement is asserted without the matched R16 release-performance evidence.
 
+### R15 audit A07 — PHPForge test boundary compliance
+
+Rechecked the current PHPForge engineering principles (blob `c1f68be02b22a4d3377b7be91f563b12e7f68955`), including STRUCT-02–13, TYPE-01/02, FLOW-02/04/08/10, PERF-03/06/07, MEM-07–09, DATA-01/02 and OBS-01/02. A06 Security & Standards 49137445120 analysis on PHP 8.4 passed PHPStan but Psalm reported internal-class/method access from the new test's root namespace. Match the existing SQLite scanner unit test's Infocyph test namespace; keep the production catalog helper internal and all assertions intact. No suppressions. The candidate is still pending hosted qualification; no speculative performance gain claimed.
+
 ### Final completion policy
 
 R10 requires hosted verification of the explicit structural proof path; operator attestation remains a separate compatibility contract. R15 must record actual BC findings and PHPForge audit disposition. R16 is closed only after exact-head hosted qualification; do not claim release ready based on the previous green implementation revision alone. No automatic merge, tagging or publication. Do not reopen closed items absent an actionable defect or explicit change to the supported contract.
