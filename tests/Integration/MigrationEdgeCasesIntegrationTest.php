@@ -114,6 +114,22 @@ it('fails rollback and reset when an applied migration is absent from the manife
         ->toThrow(MigrationException::class, 'not present');
 });
 
+it('preflights the complete rollback manifest before mutating any applied migration', function (): void {
+    $connection = migrationEdgeConnection();
+    $first = migrationEdgeCreateTable('20260729000000_missing_first', 'missing_first_items');
+    $second = migrationEdgeCreateTable('20260729000001_present_second', 'present_second_items');
+    $complete = new MigrationRunner($connection, [$first, $second]);
+    $complete->run();
+    $incomplete = new MigrationRunner($connection, [$second]);
+    $schema = new SchemaManager($connection);
+
+    expect(fn(): array => $incomplete->reset(true))
+        ->toThrow(MigrationException::class, 'not present')
+        ->and($schema->hasTable('missing_first_items'))->toBeTrue()
+        ->and($schema->hasTable('present_second_items'))->toBeTrue()
+        ->and(array_column($complete->status(), 'applied'))->toBe([true, true]);
+});
+
 it('rolls back only the requested newest batches', function (): void {
     $connection = migrationEdgeConnection();
     $first = migrationEdgeCreateTable('20260729000000_first_batch', 'first_batch_items');

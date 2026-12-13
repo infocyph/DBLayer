@@ -365,6 +365,29 @@ final class MigrationRunner
     }
 
     /**
+     * @param list<array{migration:string,batch:int,applied_at:string}> $rows
+     * @return array<string,Migration>
+     * @throws MigrationException
+     */
+    private function resolveRevertManifest(array $rows): array
+    {
+        $planned = [];
+        foreach (array_reverse($rows) as $row) {
+            $id = $row['migration'];
+            $migration = $this->migrations[$id] ?? null;
+            if (!$migration instanceof Migration) {
+                throw new MigrationException(sprintf(
+                    'Applied migration "%s" is not present in the explicit migration manifest.',
+                    $id,
+                ));
+            }
+            $planned[$id] = $migration;
+        }
+
+        return $planned;
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\MigrationException
      */
     private function revert(Migration $migration, ?LockHandle $handle): void
@@ -393,18 +416,10 @@ final class MigrationRunner
      */
     private function revertRows(array $rows, ?LockHandle $handle): array
     {
+        $planned = $this->resolveRevertManifest($rows);
         $rolledBack = [];
 
-        foreach (array_reverse($rows) as $row) {
-            $id = $row['migration'];
-            $migration = $this->migrations[$id] ?? null;
-            if (!$migration instanceof Migration) {
-                throw new MigrationException(sprintf(
-                    'Applied migration "%s" is not present in the explicit migration manifest.',
-                    $id,
-                ));
-            }
-
+        foreach ($planned as $id => $migration) {
             $this->checkpoint($handle);
             $this->revert($migration, $handle);
             $rolledBack[] = $id;

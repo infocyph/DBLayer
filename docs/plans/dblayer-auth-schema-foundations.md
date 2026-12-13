@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e committed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–b committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -432,6 +432,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/DATA/TYPE: migration ledger all() and nextBatch() use the already established writer-only associative SELECT boundary rather than ordinary reader-routed query builder execution. Keep structured compiler SQL and bind values; no per-DML overhead. Invalid aggregate result fails explicitly.
 - Native SQLite fixture uses physically distinct reader/writer with sticky disabled and numeric caller fetch mode: apply/status/idempotent run/rollback must work against the writer and preserve caller fetch mode. Durable nontransactional progress markers and recovery remain open. Hosted evidence pending (EXEC-03).
+
+## AS-11b — Full rollback manifest preflight
+
+- CORE/DATA/FLOW-02: resolve the entire selected rollback manifest before invoking any down() callback. Previously a missing older migration could be discovered only after newer migrations had already been reverted. Preserve reverse order, selected-batch semantics and existing lease checkpoints. No normal DML changes.
+- SQLite regression intentionally omits an older applied migration while retaining a newer one; reset rejects without reverting either or modifying applied state. Durable interruption and recovery still pending. Hosted verification pending (EXEC-03).
 
 ## Completion gate
 
