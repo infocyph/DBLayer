@@ -527,6 +527,38 @@ it('creates and enforces the extended portable schema catalog on sqlite', functi
     ]))->toThrow(QueryException::class);
 });
 
+it('uses explicit case-sensitive native collations in indexed character columns', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'collation_matrix');
+    $connection = DB::connection('collation_matrix');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('collation_items');
+    $collation = match ($driver) {
+        'mysql', 'mariadb' => 'utf8mb4_bin',
+        'pgsql' => 'pg_catalog.C',
+        'sqlite' => 'BINARY',
+        'mssql' => 'Latin1_General_100_BIN2',
+        default => throw new LogicException('Unsupported test driver.'),
+    };
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($collation): void {
+            $table->integer('id')->primary();
+            $table->string('label', 32)->collation($collation)->unique();
+        });
+        expect($connection->table($name)->insert([
+            ['id' => 1, 'label' => 'Alpha'],
+            ['id' => 2, 'label' => 'alpha'],
+        ]))->toBeTrue();
+        expect($connection->table($name)->where('label', 'Alpha')->count())->toBe(1)
+            ->and($connection->table($name)->where('label', 'alpha')->count())->toBe(1)
+            ->and(fn(): bool => $connection->table($name)->insert(['id' => 3, 'label' => 'Alpha']))
+            ->toThrow(QueryException::class);
+        expect($connection->table($name)->count())->toBe(2);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
 it('enforces named CHECK constraints on writes and preserves SQL unknown semantics', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'named_check_create');
     $connection = DB::connection('named_check_create');

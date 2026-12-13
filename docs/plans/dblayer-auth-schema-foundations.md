@@ -48,7 +48,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-02 | Composite FK and index validation | In progress (AS-02a–c verified; AS-02d committed) |
 | AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–g committed) |
-| AS-05 | Collation and comparison intent | In progress (AS-05a committed) |
+| AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | Pending |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
@@ -261,6 +261,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Prior PHPStan: compile() complexity 15, compileChange() 14, class complexity 95 (limits 12/80); Psalm passed. Move native binary/collation SQL and related invariants into one internal DDL-only storage compiler. Existing grammar and public API remain unchanged. No extra DML allocations, analyzer suppressions or test changes.
 - STRUCT/CORE/PERF/EXEC-03: exact-head analyzer evidence pending. Retain regression matrix and native write tests.
+
+## AS-05b — Native indexed collation qualification
+
+- Real five-engine integration test uses explicitly selected native case-sensitive collation, verifies distinct case variants coexist under a unique index, each equality lookup matches exactly one row, and identical duplicate writes fail. Does not assert padding or byte-exact behavior from collation naming.
+- Normalize accidental extra whitespace from AS-06b extraction before hosted QA. No SQL or detector changes. Native equality, Unicode and padding differences remain explicit follow-up targets.
+- DATA/COMPAT/EXEC-03: tests committed; exact-head evidence pending.
 
 ## Completion gate
 

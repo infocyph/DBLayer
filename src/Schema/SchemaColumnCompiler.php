@@ -50,8 +50,6 @@ final readonly class SchemaColumnCompiler
         };
     }
 
-
-
     private function booleanDefault(bool $value): string
     {
         $literals = $this->dialect->isPostgreSql() ? ['FALSE', 'TRUE'] : ['0', '1'];
@@ -90,7 +88,6 @@ final readonly class SchemaColumnCompiler
             $this->dialect->isSqlite() => 'TEXT', $this->dialect->isSqlServer() => 'NVARCHAR(255)', default => 'VARCHAR(255)',
         };
     }
-
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException

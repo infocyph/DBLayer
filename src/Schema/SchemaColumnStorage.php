@@ -30,7 +30,6 @@ final readonly class SchemaColumnStorage
         };
     }
 
-
     /** @throws SchemaException */
     public function binaryType(ColumnDefinition $column): string
     {
@@ -47,7 +46,6 @@ final readonly class SchemaColumnStorage
             $this->dialect->isPostgreSql() => 'BYTEA', $this->dialect->isSqlServer() => 'VARBINARY(MAX)', default => 'BLOB',
         };
     }
-
 
     /** @throws SchemaException */
     public function collation(ColumnDefinition $column): string
@@ -69,7 +67,6 @@ final readonly class SchemaColumnStorage
 
         return ' COLLATE ' . $wrapped;
     }
-
 
     /** @throws SchemaException */
     public function validateGenerated(ColumnDefinition $column): void
