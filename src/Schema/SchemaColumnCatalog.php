@@ -12,8 +12,8 @@ use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
  * Authoritative ordinary-table column catalog reads.
  *
  * @internal
- * @phpstan-type ColumnRow array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,generated:?bool,generatedExpression:?string}
- * @psalm-type ColumnRow = array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,generated:?bool,generatedExpression:?string}
+ * @phpstan-type ColumnRow array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,generated:?bool,generatedExpression:?string,characterMaximumLength:?int,characterOctetLength:?int,numericPrecision:?int,numericScale:?int}
+ * @psalm-type ColumnRow = array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,generated:?bool,generatedExpression:?string,characterMaximumLength:?int,characterOctetLength:?int,numericPrecision:?int,numericScale:?int}
  */
 final class SchemaColumnCatalog
 {
@@ -71,6 +71,10 @@ final class SchemaColumnCatalog
             'nativeIdentity' => self::nullableFlag($row, 'native_identity'),
             'generated' => self::nullableFlag($row, 'generated'),
             'generatedExpression' => self::nullableString($row, 'generated_expression'),
+            'characterMaximumLength' => self::nullableInteger($row, 'character_maximum_length'),
+            'characterOctetLength' => self::nullableInteger($row, 'character_octet_length'),
+            'numericPrecision' => self::nullableInteger($row, 'numeric_precision'),
+            'numericScale' => self::nullableInteger($row, 'numeric_scale'),
         ];
     }
 
@@ -89,6 +93,26 @@ final class SchemaColumnCatalog
             1, '1' => true,
             default => false,
         };
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @throws SchemaException
+     */
+    private static function nullableInteger(array $row, string $key): ?int
+    {
+        if (!array_key_exists($key, $row)) {
+            throw SchemaException::invalid(sprintf('Missing catalog integer "%s".', $key));
+        }
+        if ($row[$key] === null) {
+            return null;
+        }
+        $value = filter_var($row[$key], FILTER_VALIDATE_INT);
+        if ($value === false) {
+            throw SchemaException::invalid(sprintf('Invalid catalog integer "%s".', $key));
+        }
+
+        return $value;
     }
 
     /**
@@ -119,7 +143,10 @@ final class SchemaColumnCatalog
                        c.column_default AS native_default, c.collation_name AS collation_name,
                        CASE WHEN c.extra LIKE '%auto_increment%' THEN 1 ELSE 0 END AS native_identity,
                        CASE WHEN c.generation_expression IS NOT NULL AND c.generation_expression <> '' THEN 1 ELSE 0 END AS generated,
-                       NULLIF(c.generation_expression, '') AS generated_expression
+                       NULLIF(c.generation_expression, '') AS generated_expression,
+                       c.character_maximum_length AS character_maximum_length,
+                       c.character_octet_length AS character_octet_length,
+                       c.numeric_precision AS numeric_precision, c.numeric_scale AS numeric_scale
                 FROM information_schema.columns AS c
                 JOIN information_schema.tables AS t
                   ON t.table_schema = c.table_schema AND t.table_name = c.table_name
@@ -138,12 +165,18 @@ final class SchemaColumnCatalog
                        CASE WHEN c.attgenerated = '' THEN pg_catalog.pg_get_expr(d.adbin, d.adrelid) ELSE NULL END AS native_default,
                        co.collname AS collation_name, CASE WHEN c.attidentity <> '' THEN 1 ELSE 0 END AS native_identity,
                        CASE WHEN c.attgenerated <> '' THEN 1 ELSE 0 END AS generated,
-                       CASE WHEN c.attgenerated <> '' THEN pg_catalog.pg_get_expr(d.adbin, d.adrelid) ELSE NULL END AS generated_expression
+                       CASE WHEN c.attgenerated <> '' THEN pg_catalog.pg_get_expr(d.adbin, d.adrelid) ELSE NULL END AS generated_expression,
+                       i.character_maximum_length AS character_maximum_length,
+                       i.character_octet_length AS character_octet_length,
+                       i.numeric_precision AS numeric_precision, i.numeric_scale AS numeric_scale
                 FROM pg_catalog.pg_class AS t
                 JOIN pg_catalog.pg_namespace AS n ON n.oid = t.relnamespace
                 JOIN pg_catalog.pg_attribute AS c ON c.attrelid = t.oid
                 LEFT JOIN pg_catalog.pg_attrdef AS d ON d.adrelid = t.oid AND d.adnum = c.attnum
                 LEFT JOIN pg_catalog.pg_collation AS co ON co.oid = c.attcollation
+                LEFT JOIN information_schema.columns AS i
+                  ON i.table_catalog = current_database() AND i.table_schema = n.nspname
+                 AND i.table_name = t.relname AND i.column_name = c.attname
                 WHERE t.oid = pg_catalog.to_regclass(?) AND t.relkind IN ('r', 'p')
                   AND c.attnum > 0 AND NOT c.attisdropped
                 ORDER BY c.attnum
@@ -158,13 +191,19 @@ final class SchemaColumnCatalog
                        d.definition AS native_default, c.collation_name AS collation_name,
                        CASE WHEN c.is_identity = 1 THEN 1 ELSE 0 END AS native_identity,
                        CASE WHEN c.is_computed = 1 THEN 1 ELSE 0 END AS generated,
-                       cc.definition AS generated_expression
+                       cc.definition AS generated_expression,
+                       i.character_maximum_length AS character_maximum_length,
+                       i.character_octet_length AS character_octet_length,
+                       i.numeric_precision AS numeric_precision, i.numeric_scale AS numeric_scale
                 FROM sys.tables AS t
                 JOIN sys.schemas AS s ON s.schema_id = t.schema_id
                 JOIN sys.columns AS c ON c.object_id = t.object_id
                 JOIN sys.types AS ty ON ty.user_type_id = c.user_type_id
                 LEFT JOIN sys.default_constraints AS d ON d.object_id = c.default_object_id
                 LEFT JOIN sys.computed_columns AS cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id
+                LEFT JOIN information_schema.columns AS i
+                  ON i.table_catalog = DB_NAME() AND i.table_schema = s.name
+                 AND i.table_name = t.name AND i.column_name = c.name
                 WHERE t.object_id = OBJECT_ID(?, 'U')
                 ORDER BY c.column_id
                 SQL,
@@ -176,7 +215,9 @@ final class SchemaColumnCatalog
                        c.name AS column_name, c.cid + 1 AS ordinal_position,
                        c.type AS native_type, c."notnull" AS not_null, c.dflt_value AS native_default, NULL AS collation_name,
                        NULL AS native_identity, CASE WHEN c.hidden IN (2, 3) THEN 1 ELSE 0 END AS generated,
-                       NULL AS generated_expression
+                       NULL AS generated_expression,
+                       NULL AS character_maximum_length, NULL AS character_octet_length,
+                       NULL AS numeric_precision, NULL AS numeric_scale
                 FROM pragma_table_list AS t, pragma_table_xinfo(?, ?) AS c
                 WHERE t.schema = ? AND t.name = ? COLLATE NOCASE AND t.type = 'table'
                 ORDER BY c.cid

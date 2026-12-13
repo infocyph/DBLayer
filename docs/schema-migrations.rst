@@ -445,7 +445,11 @@ identity/auto-increment flag, generated-column flag and native generation
 expression when available. A null metadata attribute is not proof that a
 feature is absent: SQLite does not expose column collation, identity or
 generation expression through table_xinfo. PostgreSQL serial sequence defaults
-are distinct from native identity columns. It uses the writer and is independent of
+are distinct from native identity columns. Character maximum length,
+character octet length, numeric precision and scale are native catalog
+attributes when exposed by the server. Null means unavailable or not
+applicable; SQLite's declared type text is not a length or precision
+constraint. It uses the writer and is independent of
 the caller's fetch mode. Missing or invisible tables fail explicitly.
 
 SQLite defaults to the main namespace; qualify attached and temporary

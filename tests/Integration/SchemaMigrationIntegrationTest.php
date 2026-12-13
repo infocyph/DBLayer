@@ -741,10 +741,11 @@ it('inspects authoritative native ordinary table column descriptors', function (
             $table->id();
             $table->string('label', 32)->nullable();
             $table->integer('quantity')->default(7);
+            $table->decimal('amount', 12, 2);
         });
         $columns = $schema->inspectColumns($name);
-        expect(array_column($columns, 'name'))->toBe(['id', 'label', 'quantity'])
-            ->and(array_column($columns, 'ordinal'))->toBe([1, 2, 3])
+        expect(array_column($columns, 'name'))->toBe(['id', 'label', 'quantity', 'amount'])
+            ->and(array_column($columns, 'ordinal'))->toBe([1, 2, 3, 4])
             ->and($columns[1]['table'])->toBe($name)
             ->and($columns[1]['namespace'])->not->toBeEmpty()
             ->and($columns[1]['nativeType'])->not->toBeEmpty()
@@ -752,6 +753,9 @@ it('inspects authoritative native ordinary table column descriptors', function (
             ->and($columns[2]['declaredNotNull'])->toBeTrue()
             ->and($columns[2]['nativeDefault'])->toContain('7')
             ->and($columns[1]['generated'])->toBeFalse()
+            ->and($columns[1]['characterMaximumLength'])->toBe($driver === 'sqlite' ? null : 32)
+            ->and($columns[3]['numericPrecision'])->toBe($driver === 'sqlite' ? null : 12)
+            ->and($columns[3]['numericScale'])->toBe($driver === 'sqlite' ? null : 2)
             ->and($columns[1]['collation'] === null)->toBe($driver === 'sqlite')
             ->and($columns[0]['nativeIdentity'])->toBe(match ($driver) {
                 'sqlite' => null,
