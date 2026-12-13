@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3, AS-07u5e1–e2, AS-07u5g1 committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3, AS-07u5e1–e2, AS-07u5g1–g2 committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -719,6 +719,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/EXEC-03: deterministic two-connection PostgreSQL/SQL Server fixture holds an uncommitted conflicting DML lock, sets the contender's native lock timeout to 250ms, and requires guarded CHECK drop to fail with the corresponding native lock timeout (55P03/1222). Verify original owner level, contender cleanup, surviving constraint and successful retry only after owner rollback. No sleeps or automatic replay. This is lock-contention evidence, not a general concurrent DDL proof.
 - Tests only. Exact-head hosted verification pending; MariaDB implicit-commit/metadata-lock strategy remains open.
+
+## AS-07u5g2 — Restore mandatory parity and Rector gates
+
+- Incoming head `76545d4b9d657ea03a94ba167aac041dd6210c25`: [Security & Standards 49106764199](https://github.com/infocyph/DBLayer/actions/runs/49106764199) six QA failures, all three analysis and benchmark jobs, preparation and clean installation passed; [Documentation 49106763710](https://github.com/infocyph/DBLayer/actions/runs/49106763710) passed. PHP 8.6 stable Pest 1556 passed/1 failed (coverage map omitted PinnedSchemaReadIntegrationTest); Rector one switch-to-match finding. No native guard regression failures in inspected job.
+- STRUCT/EXEC-03: map the pinned read integration fixture to existing schema_migrations example, use early-return dispatch to satisfy Rector without consuming void results. No test removal or detector change. Exact-head verification pending.
 
 ## Completion gate
 

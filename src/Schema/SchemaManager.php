@@ -446,18 +446,17 @@ final readonly class SchemaManager
      */
     private function executeGuardedAlter(?string $namespace, string $physical, string $identity, array $statements, array $targets): void
     {
-        switch ($this->grammar->driver()) {
-            case 'pgsql':
-                PostgreSQLConstraintDrop::execute($this->connection, $identity, $statements, $targets);
+        if ($this->grammar->driver() === 'pgsql') {
+            PostgreSQLConstraintDrop::execute($this->connection, $identity, $statements, $targets);
 
-                break;
-            case 'mssql':
-                SQLServerConstraintDrop::execute($this->connection, $identity, $statements, $targets);
-
-                break;
-            default:
-                SQLiteConstraintDrop::execute($this->connection, $namespace, $physical, $statements, $targets);
+            return;
         }
+        if ($this->grammar->driver() === 'mssql') {
+            SQLServerConstraintDrop::execute($this->connection, $identity, $statements, $targets);
+
+            return;
+        }
+        SQLiteConstraintDrop::execute($this->connection, $namespace, $physical, $statements, $targets);
     }
 
     /**
