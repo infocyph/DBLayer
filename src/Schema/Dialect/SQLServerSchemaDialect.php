@@ -17,7 +17,9 @@ final class SQLServerSchemaDialect extends SchemaDialect
     #[\Override]
     public function columnExistsQuery(?string $namespace, string $table, string $column, string $database): array
     {
-        return ['sql' => "SELECT TOP (1) 1 FROM information_schema.columns WHERE table_catalog = ? AND table_schema = COALESCE(?, 'dbo') AND table_name = ? AND column_name = ?", 'bindings' => [$database, $namespace, $table, $column], 'key' => null, 'value' => null];
+        unset($database);
+
+        return ['sql' => "SELECT TOP (1) 1 FROM sys.tables AS t JOIN sys.columns AS c ON c.object_id = t.object_id WHERE t.object_id = OBJECT_ID(COALESCE(QUOTENAME(?) + '.', '') + QUOTENAME(?), 'U') AND c.name = ?", 'bindings' => [$namespace, $table, $column], 'key' => null, 'value' => null];
     }
 
     /** @throws SchemaException */
@@ -135,7 +137,9 @@ final class SQLServerSchemaDialect extends SchemaDialect
     #[\Override]
     public function tableExistsQuery(?string $namespace, string $table, string $database): array
     {
-        return ['sql' => "SELECT TOP (1) 1 FROM information_schema.tables WHERE table_catalog = ? AND table_schema = COALESCE(?, 'dbo') AND table_name = ?", 'bindings' => [$database, $namespace, $table], 'key' => null, 'value' => null];
+        unset($database);
+
+        return ['sql' => "SELECT TOP (1) 1 FROM sys.tables WHERE object_id = OBJECT_ID(COALESCE(QUOTENAME(?) + '.', '') + QUOTENAME(?), 'U')", 'bindings' => [$namespace, $table], 'key' => null, 'value' => null];
     }
 
     #[\Override]

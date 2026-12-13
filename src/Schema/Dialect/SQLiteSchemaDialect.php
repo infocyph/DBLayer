@@ -32,10 +32,9 @@ final class SQLiteSchemaDialect extends SchemaDialect
     public function columnExistsQuery(?string $namespace, string $table, string $column, string $database): array
     {
         unset($database);
-        $sql = $namespace === null ? 'SELECT name FROM pragma_table_info(?)' : 'SELECT name FROM pragma_table_info(?, ?)';
-        $bindings = $namespace === null ? [$table] : [$table, $namespace];
+        $sql = 'SELECT 1 FROM (' . self::RESOLVED_OBJECT_SQL . ") AS t CROSS JOIN pragma_table_xinfo(t.name, t.schema) AS c WHERE t.type IN ('table', 'virtual', 'shadow') AND c.name = ? COLLATE NOCASE";
 
-        return ['sql' => $sql, 'bindings' => $bindings, 'key' => 'name', 'value' => $column];
+        return ['sql' => $sql, 'bindings' => [$table, $namespace, $column], 'key' => null, 'value' => null];
     }
 
     /**

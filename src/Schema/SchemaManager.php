@@ -113,7 +113,7 @@ final readonly class SchemaManager
     public function hasColumn(string $table, string $column): bool
     {
         Blueprint::assertIdentifier($table);
-        Blueprint::assertIdentifier($column);
+        Blueprint::assertUnqualifiedIdentifier($column);
         [$namespace, $table] = $this->splitQualifiedTable($this->physicalTable($table));
         $query = $this->grammar->columnExistsQuery($namespace, $table, $column, $this->connection->getDatabaseName());
         $rows = $this->readSchemaRows($query['sql'], $query['bindings']);

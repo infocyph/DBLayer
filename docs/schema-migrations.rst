@@ -455,7 +455,9 @@ the caller's fetch mode. Missing or invisible tables fail explicitly.
 SQLite resolves unqualified names in native order (temp, main, then
 attached databases in attachment order). Qualify names for exact identity.
 A shadowing view is not an ordinary table. PostgreSQL and SQL Server
-resolve the native table identity. The declared nullability flag does not infer implicit primary-key
+resolve the native table identity; MySQL/MariaDB use the current database
+when no namespace is supplied. Existence helpers exclude views. MySQL-family
+temporary tables remain outside information_schema inspection. The declared nullability flag does not infer implicit primary-key
 semantics, and the default representation is not normalized across engines.
 The initial column inspection API is not a full schema comparison or
 constraint-enforcement certificate.

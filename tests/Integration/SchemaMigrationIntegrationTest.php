@@ -149,6 +149,30 @@ it('creates alters inspects renames and drops sqlite schemas', function (): void
     expect($schema->hasTable('users'))->toBeFalse();
 });
 
+it('distinguishes tables from views when inspecting native schema existence', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'table_identity');
+    $connection = DB::connection('table_identity');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('table_identity');
+    $view = dblayerTable('view_identity');
+    $pdo = $connection->getPdo();
+
+    $schema->create($name, static fn(Blueprint $table) => $table->integer('id'));
+    try {
+        $pdo->exec('CREATE VIEW ' . $view . ' AS SELECT id FROM ' . $name);
+        try {
+            expect($schema->hasTable($name))->toBeTrue()
+                ->and($schema->hasColumn($name, 'id'))->toBeTrue()
+                ->and($schema->hasTable($view))->toBeFalse()
+                ->and($schema->hasColumn($view, 'id'))->toBeFalse();
+        } finally {
+            $pdo->exec('DROP VIEW ' . $view);
+        }
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
 it('resolves SQLite column descriptors in native namespace search order', function (): void {
     $connection = schemaTestConnection();
     $pdo = $connection->getPdo();
@@ -157,13 +181,16 @@ it('resolves SQLite column descriptors in native namespace search order', functi
     $schema = new SchemaManager($connection);
 
     expect($schema->hasTable('items'))->toBeTrue()
-        ->and($schema->inspectColumns('items')[0]['namespace'])->toBe('aux');
+        ->and($schema->inspectColumns('items')[0]['namespace'])->toBe('aux')
+        ->and($schema->hasColumn('items', 'aux_id'))->toBeTrue();
     $pdo->exec('CREATE TABLE main.items (main_id INTEGER)');
     expect($schema->inspectColumns('items')[0]['name'])->toBe('main_id');
     $pdo->exec('CREATE TEMP TABLE items (temp_id INTEGER)');
     expect($schema->inspectColumns('items')[0]['name'])->toBe('temp_id')
         ->and($schema->inspectColumns('main.items')[0]['name'])->toBe('main_id')
-        ->and($schema->inspectColumns('aux.items')[0]['name'])->toBe('aux_id');
+        ->and($schema->inspectColumns('aux.items')[0]['name'])->toBe('aux_id')
+        ->and($schema->hasColumn('items', 'temp_id'))->toBeTrue()
+        ->and($schema->hasColumn('items', 'main_id'))->toBeFalse();
     $pdo->exec('DROP TABLE temp.items');
     $pdo->exec('CREATE TEMP VIEW items AS SELECT 1 AS view_id');
     expect($schema->hasTable('items'))->toBeFalse()

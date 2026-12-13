@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–l committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | Pending |
@@ -383,6 +383,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Reuse SQLite native enforcement restoration at the pool sanitation boundary, for already-open writer and reader handles, without opening new connections. Existing active transaction/cursor ownership checks run before sanitation. Any restore or verification failure uses the existing discard path. No network driver reset change and no per-query overhead.
 - Native pooled-wrapper regression disables both controls in one lease, verifies same physical PDO reused and both FK and CHECK reject writes in the next lease; schema retained, no hidden reconnection. Existing invalid rows not retroactively validated; pool cannot revoke raw PDO references held by borrowers. CORE/SEC/OPS/DATA/EXEC-03: committed, hosted proof pending.
+
+## AS-07n — Align native existence queries with table identity
+
+- Resolve PostgreSQL via to_regclass and ordinary/partitioned relation kind, SQL Server via OBJECT_ID with native quoted identity and U type, SQLite via shared native resolution and table_xinfo (including generated columns), MySQL family via current DATABASE and BASE TABLE catalog rows. Reject qualified column names. View-only objects do not satisfy table/column readiness.
+- Five-engine view exclusion fixture and SQLite shadowing column lookup assertions. Intentional behavior change for callers treating views as tables; MySQL temporary tables and SQL Server tempdb catalog limitations remain explicit. Listing/reset scope unchanged. No DML overhead.
+- CORE/TYPE/COMPAT/DATA/EXEC-03: committed; hosted proof pending.
 
 ## Completion gate
 
