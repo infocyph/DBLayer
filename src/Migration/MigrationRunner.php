@@ -320,12 +320,13 @@ final class MigrationRunner
     {
         $operation = function () use ($migration, $batch, $handle, $writer): void {
             $level = $this->connection->managedTransactionLevel();
-            $this->assertTransactionalBoundary($writer, $level);
+            $token = $this->connection->managedTransactionToken();
+            $this->assertTransactionalBoundary($writer, $level, $token);
             $migration->up($this->schema, $this->context($handle));
             $this->checkpoint($handle);
-            $this->assertTransactionalBoundary($writer, $level);
+            $this->assertTransactionalBoundary($writer, $level, $token);
             $this->repository->log($migration->id(), $batch, $writer);
-            $this->assertTransactionalBoundary($writer, $level);
+            $this->assertTransactionalBoundary($writer, $level, $token);
         };
 
         try {
@@ -400,10 +401,11 @@ final class MigrationRunner
     }
 
     /** @throws Throwable */
-    private function assertTransactionalBoundary(PDO $writer, int $level): void
+    private function assertTransactionalBoundary(PDO $writer, int $level, ?\stdClass $token): void
     {
         $this->assertWriter($writer);
-        if ($level < 1 || $this->connection->managedTransactionLevel() !== $level || !$writer->inTransaction()) {
+        if ($level < 1 || $this->connection->managedTransactionLevel() !== $level || !$writer->inTransaction()
+            || $token === null || $this->connection->managedTransactionToken() !== $token) {
             throw new MigrationException('Migration lost its owned transaction boundary; inspect the schema and ledger before recovery.');
         }
     }
@@ -506,12 +508,13 @@ final class MigrationRunner
     {
         $operation = function () use ($migration, $handle, $writer): void {
             $level = $this->connection->managedTransactionLevel();
-            $this->assertTransactionalBoundary($writer, $level);
+            $token = $this->connection->managedTransactionToken();
+            $this->assertTransactionalBoundary($writer, $level, $token);
             $migration->down($this->schema, $this->context($handle));
             $this->checkpoint($handle);
-            $this->assertTransactionalBoundary($writer, $level);
+            $this->assertTransactionalBoundary($writer, $level, $token);
             $this->repository->delete($migration->id(), $writer);
-            $this->assertTransactionalBoundary($writer, $level);
+            $this->assertTransactionalBoundary($writer, $level, $token);
         };
 
         try {

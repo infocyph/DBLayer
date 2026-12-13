@@ -534,6 +534,26 @@ it('does not finalize a nontransactional ledger marker on an observer-replaced w
     }
 })->with(['mysql', 'mariadb']);
 
+it('rejects replacement of a managed migration transaction at the same depth on the same PDO', function (): void {
+    $connection = migrationEdgeConnection();
+    $schema = new SchemaManager($connection);
+    $migration = migrationEdgeDefinition('replacement_frame', static function (SchemaManager $schema) use ($connection): void {
+        $schema->create('replacement_frame_items', static fn(Blueprint $table) => $table->id());
+        $connection->commitTransaction();
+        $connection->begin();
+    });
+    $runner = new MigrationRunner($connection, [$migration]);
+    try {
+        expect(fn(): array => $runner->run())->toThrow(MigrationException::class, 'owned transaction boundary')
+            ->and($schema->hasTable('replacement_frame_items'))->toBeTrue()
+            ->and($runner->status()[0]['applied'])->toBeFalse();
+    } finally {
+        if ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+    }
+});
+
 it('retains a nontransactional apply marker when a callback replaces the writer', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'migration_writer_apply');
     $connection = DB::connection('migration_writer_apply');
