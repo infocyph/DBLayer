@@ -17,6 +17,20 @@ use Throwable;
 trait ConnectionSchemaOperations
 {
     /**
+     * @internal
+     * @throws Throwable
+     */
+    public function beginOwnedTransaction(): \stdClass
+    {
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            return $this->runWithRunwireBinding($binding, fn(): \stdClass => $this->beginOwnedTransaction());
+        }
+
+        return $this->getTransactionManager()->forConnection($this)->beginOwned();
+    }
+
+    /**
      * Execute one compiled ledger mutation on an explicitly owned writer.
      *
      * @internal

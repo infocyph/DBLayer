@@ -109,7 +109,7 @@ it('rejects unbalanced nested callback frames without finalizing either frame', 
     $table = dblayerTable('owned_unbalanced');
     $connection->statement('CREATE TABLE ' . $table . ' (id INTEGER PRIMARY KEY)');
     try {
-        expect(fn() => $connection->transaction(static function (Connection $active) use ($table): void {
+        expect(fn(): mixed => $connection->transaction(static function (Connection $active) use ($table): void {
             $active->table($table)->insert(['id' => 1]);
             $active->begin();
             $active->table($table)->insert(['id' => 2]);
@@ -132,7 +132,7 @@ it('rejects unbalanced nested callback frames without finalizing either frame', 
 it('retains the outer frame through balanced nested callback transactions', function (string $driver): void {
     dblayerAddConnectionForDriver($driver);
     $connection = DB::connection();
-    $result = $connection->transaction(static function (Connection $active): int {
+    $result = $connection->transaction(static function (Connection $active): mixed {
         $inner = $active->transaction(static fn(): int => 42);
         expect($active->managedTransactionLevel())->toBe(1);
 
