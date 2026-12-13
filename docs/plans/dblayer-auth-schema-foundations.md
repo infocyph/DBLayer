@@ -725,6 +725,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head `76545d4b9d657ea03a94ba167aac041dd6210c25`: [Security & Standards 49106764199](https://github.com/infocyph/DBLayer/actions/runs/49106764199) six QA failures, all three analysis and benchmark jobs, preparation and clean installation passed; [Documentation 49106763710](https://github.com/infocyph/DBLayer/actions/runs/49106763710) passed. PHP 8.6 stable Pest 1556 passed/1 failed (coverage map omitted PinnedSchemaReadIntegrationTest); Rector one switch-to-match finding. No native guard regression failures in inspected job.
 - STRUCT/EXEC-03: map the pinned read integration fixture to existing schema_migrations example, use early-return dispatch to satisfy Rector without consuming void results. No test removal or detector change. Exact-head verification pending.
 
+## AS-10 — Pinned reset preflight follow-up (AS-10p1)
+
+- DATA/CORE: expose the captured reset session's physical writer internally and allow dependency inspection to require that exact handle. Unpinned callers retain existing behavior. Network dependency fixture exercises correct captured writer and foreign PDO rejection; no destructive changes yet.
+- EXEC-03: committed, exact-head hosted verification pending. Next integrate writer pin before inventory and scope resolution. MariaDB generic DROP qualification remains separately open.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

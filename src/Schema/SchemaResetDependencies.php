@@ -7,6 +7,7 @@ namespace Infocyph\DBLayer\Schema;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Exceptions\SchemaException;
 use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
+use PDO;
 
 /**
  * Plan only visible foreign key preparation within the explicit reset set.
@@ -46,7 +47,7 @@ final readonly class SchemaResetDependencies
      * @return list<string>
      * @throws \Throwable
      */
-    public static function prepare(Connection $connection, array $targets): array
+    public static function prepare(Connection $connection, array $targets, ?PDO $writer = null): array
     {
         $driver = $connection->getDriverName();
         $query = match ($driver) {
@@ -63,7 +64,7 @@ final readonly class SchemaResetDependencies
         if ($query === null) {
             return [];
         }
-        $rows = $connection->selectSchemaRows($query[0], $query[1]);
+        $rows = $connection->selectSchemaRows($query[0], $query[1], $writer);
 
         return self::plan($driver, $targets, $rows);
     }

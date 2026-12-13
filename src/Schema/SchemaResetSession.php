@@ -67,6 +67,11 @@ final readonly class SchemaResetSession
         }
     }
 
+    public function writer(): PDO
+    {
+        return $this->pdo;
+    }
+
     /** @throws SchemaException */
     private static function readForeignKeys(PDO $pdo, string $driver): ?bool
     {

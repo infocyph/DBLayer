@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Tests\Integration;
 
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\SchemaException;
 use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\SchemaManager;
 use Infocyph\DBLayer\Schema\SchemaResetDependencies;
+use Infocyph\DBLayer\Schema\SchemaResetSession;
+use PDO;
 
 it('rejects visible incoming foreign keys before preparing a scoped network reset', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'reset_dependencies');
@@ -28,7 +31,10 @@ it('rejects visible incoming foreign keys before preparing a scoped network rese
         $namespace = $columns[0]['namespace'];
         expect(fn(): array => SchemaResetDependencies::prepare($connection, ["$namespace.$parent"]))
             ->toThrow(SchemaException::class, 'incoming foreign key');
-        $preparation = SchemaResetDependencies::prepare($connection, ["$namespace.$parent", "$namespace.$child"]);
+        $session = SchemaResetSession::capture($connection);
+        $preparation = SchemaResetDependencies::prepare($connection, ["$namespace.$parent", "$namespace.$child"], $session->writer());
+        expect(fn(): array => SchemaResetDependencies::prepare($connection, ["$namespace.$parent", "$namespace.$child"], new PDO('sqlite::memory:')))
+            ->toThrow(ConnectionException::class);
         expect($preparation)->toHaveCount($driver === 'mssql' ? 1 : 0);
         if ($driver === 'mssql') {
             expect($preparation[0])->toContain($child)->toContain($foreign);
