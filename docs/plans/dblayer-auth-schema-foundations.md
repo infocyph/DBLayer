@@ -51,7 +51,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t3 committed) |
-| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g committed) |
+| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1 committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
@@ -590,6 +590,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/TYPE/DATA: classify native identity through ordinary rowid-table status, native INTEGER primary-key ordinal and absence of a separate PK index. Distinguish rowid aliases (including explicit AUTOINCREMENT) from INT, composite, column-level DESC and WITHOUT ROWID keys. Native identity is not a claim of the stronger AUTOINCREMENT policy; separate allocation metadata remains open. Reuse existing resolved table query and writer catalog; no normal-query overhead.
 - Native regression exercises seven key shapes and explicit drift comparison; existing SQLite identity expectation intentionally changes from unknown to known. Other engines unchanged. Remove incidental duplicate blank line in declaration scanner. EXEC-03: exact-head hosted verification pending.
+
+## AS-08h1 — Validate ordered key expectation element types
+
+- Incoming `f1c8c791871dbe39fb041e026a50d7851d63105f`: [Documentation 49103234608](https://github.com/infocyph/DBLayer/actions/runs/49103234608) passed; [Security & Standards 49103234836](https://github.com/infocyph/DBLayer/actions/runs/49103234836) still running at inspection, PHP 8.4/8.5 analysis, all standard benchmarks and clean install passed. No green claim for incomplete matrix.
+- TYPE/CORE: reject malformed key comparison lists and non-string elements before array_unique or identifier validation; retain ordered distinct column contract, schema exceptions and existing comparison results. Public PHPDoc reflects actual input boundary. Native regression covers numeric, null, nested, duplicate and associative inputs for PK/index plus valid controls. No hot-path changes. EXEC-03: exact-head verification pending.
 
 ## Completion gate
 

@@ -798,6 +798,19 @@ it('resolves implicit SQLite foreign key targets only for matching primary key a
         ]))->toBe([]);
 });
 
+it('rejects malformed ordered key expectations before comparing native descriptors', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE key_expectations (id INTEGER PRIMARY KEY, label TEXT)');
+    $connection->statement('CREATE INDEX key_label ON key_expectations (label)');
+    foreach ([[1], [null], [['id']], ['id', 'id'], ['key' => 'id']] as $expected) {
+        expect(fn(): array => $schema->comparePrimaryKeyColumns('key_expectations', $expected))->toThrow(SchemaException::class)
+            ->and(fn(): array => $schema->compareIndexColumns('key_expectations', 'key_label', $expected))->toThrow(SchemaException::class);
+    }
+    expect($schema->comparePrimaryKeyColumns('key_expectations', ['id']))->toBe([])
+        ->and($schema->compareIndexColumns('key_expectations', 'key_label', ['label']))->toBe([]);
+});
+
 it('inspects SQLite rowid primary keys without inventing physical indexes', function (): void {
     $schema = new SchemaManager(schemaTestConnection());
     $schema->create('rowid_items', static fn(Blueprint $table) => $table->integer('id')->primary());
