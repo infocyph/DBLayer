@@ -51,7 +51,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; remaining catalog limitations open) |
-| AS-08 | Semantic comparison and drift/error diagnostics | Pending |
+| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
@@ -474,6 +474,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming head `5df68c2d0bfe598e7e1941b8b2696ff75fe01a3d`: [Security & Standards 49096556850](https://github.com/infocyph/DBLayer/actions/runs/49096556850) six QA and three analysis failed; three benchmarks, clean install, documentation passed. PHP 8.6 stable: 1499 Pest tests passed, one failed (new integration file absent from examples parity map); PHPStan class complexity 88/80 in Connection, Psalm passed; Pint one affected class (SchemaResetDependencies). PHPCS, Deptrac, Rector passed.
 - CORE/STRUCT/FLOW-02: move schema-only writer catalog and pinned reset methods into cohesive ConnectionSchemaOperations concern, preserve actual execution path and public signatures. Map new integration file to existing schema example, sort dependency methods and mark stateless class readonly per style. No suppression, scope change or weakened assertion. Exact-head hosted verification pending (EXEC-03).
+
+## AS-08a — Explicit native column drift diagnostics
+
+- CORE/TYPE/DATA/STRUCT: compare requested native column attributes with strict scalar typing and deterministic ordering. Missing columns and unknown catalog values are explicit differences, invalid expectation fields or absent metadata reject. No implicit migration, cross-engine type coercion, SQL expression equivalence or extra-column assertion. Only requested attributes are certified; null expected values are deliberately not accepted because native null may be unavailable.
+- Five-engine integration covers match, mismatch, missing, unknown SQLite length, invalid expectation and absent table. Schema-only work, no normal query overhead. Ordered keys, FK/CHECK comparison and completeness remain open. Hosted evidence pending (EXEC-03).
 
 ## Completion gate
 

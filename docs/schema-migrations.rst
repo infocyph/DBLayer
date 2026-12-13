@@ -547,6 +547,26 @@ reuse; a failed restoration discards the wrapper through the existing pool
 sanitation failure path. This does not repair invalid rows written while
 checks were deliberately disabled.
 
+Column Drift Diagnostics
+------------------------
+
+``SchemaManager::compareColumns(table, expected)`` compares an explicit
+subset of native column descriptor attributes, returning deterministic
+differences with column, attribute, reason, expected and actual values.
+
+.. code-block:: php
+
+   $differences = $schema->compareColumns('items', [
+       'label' => ['declaredNotNull' => true, 'characterMaximumLength' => 32],
+   ]);
+
+Reasons are missing, unknown and mismatch. Null catalog attributes cannot
+prove the requested value; unknown is a difference, not a match. Invalid
+expectation names or types and absent table metadata throw. Native type
+and expression expectations use exact catalog representations, not SQL
+semantic equivalence. Extra columns and unrequested attributes are not
+checked. An empty result means only the requested attributes matched.
+
 DDL Support Matrix
 ------------------
 

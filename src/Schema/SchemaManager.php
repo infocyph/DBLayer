@@ -27,6 +27,18 @@ final readonly class SchemaManager
     }
 
     /**
+     * Compare explicit native column attributes; unknown metadata is a difference.
+     *
+     * @param array<string,array<string,string|int|bool>> $expected
+     * @return list<array{column:string,attribute:string,reason:'missing'|'unknown'|'mismatch',expected:string|int|bool,actual:string|int|bool|null}>
+     * @throws \Throwable
+     */
+    public function compareColumns(string $table, array $expected): array
+    {
+        return SchemaColumnComparison::compare($this->inspectColumns($table), $expected);
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException

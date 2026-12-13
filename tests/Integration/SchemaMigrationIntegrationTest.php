@@ -883,6 +883,33 @@ it('inspects ordered physical composite index members across native catalogs', f
     expect(fn(): array => $schema->inspectIndexColumns($name))->toThrow(SchemaException::class);
 })->with('dblayer_drivers');
 
+it('reports deterministic column differences without treating unknown metadata as a match', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'column_comparison');
+    $connection = DB::connection('column_comparison');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('column_comparison');
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->string('label', 32)->nullable();
+        });
+        expect($schema->compareColumns($name, ['label' => ['declaredNotNull' => false]]))->toBe([]);
+        $differences = $schema->compareColumns($name, [
+            'missing_column' => ['ordinal' => 3],
+            'label' => ['declaredNotNull' => true, 'characterMaximumLength' => 64],
+        ]);
+        expect($differences)->toBe([
+            ['column' => 'label', 'attribute' => 'characterMaximumLength', 'reason' => $driver === 'sqlite' ? 'unknown' : 'mismatch', 'expected' => 64, 'actual' => $driver === 'sqlite' ? null : 32],
+            ['column' => 'label', 'attribute' => 'declaredNotNull', 'reason' => 'mismatch', 'expected' => true, 'actual' => false],
+            ['column' => 'missing_column', 'attribute' => 'ordinal', 'reason' => 'missing', 'expected' => 3, 'actual' => null],
+        ])->and(fn(): array => $schema->compareColumns($name, ['label' => ['unsupported' => true]]))->toThrow(SchemaException::class);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+    expect(fn(): array => $schema->compareColumns($name, ['label' => ['ordinal' => 2]]))->toThrow(SchemaException::class);
+})->with('dblayer_drivers');
+
 it('inspects authoritative native ordinary table column descriptors', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'column_catalog');
     $connection = DB::connection('column_catalog');
