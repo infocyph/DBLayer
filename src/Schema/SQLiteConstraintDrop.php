@@ -26,6 +26,7 @@ final class SQLiteConstraintDrop
             throw SchemaException::invalid('Guarded SQLite constraint drops require a managed transaction.');
         }
         $writer = $connection->getPdo();
+
         try {
             $connection->begin();
             foreach ($statements as $index => $statement) {

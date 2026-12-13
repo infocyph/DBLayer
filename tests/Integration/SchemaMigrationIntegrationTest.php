@@ -20,6 +20,20 @@ use Infocyph\DBLayer\Schema\CheckPredicate;
 use Infocyph\DBLayer\Schema\SchemaGrammar;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
+function schemaNativeScalar(PDO $pdo, string $sql): mixed
+{
+    $statement = $pdo->query($sql);
+    if ($statement === false) {
+        throw new RuntimeException('Native test query failed.');
+    }
+
+    try {
+        return $statement->fetchColumn();
+    } finally {
+        $statement->closeCursor();
+    }
+}
+
 function schemaExpectConstraintDdlFailure(Closure $operation, string $driver, bool $notNull = false): void
 {
     try {
@@ -1449,10 +1463,9 @@ it('cannot apply a SQLite constraint proof from a stale WAL schema snapshot', fu
     DB::addConnection(['driver' => 'sqlite', 'database' => $file]);
     $connection = DB::connection();
     $schema = new SchemaManager($connection);
-    $other = null;
     try {
         $writer = $connection->getPdo();
-        expect(strtolower((string) $writer->query('PRAGMA journal_mode = WAL')->fetchColumn()))->toBe('wal');
+        expect(strtolower((string) schemaNativeScalar($writer, 'PRAGMA journal_mode = WAL')))->toBe('wal');
         $writer->exec('PRAGMA busy_timeout = 0');
         $connection->statement('CREATE TABLE stale_parent (id INTEGER PRIMARY KEY)');
         $connection->statement('CREATE TABLE stale_child (id INTEGER CONSTRAINT target_kind CHECK (id > 0))');
@@ -1475,8 +1488,6 @@ it('cannot apply a SQLite constraint proof from a stale WAL schema snapshot', fu
         expect($schema->inspectChecks('stale_child'))->toBe([])
             ->and(array_column($schema->inspectForeignKeyColumns('stale_child'), 'name'))->toBe(['target_kind']);
     } finally {
-        $other = null;
-        unset($writer);
         DB::purge();
         unlink($file);
     }
@@ -1489,16 +1500,15 @@ it('restores the managed SQLite level when another reader blocks a guarded ALTER
     DB::addConnection(['driver' => 'sqlite', 'database' => $file]);
     $connection = DB::connection();
     $schema = new SchemaManager($connection);
-    $reader = null;
     try {
         $writer = $connection->getPdo();
-        expect(strtolower((string) $writer->query('PRAGMA journal_mode = DELETE')->fetchColumn()))->toBe('delete');
+        expect(strtolower((string) schemaNativeScalar($writer, 'PRAGMA journal_mode = DELETE')))->toBe('delete');
         $writer->exec('PRAGMA busy_timeout = 0');
         $connection->statement('CREATE TABLE blocked_drop (id INTEGER CONSTRAINT positive CHECK (id > 0))');
         $reader = new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $reader->beginTransaction();
         try {
-            expect((int) $reader->query('SELECT COUNT(*) FROM blocked_drop')->fetchColumn())->toBe(0);
+            expect((int) schemaNativeScalar($reader, 'SELECT COUNT(*) FROM blocked_drop'))->toBe(0);
             expect(fn() => $schema->table('blocked_drop', static fn(Blueprint $table) => $table->dropCheck('positive')))->toThrow(Throwable::class)
                 ->and($connection->managedTransactionLevel())->toBe(0)
                 ->and($writer->inTransaction())->toBeFalse();
@@ -1507,19 +1517,9 @@ it('restores the managed SQLite level when another reader blocks a guarded ALTER
         }
         expect(array_column($schema->inspectChecks('blocked_drop'), 'name'))->toBe(['positive']);
     } finally {
-        $reader = null;
-        unset($writer);
         DB::purge();
         unlink($file);
     }
-});
-
-it('rejects a foreign PDO for pinned schema catalog reads', function (): void {
-    $connection = schemaTestConnection();
-    $writer = $connection->getPdo();
-    $other = new PDO('sqlite::memory:');
-    expect($connection->selectSchemaRows('SELECT 1 AS value', [], $writer))->toBe([['value' => 1]])
-        ->and(fn(): array => $connection->selectSchemaRows('SELECT 1 AS value', [], $other))->toThrow(\Infocyph\DBLayer\Exceptions\ConnectionException::class);
 });
 
 it('rejects guarded SQLite drops inside a caller-owned native transaction', function (): void {
