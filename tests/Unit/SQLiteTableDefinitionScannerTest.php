@@ -132,3 +132,24 @@ it('inventories all explicit SQLite constraint names and distinguishes their kin
         ['name' => 'other fk', 'kind' => 'FOREIGN'],
     ]);
 });
+
+it('requires a unique SQLite constraint name of the requested destructive kind', function (): void {
+    $sql = <<<'SQL'
+        CREATE TABLE t (
+            id INTEGER CONSTRAINT named_pk PRIMARY KEY,
+            a INTEGER CONSTRAINT dup NOT NULL,
+            b INTEGER CONSTRAINT inline_fk REFERENCES parent(id),
+            CONSTRAINT DUP CHECK (a > 0),
+            CONSTRAINT only_check CHECK (b > 0),
+            CONSTRAINT table_fk FOREIGN KEY (a) REFERENCES parent(id)
+        )
+        SQL;
+
+    SQLiteNamedConstraints::assertDropKind($sql, 'ONLY_CHECK', 'dropCheck');
+    SQLiteNamedConstraints::assertDropKind($sql, 'inline_fk', 'dropForeign');
+    SQLiteNamedConstraints::assertDropKind($sql, 'table_fk', 'dropForeign');
+    foreach ([['only_check', 'dropForeign'], ['inline_fk', 'dropCheck'], ['dup', 'dropCheck'],
+        ['named_pk', 'dropCheck'], ['missing', 'dropForeign'], ['only_check', 'dropPrimary']] as [$name, $kind]) {
+        expect(fn() => SQLiteNamedConstraints::assertDropKind($sql, $name, $kind))->toThrow(SchemaException::class);
+    }
+});

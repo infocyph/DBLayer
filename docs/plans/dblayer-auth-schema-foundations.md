@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–b committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -621,6 +621,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head `8433600ded0e3e81cdb63ccb1bfb59f12ef7599f`: [Security & Standards 49103603871](https://github.com/infocyph/DBLayer/actions/runs/49103603871) and [Documentation 49103603673](https://github.com/infocyph/DBLayer/actions/runs/49103603673) passed; six QA, three analysis, three benchmarks, preparation and clean install succeeded. Existing conditional release and security report skipped. AS-07s/t and AS-08h/i implemented revisions qualified.
 - CORE/DATA/STRUCT: inventory all explicit top-level CONSTRAINT declarations and kind tokens, preserving duplicates and unknown kinds. Quoted names decoded, expressions/default literals ignored. Native SQLite [alter.c](https://github.com/sqlite/sqlite/blob/version-3.55.0/src/alter.c) uses generic DROP CONSTRAINT by name; typed destructive guard must not rely solely on the requested kind catalog.
 - Unit regression covers inline and table constraints, other kinds, duplicate case-folded names and literal false positives. No destructive execution behavior changed in this prerequisite. EXEC-03: exact-head verification pending.
+
+## AS-07u3b — Fail-closed SQLite typed constraint proof
+
+- CORE/DATA: require exactly one explicit ASCII-case-insensitive matching name across all kinds before a typed CHECK or FK drop; inline REFERENCES and table FOREIGN are FK kinds. Missing, ambiguous, mismatched and unsupported requests fail with SchemaException. Never treat unknown kind as safe. Unit tests cover cross-kind targeting, duplicate names across kinds, case-insensitive names, absent and unsupported targets.
+- Proof is a pure stored-DDL prerequisite; runtime integration and concurrency/physical writer ownership still open. EXEC-03: hosted verification pending.
 
 ## Completion gate
 
