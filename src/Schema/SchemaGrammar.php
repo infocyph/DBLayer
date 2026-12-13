@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Schema;
 
+use Infocyph\DBLayer\Driver\Support\TablePrefixMapper;
 use Infocyph\DBLayer\Exceptions\SchemaException;
 use Infocyph\DBLayer\Schema\Dialect\SchemaDialect;
 use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
@@ -185,18 +186,18 @@ final readonly class SchemaGrammar
      */
     private function compileCommand(string $table, array $command): string
     {
-        $wrappedTable = $this->wrapTable($table);
+        $physical = $this->physicalTable($table);
+        $wrappedTable = $this->wrap($physical);
 
         return match ($command['type']) {
-            'dropNotNull', 'setNotNull' => $this->dialect->compileAlterNullability($this->physicalTable($table), $command['name'] ?? '', $command['type'] === 'dropNotNull'),
-            'dropCheck' => $this->dialect->compileDropCheck($this->physicalTable($table), $command['name'] ?? ''),
+            'dropNotNull', 'setNotNull' => $this->dialect->compileAlterNullability($physical, $command['name'] ?? '', $command['type'] === 'dropNotNull'),
+            'dropCheck' => $this->dialect->compileDropCheck($physical, $command['name'] ?? ''),
             'dropColumn' => sprintf('ALTER TABLE %s DROP COLUMN %s', $wrappedTable, $this->wrap($command['name'] ?? '')),
-            'renameColumn' => $this->dialect->compileRenameColumn($this->physicalTable($table), $command['from'] ?? '', $command['to'] ?? ''),
-            'dropIndex' => $this->compileDropIndex($table, $command['name'] ?? ''),
-            'dropPrimary' => $this->compileDropPrimary($table, $command['name'] ?? null),
-            'dropUnique' => $this->compileDropIndex($table, $command['name'] ?? ''),
-            'dropForeign' => $this->compileDropForeign($table, $command['name'] ?? ''),
-            'renameIndex' => $this->compileRenameIndex($table, $command['from'] ?? '', $command['to'] ?? ''),
+            'renameColumn' => $this->dialect->compileRenameColumn($physical, $command['from'] ?? '', $command['to'] ?? ''),
+            'dropIndex', 'dropUnique' => $this->dialect->compileDropIndex($physical, $command['name'] ?? ''),
+            'dropPrimary' => $this->dialect->compileDropPrimary($physical, $command['name'] ?? null),
+            'dropForeign' => $this->dialect->compileDropForeign($physical, $command['name'] ?? ''),
+            'renameIndex' => $this->dialect->compileRenameIndex($physical, $command['from'] ?? '', $command['to'] ?? ''),
             default => throw SchemaException::invalid(sprintf('Unknown schema command "%s".', $command['type'])),
         };
     }
@@ -254,30 +255,6 @@ final readonly class SchemaGrammar
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
-    private function compileDropForeign(string $table, string $name): string
-    {
-        return $this->dialect->compileDropForeign($this->physicalTable($table), $name);
-    }
-
-    /**
-     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
-     */
-    private function compileDropIndex(string $table, string $name): string
-    {
-        return $this->dialect->compileDropIndex($this->physicalTable($table), $name);
-    }
-
-    /**
-     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
-     */
-    private function compileDropPrimary(string $table, ?string $name): string
-    {
-        return $this->dialect->compileDropPrimary($this->physicalTable($table), $name);
-    }
-
-    /**
-     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
-     */
     private function compileForeignConstraint(string $table, ForeignKeyDefinition $foreign): string
     {
         if ($foreign->referencedTable === '') {
@@ -318,14 +295,6 @@ final readonly class SchemaGrammar
         $prefix = $name === null ? '' : 'CONSTRAINT ' . $this->wrap($name) . ' ';
 
         return sprintf('%sPRIMARY KEY (%s)', $prefix, $this->wrapList($columns));
-    }
-
-    /**
-     * @throws \Infocyph\DBLayer\Exceptions\SchemaException
-     */
-    private function compileRenameIndex(string $table, string $from, string $to): string
-    {
-        return $this->dialect->compileRenameIndex($this->physicalTable($table), $from, $to);
     }
 
     /** @param list<string> $columns */
@@ -371,11 +340,7 @@ final readonly class SchemaGrammar
 
     private function physicalTable(string $table): string
     {
-        if ($this->tablePrefix !== '' && !str_contains($table, '.') && !str_starts_with($table, $this->tablePrefix)) {
-            return $this->tablePrefix . $table;
-        }
-
-        return $table;
+        return TablePrefixMapper::physicalTable($table, $this->tablePrefix);
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Schema;
 
 use Infocyph\DBLayer\Connection\Connection;
+use Infocyph\DBLayer\Driver\Support\TablePrefixMapper;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Exceptions\SchemaException;
 use PDO;
@@ -170,7 +171,7 @@ final readonly class SchemaManager
         Blueprint::assertUnqualifiedIdentifier($column);
         [$namespace, $table] = $this->splitQualifiedTable($this->physicalTable($table));
         $query = $this->grammar->columnExistsQuery($namespace, $table, $column, $this->connection->getDatabaseName());
-        $rows = $this->readSchemaRows($query['sql'], $query['bindings']);
+        $rows = $this->connection->selectSchemaRows($query['sql'], $query['bindings']);
         if ($query['key'] === null) {
             return $rows !== [];
         }
@@ -309,7 +310,7 @@ final readonly class SchemaManager
         $blueprint = new Blueprint($table, false);
         $definition($blueprint);
         $statements = $this->grammar->compile($blueprint);
-        $targets = SchemaConstraintDropTargets::forDriver($this->grammar->driver(), $statements, $blueprint->commands());
+        $targets = $this->guardedDropTargets($statements, $blueprint->commands());
         if ($targets !== []) {
             [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
             $this->withInvalidation([$table], function () use ($namespace, $physical, $statements, $targets): void {
@@ -494,26 +495,36 @@ final readonly class SchemaManager
 
     private function physicalTable(string $table): string
     {
-        $prefix = $this->connection->getTablePrefix();
-        if ($prefix === '' || str_contains($table, '.')) {
-            return $table;
-        }
-
-        return str_starts_with($table, $prefix) ? $table : $prefix . $table;
+        return TablePrefixMapper::physicalTable($table, $this->connection->getTablePrefix());
     }
 
     /**
-     * @param array<int|string,mixed> $bindings
-     * @return list<array<string,mixed>>
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
-     * @throws \Infocyph\Runwire\Exception\CancelledException
-     * @throws \LogicException
-     * @throws \Throwable
+     * Alter commands follow column, index and new constraint statements.
+     *
+     * @param non-empty-list<string> $statements
+     * @param list<array{type:string,from?:string,to?:string,name?:string}> $commands
+     * @return array<int,array{type:string,name:string}>
      */
-    private function readSchemaRows(string $sql, array $bindings): array
+    private function guardedDropTargets(array $statements, array $commands): array
     {
-        return $this->connection->selectSchemaRows($sql, $bindings);
+        $kinds = match ($this->grammar->driver()) {
+            'sqlite' => ['dropCheck', 'dropForeign'],
+            'pgsql', 'mssql' => ['dropCheck', 'dropForeign', 'dropPrimary'],
+            'mariadb' => ['dropCheck'],
+            default => [],
+        };
+        if ($kinds === []) {
+            return [];
+        }
+        $offset = count($statements) - count($commands);
+        $targets = [];
+        foreach ($commands as $index => $command) {
+            if (in_array($command['type'], $kinds, true)) {
+                $targets[$offset + $index] = ['type' => $command['type'], 'name' => $command['name'] ?? ''];
+            }
+        }
+
+        return $targets;
     }
 
     /**
