@@ -81,6 +81,10 @@ unprefixed connection. It rejects prefixed connections rather than inferring
 ownership from names. SQLite targets main tables, not temporary or attached
 tables; PostgreSQL targets the current schema; MySQL/MariaDB target the
 configured database; SQL Server targets visible user tables in its database.
+Bulk reset rejects an active native or managed transaction. For SQLite and
+MySQL-family connections, it captures and restores the original foreign key
+check setting on the original physical writer, including on preparation or
+drop failure. A changed writer or unverified session state fails explicitly.
 Confirm the environment and operator authorization before using it. External
 foreign-key dependencies may still be affected; use explicit migrations
 for shared schemas and databases.

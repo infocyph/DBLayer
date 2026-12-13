@@ -210,6 +210,37 @@ it('drops only main SQLite tables when temporary or attached names shadow them',
         ->and($schema->hasTable('auxiliary.items'))->toBeTrue();
 });
 
+it('preserves original SQLite foreign key enforcement across authorized resets', function (bool $enabled): void {
+    $connection = migrationEdgeConnection();
+    $schema = new SchemaManager($connection);
+    $pdo = $connection->getPdo();
+    $pdo->exec('PRAGMA foreign_keys = ' . ($enabled ? 'ON' : 'OFF'));
+    $schema->create('reset_items', static fn(Blueprint $table) => $table->id());
+
+    $schema->dropAllTables(true);
+
+    expect($schema->hasTable('reset_items'))->toBeFalse()
+        ->and($schema->inspectSessionIntegrity()['foreignKeyChecks'])->toBe($enabled);
+})->with([true, false]);
+
+it('rejects a bulk reset inside an active native transaction', function (): void {
+    $connection = migrationEdgeConnection();
+    $schema = new SchemaManager($connection);
+    $schema->create('retained_items', static fn(Blueprint $table) => $table->id());
+    $pdo = $connection->getPdo();
+    $pdo->beginTransaction();
+
+    try {
+        expect(fn() => $schema->dropAllTables(true))
+            ->toThrow(\Infocyph\DBLayer\Exceptions\SchemaException::class, 'active transaction')
+            ->and($schema->hasTable('retained_items'))->toBeTrue()
+            ->and($schema->inspectSessionIntegrity()['foreignKeyChecks'])->toBeTrue()
+            ->and($pdo->inTransaction())->toBeTrue();
+    } finally {
+        $pdo->rollBack();
+    }
+});
+
 it('always releases migration ownership after a failure', function (): void {
     $connection = migrationEdgeConnection();
     $provider = new class implements LockProviderInterface {

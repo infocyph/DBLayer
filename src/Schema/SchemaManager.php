@@ -75,24 +75,29 @@ final readonly class SchemaManager
             fn(string $table): string => $this->grammar->compileDrop($table, true) . $this->grammar->dropTableSuffix(),
             $targets,
         );
-        foreach ($this->grammar->beforeDropAllStatements() as $statement) {
-            $this->connection->statement($statement);
-        }
+        $session = SchemaResetSession::capture($this->connection);
 
         try {
-            foreach ($statements as $statement) {
+            foreach ($this->grammar->beforeDropAllStatements() as $statement) {
                 $this->connection->statement($statement);
+                $session->assertPinned($this->connection);
+            }
+            $session->assertPreparation();
+            foreach ($statements as $statement) {
+                $session->assertPinned($this->connection);
+                $this->connection->statement($statement);
+                $session->assertPinned($this->connection);
             }
         } catch (Throwable $primary) {
             try {
-                $this->restoreForeignKeyChecks();
+                $session->restore();
             } catch (Throwable $cleanup) {
                 throw MigrationException::cleanupAlsoFailed($primary, $cleanup);
             }
 
             throw $primary;
         }
-        $this->restoreForeignKeyChecks();
+        $session->restore();
         $this->invalidateTables($tables);
     }
 
@@ -392,18 +397,6 @@ final readonly class SchemaManager
     private function readSchemaRows(string $sql, array $bindings): array
     {
         return $this->connection->selectSchemaRows($sql, $bindings);
-    }
-
-    /**
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
-     * @throws \Throwable
-     */
-    private function restoreForeignKeyChecks(): void
-    {
-        foreach ($this->grammar->afterDropAllStatements() as $statement) {
-            $this->connection->statement($statement);
-        }
     }
 
     /** @return array{0:string|null,1:string} */
