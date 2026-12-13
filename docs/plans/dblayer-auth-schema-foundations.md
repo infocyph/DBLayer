@@ -1062,6 +1062,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Use the validated native integer timeout for the non-result SET statement, keeping result-set handling limited to catalog reads. Correct the new unique-index fixture to use Blueprint::unique(column, name) rather than the boolean ColumnDefinition modifier.
 - EXEC-03: committed after source review; no hosted failure was assumed. Exact-head native QA and analysis pending.
 
+## AS-07u5f7 — Mandatory taint and style remediation
+
+- Incoming `e5893b8ed9e88bb6f10c3deb97c3eec64299df52` [Security & Standards 49122016707](https://github.com/infocyph/DBLayer/actions/runs/49122016707): all three analysis jobs failed. Inspected PHP 8.6 logs show eight Psalm TaintedSql traces, all through the new qualified-drop fixture taking a database identifier directly from a generic database-result helper. PHPStan passed. PHP 8.4 stable QA passed Pest (including native MariaDB regression coverage), Rector and other gates but failed two Pint formatting checks. All three benchmarks, clean install and Documentation passed.
+- TYPE/SEC: the qualified fixture uses the trusted configured database identifier and asserts the independently fetched native database matches it, instead of injecting generic database-result data into the identifier. Production retains strict identifier validation, parameterized catalog queries and namespace checks; no analyzer suppression, taint exemption or detector change.
+- STYLE: fix missing blank line before try and unnecessary double quotation. EXEC-03: committed; exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

@@ -61,7 +61,7 @@ final class MariaDBConstraintDrop
     {
         $rows = self::rows(
             $pdo,
-            "SELECT table_type, engine FROM information_schema.tables WHERE LOWER(table_schema) = LOWER(?) AND LOWER(table_name) = LOWER(?)",
+            'SELECT table_type, engine FROM information_schema.tables WHERE LOWER(table_schema) = LOWER(?) AND LOWER(table_name) = LOWER(?)',
             [$namespace, $table],
         );
         if ($rows !== [['BASE TABLE', 'InnoDB']]) {

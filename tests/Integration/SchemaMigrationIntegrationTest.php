@@ -1321,8 +1321,8 @@ it('guards MariaDB CHECK removal without dropping other constraint kinds', funct
             ->and(array_column($schema->inspectIndexColumns($child), 'index'))->toContain($unique);
 
         $writer = $connection->getPdo();
-        $database = schemaNativeScalar($writer, 'SELECT DATABASE()');
-        \PHPUnit\Framework\Assert::assertIsString($database);
+        $database = $connection->getDatabaseName();
+        expect(schemaNativeScalar($writer, 'SELECT DATABASE()'))->toBe($database);
         $schema->table($database . '.' . $child, static fn(Blueprint $table) => $table->dropCheck($check));
 
         expect($schema->inspectChecks($child))->toBe([])
