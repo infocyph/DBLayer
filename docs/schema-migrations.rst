@@ -470,8 +470,10 @@ attributes. An expression member may have no column name. Usable state is
 unknown when this catalog reader cannot establish it.
 
 SQLite rowid primary keys without a separate index are not index members.
-Index direction, expression text, collation, predicate text, and logical
-primary-key metadata are separate inspection concerns. The table identity
+Use ``inspectPrimaryKeyColumns(table)`` for the ordered logical primary
+key, including SQLite rowid aliases; an empty list denotes no visible primary
+key. Index direction, expression text, collation and predicate text remain
+separate inspection concerns. The table identity
 is resolved first on the writer; the reads are not a transactional catalog
 snapshot, so prevent concurrent DDL when relying on inspection results.
 This API is not a uniqueness or readiness certificate.

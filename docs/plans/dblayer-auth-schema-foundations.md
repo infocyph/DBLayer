@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–i committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–j committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | Pending |
@@ -345,6 +345,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Add writer-only inspectIndexColumns(table): resolved ordinary table identity, ordered native members, column/ordinal, unique/primary, included/partial, usable-state and prefix metadata. PostgreSQL uses pg_index and ordinality; SQL Server sys.indexes/index_columns; MySQL family statistics; SQLite index_list/index_xinfo. Unknown values remain explicit, expression members have nullable column identity. No per-query cost.
 - CORE-01/STRUCT/TYPE/DATA: separate native index catalog from column catalog, no reuse of specialized claim queries with different semantics, no speculative provider layer. Initial five-engine composite unique/primary fixture asserts member order and flags; missing table rejects. Native direction, expression/predicate, collation, logical rowid PK and privilege/snapshot completeness remain open. Reads are not an atomic snapshot and require DDL exclusion when used for readiness. Hosted verification pending (EXEC-03).
+
+## AS-07j — Logical primary key inspection
+
+- Add inspectPrimaryKeyColumns(table) in declared key order. SQLite reads table_xinfo.pk rather than fabricating a physical index for INTEGER PRIMARY KEY. Other engines use native primary index members; SQL Server key_ordinal takes precedence over index_column_id for key ordering.
+- Extend composite key matrix; SQLite dedicated rowid/no-primary fixture. Empty result is no visible primary key, not privilege or concurrent-DDL completeness proof. Constraint names and enforcement still separately tracked. CORE/TYPE/DATA/EXEC-03: committed, hosted verification pending.
 
 ## Completion gate
 

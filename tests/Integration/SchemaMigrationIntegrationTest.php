@@ -752,6 +752,16 @@ it('records SQL Server trailing zero equality for ordinary VARBINARY unique keys
     }
 })->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['mssql'])));
 
+it('inspects SQLite rowid primary keys without inventing physical indexes', function (): void {
+    $schema = new SchemaManager(schemaTestConnection());
+    $schema->create('rowid_items', static fn(Blueprint $table) => $table->integer('id')->primary());
+    $schema->create('no_primary', static fn(Blueprint $table) => $table->integer('id'));
+
+    expect($schema->inspectPrimaryKeyColumns('rowid_items'))->toBe(['id'])
+        ->and($schema->inspectIndexColumns('rowid_items'))->toBe([])
+        ->and($schema->inspectPrimaryKeyColumns('no_primary'))->toBe([]);
+});
+
 it('inspects ordered physical composite index members across native catalogs', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'index_catalog');
     $connection = DB::connection('index_catalog');
@@ -775,7 +785,8 @@ it('inspects ordered physical composite index members across native catalogs', f
             ->and(array_column($unique, 'ordinal'))->toBe([1, 2])
             ->and(array_column($unique, 'unique'))->toBe([true, true])
             ->and(array_column($unique, 'partial'))->toBe([false, false])
-            ->and(array_column($primary, 'column'))->toBe(['first_id', 'second_id']);
+            ->and(array_column($primary, 'column'))->toBe(['first_id', 'second_id'])
+            ->and($schema->inspectPrimaryKeyColumns($name))->toBe(['first_id', 'second_id']);
     } finally {
         $schema->dropIfExists($name);
     }

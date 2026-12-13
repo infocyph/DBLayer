@@ -18,6 +18,31 @@ use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
 final class SchemaIndexCatalog
 {
     /**
+     * @return list<string>
+     * @throws \Throwable
+     */
+    public static function primaryColumns(Connection $connection, string $namespace, string $table): array
+    {
+        if ($connection->getDriverName() === 'sqlite') {
+            $rows = $connection->selectSchemaRows(
+                'SELECT name AS column_name FROM pragma_table_xinfo(?, ?) WHERE pk > 0 ORDER BY pk',
+                [$table, $namespace],
+            );
+
+            return array_map(self::primaryColumnName(...), $rows);
+        }
+        $members = self::read($connection, $namespace, $table);
+        $columns = [];
+        foreach ($members as $member) {
+            if ($member['primary'] && !$member['included']) {
+                $columns[] = self::primaryColumnName(['column_name' => $member['column']]);
+            }
+        }
+
+        return $columns;
+    }
+
+    /**
      * @return list<IndexMember>
      * @throws \Throwable
      */
@@ -95,6 +120,20 @@ final class SchemaIndexCatalog
     }
 
     /**
+     * @param array<string,mixed> $row
+     * @throws SchemaException
+     */
+    private static function primaryColumnName(array $row): string
+    {
+        $name = $row['column_name'] ?? null;
+        if (!is_string($name) || $name === '') {
+            throw SchemaException::invalid('Incomplete primary key column metadata.');
+        }
+
+        return $name;
+    }
+
+    /**
      * @return array{string,list<string>}
      * @throws SchemaException
      */
@@ -134,7 +173,9 @@ final class SchemaIndexCatalog
             ],
             'mssql' => [
                 <<<'SQL'
-                SELECT i.name AS index_name, ic.index_column_id AS member_ordinal, c.name AS column_name,
+                SELECT i.name AS index_name,
+                       CASE WHEN ic.key_ordinal > 0 THEN ic.key_ordinal ELSE ic.index_column_id END AS member_ordinal,
+                       c.name AS column_name,
                        CASE WHEN i.is_unique = 1 THEN 1 ELSE 0 END AS unique_flag,
                        CASE WHEN i.is_primary_key = 1 THEN 1 ELSE 0 END AS primary_flag,
                        CASE WHEN ic.is_included_column = 1 THEN 1 ELSE 0 END AS included_flag,
@@ -145,7 +186,7 @@ final class SchemaIndexCatalog
                 JOIN sys.index_columns AS ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
                 LEFT JOIN sys.columns AS c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
                 WHERE i.object_id = OBJECT_ID(?, 'U') AND i.index_id > 0
-                ORDER BY i.name, ic.index_column_id
+                ORDER BY i.name, ic.is_included_column, member_ordinal, ic.index_column_id
                 SQL,
                 [$identity],
             ],

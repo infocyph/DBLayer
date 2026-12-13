@@ -174,6 +174,19 @@ final readonly class SchemaManager
     }
 
     /**
+     * Inspect the logical primary key in declared key order.
+     *
+     * @return list<string>
+     * @throws \Throwable
+     */
+    public function inspectPrimaryKeyColumns(string $table): array
+    {
+        $columns = $this->inspectColumns($table);
+
+        return SchemaIndexCatalog::primaryColumns($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
