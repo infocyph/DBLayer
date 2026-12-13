@@ -72,6 +72,73 @@ it('supports nested transactions with savepoint rollbacks', function (string $dr
     expect(DB::table($table)->pluck('name'))->toBe(['outer']);
 })->with('dblayer_drivers');
 
+it('never commits or rolls back a replacement transaction frame from a callback', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver);
+    $connection = DB::connection();
+    $table = dblayerTable('owned_replacement');
+    $connection->statement('CREATE TABLE ' . $table . ' (id INTEGER PRIMARY KEY)');
+    $attempts = 0;
+    try {
+        expect(function () use ($connection, $table, &$attempts): void {
+            $connection->transaction(static function (Connection $active) use ($table, &$attempts): void {
+            ++$attempts;
+            $active->table($table)->insert(['id' => 1]);
+            $active->commitTransaction();
+            $active->begin();
+            $active->table($table)->insert(['id' => 2]);
+            }, 3);
+        })->toThrow(TransactionException::class, 'owned transaction boundary');
+        expect($attempts)->toBe(1)
+            ->and($connection->managedTransactionLevel())->toBe(1)
+            ->and($connection->table($table)->count())->toBe(2);
+        $connection->rollbackTransaction();
+        expect($connection->table($table)->pluck('id'))->toBe([1]);
+    } finally {
+        if ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+        $connection->statement('DROP TABLE ' . $table);
+    }
+})->with('dblayer_drivers');
+
+it('rejects unbalanced nested callback frames without finalizing either frame', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver);
+    $connection = DB::connection();
+    $table = dblayerTable('owned_unbalanced');
+    $connection->statement('CREATE TABLE ' . $table . ' (id INTEGER PRIMARY KEY)');
+    try {
+        expect(fn() => $connection->transaction(static function (Connection $active) use ($table): void {
+            $active->table($table)->insert(['id' => 1]);
+            $active->begin();
+            $active->table($table)->insert(['id' => 2]);
+        }))->toThrow(TransactionException::class, 'owned transaction boundary');
+        expect($connection->managedTransactionLevel())->toBe(2)
+            ->and($connection->table($table)->count())->toBe(2);
+        $connection->rollbackTransaction();
+        expect($connection->managedTransactionLevel())->toBe(1)
+            ->and($connection->table($table)->pluck('id'))->toBe([1]);
+        $connection->rollbackTransaction();
+        expect($connection->table($table)->count())->toBe(0);
+    } finally {
+        while ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+        $connection->statement('DROP TABLE ' . $table);
+    }
+})->with('dblayer_drivers');
+
+it('retains the outer frame through balanced nested callback transactions', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver);
+    $connection = DB::connection();
+    $result = $connection->transaction(static function (Connection $active): int {
+        $inner = $active->transaction(static fn(): int => 42);
+        expect($active->managedTransactionLevel())->toBe(1);
+
+        return $inner;
+    });
+    expect($result)->toBe(42)->and($connection->managedTransactionLevel())->toBe(0);
+})->with('dblayer_drivers');
+
 it('supports read-only transaction callbacks', function (string $driver): void {
     dblayerAddConnectionForDriver($driver);
 

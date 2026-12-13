@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h17 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h18 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -863,6 +863,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: retain top-level physical writer; manual commit, rollback and nested begin reject a different writer. Native savepoint names use a monotonically increasing per-manager sequence rather than nesting depth, preventing stale-name reuse after rollback/replacement. Store the exact native name by frame, discard names on successful completion; execute savepoint SQL on pinned writer without native replay. No additional native round trips.
 - Existing manual deterministic native errors retain caller-owned state; active compromised frames cannot be reused by the pool. Raw PDO control remains unmanaged. Native tests follow. EXEC-03: committed; exact-head qualification pending.
+
+## AS-11h18 — Qualify callback ownership on all five engines
+
+- DATA/EXEC-03: five-engine fixtures cover same-PDO replacement after an explicit early commit, unbalanced nested callback return, and balanced nested execution. Assert no automatic commit/rollback/retry of replacement or unbalanced frames; caller can explicitly resolve still-active frames and durable rows remain correct.
+- Tests only; hosted qualification pending. No claims about arbitrary native PDO manipulation.
 
 ## Completion gate
 
