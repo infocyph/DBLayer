@@ -465,6 +465,61 @@ it('rejects disabled native autocommit before creating a nontransactional ledger
         ->and($schema->hasTable($ledger))->toBeFalse();
 })->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['mysql', 'mariadb'])));
 
+it('retains a nontransactional apply marker when a callback replaces the writer', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'migration_writer_apply');
+    $connection = DB::connection('migration_writer_apply');
+    $schema = new SchemaManager($connection);
+    $table = dblayerTable('writer_apply_items');
+    $ledger = dblayerTable('writer_apply_ledger');
+    $id = 'writer_apply_' . $table;
+    $migration = migrationEdgeDefinition($id, static function (SchemaManager $schema) use ($table, $connection): void {
+        $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->id());
+        $connection->reconnect(true);
+    });
+    $runner = new MigrationRunner($connection, [$migration], table: $ledger);
+    try {
+        expect(fn(): array => $runner->run())->toThrow(MigrationException::class, 'original physical writer')
+            ->and($schema->hasTable($table))->toBeTrue()
+            ->and($runner->interrupted()[0])->toMatchArray(['migration' => $id, 'operation' => 'apply', 'intendedBatch' => 1]);
+        $runner->resolveInterruptedApply($id, true, true);
+        expect($runner->interrupted())->toBe([])
+            ->and($runner->status()[0]['applied'])->toBeTrue();
+    } finally {
+        $schema->dropIfExists($table);
+        $schema->dropIfExists($ledger);
+    }
+})->with(['mysql', 'mariadb']);
+
+it('retains a nontransactional rollback marker when a callback replaces the writer', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'migration_writer_down');
+    $connection = DB::connection('migration_writer_down');
+    $schema = new SchemaManager($connection);
+    $table = dblayerTable('writer_down_items');
+    $ledger = dblayerTable('writer_down_ledger');
+    $id = 'writer_down_' . $table;
+    $migration = migrationEdgeDefinition(
+        $id,
+        static fn(SchemaManager $schema) => $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->id()),
+        static function (SchemaManager $schema) use ($table, $connection): void {
+            $schema->drop($table);
+            $connection->reconnect(true);
+        },
+    );
+    $runner = new MigrationRunner($connection, [$migration], table: $ledger);
+    try {
+        expect($runner->run())->toBe([$id])
+            ->and(fn(): array => $runner->rollback())->toThrow(MigrationException::class, 'original physical writer')
+            ->and($schema->hasTable($table))->toBeFalse()
+            ->and($runner->interrupted()[0])->toMatchArray(['migration' => $id, 'operation' => 'rollback', 'intendedBatch' => 1]);
+        $runner->resolveInterruptedRollback($id, true, true);
+        expect($runner->interrupted())->toBe([])
+            ->and($runner->status()[0]['applied'])->toBeFalse();
+    } finally {
+        $schema->dropIfExists($table);
+        $schema->dropIfExists($ledger);
+    }
+})->with(['mysql', 'mariadb']);
+
 it('persists interrupted MySQL apply markers until explicitly resolved', function (bool $completed): void {
     $config = dblayerRequireDriver('mysql');
     DB::addConnection($config, 'mysql_partial_ddl');
