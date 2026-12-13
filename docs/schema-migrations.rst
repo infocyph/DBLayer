@@ -708,6 +708,14 @@ table lock with TABLOCKX and HOLDLOCK before verifying the native object
 identity and constraint kind. Memory-optimized tables and other isolation
 levels are rejected for these operations.
 SQL preview remains offline and does not certify a live target.
+
+Session integrity is initialized before publishing SQLite, MySQL, MariaDB and
+PostgreSQL handles and restored on pool release. MySQL-family foreign key
+and unique checks (plus MariaDB CHECK controls) are enabled and verified;
+PostgreSQL's origin trigger role is verified, and replica mode is reset to
+origin when necessary. A failed restoration causes pool discard rather than
+reuse. This does not repair existing invalid data, certify individual
+constraints, or reset every arbitrary session setting.
 Adding a foreign key to an existing table remains unsupported. Specify the
 actual constraint name when dropping it.
 

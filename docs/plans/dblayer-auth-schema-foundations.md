@@ -52,8 +52,8 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3, AS-07u5e1–e2, AS-07u5g1–g2, AS-07u5f1, AS-07u4g committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
-| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1 committed; remaining network session policy open) |
-| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
+| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g2 committed; remaining network session policy open) |
+| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
@@ -764,6 +764,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: inspect session_replication_role before publishing a PostgreSQL PDO handle. Origin and local roles enforce ordinary origin triggers; replica does not. Restore replica to origin only when necessary, then verify. Ordinary unprivileged users with safe defaults do not need permission to SET this setting; an unrecoverable disabled role fails closed. No per-query work.
 - This is a session-level guarantee, not a certificate for individually disabled constraints/triggers. Pool reuse and hosted regressions follow. EXEC-03: committed, exact-head verification pending.
+
+## AS-09g2 — Restore PostgreSQL pooled origin trigger role
+
+- DATA/CORE: apply the same native PostgreSQL origin role verification/restoration to connected writer and reader handles during existing pool sanitation. A failed repair returns false to the pool and prevents reuse. Native pooled writer regression changes to replica under the CI service role and requires the same PDO to return with active origin trigger role. Document network session guarantees and limits; no normal DML-path changes.
+- EXEC-03: committed, exact-head hosted verification pending. MariaDB generic CHECK-drop production ownership still open despite successful native lock-survival evidence at 2faf6f0; no unsafe unlocked preflight introduced.
 
 ## Completion gate
 

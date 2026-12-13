@@ -156,3 +156,27 @@ it('restores MySQL-family writer constraint enforcement when a pooled handle is 
         $manager->getPool()->closeAll();
     }
 })->with(['mysql', 'mariadb']);
+
+it('restores PostgreSQL origin trigger enforcement when a pooled writer is reused', function (): void {
+    $name = 'integrity_pool_pgsql';
+    dblayerAddConnectionForDriver('pgsql', $name);
+    $manager = DB::poolManager(['max_connections' => 1]);
+    $first = $manager->checkout($name);
+    $connection = $first->connection();
+    $pdo = $connection->getPdo();
+    try {
+        expect((new SchemaManager($connection))->inspectSessionIntegrity()['originTriggers'])->toBeTrue();
+        $pdo->exec("SET SESSION session_replication_role = 'replica'");
+        expect((new SchemaManager($connection))->inspectSessionIntegrity()['originTriggers'])->toBeFalse();
+    } finally {
+        $first->release();
+    }
+    $second = $manager->checkout($name);
+    try {
+        expect($second->connection()->getPdo())->toBe($pdo)
+            ->and((new SchemaManager($second->connection()))->inspectSessionIntegrity()['originTriggers'])->toBeTrue();
+    } finally {
+        $second->release();
+        $manager->getPool()->closeAll();
+    }
+});

@@ -13,6 +13,7 @@ use Infocyph\DBLayer\Connection\QueryRuntimePolicy;
 use Infocyph\DBLayer\Connection\ReadReplicaSessionPolicy;
 use Infocyph\DBLayer\Connection\SqlStatementInspector;
 use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
+use Infocyph\DBLayer\Driver\PostgreSQL\PostgreSQLDriver;
 use Infocyph\DBLayer\Driver\SQLite\SQLiteDriver;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
@@ -1154,6 +1155,8 @@ trait ConnectionInternals
                     SQLiteDriver::restoreConstraintEnforcement($pdo);
                 } elseif ($this->driver instanceof AbstractMySqlFamilyDriver) {
                     $this->driver->restoreConstraintEnforcement($pdo);
+                } elseif ($this->driver instanceof PostgreSQLDriver) {
+                    PostgreSQLDriver::restoreConstraintEnforcement($pdo);
                 }
             }
             $this->syncServerSideStatementTimeouts();
