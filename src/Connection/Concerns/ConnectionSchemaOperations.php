@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Connection\Concerns;
 
 use Infocyph\DBLayer\Exceptions\ConnectionException;
+use Infocyph\DBLayer\Query\Core\CompiledQuery;
 use Infocyph\DBLayer\Query\Core\QueryType;
 use Infocyph\DBLayer\Query\Core\SqlOrigin;
 use PDO;
@@ -15,6 +16,44 @@ use Throwable;
 /** Authoritative catalog and pinned schema statement execution. */
 trait ConnectionSchemaOperations
 {
+    /**
+     * Execute one compiled ledger mutation on an explicitly owned writer.
+     *
+     * @internal
+     * @throws Throwable
+     */
+    public function executePinnedLedgerMutation(CompiledQuery $query, PDO $writer): int
+    {
+        $binding = $this->runwireOperationBinding();
+        if ($binding !== null) {
+            return $this->runWithRunwireBinding($binding, fn(): int => $this->executePinnedLedgerMutation($query, $writer));
+        }
+        if ($this->pretending || !in_array($query->type, [QueryType::INSERT, QueryType::UPDATE, QueryType::DELETE], true)) {
+            throw ConnectionException::invalidConfiguration('Pinned ledger mutation requires a real INSERT, UPDATE or DELETE.');
+        }
+        $this->assertSchemaReadWriter($writer);
+        $finalSql = $this->prepareSqlForExecution($query->sql, $query->bindings, $query->origin);
+
+        return $this->executeWithRetry($finalSql, $query->bindings, true, function (PDO $pdo) use ($query, $writer, $finalSql): int {
+            $this->assertSchemaReadWriter($writer, $pdo);
+
+            try {
+                $statement = $this->runStatement($pdo, $finalSql, $query->bindings, true, $query->sql);
+
+                try {
+                    return $statement->rowCount();
+                } finally {
+                    $statement->closeCursor();
+                }
+            } catch (PDOException $failure) {
+                $this->stats['errors']++;
+                $this->recordPretend($finalSql, $query->bindings);
+
+                throw ConnectionException::queryFailed($finalSql, $failure->getMessage(), $failure);
+            }
+        });
+    }
+
     /**
      * Execute a schema reset statement once on an already selected writer.
      * Never replay native failure through a caller-provided retry policy.

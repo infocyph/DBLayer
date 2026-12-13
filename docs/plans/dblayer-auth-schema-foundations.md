@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h4 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h5 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -798,6 +798,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming `88d9ce2bbe186b2d5c98d436fa19bfc310312f90`: [Security & Standards 49110113763](https://github.com/infocyph/DBLayer/actions/runs/49110113763) three analysis failures; PHPStan still inferred repeated native calls as constant, Psalm passed. All three standard benchmarks, preparation, clean install and [Documentation 49110113476](https://github.com/infocyph/DBLayer/actions/runs/49110113476) passed; QA in progress at inspection.
 - DATA/TYPE: independently verify the restored exact origin role using a native boolean SQL predicate and explicit cursor cleanup, instead of repeating the original role inspection. Preserve verification without suppressing diagnostics. EXEC-03: exact-head qualification pending.
+
+## AS-11h5 — Bound, pinned ledger mutation primitive
+
+- DATA/SEC/CORE: add internal compiled INSERT/UPDATE/DELETE execution for a captured writer; reject pretend and foreign handles, check selected PDO after query observers, preserve generated SQL validation, native bound values, execution monitoring and cursor cleanup. Convert native PDO failure inside retry operation so ambiguous writes are not replayed. Return native affected-row count.
+- SQLite fixture covers foreign writer rejection, bound negative marker insertion, affected count, duplicate native failure. Repository integration and cache invalidation follow. EXEC-03: exact-head hosted verification pending.
 
 ## Completion gate
 
