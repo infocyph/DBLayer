@@ -1117,6 +1117,13 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming AS-11i6 PHP 8.4 stable QA passed Pest, Rector and Pint; failed only PHPCS boolean-precedence check already corrected by AS-11i6r1.
 - Scope: per-repository-operation OID fence, not an atomic relation lock against independent DDL or stable identity over the entire runner. MySQL-family and SQL Server target fencing remain open. EXEC-03: committed; exact-head qualification pending.
 
+## AS-11i8 — MySQL-family native ledger target shadow fencing
+
+- Exact incoming `5515c319db7137d679720e2056a3c956eb6e3442` [Security & Standards 49125359016](https://github.com/infocyph/DBLayer/actions/runs/49125359016): all six QA, three analysis, three benchmarks, preparation and clean install passed; [Documentation 49125358673](https://github.com/infocyph/DBLayer/actions/runs/49125358673) passed. AS-07u5f8 and AS-11i3–i7 qualified, with zero skip directives.
+- DATA/CORE: inspect the session-resolved target with native SHOW CREATE TABLE, not just the permanent information_schema catalog, because temporary tables can hide permanent tables even under qualified names. Use validated dialect wrapping and accept only native ordinary permanent CREATE TABLE output. Only native missing-table SQLSTATE 42S02/code 1146 permits an absent target; other native failures propagate. Guard uses the already selected writer and existing pre/post observer fencing.
+- Native references: [MySQL temporary table semantics](https://dev.mysql.com/doc/refman/8.0/en/temporary-table-problems.html), [MariaDB SHOW CREATE TABLE](https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/show/show-create-table).
+- EXEC-03: add MySQL/MariaDB regression for existing and observer-created temporary shadows, qualified access and a temporary-only target blocking ledger creation. No ordinary query-path overhead. This is target-kind proof, not stable table identity or an atomic metadata lock. Exact-head qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

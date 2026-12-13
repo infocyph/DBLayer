@@ -358,9 +358,11 @@ final readonly class MigrationRepository
         $postgres = $driver === 'pgsql' ? new PostgreSQLLedgerTarget() : null;
         $guard = function () use ($namespace, $writer, $driver, $table, $postgres): void {
             $namespace->assertCurrent($this->connection, $writer);
-            if ($driver === 'sqlite') {
-                SQLiteLedgerTarget::assertSafe($writer, $table);
-            }
+            match ($driver) {
+                'sqlite' => SQLiteLedgerTarget::assertSafe($writer, $table),
+                'mysql', 'mariadb' => MySQLLedgerTarget::assertSafe($writer, $table),
+                default => null,
+            };
             $postgres?->assertCurrent($writer, $table);
         };
         $guard();

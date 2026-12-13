@@ -1010,3 +1010,55 @@ it('rejects PostgreSQL temporary ledger targets and same-namespace relation repl
         $pdo->exec("DROP SCHEMA IF EXISTS $schema CASCADE");
     }
 });
+
+it('rejects MySQL-family temporary migration ledgers including qualified shadows', function (string $driver): void {
+    $connection = new Connection(
+        \Infocyph\DBLayer\Connection\ConnectionConfig::fromArray(dblayerRequireDriver($driver)),
+        'mysql_family_ledger_shadow',
+    );
+    $pdo = $connection->getPdo();
+    $name = dblayerTable('family_ledger_shadow');
+    $absent = dblayerTable('family_ledger_absent');
+    $repository = new MigrationRepository($connection, $name);
+    $qualified = new MigrationRepository($connection, $connection->getDatabaseName() . '.' . $name);
+    $schema = new SchemaManager($connection);
+
+    try {
+        $repository->ensureExists();
+        $repository->log('original', 1);
+        $pdo->exec("CREATE TEMPORARY TABLE $name (migration VARCHAR(255) PRIMARY KEY, batch INTEGER, applied_at TIMESTAMP)");
+        try {
+            expect(fn(): array => $repository->all())->toThrow(MigrationException::class, 'permanent ordinary table')
+                ->and(fn() => $qualified->log('shadow', 2))->toThrow(MigrationException::class, 'permanent ordinary table')
+                ->and(fn() => $repository->ensureExists())->toThrow(MigrationException::class, 'permanent ordinary table');
+        } finally {
+            $pdo->exec("DROP TEMPORARY TABLE $name");
+        }
+        expect($repository->applied())->toBe(['original' => 1]);
+
+        $listener = static function (QueryExecuting $event) use ($connection, $pdo, $name): void {
+            if ($event->connection === $connection && str_starts_with(strtoupper($event->sql), 'INSERT') && str_contains($event->sql, $name)) {
+                $pdo->exec("CREATE TEMPORARY TABLE $name (migration VARCHAR(255) PRIMARY KEY, batch INTEGER, applied_at TIMESTAMP)");
+            }
+        };
+        Events::listen('db.query.executing', $listener);
+        try {
+            expect(fn() => $repository->log('observer', 2))->toThrow(MigrationException::class, 'permanent ordinary table');
+        } finally {
+            Events::forget('db.query.executing', $listener);
+            $pdo->exec("DROP TEMPORARY TABLE IF EXISTS $name");
+        }
+        expect($qualified->applied())->toBe(['original' => 1]);
+
+        $pdo->exec("CREATE TEMPORARY TABLE $absent (migration VARCHAR(255) PRIMARY KEY, batch INTEGER, applied_at TIMESTAMP)");
+        try {
+            expect(fn() => new MigrationRepository($connection, $absent)->ensureExists())->toThrow(MigrationException::class, 'permanent ordinary table');
+        } finally {
+            $pdo->exec("DROP TEMPORARY TABLE $absent");
+        }
+        expect($schema->hasTable($absent))->toBeFalse();
+    } finally {
+        $schema->dropIfExists($name);
+        $schema->dropIfExists($absent);
+    }
+})->with(['mysql', 'mariadb']);
