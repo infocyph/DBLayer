@@ -6,7 +6,9 @@ namespace Infocyph\DBLayer\Connection;
 
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use PDO;
+use PDOStatement;
 use stdClass;
+use Throwable;
 
 /**
  * Identity of a deferred structured locking read, not a native transaction sentinel.
@@ -15,6 +17,8 @@ use stdClass;
  */
 final class LockingReadScope
 {
+    private ?PDOStatement $statement = null;
+
     public function __construct(
         private ?PDO $writer,
         private readonly ?stdClass $frame,
@@ -38,5 +42,26 @@ final class LockingReadScope
     {
         $this->assertCurrent($writer, $frame);
         $this->writer = $writer;
+    }
+
+    public function retainStatement(PDOStatement $statement): void
+    {
+        $this->statement = $statement;
+    }
+
+    public function releaseStatement(): void
+    {
+        $this->statement = null;
+    }
+
+    public function closeRetainedStatement(): void
+    {
+        try {
+            $this->statement?->closeCursor();
+        } catch (Throwable) {
+            // Preserve the primary execution or ownership failure.
+        } finally {
+            $this->releaseStatement();
+        }
     }
 }

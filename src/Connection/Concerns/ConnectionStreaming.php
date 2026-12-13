@@ -260,11 +260,11 @@ trait ConnectionStreaming
                 $scope?->assertCurrent($this->pdo, $this->managedTransactionToken());
                 $ownsTransaction = !$pdo->inTransaction();
 
-                if ($ownsTransaction && !$pdo->beginTransaction()) {
-                    throw new PDOException('Unable to start PostgreSQL cursor transaction.');
-                }
-
                 try {
+                    if ($ownsTransaction && !$pdo->beginTransaction()) {
+                        throw new PDOException('Unable to start PostgreSQL cursor transaction.');
+                    }
+
                     $statement = $pdo->prepare($declareSql);
                     if (!$statement instanceof PDOStatement) {
                         throw new PDOException('Unable to prepare PostgreSQL server cursor.');
@@ -273,6 +273,9 @@ trait ConnectionStreaming
                     $this->executePreparedStatement($statement, $bindings)->closeCursor();
                 } catch (Throwable $exception) {
                     $this->rollbackCursorDeclaration($pdo, $ownsTransaction);
+                    if ($scope !== null && $exception instanceof PDOException) {
+                        throw $this->nonReplayableLockFailure($declareSql, $bindings, $exception);
+                    }
 
                     throw $exception;
                 }

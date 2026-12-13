@@ -435,17 +435,64 @@ trait ConnectionResultNormalization
             return $this->createPretendStatement($isWrite);
         }
 
+        if ($forceWriter) {
+            $scope ??= new LockingReadScope($this->pdo, $this->managedTransactionToken());
+            $this->pinLockingStream($scope);
+
+            return $this->executeScopedLockingStatement($sql, $finalSql, $bindings, $scope);
+        }
+
         return $this->executeWithRetry(
             $finalSql,
             $bindings,
             $isWrite,
-            function (PDO $pdo) use ($finalSql, $bindings, $isWrite, $forceWriter, $sql, $scope): PDOStatement {
-                $scope?->assertCurrent($pdo, $this->managedTransactionToken());
-                $scope?->assertCurrent($this->pdo, $this->managedTransactionToken());
-
-                return $this->runStatement($pdo, $finalSql, $bindings, $isWrite || $forceWriter, $sql);
-            },
-            forceWriter: $forceWriter,
+            fn(PDO $pdo): PDOStatement => $this->runStatement($pdo, $finalSql, $bindings, $isWrite, $sql),
         );
+    }
+
+    /**
+     * @param array<int|string,mixed> $bindings
+     * @throws Throwable
+     */
+    private function executeScopedLockingStatement(string $sql, string $finalSql, array $bindings, LockingReadScope $scope): PDOStatement
+    {
+        try {
+            $statement = $this->executeWithRetry(
+                $finalSql,
+                $bindings,
+                false,
+                function (PDO $pdo) use ($sql, $finalSql, $bindings, $scope): PDOStatement {
+                    $scope->assertCurrent($pdo, $this->managedTransactionToken());
+                    $scope->assertCurrent($this->pdo, $this->managedTransactionToken());
+
+                    try {
+                        $statement = $this->runStatement($pdo, $finalSql, $bindings, true, $sql);
+                    } catch (PDOException $failure) {
+                        throw $this->nonReplayableLockFailure($finalSql, $bindings, $failure);
+                    }
+                    $scope->retainStatement($statement);
+
+                    return $statement;
+                },
+                forceWriter: true,
+            );
+            $scope->assertCurrent($this->pdo, $this->managedTransactionToken());
+            $scope->releaseStatement();
+
+            return $statement;
+        } catch (Throwable $failure) {
+            $scope->closeRetainedStatement();
+
+            throw $failure;
+        }
+    }
+
+    /** @param array<int|string,mixed> $bindings */
+    private function nonReplayableLockFailure(string $sql, array $bindings, PDOException $failure): ConnectionException
+    {
+        $this->stats['errors']++;
+        $this->recordPretend($sql, $bindings);
+
+        return ConnectionException::queryFailed($sql, $failure->getMessage(), $failure);
     }
 }

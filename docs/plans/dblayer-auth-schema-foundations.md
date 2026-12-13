@@ -993,6 +993,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - STRUCT/TYPE: extract owned PostgreSQL cursor release and ensure iterator count is decremented even when cursor finalization throws. Declare actual propagated exceptions at the repository and PostgreSQL boundaries. No suppression, threshold adjustment or skipped tests.
 - EXEC-03: committed; exact-head qualification pending.
 
+## AS-12b3c — Non-replayable structured locking statement execution
+
+- DATA/CORE: use the same managed-frame/writer fence for materialized structured locking reads and streamed statements. Check again after native execution observers. Retain the statement until the outer execution lifecycle succeeds, close it on failure without masking the primary error. Native PDO failures on scoped locking reads are wrapped before the generic retry handler; custom query-retry policies cannot replay the lock acquisition. Apply the same native failure conversion to PostgreSQL locking cursor declaration.
+- PERF: ordinary statements return through their original typed read/write closure and allocate no locking scope. Locking reads remain classified as reads; no additional catalog access.
+- COMPAT: managed identities only. PostgreSQL declaration observer failure after native cursor creation still needs explicit resource retention and cleanup; do not claim raw PDO replacement detection. EXEC-03: committed; hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
