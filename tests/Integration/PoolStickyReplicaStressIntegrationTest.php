@@ -305,3 +305,30 @@ it('discards MariaDB pooled sessions retaining native temporary tables', functio
         $manager->getPool()->closeAll();
     }
 });
+
+it('retains a clean pooled network writer across repeated leases', function (string $driver): void {
+    $name = 'pool_native_identity_' . $driver;
+    dblayerAddConnectionForDriver($driver, $name);
+    $manager = DB::poolManager(['max_connections' => 1]);
+    $first = $manager->checkout($name);
+    $connection = $first->connection();
+    $pdo = $connection->getPdo();
+    $sql = match ($driver) {
+        'mysql', 'mariadb' => 'SELECT CONNECTION_ID()',
+        'pgsql' => 'SELECT pg_backend_pid()',
+        'mssql' => 'SELECT @@SPID',
+        default => throw new LogicException('Unexpected network driver.'),
+    };
+    $identity = $connection->scalar($sql);
+    $first->release();
+
+    $second = $manager->checkout($name);
+    try {
+        expect($second->connection())->toBe($connection)
+            ->and($second->connection()->getPdo())->toBe($pdo)
+            ->and($second->connection()->scalar($sql))->toBe($identity);
+    } finally {
+        $second->release();
+        $manager->getPool()->closeAll();
+    }
+})->with(['mysql', 'mariadb', 'pgsql', 'mssql']);

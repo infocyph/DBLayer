@@ -1198,6 +1198,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - DATA/CORE: reuse the MariaDB native session-local TEMPORARY catalog evidence already qualified in AS-07u5f2, across all visible databases. Require zero temporary table residue at pool connection establishment and release, without dropping caller-owned objects. Native regression holds an external reference to the discarded handle and verifies a distinct clean checkout.
 - MySQL and SQL Server do not inherit this MariaDB-specific catalog assumption. Their temporary-object detection and MySQL-family/SQL Server advisory locks remain explicitly outside this guarantee. EXEC-03: committed; exact-head qualification pending.
 
+## AS-09h5 — Include native backend identity in network pool baseline
+
+- CORE: include CONNECTION_ID(), pg_backend_pid() or @@SPID in existing network snapshots. This detects observable native backend replacement across lease boundaries even when the PDO wrapper and selected session settings are unchanged, without an additional round trip.
+- EXEC-03: native four-engine positive-control regression requires clean session and backend identity reuse across leases. Does not claim globally unique backend identity, arbitrary proxy multiplexing safety or detection of a backend switch followed by restoration before the next snapshot.
+- Committed; exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
