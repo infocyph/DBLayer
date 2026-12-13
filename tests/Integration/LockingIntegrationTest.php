@@ -5,6 +5,9 @@ declare(strict_types=1);
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuting;
+use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Query\QueryBuilder;
 use PHPUnit\Framework\Assert;
@@ -433,3 +436,112 @@ it('propagates structured child lock intent without contaminating later compilat
     });
     expect(fn(): string => $compiler->compile($predicate->toPayload())->sql)->toThrow(LogicException::class, 'Nested WHERE predicates');
 })->with('dblayer_drivers');
+
+it('rejects deferred locking iterators after managed frame replacement', function (string $driver): void {
+    $name = 'deferred_lock_frame_' . $driver;
+    dblayerAddConnectionForDriver($driver, $name);
+    $connection = DB::connection($name);
+    $table = dblayerTable('deferred_lock');
+    $connection->statement(sprintf('create table %s (id integer primary key)', $table));
+    $connection->table($table)->insert(['id' => 1]);
+    $query = $connection->table($table)->lockForUpdate();
+
+    if ($driver === 'sqlite') {
+        expect(fn(): Generator => $query->stream())->toThrow(LogicException::class)
+            ->and(fn(): Generator => $query->unbufferedStream())->toThrow(LogicException::class);
+
+        return;
+    }
+
+    $connection->begin();
+    try {
+        $stream = $query->stream();
+        $unbuffered = $query->unbufferedStream(fetchSize: 1);
+        $connection->commitTransaction();
+        $connection->begin();
+        $replacement = $connection->managedTransactionToken();
+
+        expect(fn(): array => iterator_to_array($stream))->toThrow(ConnectionException::class, 'original writer or managed transaction frame')
+            ->and(fn(): array => iterator_to_array($unbuffered))->toThrow(ConnectionException::class, 'original writer or managed transaction frame')
+            ->and($connection->managedTransactionToken())->toBe($replacement)
+            ->and($connection->getPdo()->inTransaction())->toBeTrue()
+            ->and($connection->table($table)->count())->toBe(1);
+    } finally {
+        if ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+        dblayerDropTable($table, $name);
+    }
+})->with('dblayer_drivers');
+
+it('rejects materialized locking reads when an executing observer replaces the managed frame', function (string $driver): void {
+    $name = 'lock_observer_frame_' . $driver;
+    dblayerAddConnectionForDriver($driver, $name);
+    $connection = DB::connection($name);
+    $table = dblayerTable('observer_lock');
+    $connection->statement(sprintf('create table %s (id integer primary key)', $table));
+    $connection->table($table)->insert(['id' => 1]);
+    $query = $connection->table($table)->sharedLock();
+
+    if ($driver === 'sqlite') {
+        expect(fn(): array => $query->get())->toThrow(LogicException::class);
+
+        return;
+    }
+
+    $connection->begin();
+    $original = $connection->managedTransactionToken();
+    $replaced = false;
+    $listener = static function (QueryExecuting $event) use ($connection, $table, &$replaced): void {
+        if ($event->connection === $connection && !$replaced && str_contains($event->sql, $table)) {
+            $replaced = true;
+            $connection->commitTransaction();
+            $connection->begin();
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+
+    try {
+        expect(fn(): array => $query->get())->toThrow(ConnectionException::class, 'original writer or managed transaction frame')
+            ->and($replaced)->toBeTrue()
+            ->and($connection->managedTransactionToken())->not->toBe($original)
+            ->and($connection->getPdo()->inTransaction())->toBeTrue()
+            ->and($connection->managedTransactionLevel())->toBe(1);
+    } finally {
+        Events::forget('db.query.executing', $listener);
+        if ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
+        dblayerDropTable($table, $name);
+    }
+})->with('dblayer_drivers');
+
+it('releases a PostgreSQL cursor-owned transaction when a declaration observer throws', function (): void {
+    $name = 'pgsql_cursor_observer';
+    dblayerAddConnectionForDriver('pgsql', $name);
+    $connection = DB::connection($name);
+    $table = dblayerTable('cursor_observer');
+    $connection->statement(sprintf('create table %s (id integer primary key)', $table));
+    $connection->table($table)->insert(['id' => 1]);
+
+    $listener = static function (QueryExecuted $event) use ($connection, $table): void {
+        if ($event->connection === $connection && str_contains($event->sql, $table)) {
+            throw new RuntimeException('cursor observer failure');
+        }
+    };
+    Events::listen('db.query.executed', $listener);
+
+    try {
+        $iterator = $connection->table($table)->lockForUpdate()->unbufferedStream(fetchSize: 1);
+        expect(fn(): array => iterator_to_array($iterator))->toThrow(RuntimeException::class, 'cursor observer failure')
+            ->and($connection->getPdo()->inTransaction())->toBeFalse()
+            ->and($connection->managedTransactionLevel())->toBe(0);
+    } finally {
+        Events::forget('db.query.executed', $listener);
+        if ($connection->getPdo()->inTransaction()) {
+            $connection->getPdo()->rollBack();
+        }
+        expect($connection->table($table)->count())->toBe(1);
+        dblayerDropTable($table, $name);
+    }
+});

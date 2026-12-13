@@ -1005,6 +1005,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - FLOW: ensure buffered iterator accounting is decremented even on cursor close failure. Native errors preserve their cause. Raw and structured PostgreSQL server cursor paths share the resource-retention fix; no raw PDO transaction identity guarantee.
 - EXEC-03: committed; native observer failure and replacement regressions follow. Exact-head hosted qualification pending.
 
+## AS-12b3e — Native managed-frame replacement and cursor observer regressions
+
+- DATA/EXEC-03: exercise deferred buffered/unbuffered locking iterators created in one managed transaction and consumed after same-handle frame replacement; require ownership rejection and preservation of the replacement transaction. Exercise materialized locking reads when a query-executing observer replaces the frame before native execution. SQLite explicitly asserts unsupported locks rather than skipping.
+- PostgreSQL native regression throws in the query-executed observer after locking cursor declaration in autocommit; require original exception, no leaked native transaction, unchanged managed level and a usable connection afterward.
+- Tests only. Exact-head hosted qualification pending. Independent shared-lock contention, custom retry-policy native regression and MariaDB constraint ownership remain open.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
