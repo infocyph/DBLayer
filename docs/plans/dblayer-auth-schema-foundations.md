@@ -127,6 +127,10 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Added real SQLite attached-memory database regression with identically named indexes in main and aux, dropping only aux index and renaming only aux table. Uses SchemaManager and native catalog results, not SQL snapshots alone.
 - STRUCT-02/CORE-01/DATA-01/EXEC-03: source/test committed; hosted execution pending.
 
+## AS-01g — Namespace helper formatting
+
+- Incoming head: `04b213e37f0287a000de58090ef7aa40dc9eb98e`. Source reinspection found spacing defects from the helper extraction; corrected before qualification. No SQL behavior changes. Hosted checks pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

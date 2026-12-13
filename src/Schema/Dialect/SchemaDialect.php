@@ -182,7 +182,6 @@ abstract class SchemaDialect
         return sprintf('ALTER TABLE %s RENAME TO %s', $this->wrap($from), $this->wrap($name));
     }
 
-
     /** @throws \Infocyph\DBLayer\Exceptions\SchemaException */
     protected function indexInTableSchema(string $table, string $name): string
     {

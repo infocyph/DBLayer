@@ -87,6 +87,7 @@ final class SQLiteSchemaDialect extends SchemaDialect
     {
         return $this->compileLocalRenameTable($from, $to);
     }
+
     #[\Override]
     public function isSqlite(): bool
     {

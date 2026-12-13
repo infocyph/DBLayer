@@ -38,6 +38,7 @@ final class PostgreSQLSchemaDialect extends SchemaDialect
     {
         return $this->compileLocalRenameTable($from, $to);
     }
+
     #[\Override]
     public function dropTableSuffix(): string
     {
