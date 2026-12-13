@@ -79,6 +79,7 @@ trait ConnectionInternals
         $handles = [$this->pdo, $this->readPdo];
         $statements = $this->statementCache;
         $this->pdo = null;
+        $this->effectiveWriterConfig = null;
         $this->readPdo = null;
         $this->clearStatementCache();
         foreach (['write', 'read'] as $bucket) {
@@ -354,6 +355,7 @@ trait ConnectionInternals
             $config = $this->resolveWriteConnectionConfig();
             $pdo = $this->driver->createPdo($config, false);
             $this->pdo = $pdo;
+            $this->effectiveWriterConfig = $config;
             $this->applyServerSideTimeoutToPdo($pdo);
             $this->syncStatementCachePdoBucket(true, $pdo);
             $this->dispatchAfterConnect(true);

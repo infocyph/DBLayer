@@ -7,6 +7,7 @@ namespace Infocyph\DBLayer\Tests\Integration;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use PDO;
+use PHPUnit\Framework\Assert;
 
 it('rejects a foreign PDO for pinned schema catalog reads', function (): void {
     DB::purge();
@@ -29,4 +30,31 @@ it('executes a bound ledger mutation only on its original physical writer', func
         ->and($connection->executePinnedLedgerMutation($query, $writer))->toBe(1)
         ->and($connection->selectSchemaRows('SELECT batch FROM pinned_ledger', [], $writer))->toBe([['batch' => -1]])
         ->and(fn(): int => $connection->executePinnedLedgerMutation($query, $writer))->toThrow(ConnectionException::class);
+});
+
+it('opens a distinct private MariaDB schema session without replacing the selected writer', function (): void {
+    dblayerAddConnectionForDriver('mariadb', 'isolated_schema_writer');
+    $connection = DB::connection('isolated_schema_writer');
+    $writer = $connection->getPdo();
+    $isolated = $connection->openMariaDBSchemaWriter($writer);
+    $identity = $isolated->query('SELECT CONNECTION_ID()');
+    Assert::assertInstanceOf(\PDOStatement::class, $identity);
+    try {
+        expect($identity->fetchColumn())->not->toBe($connection->scalar('SELECT CONNECTION_ID()'))
+            ->and($isolated->getAttribute(PDO::ATTR_PERSISTENT))->toBeIn([false, 0, '0'])
+            ->and($connection->getPdo())->toBe($writer)
+            ->and($isolated->inTransaction())->toBeFalse()
+            ->and($writer->inTransaction())->toBeFalse();
+    } finally {
+        $identity->closeCursor();
+    }
+
+    expect(fn(): PDO => $connection->openMariaDBSchemaWriter($isolated))->toThrow(ConnectionException::class);
+    $connection->begin();
+    try {
+        expect(fn(): PDO => $connection->openMariaDBSchemaWriter($writer))->toThrow(ConnectionException::class)
+            ->and($connection->managedTransactionLevel())->toBe(1);
+    } finally {
+        $connection->rollbackTransaction();
+    }
 });

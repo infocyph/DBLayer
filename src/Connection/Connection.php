@@ -929,6 +929,7 @@ final class Connection
             try {
                 if ($isWrite) {
                     $this->pdo = null;
+                    $this->effectiveWriterConfig = null;
                     $this->clearStatementCacheBucket(true);
                     $this->connect();
                 } else {

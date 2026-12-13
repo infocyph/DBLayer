@@ -1036,6 +1036,13 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - TYPE/CORE: preserve public builder QueryException wrapping and low-level stream ConnectionException contracts; assert the intended failure reason for frame loss. Events intentionally isolate listener exceptions as diagnostics; require cursor results, recorded diagnostic and successful transaction cleanup, not a propagated observer exception. No change to event isolation or retry semantics.
 - STYLE: reorder class members according to PHPForge Pint configuration and use PHP 8.4 dynamic class constant syntax required by Rector. EXEC-03: committed, exact-head qualification pending.
 
+## AS-07u5f3 — Establish a private writer-session identity boundary
+
+- Incoming `9d6a3b962ee310ed8d1650e19a5e3fb5fd5e4e52` [Security & Standards 49119869250](https://github.com/infocyph/DBLayer/actions/runs/49119869250): all three analysis and benchmark jobs, preparation, clean installation and Documentation passed at inspection; QA still running.
+- DATA/CORE: retain the actual effective writer descriptor at successful connection creation (clear it on disconnect/reconnect). Add an internal MariaDB-only private session acquisition boundary; reject pretend mode, managed/native transactions, non-autocommit and caller-defined PDO initialization commands. Force nonpersistent PDO, exception mode, autocommit, native prepares and no multi-statements. Keep TLS/transport configuration.
+- Prove same native backend using a fresh random session-owned advisory-lock witness, distinct native connection IDs and cross-session IS_USED_LOCK observation, not hostname/server_id or a new random replica selection. Release witness on success; a failed private nonpersistent session is discarded. No caller-owned lock is acquired or released. Native regression checks original handle, distinct session and active transaction rejection.
+- This batch introduces and qualifies session acquisition only; guarded DROP routing, original namespace/temp proof, write-lock ownership, type proof and parent execution/cache lifecycle integration remain open. No change to the existing generic MariaDB DROP execution path. EXEC-03: committed; exact-head hosted verification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

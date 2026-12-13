@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Connection\Concerns;
 
+use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
 use Infocyph\DBLayer\Query\Core\QueryType;
 use Infocyph\DBLayer\Query\Core\SqlOrigin;
+use Infocyph\DBLayer\Schema\MariaDBSchemaWriter;
 use PDO;
 use PDOException;
 use PDOStatement;
@@ -16,6 +18,8 @@ use Throwable;
 /** Authoritative catalog and pinned schema statement execution. */
 trait ConnectionSchemaOperations
 {
+    private ?ConnectionConfig $effectiveWriterConfig = null;
+
     /**
      * @internal
      * @throws Throwable
@@ -105,6 +109,23 @@ trait ConnectionSchemaOperations
                 throw ConnectionException::queryFailed($finalSql, $failure->getMessage(), $failure);
             }
         })->closeCursor();
+    }
+
+    /**
+     * Open a nonpersistent private schema session on the selected MariaDB writer.
+     * Never publish it as the ordinary read or write handle.
+     *
+     * @internal
+     * @throws Throwable
+     */
+    public function openMariaDBSchemaWriter(PDO $writer): PDO
+    {
+        $this->assertSchemaReadWriter($writer);
+        if ($this->getDriverName() !== 'mariadb' || $this->pretending || $this->managedTransactionLevel() !== 0 || $this->effectiveWriterConfig === null) {
+            throw ConnectionException::invalidConfiguration('Private MariaDB schema execution requires a real idle selected writer.');
+        }
+
+        return MariaDBSchemaWriter::open($this->driver, $this->effectiveWriterConfig, $writer);
     }
 
     /**
