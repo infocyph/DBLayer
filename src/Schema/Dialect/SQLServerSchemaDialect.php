@@ -20,6 +20,13 @@ final class SQLServerSchemaDialect extends SchemaDialect
         return ['sql' => "SELECT TOP (1) 1 FROM information_schema.columns WHERE table_catalog = ? AND table_schema = COALESCE(?, 'dbo') AND table_name = ? AND column_name = ?", 'bindings' => [$database, $namespace, $table, $column], 'key' => null, 'value' => null];
     }
 
+    /** @throws SchemaException */
+    #[\Override]
+    public function compileAddCheck(string $table, string $definition): string
+    {
+        return sprintf('ALTER TABLE %s WITH CHECK ADD %s', $this->wrap($table), $definition);
+    }
+
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */

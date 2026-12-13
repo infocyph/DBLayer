@@ -32,6 +32,12 @@ abstract class SchemaDialect
         return [];
     }
 
+    /** @throws SchemaException */
+    public function compileAddCheck(string $table, string $definition): string
+    {
+        return sprintf('ALTER TABLE %s ADD %s', $this->wrap($table), $definition);
+    }
+
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
@@ -47,6 +53,12 @@ abstract class SchemaDialect
     public function compileCreateIndex(string $table, string $name, array $columns, bool $unique): string
     {
         return sprintf('CREATE %sINDEX %s ON %s (%s)', $unique ? 'UNIQUE ' : '', $this->wrap($name), $this->wrap($table), implode(', ', array_map($this->wrap(...), $columns)));
+    }
+
+    /** @throws SchemaException */
+    public function compileDropCheck(string $table, string $name): string
+    {
+        return sprintf('ALTER TABLE %s DROP CONSTRAINT %s', $this->wrap($table), $this->wrap($name));
     }
 
     /**

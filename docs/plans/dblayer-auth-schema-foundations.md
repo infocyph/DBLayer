@@ -47,7 +47,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c verified; AS-01d–h committed) |
 | AS-02 | Composite FK and index validation | In progress (AS-02a–c verified; AS-02d committed) |
 | AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–d committed) |
-| AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | Pending |
+| AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a committed) |
 | AS-05 | Collation and comparison intent | Pending |
 | AS-06 | Bounded binary keys and binding | Pending |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | Pending |
@@ -187,6 +187,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Add immutable allOf, anyOf and negate factories, with explicit parentheses at each child boundary. Nested column validation traverses every predicate. Existing scalar and membership methods retain their contracts; list shape validation now accepts array keys at the type boundary and checks them explicitly.
 - Five-dialect nested compiler coverage and missing nested column regression. No raw string escape hatch; three-valued logic remains native, runtime semantics still pending. CORE-01/TYPE-01/DATA-01/SEC-01/EXEC-03: committed, hosted verification pending.
+
+## AS-04a — Native named CHECK lifecycle
+
+- Add Blueprint::dropCheck and ALTER add/drop compilation for MySQL, MariaDB, PostgreSQL, SQL Server (WITH CHECK ADD validates existing rows). MySQL DROP CHECK versus MariaDB DROP CONSTRAINT. SQLite explicitly rejects independent table-level constraint lifecycle, no silent rebuild.
+- ALTER can reference existing columns; native server validates them. Compiler tests cover exact SQL for four engines and SQLite rejection. Server-version/session capability checks, actual enforcement and rejected writes remain pending; CREATE compilation alone must not be treated as enforcement certification.
+- CORE-01/DATA-01/TYPE-01/COMPAT-02/EXEC-03: committed; hosted verification pending.
 
 ## Completion gate
 

@@ -105,9 +105,6 @@ final readonly class SchemaGrammar
      */
     private function compileAlter(Blueprint $blueprint): array
     {
-        if ($blueprint->checks() !== []) {
-            throw SchemaException::unsupported($this->driver(), 'add CHECK constraint to existing table');
-        }
         $statements = $this->compileAlterColumns($blueprint);
         foreach ($this->effectiveIndexes($blueprint) as $index) {
             if ($index['type'] === 'primary') {
@@ -125,6 +122,9 @@ final readonly class SchemaGrammar
                 throw SchemaException::unsupported($this->driver(), 'add foreign key to existing table');
             }
             $statements[] = sprintf('ALTER TABLE %s ADD %s', $this->wrapTable($blueprint->table), $this->compileForeignConstraint($blueprint->table, $foreign));
+        }
+        foreach ($blueprint->checks() as $name => $predicate) {
+            $statements[] = $this->dialect->compileAddCheck($this->physicalTable($blueprint->table), $this->compileCheckConstraint($name, $predicate));
         }
         foreach ($blueprint->commands() as $command) {
             $statements[] = $this->compileCommand($blueprint->table, $command);
@@ -156,6 +156,12 @@ final readonly class SchemaGrammar
         return $statements;
     }
 
+    /** @throws SchemaException */
+    private function compileCheckConstraint(string $name, CheckPredicate $predicate): string
+    {
+        return sprintf('CONSTRAINT %s CHECK (%s)', $this->wrap($name), $predicate->compile($this->dialect));
+    }
+
     /**
      * @param array{type:string,from?:string,to?:string,name?:string} $command
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
@@ -165,6 +171,7 @@ final readonly class SchemaGrammar
         $wrappedTable = $this->wrapTable($table);
 
         return match ($command['type']) {
+            'dropCheck' => $this->dialect->compileDropCheck($this->physicalTable($table), $command['name'] ?? ''),
             'dropColumn' => sprintf('ALTER TABLE %s DROP COLUMN %s', $wrappedTable, $this->wrap($command['name'] ?? '')),
             'renameColumn' => $this->dialect->compileRenameColumn($this->physicalTable($table), $command['from'] ?? '', $command['to'] ?? ''),
             'dropIndex' => $this->compileDropIndex($table, $command['name'] ?? ''),
@@ -202,7 +209,7 @@ final readonly class SchemaGrammar
             $definitions[] = $this->compileForeignConstraint($blueprint->table, $foreign);
         }
         foreach ($blueprint->checks() as $name => $predicate) {
-            $definitions[] = sprintf('CONSTRAINT %s CHECK (%s)', $this->wrap($name), $predicate->compile($this->dialect));
+            $definitions[] = $this->compileCheckConstraint($name, $predicate);
         }
         $statements = [sprintf('CREATE TABLE %s (%s)', $this->wrapTable($blueprint->table), implode(', ', $definitions))];
         foreach ($this->effectiveIndexes($blueprint) as $index) {

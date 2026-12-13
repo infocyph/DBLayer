@@ -163,6 +163,16 @@ final class Blueprint
         return $this->addColumn('double', $name);
     }
 
+    /** @throws SchemaException */
+    public function dropCheck(string $name): void
+    {
+        self::assertUnqualifiedIdentifier($name);
+        if ($this->creating) {
+            throw SchemaException::invalid('Cannot drop CHECK while creating a table.');
+        }
+        $this->commands[] = ['type' => 'dropCheck', 'name' => $name];
+    }
+
     /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
