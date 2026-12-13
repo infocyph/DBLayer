@@ -46,7 +46,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-00 | Baseline audit, dependencies, PR and hosted checks | In progress |
 | AS-01 | Identifier length and context; physical generated names and namespace lifecycle | In progress (AS-01a–c verified; AS-01d–h committed) |
 | AS-02 | Composite FK and index validation | In progress (AS-02a–c verified; AS-02d committed) |
-| AS-03 | Minimal CHECK definition and validation | In progress (AS-03a committed) |
+| AS-03 | Minimal CHECK definition and validation | In progress (AS-03a–c committed) |
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | Pending |
 | AS-05 | Collation and comparison intent | Pending |
 | AS-06 | Bounded binary keys and binding | Pending |
@@ -176,6 +176,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming `73324e656353deeb31b17e3741a8d8d83325524d`: [Security & Standards 49086171189](https://github.com/infocyph/DBLayer/actions/runs/49086171189) all analysis, clean install and benchmark jobs passed; six QA jobs failed. Inspected PHP 8.6 stable log: Pint flagged CheckPredicate.php (single_quote, braces_position and truncated additional rule name); Pest and Rector passed. Documentation succeeded.
 - Normalize literal quoting and use a nonempty constructor as the single left-column validation boundary. No predicate capability removed or analyzer/style gate weakened. Exact-head verification pending.
+
+## AS-03c — Structured CHECK membership
+
+- Add CheckPredicate::in(column, values, negated) with native IN / NOT IN and scalar-only nonempty list, preserving SQL UNKNOWN behavior rather than implicitly adding IS NOT NULL.
+- Share finite-number and mode-sensitive string validation with scalar comparison. No raw SQL or NULL in lists; use explicit null predicate where needed. Compiler tests cover five dialects and invalid lists/values. Native enforcement remains pending.
+- CORE-01/TYPE-01/SEC-01/DATA-01/EXEC-03: implementation committed; hosted verification pending.
 
 ## Completion gate
 

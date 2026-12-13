@@ -225,6 +225,24 @@ it('compiles named scalar, column and null CHECK predicates for create', functio
         ->toContain("it''s invalid")->toContain('active_only');
 })->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql']);
 
+it('compiles CHECK membership with native scalar literals', function (string $driver): void {
+    $table = new Blueprint('items', true);
+    $table->string('state');
+    $table->integer('quantity');
+    $table->check('state_valid', CheckPredicate::in('state', ['ready', "it's pending"]));
+    $table->check('quantity_valid', CheckPredicate::in('quantity', [0, 1, 2], true));
+
+    $sql = (new SchemaGrammar($driver))->compile($table)[0];
+    expect($sql)->toContain('IN (')->toContain("it''s pending")->toContain('NOT IN (0, 1, 2)');
+})->with(['mysql', 'mariadb', 'pgsql', 'sqlite', 'mssql']);
+
+it('rejects unsafe or empty CHECK membership', function (): void {
+    expect(fn() => CheckPredicate::in('state', []))->toThrow(SchemaException::class)
+        ->and(fn() => CheckPredicate::in('quantity', [INF]))->toThrow(SchemaException::class)
+        ->and(fn() => CheckPredicate::in('state', ['bad' . chr(0)]))->toThrow(SchemaException::class)
+        ->and(fn() => CheckPredicate::in('state', ['bad' . chr(92)]))->toThrow(SchemaException::class);
+});
+
 it('rejects invalid structured CHECK definitions before DDL', function (): void {
     $predicate = CheckPredicate::compare('quantity', '>=', 0);
     $table = new Blueprint('items', true);

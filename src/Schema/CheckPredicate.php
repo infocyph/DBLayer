@@ -15,11 +15,14 @@ final readonly class CheckPredicate
 {
     private const array OPERATORS = ['=', '<>', '!=', '<', '<=', '>', '>='];
 
-    /** @throws SchemaException */
+    /**
+     * @param bool|float|int|string|list<bool|float|int|string>|null $value
+     * @throws SchemaException
+     */
     private function __construct(
         private string $column,
         private string $operator,
-        private bool|float|int|string|null $value,
+        private bool|float|int|string|array|null $value,
         private bool $columnValue = false,
     ) {
         Blueprint::assertUnqualifiedIdentifier($column);
@@ -29,12 +32,7 @@ final readonly class CheckPredicate
     public static function compare(string $column, string $operator, bool|float|int|string $value): self
     {
         self::validateComparison($operator);
-        if (is_float($value) && !is_finite($value)) {
-            throw SchemaException::invalid('CHECK numeric values must be finite.');
-        }
-        if (is_string($value) && (str_contains($value, '\\') || str_contains($value, "\0"))) {
-            throw SchemaException::invalid('CHECK string values cannot contain backslashes or NUL bytes.');
-        }
+        self::validateScalar($value);
 
         return new self($column, $operator, $value);
     }
@@ -46,6 +44,22 @@ final readonly class CheckPredicate
         Blueprint::assertUnqualifiedIdentifier($other);
 
         return new self($column, $operator, $other, true);
+    }
+
+    /**
+     * @param list<bool|float|int|string> $values
+     * @throws SchemaException
+     */
+    public static function in(string $column, array $values, bool $negated = false): self
+    {
+        if ($values === [] || !array_is_list($values)) {
+            throw SchemaException::invalid('CHECK membership requires a nonempty list of scalar values.');
+        }
+        foreach ($values as $value) {
+            self::validateScalar($value);
+        }
+
+        return new self($column, $negated ? 'NOT IN' : 'IN', $values);
     }
 
     /** @throws SchemaException */
@@ -67,6 +81,11 @@ final readonly class CheckPredicate
         if ($this->value === null) {
             return $left;
         }
+        if (is_array($this->value)) {
+            $values = array_map(fn(bool|float|int|string $value): string => $this->compileScalar($dialect, $value), $this->value);
+
+            return $left . ' (' . implode(', ', $values) . ')';
+        }
         $right = $this->columnValue && is_string($this->value)
             ? $dialect->wrap($this->value)
             : $this->compileScalar($dialect, $this->value);
@@ -79,6 +98,17 @@ final readonly class CheckPredicate
     {
         if (!in_array($operator, self::OPERATORS, true)) {
             throw SchemaException::invalid('Unsupported CHECK comparison operator.');
+        }
+    }
+
+    /** @throws SchemaException */
+    private static function validateScalar(bool|float|int|string $value): void
+    {
+        if (is_float($value) && !is_finite($value)) {
+            throw SchemaException::invalid('CHECK numeric values must be finite.');
+        }
+        if (is_string($value) && (str_contains($value, '\\') || str_contains($value, "\0"))) {
+            throw SchemaException::invalid('CHECK string values cannot contain backslashes or NUL bytes.');
         }
     }
 
