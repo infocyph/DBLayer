@@ -55,8 +55,8 @@ final readonly class PoolSessionBaseline
         if (!is_array($options)) {
             return;
         }
-        foreach ($options as $key => $value) {
-            if ((is_int($key) || ctype_digit($key)) && (int) $key === PDO::ATTR_PERSISTENT && $value !== false && $value !== 0 && $value !== '0') {
+        foreach (array_keys($options) as $key) {
+            if ((is_int($key) || ctype_digit($key)) && (int) $key === PDO::ATTR_PERSISTENT && !in_array($options[$key], [false, 0, '0'], true)) {
                 throw ConnectionException::invalidConfiguration('DBLayer pools cannot use native persistent PDO connections.');
             }
         }

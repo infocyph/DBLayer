@@ -1237,6 +1237,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head: `b9db850e82fd978ef67ad3348c9e60c65e02be6f`. TYPE/COMPAT: preserve actual heterogeneous PDO option values and normalized integer keys for the private MariaDB writer; remove redundant mixed local assignment, retain every existing option override and rejection. Two open Psalm diagnostics targeted; native guarded drop regressions retained.
 - EXEC-03: source and regression/contract changes committed; exact-head hosted qualification pending. No analyzer suppression, disabled gate or vendor patch.
 
+## AS-09h6: qualify native pool identity and persistence option typing
+
+- Incoming head: `2ab52ae8580d4cda606d08422c452799c4ff8d73`. TYPE/DATA: preserve strict PDO persistence rejection and native backend identity comparison, including exact scalar type; reject a null baseline. Targets two open Psalm findings. No extra ordinary-query work.
+- EXEC-03: exact-head hosted qualification pending; no suppression, disabled gate or vendor patch.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

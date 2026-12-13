@@ -319,14 +319,15 @@ it('retains a clean pooled network writer across repeated leases', function (str
         'mssql' => 'SELECT @@SPID',
         default => throw new LogicException('Unexpected network driver.'),
     };
-    $identity = $connection->scalar($sql);
+    $identity = serialize($connection->scalar($sql));
+    expect($identity)->not->toBe(serialize(null));
     $first->release();
 
     $second = $manager->checkout($name);
     try {
         expect($second->connection())->toBe($connection)
             ->and($second->connection()->getPdo())->toBe($pdo)
-            ->and($second->connection()->scalar($sql))->toBe($identity);
+            ->and(serialize($second->connection()->scalar($sql)))->toBe($identity);
     } finally {
         $second->release();
         $manager->getPool()->closeAll();
