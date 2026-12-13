@@ -1426,6 +1426,37 @@ it('isolates a guarded SQLite constraint drop in an existing managed transaction
         ->and($connection->table('guarded_nested')->count())->toBe(0);
 });
 
+it('guards SQLite typed drops in the actual shadowing or qualified namespace', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->getPdo()->exec("ATTACH DATABASE ':memory:' AS aux");
+    $connection->statement('CREATE TABLE main.items (id INTEGER CONSTRAINT same_name CHECK (id > 0))');
+    $connection->statement('CREATE TABLE aux.items (id INTEGER CONSTRAINT same_name CHECK (id > 1))');
+    $connection->statement('CREATE TEMP TABLE items (id INTEGER CONSTRAINT same_name NOT NULL)');
+    expect(fn() => $schema->table('items', static fn(Blueprint $table) => $table->dropCheck('same_name')))->toThrow(SchemaException::class)
+        ->and($schema->inspectChecks('main.items'))->toHaveCount(1)
+        ->and($schema->inspectChecks('aux.items'))->toHaveCount(1);
+    $schema->table('aux.items', static fn(Blueprint $table) => $table->dropCheck('same_name'));
+    expect($schema->inspectChecks('aux.items'))->toBe([])
+        ->and($schema->inspectChecks('main.items'))->toHaveCount(1)
+        ->and($schema->inspectColumns('items')[0]['declaredNotNull'])->toBeTrue();
+});
+
+it('rejects guarded SQLite drops inside a caller-owned native transaction', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE native_owner (id INTEGER CONSTRAINT positive CHECK (id > 0))');
+    $pdo = $connection->getPdo();
+    $pdo->beginTransaction();
+    try {
+        expect(fn() => $schema->table('native_owner', static fn(Blueprint $table) => $table->dropCheck('positive')))->toThrow(SchemaException::class)
+            ->and($pdo->inTransaction())->toBeTrue()
+            ->and($schema->inspectChecks('native_owner'))->toHaveCount(1);
+    } finally {
+        $pdo->rollBack();
+    }
+});
+
 it('drops a named SQLite foreign key without rebuilding the table', function (): void {
     $connection = schemaTestConnection();
     $schema = new SchemaManager($connection);
