@@ -730,6 +730,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - DATA/CORE: expose the captured reset session's physical writer internally and allow dependency inspection to require that exact handle. Unpinned callers retain existing behavior. Network dependency fixture exercises correct captured writer and foreign PDO rejection; no destructive changes yet.
 - EXEC-03: committed, exact-head hosted verification pending. Next integrate writer pin before inventory and scope resolution. MariaDB generic DROP qualification remains separately open.
 
+## AS-10p2 — Pin bulk reset inventory and namespace resolution
+
+- DATA/CORE: capture and validate the real writer before any destructive reset catalog read; pin inventory, PostgreSQL namespace resolution and dependency preflight to that writer. Empty inventory no longer bypasses active transaction rejection. Public tables() behavior unchanged. Native SQLite empty inventory/transaction ownership regression added.
+- This prevents reconnect-based mixing of catalog results, not general concurrent DDL. Dedicated reset scope and existing cache invalidation preserved. EXEC-03: exact-head verification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

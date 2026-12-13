@@ -7,6 +7,7 @@ namespace Infocyph\DBLayer\Schema;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Exceptions\SchemaException;
+use PDO;
 use Throwable;
 
 final readonly class SchemaManager
@@ -124,14 +125,14 @@ final readonly class SchemaManager
         if ($this->connection->getTablePrefix() !== '') {
             throw SchemaException::invalid('Bulk schema reset requires an unprefixed dedicated connection; use explicit migrations for prefixed tables.');
         }
-        $tables = $this->tables();
+        $session = SchemaResetSession::capture($this->connection);
+        $tables = $this->readTables($session->writer());
         if ($tables === []) {
             return;
         }
-        $targets = $this->bulkDropTargets($tables);
+        $targets = $this->bulkDropTargets($tables, $session->writer());
         $statements = $this->grammar->compileBulkDrop($targets);
-        $session = SchemaResetSession::capture($this->connection);
-        $dependencies = SchemaResetDependencies::prepare($this->connection, $targets);
+        $dependencies = SchemaResetDependencies::prepare($this->connection, $targets, $session->writer());
         $preparation = $this->grammar->driver() === 'mssql' ? $dependencies : $this->grammar->beforeDropAllStatements();
         $session->assertPinned($this->connection);
 
@@ -331,18 +332,7 @@ final readonly class SchemaManager
      */
     public function tables(): array
     {
-        $query = $this->grammar->tablesQuery($this->connection->getDatabaseName());
-        $key = $query['key'];
-        $tables = [];
-        foreach ($this->readSchemaRows($query['sql'], $query['bindings']) as $row) {
-            $name = $row[$key] ?? null;
-            if (!is_string($name)) {
-                throw SchemaException::invalid(sprintf('Database returned an invalid table name for key "%s".', $key));
-            }
-            $tables[] = $name;
-        }
-
-        return $tables;
+        return $this->readTables();
     }
 
     /**
@@ -371,11 +361,11 @@ final readonly class SchemaManager
      * @return list<string>
      * @throws Throwable
      */
-    private function bulkDropTargets(array $tables): array
+    private function bulkDropTargets(array $tables, PDO $writer): array
     {
         $namespace = match ($this->grammar->driver()) {
             'sqlite' => 'main',
-            'pgsql' => $this->readSchemaRows('SELECT current_schema() AS namespace_name', [])[0]['namespace_name'] ?? null,
+            'pgsql' => $this->connection->selectSchemaRows('SELECT current_schema() AS namespace_name', [], $writer)[0]['namespace_name'] ?? null,
             'mysql', 'mariadb' => $this->connection->getDatabaseName(),
             'mssql' => null,
             default => throw SchemaException::invalid('Unknown bulk schema reset scope.'),
@@ -496,6 +486,26 @@ final readonly class SchemaManager
     private function readSchemaRows(string $sql, array $bindings): array
     {
         return $this->connection->selectSchemaRows($sql, $bindings);
+    }
+
+    /**
+     * @return list<string>
+     * @throws Throwable
+     */
+    private function readTables(?PDO $writer = null): array
+    {
+        $query = $this->grammar->tablesQuery($this->connection->getDatabaseName());
+        $key = $query['key'];
+        $tables = [];
+        foreach ($this->connection->selectSchemaRows($query['sql'], $query['bindings'], $writer) as $row) {
+            $name = $row[$key] ?? null;
+            if (!is_string($name)) {
+                throw SchemaException::invalid(sprintf('Database returned an invalid table name for key "%s".', $key));
+            }
+            $tables[] = $name;
+        }
+
+        return $tables;
     }
 
     /** @return array{0:string|null,1:string} */

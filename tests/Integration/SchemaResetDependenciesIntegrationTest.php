@@ -45,3 +45,19 @@ it('rejects visible incoming foreign keys before preparing a scoped network rese
         $schema->dropIfExists($parent);
     }
 })->with(static fn(): array => array_values(array_intersect(dblayerAvailableDrivers(), ['mysql', 'mariadb', 'mssql'])));
+
+it('rejects a reset during an active transaction even when inventory is empty', function (): void {
+    DB::addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
+    $connection = DB::connection();
+    $schema = new SchemaManager($connection);
+    $connection->begin();
+    try {
+        expect(fn() => $schema->dropAllTables(true))->toThrow(SchemaException::class)
+            ->and($connection->managedTransactionLevel())->toBe(1)
+            ->and($schema->tables())->toBe([]);
+    } finally {
+        $connection->rollbackTransaction();
+    }
+    $schema->dropAllTables(true);
+    expect($schema->tables())->toBe([]);
+});
