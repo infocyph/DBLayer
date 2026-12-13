@@ -10,6 +10,7 @@ use Infocyph\DBLayer\Connection\Concerns\ConnectionInternals;
 use Infocyph\DBLayer\Connection\Concerns\ConnectionMonitoring;
 use Infocyph\DBLayer\Connection\Concerns\ConnectionResultNormalization;
 use Infocyph\DBLayer\Connection\Concerns\ConnectionRunwire;
+use Infocyph\DBLayer\Connection\Concerns\ConnectionSchemaOperations;
 use Infocyph\DBLayer\Connection\Concerns\ConnectionStreaming;
 use Infocyph\DBLayer\Driver\Contracts\DriverInterface;
 use Infocyph\DBLayer\Driver\Contracts\QueryCompilerInterface;
@@ -54,6 +55,7 @@ final class Connection
     use ConnectionMonitoring;
     use ConnectionResultNormalization;
     use ConnectionRunwire;
+    use ConnectionSchemaOperations;
     use ConnectionStreaming;
 
     /**
@@ -507,41 +509,6 @@ final class Connection
         $isWrite = $this->isWriteQuery($sql);
 
         return $this->executeTypedStatement($sql, $bindings, $isWrite);
-    }
-
-    /**
-     * Execute a schema reset statement once on an already selected writer.
-     * Never replay native failure through a caller-provided retry policy.
-     *
-     * @internal
-     * @throws Throwable
-     */
-    public function executePinnedSchemaStatement(string $sql, PDO $writer): void
-    {
-        $binding = $this->runwireOperationBinding();
-        if ($binding !== null) {
-            $this->runWithRunwireBinding($binding, fn() => $this->executePinnedSchemaStatement($sql, $writer));
-
-            return;
-        }
-        if ($this->pretending || $this->pdo !== $writer) {
-            throw ConnectionException::invalidConfiguration('Schema reset requires its original real writer.');
-        }
-        $finalSql = $this->prepareSqlForExecution($sql, [], SqlOrigin::RAW);
-        $this->executeWithRetry($finalSql, [], true, function (PDO $pdo) use ($writer, $finalSql, $sql): PDOStatement {
-            if ($pdo !== $writer || $this->pdo !== $writer) {
-                throw ConnectionException::invalidConfiguration('Schema reset requires its original real writer.');
-            }
-
-            try {
-                return $this->runStatement($pdo, $finalSql, [], true, $sql);
-            } catch (PDOException $failure) {
-                $this->stats['errors']++;
-                $this->recordPretend($finalSql, []);
-
-                throw ConnectionException::queryFailed($finalSql, $failure->getMessage(), $failure);
-            }
-        })->closeCursor();
     }
 
     /**

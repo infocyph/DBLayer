@@ -470,6 +470,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Native SQLite pre-execution observer reconnects and creates same-named replacement table; reset must reject before drop, preserving both original and replacement tables. Custom retry failure path is source-reviewed, dedicated retry-failure regression remains pending. Migration callback arbitrary DML retries are separate.
 - Exact-head hosted evidence pending (EXEC-03); old run 49095894475 QA jobs were cancelled by concurrency, not passed.
 
+## AS-11h — Exact-head mandatory quality remediation
+
+- Incoming head `5df68c2d0bfe598e7e1941b8b2696ff75fe01a3d`: [Security & Standards 49096556850](https://github.com/infocyph/DBLayer/actions/runs/49096556850) six QA and three analysis failed; three benchmarks, clean install, documentation passed. PHP 8.6 stable: 1499 Pest tests passed, one failed (new integration file absent from examples parity map); PHPStan class complexity 88/80 in Connection, Psalm passed; Pint one affected class (SchemaResetDependencies). PHPCS, Deptrac, Rector passed.
+- CORE/STRUCT/FLOW-02: move schema-only writer catalog and pinned reset methods into cohesive ConnectionSchemaOperations concern, preserve actual execution path and public signatures. Map new integration file to existing schema example, sort dependency methods and mark stateless class readonly per style. No suppression, scope change or weakened assertion. Exact-head hosted verification pending (EXEC-03).
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

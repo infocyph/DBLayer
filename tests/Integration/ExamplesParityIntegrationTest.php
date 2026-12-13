@@ -582,6 +582,7 @@ it('keeps examples and integration coverage in sync', function (): void {
         'schema_migrations.php' => [
             'SchemaMigrationIntegrationTest.php',
             'MigrationEdgeCasesIntegrationTest.php',
+            'SchemaResetDependenciesIntegrationTest.php',
             'SeedRunnerEdgeCasesIntegrationTest.php',
         ],
         'transactions.php' => ['TransactionIntegrationTest.php', 'StatementFailureCleanupTest.php'],

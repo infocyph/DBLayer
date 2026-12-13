@@ -13,35 +13,8 @@ use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
  *
  * @internal
  */
-final class SchemaResetDependencies
+final readonly class SchemaResetDependencies
 {
-    /**
-     * @param list<string> $targets
-     * @return list<string>
-     * @throws \Throwable
-     */
-    public static function prepare(Connection $connection, array $targets): array
-    {
-        $driver = $connection->getDriverName();
-        $query = match ($driver) {
-            'mysql', 'mariadb' => [
-                'SELECT constraint_schema AS source_namespace, table_name AS source_table, constraint_name AS constraint_name, unique_constraint_schema AS target_namespace, referenced_table_name AS target_table FROM information_schema.referential_constraints WHERE unique_constraint_schema = ?',
-                [$connection->getDatabaseName()],
-            ],
-            'mssql' => [
-                'SELECT s.name AS source_namespace, t.name AS source_table, f.name AS constraint_name, rs.name AS target_namespace, rt.name AS target_table FROM sys.foreign_keys AS f JOIN sys.tables AS t ON t.object_id = f.parent_object_id JOIN sys.schemas AS s ON s.schema_id = t.schema_id JOIN sys.tables AS rt ON rt.object_id = f.referenced_object_id JOIN sys.schemas AS rs ON rs.schema_id = rt.schema_id',
-                [],
-            ],
-            default => null,
-        };
-        if ($query === null) {
-            return [];
-        }
-        $rows = $connection->selectSchemaRows($query[0], $query[1]);
-
-        return self::plan($driver, $targets, $rows);
-    }
-
     /**
      * @param list<string> $targets
      * @param list<array<string,mixed>> $rows
@@ -69,12 +42,30 @@ final class SchemaResetDependencies
     }
 
     /**
-     * @param array<string,mixed> $row
-     * @throws SchemaException
+     * @param list<string> $targets
+     * @return list<string>
+     * @throws \Throwable
      */
-    private static function identity(array $row, string $side): string
+    public static function prepare(Connection $connection, array $targets): array
     {
-        return self::identifier($row[$side . '_namespace'] ?? null) . '.' . self::identifier($row[$side . '_table'] ?? null);
+        $driver = $connection->getDriverName();
+        $query = match ($driver) {
+            'mysql', 'mariadb' => [
+                'SELECT constraint_schema AS source_namespace, table_name AS source_table, constraint_name AS constraint_name, unique_constraint_schema AS target_namespace, referenced_table_name AS target_table FROM information_schema.referential_constraints WHERE unique_constraint_schema = ?',
+                [$connection->getDatabaseName()],
+            ],
+            'mssql' => [
+                'SELECT s.name AS source_namespace, t.name AS source_table, f.name AS constraint_name, rs.name AS target_namespace, rt.name AS target_table FROM sys.foreign_keys AS f JOIN sys.tables AS t ON t.object_id = f.parent_object_id JOIN sys.schemas AS s ON s.schema_id = t.schema_id JOIN sys.tables AS rt ON rt.object_id = f.referenced_object_id JOIN sys.schemas AS rs ON rs.schema_id = rt.schema_id',
+                [],
+            ],
+            default => null,
+        };
+        if ($query === null) {
+            return [];
+        }
+        $rows = $connection->selectSchemaRows($query[0], $query[1]);
+
+        return self::plan($driver, $targets, $rows);
     }
 
     /** @throws SchemaException */
@@ -86,5 +77,14 @@ final class SchemaResetDependencies
         Blueprint::assertUnqualifiedIdentifier($value);
 
         return $value;
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @throws SchemaException
+     */
+    private static function identity(array $row, string $side): string
+    {
+        return self::identifier($row[$side . '_namespace'] ?? null) . '.' . self::identifier($row[$side . '_table'] ?? null);
     }
 }
