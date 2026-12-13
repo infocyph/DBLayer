@@ -975,6 +975,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - DOC/COMPAT: document writer selection, cache bypass, supported structured child intent, grouped predicate rejection and explicit transaction scope. Raw SQL does not infer structured locks.
 - Tests/docs only; exact-head hosted qualification pending. PostgreSQL cursor and SQL Server native type normalization assertions remain subject to hosted results. Deferred iterator frame fencing, observer replacement and independent shared-lock contention still open.
 
+## AS-12b3r1 — Restore mandatory exception contract
+
+- Incoming `6111bd51b49293b7351b490287352a290aa1e5e8` [Security & Standards 49117084730](https://github.com/infocyph/DBLayer/actions/runs/49117084730): all three analysis jobs failed. Inspected PHP 8.4/8.6 logs show PHPStan passes and one identical Psalm MissingThrowsDocblock diagnostic in QueryBuilder::unbufferedStream. All three benchmarks, preparation, clean installation and Documentation passed; six QA jobs still running at inspection.
+- TYPE/CORE: declare the actual propagated exception contract of the compiled streaming entry point. No catch-and-hide or detector suppression.
+- EXEC-03: committed; exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
