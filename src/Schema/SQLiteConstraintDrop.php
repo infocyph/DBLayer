@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Schema;
 
 use Infocyph\DBLayer\Connection\Connection;
-use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Exceptions\SchemaException;
 use Infocyph\DBLayer\Schema\Dialect\SQLiteSchemaDialect;
 use PDO;
@@ -21,33 +20,16 @@ final class SQLiteConstraintDrop
      */
     public static function execute(Connection $connection, ?string $namespace, string $table, array $statements, array $targets): void
     {
-        $originalLevel = $connection->managedTransactionLevel();
-        if ($originalLevel === 0 && $connection->hasActiveNativeTransaction()) {
-            throw SchemaException::invalid('Guarded SQLite constraint drops require a managed transaction.');
-        }
-        $writer = $connection->getPdo();
-
-        try {
-            $connection->begin();
+        SchemaWriterTransaction::execute($connection, static function (PDO $writer) use ($connection, $namespace, $table, $statements, $targets): void {
             foreach ($statements as $index => $statement) {
-                self::assertWriter($connection, $writer);
+                SchemaWriterTransaction::assertWriter($connection, $writer);
                 if (isset($targets[$index])) {
                     self::assertKind($connection, $writer, $namespace, $table, $targets[$index]);
                 }
-                self::assertWriter($connection, $writer);
+                SchemaWriterTransaction::assertWriter($connection, $writer);
                 $connection->executePinnedSchemaStatement($statement, $writer);
             }
-            self::assertWriter($connection, $writer);
-            $connection->commitTransaction();
-        } catch (Throwable $primary) {
-            try {
-                self::rollbackOwnedLevel($connection, $writer, $originalLevel);
-            } catch (Throwable $cleanup) {
-                throw MigrationException::cleanupAlsoFailed($primary, $cleanup);
-            }
-
-            throw $primary;
-        }
+        });
     }
 
     /**
@@ -85,27 +67,5 @@ final class SQLiteConstraintDrop
         }
         $definition = SQLiteStoredTable::definition($connection, $schema, $name, $writer);
         SQLiteNamedConstraints::assertDropKind($definition, $target['name'], $target['type']);
-    }
-
-    /** @throws Throwable */
-    private static function assertWriter(Connection $connection, PDO $writer): void
-    {
-        if (!$connection->isConnected() || $connection->getPdo() !== $writer || !$writer->inTransaction()) {
-            throw SchemaException::invalid('Guarded SQLite constraint drop lost its transaction writer.');
-        }
-    }
-
-    /** @throws Throwable */
-    private static function rollbackOwnedLevel(Connection $connection, PDO $writer, int $originalLevel): void
-    {
-        $level = $connection->managedTransactionLevel();
-        if ($level === $originalLevel) {
-            return;
-        }
-        if ($level !== $originalLevel + 1) {
-            throw SchemaException::invalid('Guarded SQLite constraint drop lost transaction level ownership.');
-        }
-        self::assertWriter($connection, $writer);
-        $connection->rollbackTransaction();
     }
 }

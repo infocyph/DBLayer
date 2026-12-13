@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–e committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -671,6 +671,10 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming head `f3cdcc2e9cf8fd636b0e221a0247040faa9df74d`: [Security & Standards 49105520619](https://github.com/infocyph/DBLayer/actions/runs/49105520619) all three analysis jobs failed; PHP 8.6 stable logs show three PHPStan nullable PDO statement findings and eight Psalm findings (unused/undefined cleanup variables and root-namespace access to internal methods). Inspected QA Pest passed, Pint reported blank_line_before_statement. Benchmarks and clean install passed; [Documentation 49105520142](https://github.com/infocyph/DBLayer/actions/runs/49105520142) passed.
 - TYPE/STRUCT: check PDO query result and close cursor explicitly, remove redundant cleanup assignments, relocate pinned-read fixture into the library test namespace without changing internal API visibility, correct spacing. Retain both independent-connection scenarios and all assertions. EXEC-03: exact-head verification pending.
+
+## AS-07u4f — Share guarded schema transaction ownership
+
+- STRUCT/DATA: extract writer pin, managed transaction/savepoint acquisition and owned-level cleanup into SchemaWriterTransaction for reuse by PostgreSQL guarded DDL. SQLite retains the same proof/statement order and no-replay behavior; no normal transaction or DML changes. Existing cross-kind, concurrent and nested tests cover behavior. EXEC-03: exact-head verification pending.
 
 ## Completion gate
 
