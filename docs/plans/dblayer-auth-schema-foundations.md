@@ -1011,6 +1011,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - PostgreSQL native regression throws in the query-executed observer after locking cursor declaration in autocommit; require original exception, no leaked native transaction, unchanged managed level and a usable connection afterward.
 - Tests only. Exact-head hosted qualification pending. Independent shared-lock contention, custom retry-policy native regression and MariaDB constraint ownership remain open.
 
+## AS-12b3r3 — Public-contract regression and mandatory Psalm remediation
+
+- Incoming `878340bf095779386b9f42e4d943ff2c67aaf525` [Security & Standards 49118230224](https://github.com/infocyph/DBLayer/actions/runs/49118230224): all three analysis jobs failed; inspected PHP 8.4/8.6 logs show PHPStan passes and five identical Psalm findings (one missing cleanup exception contract, four calls to an internal transaction token from integration tests). All three benchmarks, preparation, clean installation and Documentation passed; QA still running at inspection.
+- TYPE/CORE: declare the cleanup exception contract. Replace internal-token assertions with public behavior: insert a marker in the replacement transaction, require it to remain visible after rejected operations, then roll it back and prove the original committed state remains. Preserve both native and managed transaction activity assertions.
+- EXEC-03: committed; exact-head qualification pending. No suppressions or public exposure of internal identifiers.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

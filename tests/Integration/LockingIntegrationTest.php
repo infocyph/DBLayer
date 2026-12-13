@@ -459,13 +459,15 @@ it('rejects deferred locking iterators after managed frame replacement', functio
         $unbuffered = $query->unbufferedStream(fetchSize: 1);
         $connection->commitTransaction();
         $connection->begin();
-        $replacement = $connection->managedTransactionToken();
+        $connection->table($table)->insert(['id' => 2]);
 
         expect(fn(): array => iterator_to_array($stream))->toThrow(ConnectionException::class, 'original writer or managed transaction frame')
             ->and(fn(): array => iterator_to_array($unbuffered))->toThrow(ConnectionException::class, 'original writer or managed transaction frame')
-            ->and($connection->managedTransactionToken())->toBe($replacement)
+            ->and($connection->managedTransactionLevel())->toBe(1)
             ->and($connection->getPdo()->inTransaction())->toBeTrue()
-            ->and($connection->table($table)->count())->toBe(1);
+            ->and($connection->table($table)->count())->toBe(2);
+        $connection->rollbackTransaction();
+        expect($connection->table($table)->count())->toBe(1);
     } finally {
         if ($connection->managedTransactionLevel() > 0) {
             $connection->rollbackTransaction();
@@ -490,13 +492,13 @@ it('rejects materialized locking reads when an executing observer replaces the m
     }
 
     $connection->begin();
-    $original = $connection->managedTransactionToken();
     $replaced = false;
     $listener = static function (QueryExecuting $event) use ($connection, $table, &$replaced): void {
         if ($event->connection === $connection && !$replaced && str_contains($event->sql, $table)) {
             $replaced = true;
             $connection->commitTransaction();
             $connection->begin();
+            $connection->table($table)->insert(['id' => 2]);
         }
     };
     Events::listen('db.query.executing', $listener);
@@ -504,9 +506,11 @@ it('rejects materialized locking reads when an executing observer replaces the m
     try {
         expect(fn(): array => $query->get())->toThrow(ConnectionException::class, 'original writer or managed transaction frame')
             ->and($replaced)->toBeTrue()
-            ->and($connection->managedTransactionToken())->not->toBe($original)
             ->and($connection->getPdo()->inTransaction())->toBeTrue()
-            ->and($connection->managedTransactionLevel())->toBe(1);
+            ->and($connection->managedTransactionLevel())->toBe(1)
+            ->and($connection->table($table)->count())->toBe(2);
+        $connection->rollbackTransaction();
+        expect($connection->table($table)->count())->toBe(1);
     } finally {
         Events::forget('db.query.executing', $listener);
         if ($connection->managedTransactionLevel() > 0) {

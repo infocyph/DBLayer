@@ -507,6 +507,7 @@ trait ConnectionStreaming
         }
     }
 
+    /** @throws Throwable */
     private function releasePostgresStream(?PDO $pdo, string $cursor, bool $ownsTransaction, bool $failed, ?LockingReadScope $scope): void
     {
         try {
