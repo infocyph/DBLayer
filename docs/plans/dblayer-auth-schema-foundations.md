@@ -51,7 +51,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t3 committed) |
-| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1 committed) |
+| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
@@ -605,6 +605,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - TYPE/CORE: reject non-string column keys, non-array attribute containers and malformed expectation values with deliberate schema exceptions; preserve existing deterministic sorting, missing/unknown/mismatch diagnostics and valid attribute comparisons. Public input annotations reflect the runtime boundary and validate before narrowing.
 - Native regression covers empty, scalar, null, numeric-key and mistyped expectations plus valid control. No normal DML changes. EXEC-03: exact-head hosted verification pending.
+
+## AS-08i2 — Disambiguate named foreign-key drift expectations
+
+- DATA/CORE: when multiple native FK groups share the requested ordered local columns, allow an explicit native name to select exactly one group, requiring every member to match that name. Missing or ambiguous names still fail closed. A single candidate retains previous mismatch behavior. No positional or unknown-name inference.
+- Native regression uses distinct SQLite parent identities sharing one local column, verifies ambiguity without a name, a successful named comparison and rejection of a nonexistent name. Update docs. EXEC-03: committed, hosted verification pending.
 
 ## Completion gate
 

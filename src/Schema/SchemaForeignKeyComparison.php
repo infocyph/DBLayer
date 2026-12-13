@@ -26,6 +26,12 @@ final class SchemaForeignKeyComparison
         if ($matches === []) {
             return [['attribute' => 'columns', 'expected' => array_values($expected['columns']), 'actual' => null]];
         }
+        if (count($matches) > 1 && isset($expected['name'])) {
+            $matches = array_values(array_filter(
+                $matches,
+                static fn(array $group): bool => array_column($group, 'name') === array_fill(0, count($group), $expected['name']),
+            ));
+        }
         if (count($matches) !== 1) {
             throw SchemaException::invalid('Ambiguous foreign keys for expected ordered local columns.');
         }

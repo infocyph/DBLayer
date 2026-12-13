@@ -833,6 +833,31 @@ it('rejects malformed foreign key expectations with a schema exception', functio
     expect($schema->compareForeignKeyColumns('fk_expectation_child', $valid))->toBe([]);
 });
 
+it('disambiguates structurally different SQLite foreign keys by explicit native name', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE fk_named_first (id INTEGER PRIMARY KEY)');
+    $connection->statement('CREATE TABLE fk_named_second (id INTEGER PRIMARY KEY)');
+    $connection->statement(<<<'SQL'
+        CREATE TABLE fk_named_child (
+            parent_id INTEGER,
+            CONSTRAINT first_fk FOREIGN KEY (parent_id) REFERENCES fk_named_first(id),
+            CONSTRAINT second_fk FOREIGN KEY (parent_id) REFERENCES fk_named_second(id)
+        )
+        SQL);
+    $expected = [
+        'columns' => ['parent_id'],
+        'referencedColumns' => ['id'],
+        'referencedNamespace' => 'main',
+        'referencedTable' => 'fk_named_first',
+        'onUpdate' => 'NO ACTION',
+        'onDelete' => 'NO ACTION',
+    ];
+    expect(fn(): array => $schema->compareForeignKeyColumns('fk_named_child', $expected))->toThrow(SchemaException::class)
+        ->and($schema->compareForeignKeyColumns('fk_named_child', $expected + ['name' => 'first_fk']))->toBe([])
+        ->and(fn(): array => $schema->compareForeignKeyColumns('fk_named_child', $expected + ['name' => 'missing_fk']))->toThrow(SchemaException::class);
+});
+
 it('inspects SQLite rowid primary keys without inventing physical indexes', function (): void {
     $schema = new SchemaManager(schemaTestConnection());
     $schema->create('rowid_items', static fn(Blueprint $table) => $table->integer('id')->primary());

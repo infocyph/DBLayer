@@ -600,7 +600,9 @@ Foreign Key Drift Diagnostics
 foreign key by its ordered local columns. Expectations specify columns,
 referencedColumns, referencedNamespace, referencedTable, onUpdate and
 onDelete; optionally name, enabled and validated. Referential actions
-use native uppercase catalog values. Ambiguous matching groups throw.
+use native uppercase catalog values. Ambiguous matching groups throw unless an explicitly expected native name
+uniquely identifies one group; an unknown or ambiguous name cannot establish
+identity.
 Missing groups, different targets or actions and unknown requested
 constraint states produce differences. SQLite can match ordered pairs
 without exposing constraint names. An unknown implicit target column
