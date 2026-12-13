@@ -177,6 +177,35 @@ it('qualifies SQLite index names instead of indexed table names', function (): v
         ->and(fn(): string => $grammar->compileRename('aux.items', 'main.renamed'))->toThrow(SchemaException::class);
 });
 
+it('validates SQL Server rename identifiers before emitting sp_rename', function (): void {
+    $grammar = new SchemaGrammar('mssql');
+    $overlong = str_repeat('a', 129);
+    $column = new Blueprint('dbo.items');
+    $column->renameColumn('old_name', $overlong);
+    $index = new Blueprint('dbo.items');
+    $index->renameIndex($overlong, 'new_index');
+
+    expect(fn(): array => $grammar->compile($column))->toThrow(SchemaException::class)
+        ->and(fn(): array => $grammar->compile($index))->toThrow(SchemaException::class)
+        ->and(fn(): string => $grammar->compileRename('dbo.items', 'dbo.' . $overlong))->toThrow(SchemaException::class)
+        ->and($grammar->compileRename('dbo.items', 'renamed'))->toBe("EXEC sp_rename N'dbo.items', N'renamed'");
+});
+
+it('uses the PostgreSQL table leaf for conventional implicit primary names', function (): void {
+    $grammar = new SchemaGrammar('pgsql');
+    $table = new Blueprint('tenant.items');
+    $table->dropPrimary();
+    expect($grammar->compile($table))->toBe(['ALTER TABLE "tenant"."items" DROP CONSTRAINT "items_pkey"']);
+
+    $long = new Blueprint(str_repeat('a', 60));
+    $long->dropPrimary();
+    expect(fn(): array => $grammar->compile($long))->toThrow(SchemaException::class);
+
+    $explicit = new Blueprint(str_repeat('a', 60));
+    $explicit->dropPrimary('actual_key');
+    expect($grammar->compile($explicit)[0])->toContain('DROP CONSTRAINT "actual_key"');
+});
+
 it('reports transactional ddl support explicitly', function (): void {
     expect((new SchemaGrammar('mysql'))->supportsTransactionalDdl())->toBeFalse()
         ->and((new SchemaGrammar('pgsql'))->supportsTransactionalDdl())->toBeTrue()

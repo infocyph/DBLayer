@@ -49,15 +49,25 @@ final class SQLServerSchemaDialect extends SchemaDialect
         return sprintf('ALTER TABLE %s DROP CONSTRAINT %s', $this->wrap($table), $this->wrap($name));
     }
 
+    /** @throws SchemaException */
     #[\Override]
     public function compileRenameColumn(string $table, string $from, string $to): string
     {
+        $this->validatedIdentifierParts($table);
+        $this->validateRenameLeaf($from);
+        $this->validateRenameLeaf($to);
+
         return sprintf("EXEC sp_rename N'%s', N'%s', N'COLUMN'", str_replace("'", "''", $table . '.' . $from), str_replace("'", "''", $to));
     }
 
+    /** @throws SchemaException */
     #[\Override]
     public function compileRenameIndex(string $table, string $from, string $to): string
     {
+        $this->validatedIdentifierParts($table);
+        $this->validateRenameLeaf($from);
+        $this->validateRenameLeaf($to);
+
         return sprintf("EXEC sp_rename N'%s', N'%s', N'INDEX'", str_replace("'", "''", $table . '.' . $from), str_replace("'", "''", $to));
     }
 
@@ -67,11 +77,11 @@ final class SQLServerSchemaDialect extends SchemaDialect
     #[\Override]
     public function compileRenameTable(string $from, string $to): string
     {
-        $fromParts = explode('.', $from);
-        $toParts = explode('.', $to);
+        $fromParts = $this->validatedIdentifierParts($from);
+        $toParts = $this->validatedIdentifierParts($to);
         $fromSchema = count($fromParts) > 1 ? implode('.', array_slice($fromParts, 0, -1)) : null;
         $toSchema = count($toParts) > 1 ? implode('.', array_slice($toParts, 0, -1)) : null;
-        if ($fromSchema !== $toSchema) {
+        if ($toSchema !== null && $fromSchema !== $toSchema) {
             throw SchemaException::unsupported('mssql', 'rename table across schemas');
         }
 
@@ -134,5 +144,13 @@ final class SQLServerSchemaDialect extends SchemaDialect
     public function wrap(string $identifier): string
     {
         return implode('.', array_map(static fn(string $part): string => '[' . $part . ']', $this->validatedIdentifierParts($identifier)));
+    }
+
+    /** @throws SchemaException */
+    private function validateRenameLeaf(string $identifier): void
+    {
+        if (count($this->validatedIdentifierParts($identifier)) !== 1) {
+            throw SchemaException::invalid('Rename column and index names must be unqualified.');
+        }
     }
 }

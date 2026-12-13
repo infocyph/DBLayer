@@ -148,6 +148,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Incoming head: `04453b8f29d1e5406bf242b552ef1af8f4684cd1`. [Security & Standards 49085508426](https://github.com/infocyph/DBLayer/actions/runs/49085508426): all three analysis and benchmark jobs passed; six QA jobs failed. Inspected PHP 8.4 stable log: only Pint blank_line_before_statement in SchemaColumnCompiler, Pest and Rector passed. [Documentation 49085508069](https://github.com/infocyph/DBLayer/actions/runs/49085508069): Sphinx unexpected indentation and unindent in schema-migrations.rst.
 - Corrected blank line and stray indentation. No logic, assertions or gate changes. Exact-head hosted verification pending (EXEC-03/FLOW-02).
 
+## AS-01i — Remaining native rename and conventional primary naming
+
+- SQL Server sp_rename now validates each identifier segment and requires leaf column/index names. Same-schema table rename may use an unqualified destination; explicitly different schema still rejected.
+- PostgreSQL implicit primary drop uses the physical table leaf (not a flattened qualified name). Long table names require an explicit stored constraint name; conventional short names still assume native default naming, and custom/colliding names require explicit names. No catalog ownership claim.
+- Compiler regressions added. Actual catalog-resolved primary identity deferred to AS-07; naming ambiguity/collision work remains open. Hosted verification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

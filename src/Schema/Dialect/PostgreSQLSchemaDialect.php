@@ -23,6 +23,22 @@ final class PostgreSQLSchemaDialect extends SchemaDialect
 
     /** @throws \Infocyph\DBLayer\Exceptions\SchemaException */
     #[\Override]
+    public function compileDropPrimary(string $table, ?string $name): string
+    {
+        if ($name === null) {
+            $parts = $this->validatedIdentifierParts($table);
+            $leaf = end($parts);
+            $name = $leaf . '_pkey';
+            if (strlen($name) > $this->maxIdentifierLength()) {
+                $this->unsupported('drop primary key without an explicit name for a long table identifier');
+            }
+        }
+
+        return parent::compileDropPrimary($table, $name);
+    }
+
+    /** @throws \Infocyph\DBLayer\Exceptions\SchemaException */
+    #[\Override]
     public function compileRenameIndex(string $table, string $from, string $to): string
     {
         if (str_contains($to, '.')) {
