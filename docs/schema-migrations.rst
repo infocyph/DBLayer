@@ -467,8 +467,11 @@ feature is absent. SQLite reads explicit column COLLATE declarations from
 stored DDL (implicit default collations remain null); expression and index
 collations do not count as column declarations. Generated columns identified
 by table_xinfo expose the stored inner AS expression, with outer whitespace
-trimmed; no expression equivalence is inferred. Identity is not exposed
-through table_xinfo. PostgreSQL serial sequence defaults
+trimmed; no expression equivalence is inferred. SQLite nativeIdentity
+identifies rowid-alias INTEGER primary keys using native table and index
+metadata, not a keyword guess. Both ordinary rowid aliases and AUTOINCREMENT
+aliases are identity columns; the stricter AUTOINCREMENT allocation policy
+is not represented by this flag. PostgreSQL serial sequence defaults
 are distinct from native identity columns. Character maximum length,
 character octet length, numeric precision and scale are native catalog
 attributes when exposed by the server. Null means unavailable or not

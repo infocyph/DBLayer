@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t2b committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t3 committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -585,6 +585,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/TYPE/DATA/STRUCT: extract top-level AS parenthesized expression using original lexical offsets, retaining nested text/comments and trimming only outer whitespace. Publish only for native pragma-confirmed generated columns, leave unavailable metadata null. Read explicit collations and generation expressions in a shared stored-DDL pass. No expression equivalence or hot-query overhead.
 - Native regression covers abbreviated and full generated-column syntax, virtual/stored columns, nested expressions, quoted delimiters, comments, default false positives and exact comparison. Public docs updated. EXEC-03: committed, exact-head verification pending.
+
+## AS-07t3 — Native SQLite rowid identity inspection
+
+- CORE/TYPE/DATA: classify native identity through ordinary rowid-table status, native INTEGER primary-key ordinal and absence of a separate PK index. Distinguish rowid aliases (including explicit AUTOINCREMENT) from INT, composite, column-level DESC and WITHOUT ROWID keys. Native identity is not a claim of the stronger AUTOINCREMENT policy; separate allocation metadata remains open. Reuse existing resolved table query and writer catalog; no normal-query overhead.
+- Native regression exercises seven key shapes and explicit drift comparison; existing SQLite identity expectation intentionally changes from unknown to known. Other engines unchanged. Remove incidental duplicate blank line in declaration scanner. EXEC-03: exact-head hosted verification pending.
 
 ## Completion gate
 

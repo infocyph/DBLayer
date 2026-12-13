@@ -220,7 +220,11 @@ final class SchemaColumnCatalog
                 SELECT t.schema AS namespace_name, t.name AS table_name,
                        c.name AS column_name, c.cid + 1 AS ordinal_position,
                        c.type AS native_type, c."notnull" AS not_null, c.dflt_value AS native_default, NULL AS collation_name,
-                       NULL AS native_identity, CASE WHEN c.hidden IN (2, 3) THEN 1 ELSE 0 END AS generated_flag,
+                       CASE WHEN t.wr = 0 AND c.pk = 1 AND upper(c.type) = 'INTEGER'
+                            AND NOT EXISTS (
+                                SELECT 1 FROM pragma_index_list(t.name, t.schema) AS i WHERE i.origin = 'pk'
+                            ) THEN 1 ELSE 0 END AS native_identity,
+                       CASE WHEN c.hidden IN (2, 3) THEN 1 ELSE 0 END AS generated_flag,
                        NULL AS generated_expression,
                        NULL AS character_maximum_length, NULL AS character_octet_length,
                        NULL AS numeric_precision, NULL AS numeric_scale

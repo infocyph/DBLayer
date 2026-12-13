@@ -8,7 +8,7 @@ final class SQLiteSchemaDialect extends SchemaDialect
 {
     /** Resolve one object using SQLite's temp, main, attached search order. */
     public const string RESOLVED_OBJECT_SQL = <<<'SQL'
-        SELECT t.schema, t.name, t.type
+        SELECT t.schema, t.name, t.type, t.wr
         FROM pragma_table_list AS t
         JOIN pragma_database_list AS db ON db.name = t.schema
         WHERE t.name = ? COLLATE NOCASE AND t.schema = COALESCE(?, t.schema) COLLATE NOCASE

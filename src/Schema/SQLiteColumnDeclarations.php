@@ -36,7 +36,6 @@ final class SQLiteColumnDeclarations
         return $declarations;
     }
 
-
     /**
      * @param list<string> $entry
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException

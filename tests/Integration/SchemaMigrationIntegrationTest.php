@@ -981,7 +981,7 @@ it('inspects authoritative native ordinary table column descriptors', function (
             ->and($columns[3]['numericScale'])->toBe($driver === 'sqlite' ? null : 2)
             ->and($columns[1]['collation'] === null)->toBe($driver === 'sqlite')
             ->and($columns[0]['nativeIdentity'])->toBe(match ($driver) {
-                'sqlite' => null,
+                'sqlite' => true,
                 'pgsql' => false, // BIGSERIAL is a sequence default, not native identity.
                 default => true,
             });
@@ -1033,6 +1033,27 @@ it('reads native SQLite generated expressions with original nested text', functi
         ->and($columns['full']['generated'])->toBeTrue()
         ->and($columns['full']['generatedExpression'])->toBe("upper(coalesce(label, ''))")
         ->and($schema->compareColumns('generated_declarations', ['full' => ['generatedExpression' => "upper(coalesce(label, ''))"]]))->toBe([]);
+});
+
+it('distinguishes SQLite rowid identity aliases from ordinary primary keys', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $definitions = [
+        'identity_plain' => '(id INTEGER PRIMARY KEY, label TEXT)',
+        'identity_auto' => '(id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT)',
+        'identity_desc' => '(id INTEGER PRIMARY KEY DESC, label TEXT)',
+        'identity_int' => '(id INT PRIMARY KEY, label TEXT)',
+        'identity_composite' => '(id INTEGER, label TEXT, PRIMARY KEY (id, label))',
+        'identity_without' => '(id INTEGER PRIMARY KEY, label TEXT) WITHOUT ROWID',
+        'identity_table_pk' => '(id INTEGER, label TEXT, PRIMARY KEY (id DESC))',
+    ];
+    foreach ($definitions as $table => $definition) {
+        $connection->statement('CREATE TABLE ' . $table . ' ' . $definition);
+        $columns = $schema->inspectColumns($table);
+        expect($columns[0]['nativeIdentity'])->toBe(in_array($table, ['identity_plain', 'identity_auto', 'identity_table_pk'], true))
+            ->and($columns[1]['nativeIdentity'])->toBeFalse();
+    }
+    expect($schema->compareColumns('identity_auto', ['id' => ['nativeIdentity' => true]]))->toBe([]);
 });
 
 it('uses explicit case-sensitive native collations in indexed character columns', function (string $driver): void {
