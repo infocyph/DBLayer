@@ -291,42 +291,6 @@ final readonly class SchemaGrammar
         return $this->dialect->compileRenameIndex($this->physicalTable($table), $from, $to);
     }
 
-    /** @throws SchemaException */
-    private function validateCreateDefinition(Blueprint $blueprint): void
-    {
-        if ($blueprint->columns() === []) {
-            throw SchemaException::invalid('A new table requires at least one column.');
-        }
-        if (array_any($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->change)) {
-            throw SchemaException::invalid('Columns cannot be marked change() while creating a table.');
-        }
-        $columnNames = array_map(static fn(ColumnDefinition $column): string => $column->name, $blueprint->columns());
-        foreach ($blueprint->indexes() as $index) {
-            $this->validateKeyColumns($index['columns'], $columnNames);
-        }
-        foreach ($blueprint->foreignKeys() as $foreign) {
-            $this->validateKeyColumns($foreign->columns, $columnNames);
-        }
-    }
-
-    /**
-     * @param list<string> $columns
-     * @param list<string>|null $declared
-     * @throws SchemaException
-     */
-    private function validateKeyColumns(array $columns, ?array $declared = null): void
-    {
-        if ($columns === [] || count(array_unique($columns)) !== count($columns)) {
-            throw SchemaException::invalid('Key columns must be nonempty and distinct.');
-        }
-        foreach ($columns as $column) {
-            Blueprint::assertIdentifier($column);
-            if (str_contains($column, '.') || ($declared !== null && !in_array($column, $declared, true))) {
-                throw SchemaException::invalid(sprintf('Invalid key column "%s".', $column));
-            }
-        }
-    }
-
     /** @param list<string> $columns */
     private function defaultIndexName(string $table, array $columns, string $type): string
     {
@@ -375,6 +339,42 @@ final readonly class SchemaGrammar
         }
 
         return $table;
+    }
+
+    /** @throws SchemaException */
+    private function validateCreateDefinition(Blueprint $blueprint): void
+    {
+        if ($blueprint->columns() === []) {
+            throw SchemaException::invalid('A new table requires at least one column.');
+        }
+        if (array_any($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->change)) {
+            throw SchemaException::invalid('Columns cannot be marked change() while creating a table.');
+        }
+        $columnNames = array_map(static fn(ColumnDefinition $column): string => $column->name, $blueprint->columns());
+        foreach ($blueprint->indexes() as $index) {
+            $this->validateKeyColumns($index['columns'], $columnNames);
+        }
+        foreach ($blueprint->foreignKeys() as $foreign) {
+            $this->validateKeyColumns($foreign->columns, $columnNames);
+        }
+    }
+
+    /**
+     * @param list<string> $columns
+     * @param list<string>|null $declared
+     * @throws SchemaException
+     */
+    private function validateKeyColumns(array $columns, ?array $declared = null): void
+    {
+        if ($columns === [] || count(array_unique($columns)) !== count($columns)) {
+            throw SchemaException::invalid('Key columns must be nonempty and distinct.');
+        }
+        foreach ($columns as $column) {
+            Blueprint::assertIdentifier($column);
+            if (str_contains($column, '.') || ($declared !== null && !in_array($column, $declared, true))) {
+                throw SchemaException::invalid(sprintf('Invalid key column "%s".', $column));
+            }
+        }
     }
 
     /**

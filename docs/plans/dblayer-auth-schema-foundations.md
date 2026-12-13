@@ -98,6 +98,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Extracted the CREATE-only definition validation as one cohesive method, added the actual exception contract and asserted regex capture presence before comparisons. No suppression, detector change, reduced assertion, or runtime query path modification.
 - FLOW-02, STRUCT-01, TYPE-01, COMPAT-02, EXEC-03: source fixes committed; exact-head hosted verification pending. Prior failing analysis is not reclassified as passing until rerun succeeds.
 
+## AS-02c — QA formatting remediation
+
+- Incoming head: `7f753d742ec8326546772527c6324741f4f177a1`. Prior revision PHP 8.4 prefer-lowest QA job [150986770724](https://github.com/infocyph/DBLayer/actions/runs/49084480958/job/150986770724) reported one Pint ordered_class_elements finding in SchemaGrammar; Rector passed.
+- Relocated the private validation methods into alphabetical order, preserving all logic and tests. FLOW-02/COMPAT-03: correction committed, no style rules changed; hosted verification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
