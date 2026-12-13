@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1 committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -689,6 +689,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/COMPAT/EXEC-03: native fixture tests CHECK/FK cross-kind rejection, catalog preservation and transaction-level cleanup; rejects a higher-isolation caller transaction without taking its ownership, then exercises successful mixed typed drops. Existing all-driver CHECK lifecycle retained. Document ACCESS EXCLUSIVE lock and fresh-snapshot requirement.
 - Tests/docs only. Explicit primary-key targeting, MariaDB/SQL Server and independent PostgreSQL lock contention qualification remain open. Exact-head hosted verification pending.
+
+## AS-07u5d1 — Mandatory scalar fixture analyzer remediation
+
+- Incoming head `5e6cd01c152a87f91d4188e39e5fe7416d0035ce`: [Security & Standards 49106198745](https://github.com/infocyph/DBLayer/actions/runs/49106198745) all three analysis jobs failed; PHP 8.6 logs identify three mixed scalar casts (PHPStan) and one missing throws annotation (Psalm). Benchmarks, preparation, clean install and [Documentation 49106198604](https://github.com/infocyph/DBLayer/actions/runs/49106198604) passed. QA still running at inspection.
+- TYPE: validate scalar native test output as string or integer before returning, declare thrown runtime exception; preserve all test assertions and cursor cleanup. No suppressions or detector changes. EXEC-03: exact-head verification pending.
 
 ## Completion gate
 

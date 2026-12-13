@@ -20,7 +20,8 @@ use Infocyph\DBLayer\Schema\CheckPredicate;
 use Infocyph\DBLayer\Schema\SchemaGrammar;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
-function schemaNativeScalar(PDO $pdo, string $sql): mixed
+/** @throws RuntimeException */
+function schemaNativeScalar(PDO $pdo, string $sql): string|int
 {
     $statement = $pdo->query($sql);
     if ($statement === false) {
@@ -28,7 +29,12 @@ function schemaNativeScalar(PDO $pdo, string $sql): mixed
     }
 
     try {
-        return $statement->fetchColumn();
+        $value = $statement->fetchColumn();
+        if (!is_string($value) && !is_int($value)) {
+            throw new RuntimeException('Native test query returned an unexpected scalar.');
+        }
+
+        return $value;
     } finally {
         $statement->closeCursor();
     }
