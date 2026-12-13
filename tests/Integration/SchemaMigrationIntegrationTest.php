@@ -623,7 +623,6 @@ it('verifies stored binary octets and rejects oversized length-qualified writes'
             fclose($valid);
         }
         $storedHex = $connection->scalar(sprintf('SELECT %s FROM %s WHERE id = ?', $hex, $name), [1]);
-        expect($storedHex)->toBeString();
         \PHPUnit\Framework\Assert::assertIsString($storedHex);
         expect(strtolower($storedHex))->toBe(bin2hex($bytes));
 

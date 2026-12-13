@@ -307,6 +307,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - This validates storage, not PDO fetch-stream normalization. Native length truncation without the discriminator and composite FK equality remain pending. No new runtime code or skips.
 - DATA/EXEC-03: tests committed; hosted evidence pending.
 
+## AS-07d — Mandatory catalog QA remediation
+
+- Incoming head `21a6e97798d49defdf85f0682777d642008feeda`: [Security & Standards 49090963512](https://github.com/infocyph/DBLayer/actions/runs/49090963512) six QA and three analysis jobs failed; documentation, clean install and three benchmarks passed. Inspected PHP 8.6 stable QA: Pest, PHPCS, Deptrac and Rector passed; Pint flagged SchemaColumnCatalog ordering/braces. PHPStan passed; Psalm reported redundant string assertion on binary round-trip test.
+- Retain a single PHPUnit string assertion before hexadecimal normalization, sort catalog methods, normalize multiline SQL arrays and remove unused empty constructor. No detector changes or assertion weakening. Native column inspection, length-qualified key and stored octet tests passed in inspected job; exact-head mandatory qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
