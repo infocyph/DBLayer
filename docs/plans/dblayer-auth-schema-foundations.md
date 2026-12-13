@@ -374,6 +374,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Five-engine fixture verifies available flags and toggles/restores SQLite and MySQL-family controls, preserving original SQLite state. No privilege escalation or change to existing constraint policy. Current state is a leased-session observation, not a catalog or trust certificate. Hosted verification pending (EXEC-03).
 - AS-09 connection initialization and pooled session ownership remain open.
 
+## AS-09b — SQLite physical handle integrity initialization
+
+- CORE-01/DATA/SEC: new SQLite PDO handles enable foreign_keys and disable ignore_check_constraints, then verify actual session state before publication; failure throws native PDOException through normal connection error boundary. Existing protected engine initialization hook is introduced in base createPdo; no per-query cost and no changes to network driver behavior. Applies to all SQLite handle creation, including reconnect/read handles.
+- Intentional compatibility decision: secure defaults replace reliance on SQLite disabled FK behavior. Existing rows are not retroactively verified; deliberate session changes still possible and pooled reuse sanitation remains open. Document change. Test initial orphan rejection and reconnect restoration. No legacy version branch, skip or suppression. Hosted evidence pending (EXEC-03).
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

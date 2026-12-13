@@ -762,6 +762,27 @@ it('inspects SQLite rowid primary keys without inventing physical indexes', func
         ->and($schema->inspectPrimaryKeyColumns('no_primary'))->toBe([]);
 });
 
+it('enforces SQLite foreign keys by default on new and reconnected handles', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    expect($schema->inspectSessionIntegrity()['foreignKeyChecks'])->toBeTrue()
+        ->and($schema->inspectSessionIntegrity()['checkConstraints'])->toBeTrue();
+
+    $schema->create('integrity_parents', static fn(Blueprint $table) => $table->integer('id')->primary());
+    $schema->create('integrity_children', static function (Blueprint $table): void {
+        $table->integer('parent_id');
+        $table->foreign('parent_id')->references('id')->on('integrity_parents');
+    });
+    expect(fn(): bool => $connection->table('integrity_children')->insert(['parent_id' => 1]))
+        ->toThrow(QueryException::class);
+
+    $connection->getPdo()->exec('PRAGMA foreign_keys = OFF');
+    $connection->getPdo()->exec('PRAGMA ignore_check_constraints = ON');
+    $connection->reconnect(true);
+    expect($schema->inspectSessionIntegrity()['foreignKeyChecks'])->toBeTrue()
+        ->and($schema->inspectSessionIntegrity()['checkConstraints'])->toBeTrue();
+});
+
 it('reports native session integrity controls without inferring unknown flags', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'session_integrity');
     $connection = DB::connection('session_integrity');

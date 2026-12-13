@@ -174,7 +174,10 @@ abstract class AbstractPdoDriver implements DriverInterface
         // User-specified options should win.
         $options = $options + $defaults;
 
-        return new PDO($dsn, $username, $password, $options);
+        $pdo = new PDO($dsn, $username, $password, $options);
+        $this->initializePdo($pdo);
+
+        return $pdo;
     }
 
     #[\Override]
@@ -336,6 +339,12 @@ abstract class AbstractPdoDriver implements DriverInterface
         unset($config);
 
         return true;
+    }
+
+    /** Initialize engine-specific connection invariants before publication. */
+    protected function initializePdo(PDO $pdo): void
+    {
+        unset($pdo);
     }
 
     protected function intOrDefault(mixed $value, int $default): int

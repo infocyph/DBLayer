@@ -515,6 +515,12 @@ constraint exists, is enabled, is trusted, or has validated existing rows.
 Read and use this state on the same leased connection without intervening
 session changes.
 
+New and reconnected SQLite PDO handles now enable and verify foreign key
+and CHECK enforcement before use. This is a correctness-sensitive change:
+applications that relied on SQLite's historically disabled foreign keys
+must repair orphaned data and explicitly manage any intentional temporary
+enforcement changes. Existing data is not retroactively validated.
+
 DDL Support Matrix
 ------------------
 
