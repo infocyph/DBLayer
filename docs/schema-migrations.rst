@@ -76,8 +76,14 @@ Every operation uses the selected connection and its configured table prefix.
    * - ``dropAllTables(authorized)``
      - Drop all user tables only when passed explicit ``true``.
 
-``dropAllTables()`` is a low-level destructive primitive. Console/Foundation
-must perform environment and operator confirmation before authorizing it.
+``dropAllTables()`` is a low-level destructive primitive for a dedicated,
+unprefixed connection. It rejects prefixed connections rather than inferring
+ownership from names. SQLite targets main tables, not temporary or attached
+tables; PostgreSQL targets the current schema; MySQL/MariaDB target the
+configured database; SQL Server targets visible user tables in its database.
+Confirm the environment and operator authorization before using it. External
+foreign-key dependencies may still be affected; use explicit migrations
+for shared schemas and databases.
 
 Identifier Storage and Generation
 ---------------------------------

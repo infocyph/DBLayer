@@ -179,6 +179,37 @@ it('requires explicit approval before dropping all sqlite user tables', function
     expect($schema->tables())->toBe([]);
 });
 
+it('rejects bulk resets on prefixed connections before touching any tables', function (): void {
+    DB::purge();
+    DB::addConnection(['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => 'app_'], 'prefixed_reset');
+    $connection = DB::connection('prefixed_reset');
+    $schema = new SchemaManager($connection);
+    $pdo = $connection->getPdo();
+    $pdo->exec('CREATE TABLE app_items (id INTEGER)');
+    $pdo->exec('CREATE TABLE other_items (id INTEGER)');
+
+    expect(fn() => $schema->dropAllTables(true))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\SchemaException::class, 'unprefixed dedicated connection')
+        ->and($schema->hasTable('main.app_items'))->toBeTrue()
+        ->and($schema->hasTable('main.other_items'))->toBeTrue();
+});
+
+it('drops only main SQLite tables when temporary or attached names shadow them', function (): void {
+    $connection = migrationEdgeConnection();
+    $schema = new SchemaManager($connection);
+    $pdo = $connection->getPdo();
+    $pdo->exec("ATTACH DATABASE ':memory:' AS auxiliary");
+    $pdo->exec('CREATE TABLE main.items (id INTEGER)');
+    $pdo->exec('CREATE TEMP TABLE items (id INTEGER)');
+    $pdo->exec('CREATE TABLE auxiliary.items (id INTEGER)');
+
+    $schema->dropAllTables(true);
+
+    expect($schema->hasTable('main.items'))->toBeFalse()
+        ->and($schema->hasTable('temp.items'))->toBeTrue()
+        ->and($schema->hasTable('auxiliary.items'))->toBeTrue();
+});
+
 it('always releases migration ownership after a failure', function (): void {
     $connection = migrationEdgeConnection();
     $provider = new class implements LockProviderInterface {

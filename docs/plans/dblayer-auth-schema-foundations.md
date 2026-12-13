@@ -53,7 +53,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e committed) |
-| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | Pending |
+| AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a committed) |
 | AS-11 | Interrupted migrations and recovery | Pending |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
@@ -399,6 +399,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Incoming head `d7e3cdb9260c953235b1d9be993f8ad45a9aa4fd`, [Security & Standards 49093675230](https://github.com/infocyph/DBLayer/actions/runs/49093675230): three analysis and six QA jobs failed; three benchmarks, clean install and documentation passed. Inspected PHP 8.6 stable: Pest, PHPCS, Deptrac and Rector passed; Pint ordered_class_elements in SQLiteDriver; PHPStan passed, Psalm three MissingThrowsDocblock findings.
 - Move public static restoreConstraintEnforcement before instance methods as PHPForge Pint requires; document PDOException propagation through the initialization boundary. No test or runtime behavior change. Prior catalog alias, namespace and SQLite enforcement regressions passed in inspected Pest job; exact-head verification pending (EXEC-03/FLOW-02).
+
+## AS-10a — Bulk reset target identity and prefix safety
+
+- Reject bulk reset on prefixed connections (including fresh()) before any catalog read or mutation; explicit migrations required for shared prefix ownership. Preserve authorized dedicated reset semantics. Precompile every target statement before preparatory DDL; bind SQLite main, PostgreSQL current_schema and MySQL-family configured database explicitly; SQL Server listing already qualified. Prevent temp shadowing from redirecting a listed main/current-schema target.
+- Added SQLite prefixed and temp/attached isolation fixtures. This is an intentional safety compatibility change. Cross-scope dependencies, SQL Server FK preparation, session restoration and failure cache invalidation remain open, so shared-schema resets are not certified. CORE/SEC/DATA/EXEC-03: committed, hosted proof pending.
 
 ## Completion gate
 

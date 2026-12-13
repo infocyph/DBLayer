@@ -63,17 +63,25 @@ final readonly class SchemaManager
         if (!$authorized) {
             throw MigrationException::destructiveDenied('drop-all-tables');
         }
+        if ($this->connection->getTablePrefix() !== '') {
+            throw SchemaException::invalid('Bulk schema reset requires an unprefixed dedicated connection; use explicit migrations for prefixed tables.');
+        }
         $tables = $this->tables();
         if ($tables === []) {
             return;
         }
+        $targets = $this->bulkDropTargets($tables);
+        $statements = array_map(
+            fn(string $table): string => $this->grammar->compileDrop($table, true) . $this->grammar->dropTableSuffix(),
+            $targets,
+        );
         foreach ($this->grammar->beforeDropAllStatements() as $statement) {
             $this->connection->statement($statement);
         }
 
         try {
-            foreach ($tables as $table) {
-                $this->connection->statement($this->grammar->compileDrop($table, true) . $this->grammar->dropTableSuffix());
+            foreach ($statements as $statement) {
+                $this->connection->statement($statement);
             }
         } catch (Throwable $primary) {
             try {
@@ -300,6 +308,30 @@ final readonly class SchemaManager
         $definition($blueprint);
 
         return $this->grammar->compile($blueprint);
+    }
+
+    /**
+     * @param list<string> $tables
+     * @return list<string>
+     * @throws Throwable
+     */
+    private function bulkDropTargets(array $tables): array
+    {
+        $namespace = match ($this->grammar->driver()) {
+            'sqlite' => 'main',
+            'pgsql' => $this->readSchemaRows('SELECT current_schema() AS namespace_name', [])[0]['namespace_name'] ?? null,
+            'mysql', 'mariadb' => $this->connection->getDatabaseName(),
+            'mssql' => null,
+            default => throw SchemaException::invalid('Unknown bulk schema reset scope.'),
+        };
+        if ($this->grammar->driver() === 'mssql') {
+            return $tables;
+        }
+        if (!is_string($namespace) || $namespace === '') {
+            throw SchemaException::invalid('Cannot resolve bulk schema reset namespace.');
+        }
+
+        return array_map(static fn(string $table): string => $namespace . '.' . $table, $tables);
     }
 
     /**
