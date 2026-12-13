@@ -22,6 +22,7 @@ final class SchemaColumnComparison
         'nativeDefault' => 'string',
         'collation' => 'string',
         'nativeIdentity' => 'boolean',
+        'sqliteAutoincrement' => 'boolean',
         'generated' => 'boolean',
         'generatedExpression' => 'string',
         'characterMaximumLength' => 'integer',

@@ -13,8 +13,8 @@ use Infocyph\DBLayer\Schema\Dialect\SQLiteSchemaDialect;
  * Authoritative ordinary-table column catalog reads.
  *
  * @internal
- * @phpstan-type ColumnRow array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,generated:?bool,generatedExpression:?string,characterMaximumLength:?int,characterOctetLength:?int,numericPrecision:?int,numericScale:?int}
- * @psalm-type ColumnRow = array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,generated:?bool,generatedExpression:?string,characterMaximumLength:?int,characterOctetLength:?int,numericPrecision:?int,numericScale:?int}
+ * @phpstan-type ColumnRow array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,sqliteAutoincrement:?bool,generated:?bool,generatedExpression:?string,characterMaximumLength:?int,characterOctetLength:?int,numericPrecision:?int,numericScale:?int}
+ * @psalm-type ColumnRow = array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,sqliteAutoincrement:?bool,generated:?bool,generatedExpression:?string,characterMaximumLength:?int,characterOctetLength:?int,numericPrecision:?int,numericScale:?int}
  */
 final class SchemaColumnCatalog
 {
@@ -75,6 +75,7 @@ final class SchemaColumnCatalog
             'nativeDefault' => $default === null ? null : (string) $default,
             'collation' => self::nullableString($row, 'collation_name'),
             'nativeIdentity' => self::nullableFlag($row, 'native_identity'),
+            'sqliteAutoincrement' => null,
             'generated' => self::nullableFlag($row, 'generated_flag'),
             'generatedExpression' => self::nullableString($row, 'generated_expression'),
             'characterMaximumLength' => self::nullableInteger($row, 'character_maximum_length'),
@@ -250,7 +251,8 @@ final class SchemaColumnCatalog
         $definition = SQLiteStoredTable::definition($connection, $columns[0]['namespace'], $columns[0]['table']);
         $declarations = SQLiteColumnDeclarations::read($definition);
         foreach ($columns as &$column) {
-            $declaration = $declarations[SQLiteColumnDeclarations::key($column['name'])] ?? null;
+            $declaration = $declarations['columns'][SQLiteColumnDeclarations::key($column['name'])] ?? null;
+            $column['sqliteAutoincrement'] = $column['nativeIdentity'] === true && $declarations['autoincrement'];
             $column['collation'] = $declaration['collation'] ?? null;
             if ($column['generated'] === true) {
                 $column['generatedExpression'] = $declaration['generatedExpression'] ?? null;

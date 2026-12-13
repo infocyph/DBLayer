@@ -470,8 +470,10 @@ by table_xinfo expose the stored inner AS expression, with outer whitespace
 trimmed; no expression equivalence is inferred. SQLite nativeIdentity
 identifies rowid-alias INTEGER primary keys using native table and index
 metadata, not a keyword guess. Both ordinary rowid aliases and AUTOINCREMENT
-aliases are identity columns; the stricter AUTOINCREMENT allocation policy
-is not represented by this flag. PostgreSQL serial sequence defaults
+aliases are identity columns. The separate ``sqliteAutoincrement`` flag
+identifies explicit AUTOINCREMENT allocation on the native identity column;
+it is false for other SQLite columns and null on other engines. This flag
+does not report the current sqlite_sequence value or guarantee gapless IDs. PostgreSQL serial sequence defaults
 are distinct from native identity columns. Character maximum length,
 character octet length, numeric precision and scale are native catalog
 attributes when exposed by the server. Null means unavailable or not

@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t3 committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -610,6 +610,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: when multiple native FK groups share the requested ordered local columns, allow an explicit native name to select exactly one group, requiring every member to match that name. Missing or ambiguous names still fail closed. A single candidate retains previous mismatch behavior. No positional or unknown-name inference.
 - Native regression uses distinct SQLite parent identities sharing one local column, verifies ambiguity without a name, a successful named comparison and rejection of a nonexistent name. Update docs. EXEC-03: committed, hosted verification pending.
+
+## AS-07t4 — Distinguish SQLite AUTOINCREMENT allocation metadata
+
+- CORE/TYPE/DATA/COMPAT: add nullable sqliteAutoincrement descriptor and comparison attribute, separate from nativeIdentity. SQLite 3.55 [native grammar](https://github.com/sqlite/sqlite/blob/version-3.55.0/src/parse.y) uses the reserved AUTOINCR token for inline and table-level primary keys and does not include it in identifier fallback. Detect the exact unquoted lexical keyword in stored table entries; publish true only for a native rowid-alias identity column. Other SQLite columns false, other engines null. No sequence-state or gapless-ID claim.
+- Extend native identity fixture with table-level AUTOINCREMENT and quoted identifier/default false positives; verify drift mismatch versus ordinary identity. Update descriptor documentation. This is an additive public metadata field, not a DDL or query-path behavior change. EXEC-03: committed; hosted verification pending.
 
 ## Completion gate
 

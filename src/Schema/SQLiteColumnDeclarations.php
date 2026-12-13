@@ -15,14 +15,16 @@ final class SQLiteColumnDeclarations
     /**
      * Read explicit column declarations, not expression or index collations.
      *
-     * @return array<string,array{collation:?string,generatedExpression:?string}>
+     * @return array{columns:array<string,array{collation:?string,generatedExpression:?string}>,autoincrement:bool}
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
     public static function read(string $sql): array
     {
         $declarations = [];
+        $autoincrement = false;
         foreach (SQLiteTableDefinitionScanner::entryTokens($sql) as $entry) {
             $tokens = array_column($entry, 'token');
+            $autoincrement = $autoincrement || in_array('AUTOINCREMENT', array_map(strtoupper(...), $tokens), true);
             $first = $tokens[0] ?? '';
             if (in_array(strtoupper($first), ['CONSTRAINT', 'PRIMARY', 'UNIQUE', 'CHECK', 'FOREIGN'], true)) {
                 continue;
@@ -33,7 +35,7 @@ final class SQLiteColumnDeclarations
             ];
         }
 
-        return $declarations;
+        return ['columns' => $declarations, 'autoincrement' => $autoincrement];
     }
 
     /**

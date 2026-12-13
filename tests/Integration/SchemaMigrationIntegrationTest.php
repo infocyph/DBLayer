@@ -1117,14 +1117,21 @@ it('distinguishes SQLite rowid identity aliases from ordinary primary keys', fun
         'identity_composite' => '(id INTEGER, label TEXT, PRIMARY KEY (id, label))',
         'identity_without' => '(id INTEGER PRIMARY KEY, label TEXT) WITHOUT ROWID',
         'identity_table_pk' => '(id INTEGER, label TEXT, PRIMARY KEY (id DESC))',
+        'identity_table_auto' => '(id INTEGER, label TEXT, PRIMARY KEY (id AUTOINCREMENT))',
+        'identity_quoted_auto' => '(id INTEGER PRIMARY KEY, "AUTOINCREMENT" TEXT DEFAULT \'AUTOINCREMENT\')',
     ];
     foreach ($definitions as $table => $definition) {
         $connection->statement('CREATE TABLE ' . $table . ' ' . $definition);
         $columns = $schema->inspectColumns($table);
-        expect($columns[0]['nativeIdentity'])->toBe(in_array($table, ['identity_plain', 'identity_auto', 'identity_table_pk'], true))
-            ->and($columns[1]['nativeIdentity'])->toBeFalse();
+        expect($columns[0]['nativeIdentity'])->toBe(in_array($table, ['identity_plain', 'identity_auto', 'identity_table_pk', 'identity_table_auto', 'identity_quoted_auto'], true))
+            ->and($columns[1]['nativeIdentity'])->toBeFalse()
+            ->and($columns[0]['sqliteAutoincrement'])->toBe(in_array($table, ['identity_auto', 'identity_table_auto'], true))
+            ->and($columns[1]['sqliteAutoincrement'])->toBeFalse();
     }
-    expect($schema->compareColumns('identity_auto', ['id' => ['nativeIdentity' => true]]))->toBe([]);
+    expect($schema->compareColumns('identity_auto', ['id' => ['nativeIdentity' => true, 'sqliteAutoincrement' => true]]))->toBe([])
+        ->and($schema->compareColumns('identity_plain', ['id' => ['sqliteAutoincrement' => true]]))->toBe([
+            ['column' => 'id', 'attribute' => 'sqliteAutoincrement', 'reason' => 'mismatch', 'expected' => true, 'actual' => false],
+        ]);
 });
 
 it('uses explicit case-sensitive native collations in indexed character columns', function (string $driver): void {
