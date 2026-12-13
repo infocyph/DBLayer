@@ -999,6 +999,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - PERF: ordinary statements return through their original typed read/write closure and allocate no locking scope. Locking reads remain classified as reads; no additional catalog access.
 - COMPAT: managed identities only. PostgreSQL declaration observer failure after native cursor creation still needs explicit resource retention and cleanup; do not claim raw PDO replacement detection. EXEC-03: committed; hosted qualification pending.
 
+## AS-12b3d — Preserve PostgreSQL cursor ownership through execution observers
+
+- DATA/CORE: retain native cursor owner/transaction status before the query-executed event is dispatched, so post-declaration observer failure cannot lose the cursor-owned transaction. Mark non-PDO failures (including cancellation) as failed, roll back only a cursor-owned transaction when ownership still matches, preserve the primary failure if cleanup itself throws. Caller-owned transactions remain caller-owned; a changed managed frame is never finalized by this cleanup.
+- FLOW: ensure buffered iterator accounting is decremented even on cursor close failure. Native errors preserve their cause. Raw and structured PostgreSQL server cursor paths share the resource-retention fix; no raw PDO transaction identity guarantee.
+- EXEC-03: committed; native observer failure and replacement regressions follow. Exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

@@ -6,6 +6,7 @@ namespace Infocyph\DBLayer\Connection\Concerns;
 
 use Generator;
 use Infocyph\DBLayer\Connection\LockingReadScope;
+use Infocyph\DBLayer\Connection\PostgresCursorState;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
@@ -236,26 +237,25 @@ trait ConnectionStreaming
 
     /**
      * @param array<int|string,mixed> $bindings
-     * @return array{0:PDO|null,1:bool}
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
      */
-    private function declarePostgresStreamCursor(string $cursor, string $sql, array $bindings, ?LockingReadScope $scope): array
+    private function declarePostgresStreamCursor(string $cursor, string $sql, array $bindings, ?LockingReadScope $scope, PostgresCursorState $state): void
     {
         $finalSql = $this->prepareSqlForExecution($sql, $bindings);
         if ($this->pretending) {
             $this->recordPretendExecution($sql, $bindings);
 
-            return [null, false];
+            return;
         }
         $declareSql = "DECLARE {$cursor} NO SCROLL CURSOR FOR {$finalSql}";
 
-        return $this->executeWithRetry(
+        $this->executeWithRetry(
             $sql,
             $bindings,
             false,
-            function (PDO $pdo) use ($declareSql, $bindings, $scope): array {
+            function (PDO $pdo) use ($declareSql, $bindings, $scope, $state): array {
                 $scope?->assertCurrent($pdo, $this->managedTransactionToken());
                 $scope?->assertCurrent($this->pdo, $this->managedTransactionToken());
                 $ownsTransaction = !$pdo->inTransaction();
@@ -279,6 +279,9 @@ trait ConnectionStreaming
 
                     throw $exception;
                 }
+
+                $state->pdo = $pdo;
+                $state->ownsTransaction = $ownsTransaction;
 
                 return [$pdo, $ownsTransaction];
             },
@@ -436,18 +439,18 @@ trait ConnectionStreaming
     ): Generator {
         $cursor = $this->nextPostgresStreamCursor();
         $startedAt = microtime(true);
-        $pdo = null;
-        $ownsTransaction = false;
+        $state = new PostgresCursorState();
         $failed = false;
         $this->activeStreamIterators++;
 
         try {
             $this->assertStreamGeneration($reuseGeneration);
             $this->pinLockingStream($scope);
-            [$pdo, $ownsTransaction] = $this->runWithRunwireBinding(
+            $this->runWithRunwireBinding(
                 $runwireBinding,
-                fn(): array => $this->declarePostgresStreamCursor($cursor, $sql, $bindings, $scope),
+                fn() => $this->declarePostgresStreamCursor($cursor, $sql, $bindings, $scope, $state),
             );
+            $pdo = $state->pdo;
 
             if (!$pdo instanceof PDO) {
                 return;
@@ -494,9 +497,13 @@ trait ConnectionStreaming
         } catch (PDOException $exception) {
             $failed = true;
 
-            throw ConnectionException::queryFailed($sql, $exception->getMessage());
+            throw ConnectionException::queryFailed($sql, $exception->getMessage(), $exception);
+        } catch (Throwable $exception) {
+            $failed = true;
+
+            throw $exception;
         } finally {
-            $this->releasePostgresStream($pdo, $cursor, $ownsTransaction, $failed, $scope);
+            $this->releasePostgresStream($state->pdo, $cursor, $state->ownsTransaction, $failed, $scope);
         }
     }
 
@@ -505,6 +512,10 @@ trait ConnectionStreaming
         try {
             if ($pdo !== null && ($scope === null || $scope->matches($this->pdo, $this->managedTransactionToken()))) {
                 $this->closePostgresStreamCursor($pdo, $cursor, $ownsTransaction, $failed);
+            }
+        } catch (Throwable $cleanup) {
+            if (!$failed) {
+                throw $cleanup;
             }
         } finally {
             $this->activeStreamIterators = max(0, $this->activeStreamIterators - 1);
@@ -517,11 +528,11 @@ trait ConnectionStreaming
             unset($this->activeStatementCursors[$statementId]);
         }
 
-        if ($statement instanceof PDOStatement) {
-            $statement->closeCursor();
+        try {
+            $statement?->closeCursor();
+        } finally {
+            $this->activeStreamIterators = max(0, $this->activeStreamIterators - 1);
         }
-
-        $this->activeStreamIterators = max(0, $this->activeStreamIterators - 1);
     }
 
     private function rollbackCursorDeclaration(PDO $pdo, bool $ownsTransaction): void
