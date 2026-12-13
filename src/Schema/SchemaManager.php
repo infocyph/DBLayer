@@ -479,26 +479,6 @@ final readonly class SchemaManager
     }
 
     /**
-     * @param list<string> $tables
-     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \LogicException
-     */
-    private function invalidateTables(array $tables): void
-    {
-        $tags = array_map(
-            fn(string $table): string => $this->connection->cacheTableTag($table),
-            array_values(array_unique($tables)),
-        );
-        $this->connection->invalidateQueryCacheTagsAfterCommit($tags);
-    }
-
-    private function physicalTable(string $table): string
-    {
-        return TablePrefixMapper::physicalTable($table, $this->connection->getTablePrefix());
-    }
-
-    /**
      * Alter commands follow column, index and new constraint statements.
      *
      * @param non-empty-list<string> $statements
@@ -525,6 +505,26 @@ final readonly class SchemaManager
         }
 
         return $targets;
+    }
+
+    /**
+     * @param list<string> $tables
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
+     */
+    private function invalidateTables(array $tables): void
+    {
+        $tags = array_map(
+            fn(string $table): string => $this->connection->cacheTableTag($table),
+            array_values(array_unique($tables)),
+        );
+        $this->connection->invalidateQueryCacheTagsAfterCommit($tags);
+    }
+
+    private function physicalTable(string $table): string
+    {
+        return TablePrefixMapper::physicalTable($table, $this->connection->getTablePrefix());
     }
 
     /**

@@ -64,7 +64,6 @@ final class SchemaForeignKeyCatalog
         ];
     }
 
-
     /**
      * @return array{string,list<string>}
      * @throws SchemaException

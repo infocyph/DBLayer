@@ -462,23 +462,6 @@ final class MigrationRunner
         }
     }
 
-    /**
-     * @param (Closure(SchemaManager):bool)|null $verify
-     * @throws Throwable
-     */
-    private function verifyInterruptedResolution(?Closure $verify, ?LockHandle $handle, PDO $writer): void
-    {
-        $this->checkpoint($handle);
-        $this->assertNonTransactionalBoundary($writer);
-        if ($verify !== null) {
-            if ($verify($this->schema) !== true) {
-                throw new MigrationException('Interrupted migration structural verification failed; the recovery marker is retained.');
-            }
-            $this->checkpoint($handle);
-            $this->assertNonTransactionalBoundary($writer);
-        }
-    }
-
     private function context(?LockHandle $handle, bool $pretending = false): MigrationContext
     {
         return new MigrationContext(
@@ -612,6 +595,23 @@ final class MigrationRunner
     private function shouldRun(Migration $migration): bool
     {
         return !$migration instanceof ConditionalMigration || $migration->shouldRun();
+    }
+
+    /**
+     * @param (Closure(SchemaManager):bool)|null $verify
+     * @throws Throwable
+     */
+    private function verifyInterruptedResolution(?Closure $verify, ?LockHandle $handle, PDO $writer): void
+    {
+        $this->checkpoint($handle);
+        $this->assertNonTransactionalBoundary($writer);
+        if ($verify !== null) {
+            if ($verify($this->schema) !== true) {
+                throw new MigrationException('Interrupted migration structural verification failed; the recovery marker is retained.');
+            }
+            $this->checkpoint($handle);
+            $this->assertNonTransactionalBoundary($writer);
+        }
     }
 
     /**

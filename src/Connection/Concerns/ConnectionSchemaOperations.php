@@ -211,6 +211,7 @@ trait ConnectionSchemaOperations
                     if ($writer === null) {
                         throw $failure;
                     }
+
                     throw $this->nonReplayableQueryFailure($finalSql, $bindings, $failure);
                 }
             },
