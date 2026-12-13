@@ -1056,6 +1056,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - CORE: include post-observer namespace reads in the non-replay native failure boundary. Native failures from namespace inspection must not enter custom retry policy.
 - EXEC-03: committed; exact-head hosted qualification pending. Mixed ALTER and non-InnoDB tables remain explicit unsupported boundaries; no release-readiness claim.
 
+## AS-07u5f6 — Bound private metadata preflight and correct named-index fixture
+
+- DATA/FLOW: apply the original writer's native lock timeout to the isolated session before its first target-table metadata access. Previously an independent exclusive metadata lock could block the private SHOW CREATE preflight at the server default timeout before the copied setting took effect.
+- Use the validated native integer timeout for the non-result SET statement, keeping result-set handling limited to catalog reads. Correct the new unique-index fixture to use Blueprint::unique(column, name) rather than the boolean ColumnDefinition modifier.
+- EXEC-03: committed after source review; no hosted failure was assumed. Exact-head native QA and analysis pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

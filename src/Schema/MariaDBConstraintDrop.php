@@ -33,8 +33,8 @@ final class MariaDBConstraintDrop
     public static function execute(PDO $writer, PDO $isolated, string $namespace, string $table, string $name, string $sql): int
     {
         self::assertPermanentSource($writer, $namespace, $table);
-        self::assertPermanentSource($isolated, $namespace, $table);
         self::prepareLockSession($writer, $isolated);
+        self::assertPermanentSource($isolated, $namespace, $table);
         $identity = new MariaDBSchemaDialect()->wrap($namespace . '.' . $table);
         self::statement($isolated, 'LOCK TABLES ' . $identity . ' WRITE');
         self::assertPermanentSource($isolated, $namespace, $table);
@@ -85,7 +85,7 @@ final class MariaDBConstraintDrop
         if (!in_array($enabled, [1, '1'], true)) {
             throw SchemaException::invalid('MariaDB guarded CHECK removal requires InnoDB table locking.');
         }
-        self::rows($isolated, 'SET SESSION lock_wait_timeout = ?', [(string) $timeout]);
+        self::statement($isolated, sprintf('SET SESSION lock_wait_timeout = %d', (int) $timeout));
         self::statement($isolated, 'SET SESSION autocommit = 0');
     }
 

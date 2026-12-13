@@ -1300,7 +1300,8 @@ it('guards MariaDB CHECK removal without dropping other constraint kinds', funct
         $schema->create($child, static function (Blueprint $table) use ($parent, $check, $fk, $unique): void {
             $table->integer('id')->primary();
             $table->integer('parent_id')->nullable();
-            $table->integer('label')->unique($unique);
+            $table->integer('label');
+            $table->unique('label', $unique);
             $table->foreign('parent_id', $fk)->references('id')->on($parent);
             $table->check($check, CheckPredicate::compare('id', '>', 0));
         });
