@@ -1204,6 +1204,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - EXEC-03: native four-engine positive-control regression requires clean session and backend identity reuse across leases. Does not claim globally unique backend identity, arbitrary proxy multiplexing safety or detection of a backend switch followed by restoration before the next snapshot.
 - Committed; exact-head hosted qualification pending.
 
+## AS-12c1 — SQL Server claim eligibility requires trusted constraints
+
+- DATA: both explicit and targetless native claim proofs reject disabled OR untrusted outgoing FK/CHECK constraints. Re-enabling a constraint without validating existing data no longer qualifies a table. This is a deliberately conservative claim eligibility boundary, not a claim that successful insertion certifies the full schema.
+- Extend existing native CHECK fixture to distinguish disabled, enabled-but-untrusted and trusted states. Add native FK fixture with both claim modes and successful trusted recovery. Document WITH CHECK CHECK remediation. Ordinary inserts are unchanged.
+- EXEC-03: committed; exact-head hosted qualification pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

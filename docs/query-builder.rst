@@ -102,6 +102,10 @@ lookup or a no-op update. PostgreSQL targetless claims reject tables with
 exclusion indexes because targetless native ON CONFLICT could otherwise
 suppress a non-unique exclusion violation.
 
+Both SQL Server claim modes require enabled and trusted foreign-key and CHECK
+constraints. Re-enabling with CHECK alone may leave existing data unvalidated;
+use WITH CHECK CHECK CONSTRAINT after remediation to restore trust.
+
 SQL Server targetless claims use strict INSERT/OUTPUT and native duplicate
 codes. Tables with dependent unique indexed views are rejected in targetless
 mode because duplicate codes cannot distinguish the view's uniqueness
