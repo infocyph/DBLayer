@@ -10,6 +10,7 @@ use Infocyph\DBLayer\Exceptions\SchemaException;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
 use Infocyph\DBLayer\Query\Core\QueryType;
 use Infocyph\DBLayer\Query\Core\SqlOrigin;
+use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\Dialect\MariaDBSchemaDialect;
 use Infocyph\DBLayer\Schema\MariaDBConstraintDrop;
 use Infocyph\DBLayer\Schema\MariaDBSchemaWriter;
@@ -55,14 +56,14 @@ trait ConnectionSchemaOperations
             throw SchemaException::invalid('MariaDB guarded CHECK removal requires a real idle writer.');
         }
         $writer = $this->getPdo();
-        $database = $namespace ?? MariaDBConstraintDrop::database($writer);
+        $database = $namespace ?? $this->mysqlSchemaNamespace($writer);
         $sql = new MariaDBSchemaDialect()->compileDropCheck($database . '.' . $table, $name);
         $finalSql = $this->prepareSqlForExecution($sql, [], SqlOrigin::RAW);
         $this->executeWithRetry($finalSql, [], true, function (PDO $selected) use ($writer, $namespace, $database, $table, $name, $finalSql): int {
             $this->assertSchemaReadWriter($writer, $selected);
 
             try {
-                if ($namespace === null && MariaDBConstraintDrop::database($writer) !== $database) {
+                if ($namespace === null && $this->mysqlSchemaNamespace($writer) !== $database) {
                     throw SchemaException::invalid('MariaDB guarded CHECK removal lost its original namespace.');
                 }
                 $isolated = $this->openMariaDBSchemaWriter($writer);
@@ -148,6 +149,34 @@ trait ConnectionSchemaOperations
                 throw $this->nonReplayableQueryFailure($finalSql, [], $failure);
             }
         })->closeCursor();
+    }
+
+    /**
+     * Resolve the selected MySQL-family namespace without dispatching observers.
+     *
+     * @internal
+     * @throws SchemaException
+     * @throws ConnectionException
+     */
+    public function mysqlSchemaNamespace(PDO $writer): string
+    {
+        $this->assertSchemaReadWriter($writer);
+        $statement = $writer->query('SELECT DATABASE()');
+        if ($statement === false) {
+            throw SchemaException::invalid('Cannot read the selected database namespace.');
+        }
+
+        try {
+            $database = $statement->fetchColumn();
+        } finally {
+            $statement->closeCursor();
+        }
+        if (!is_string($database)) {
+            throw SchemaException::invalid('Native constraint removal requires a selected database.');
+        }
+        Blueprint::assertUnqualifiedIdentifier($database);
+
+        return $database;
     }
 
     /**

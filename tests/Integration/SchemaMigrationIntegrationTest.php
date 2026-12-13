@@ -1432,7 +1432,7 @@ it('rejects network guarded constraint drops while an independent writer owns a 
         expect($owner->table($name)->insert(['id' => 1]))->toBeTrue();
         if ($driver === 'pgsql') {
             $contender->statement("SET lock_timeout = '250ms'");
-        } elseif ($driver === 'mariadb') {
+        } elseif (in_array($driver, ['mysql', 'mariadb'], true)) {
             $contender->statement('SET SESSION lock_wait_timeout = 1');
         } else {
             $contender->unprepared('SET LOCK_TIMEOUT 250');
@@ -1440,17 +1440,26 @@ it('rejects network guarded constraint drops while an independent writer owns a 
         $owner->begin();
         try {
             $owner->statement('UPDATE ' . $name . ' SET id = 2 WHERE id = 1');
+            $retryCalls = 0;
             try {
-                $guarded->table($name, static fn(Blueprint $table) => $table->dropCheck($check));
+                $contender->withQueryRetryPolicy(
+                    static function () use (&$retryCalls): bool {
+                        $retryCalls++;
+
+                        return false;
+                    },
+                    static fn() => $guarded->table($name, static fn(Blueprint $table) => $table->dropCheck($check)),
+                );
                 \PHPUnit\Framework\Assert::fail('Expected a native lock timeout.');
             } catch (ConnectionException $failure) {
                 if ($driver === 'pgsql') {
                     expect($failure->nativeSqlState())->toBe('55P03');
                 } else {
-                    expect($failure->nativeDriverCode())->toBe($driver === 'mariadb' ? 1205 : 1222);
+                    expect($failure->nativeDriverCode())->toBe($driver === 'mssql' ? 1222 : 1205);
                 }
             }
-            expect($owner->managedTransactionLevel())->toBe(1)
+            expect($retryCalls)->toBe(0)
+                ->and($owner->managedTransactionLevel())->toBe(1)
                 ->and($contender->managedTransactionLevel())->toBe(0);
         } finally {
             $owner->rollbackTransaction();
@@ -1462,7 +1471,7 @@ it('rejects network guarded constraint drops while an independent writer owns a 
     } finally {
         $schema->dropIfExists($name);
     }
-})->with(['pgsql', 'mssql', 'mariadb']);
+})->with(['pgsql', 'mssql', 'mysql', 'mariadb']);
 
 it('guards SQL Server typed constraint drops and preserves other constraint kinds', function (): void {
     dblayerAddConnectionForDriver('mssql', 'mssql_guarded_drop');

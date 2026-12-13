@@ -712,6 +712,14 @@ and an ordinary disk-based table. They acquire a transaction-held exclusive
 table lock with TABLOCKX and HOLDLOCK before verifying the native object
 identity and constraint kind. Memory-optimized tables and other isolation
 levels are rejected for these operations.
+MySQL CHECK/FK/primary-key removal and MariaDB FK/primary-key removal
+use native constraint-specific commands, not generic DROP CONSTRAINT.
+These ALTER batches execute once on the original writer and verify the
+selected database before each unqualified statement. They do not promise
+transactional rollback: a native implicit commit or partial ALTER batch
+requires inspection before another attempt. MySQL-family primary keys use
+the native PRIMARY key identity, not a caller-supplied constraint name.
+
 MariaDB typed CHECK removal requires a standalone ALTER on a permanent InnoDB
 table and an idle writer. It uses a distinct nonpersistent same-backend
 session, an explicit WRITE lock, and a unique native CHECK constraint proof.

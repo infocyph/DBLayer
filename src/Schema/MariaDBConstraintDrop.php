@@ -11,19 +11,6 @@ use PDO;
 /** @internal */
 final class MariaDBConstraintDrop
 {
-    /** @throws SchemaException */
-    public static function database(PDO $writer): string
-    {
-        $rows = self::rows($writer, 'SELECT DATABASE()');
-        $database = $rows[0][0] ?? null;
-        if (!is_string($database)) {
-            throw SchemaException::invalid('MariaDB guarded CHECK removal requires a selected database.');
-        }
-        Blueprint::assertUnqualifiedIdentifier($database);
-
-        return $database;
-    }
-
     /**
      * The private nonpersistent session must never be returned to a pool.
      * It is discarded on every exit, including native failure.

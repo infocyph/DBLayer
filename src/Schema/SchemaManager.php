@@ -467,15 +467,45 @@ final readonly class SchemaManager
 
             return;
         }
-        if ($this->grammar->driver() === 'mariadb') {
-            if (count($statements) !== 1 || !isset($targets[0])) {
-                throw SchemaException::invalid('MariaDB guarded CHECK removal must be a standalone ALTER operation.');
-            }
-            $this->connection->executeMariaDBCheckDrop($namespace, $physical, $targets[0]['name']);
+        if (in_array($this->grammar->driver(), ['mysql', 'mariadb'], true)) {
+            $this->executeMySqlFamilyAlter($namespace, $physical, $statements, $targets);
 
             return;
         }
         SQLiteConstraintDrop::execute($this->connection, $namespace, $physical, $statements, $targets);
+    }
+
+    /**
+     * @param non-empty-list<string> $statements
+     * @param array<int,array{type:string,name:string}> $targets
+     * @throws Throwable
+     */
+    private function executeMySqlFamilyAlter(?string $namespace, string $table, array $statements, array $targets): void
+    {
+        if ($this->grammar->driver() === 'mariadb' && array_any($targets, static fn(array $target): bool => $target['type'] === 'dropCheck')) {
+            if (count($statements) !== 1 || !isset($targets[0])) {
+                throw SchemaException::invalid('MariaDB guarded CHECK removal must be a standalone ALTER operation.');
+            }
+            $this->connection->executeMariaDBCheckDrop($namespace, $table, $targets[0]['name']);
+
+            return;
+        }
+        if ($this->connection->isPretending()) {
+            foreach ($statements as $statement) {
+                $this->connection->statement($statement);
+            }
+
+            return;
+        }
+        $writer = $this->connection->getPdo();
+        $database = $namespace === null ? $this->connection->mysqlSchemaNamespace($writer) : null;
+        foreach ($statements as $statement) {
+            $this->connection->executePinnedSchemaStatement($statement, $writer, $database === null ? null : function () use ($writer, $database): void {
+                if ($this->connection->mysqlSchemaNamespace($writer) !== $database) {
+                    throw SchemaException::invalid('Native constraint removal lost its original database namespace.');
+                }
+            });
+        }
     }
 
     /**
@@ -489,8 +519,7 @@ final readonly class SchemaManager
     {
         $kinds = match ($this->grammar->driver()) {
             'sqlite' => ['dropCheck', 'dropForeign'],
-            'pgsql', 'mssql' => ['dropCheck', 'dropForeign', 'dropPrimary'],
-            'mariadb' => ['dropCheck'],
+            'pgsql', 'mssql', 'mysql', 'mariadb' => ['dropCheck', 'dropForeign', 'dropPrimary'],
             default => [],
         };
         if ($kinds === []) {
