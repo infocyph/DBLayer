@@ -1109,6 +1109,18 @@ it('extracts native SQLite CHECK definitions with quoted names and namespace iso
     ]))->toBe([]);
 });
 
+it('rejects malformed CHECK drift expectations at the public schema boundary', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE expectation_checks (id INTEGER CONSTRAINT positive CHECK (id > 0))');
+
+    foreach ([[], ['expression' => 1], ['expression' => ' '], ['expression' => 'id > 0', 'enabled' => 1],
+        ['expression' => 'id > 0', 'validated' => null], ['expression' => 'id > 0', 'unknown' => true]] as $expected) {
+        expect(fn(): array => $schema->compareCheck('expectation_checks', 'positive', $expected))->toThrow(SchemaException::class);
+    }
+    expect($schema->compareCheck('expectation_checks', 'positive', ['expression' => 'id > 0']))->toBe([]);
+});
+
 it('preserves duplicate explicit SQLite CHECK names and rejects ambiguous comparison', function (): void {
     $connection = schemaTestConnection();
     $connection->getPdo()->exec('CREATE TABLE ambiguous_checks (id INT, CONSTRAINT repeated CHECK (id > 0), CONSTRAINT repeated CHECK (id < 10))');

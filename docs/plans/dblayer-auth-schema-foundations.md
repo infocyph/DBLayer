@@ -51,7 +51,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s4 committed) |
-| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–f committed) |
+| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
@@ -560,6 +560,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/TYPE/DATA: retain native pragma order, IDs, actions and enforcement flags; correlate stored declarations by ASCII-insensitive local/target identity and explicit target column order. An implicit target is only a candidate; require a unique match in both directions, otherwise name remains null. Never use declaration position as native ID. No DML overhead, no action/deferrability inference, no destructive targeting guarantee.
 - Extend existing native FK DROP lifecycle fixture with catalog names before and absence after DROP; add inline/table-level, reversed native ordering and ambiguous implicit/explicit target fixture. Update public docs. Existing FK comparison behavior retained. EXEC-03: committed, exact-head hosted verification pending.
+
+## AS-08g — Strict CHECK expectation input boundary
+
+- TYPE/CORE/FLOW-02: validate actual public array input before comparison, require a nonempty string expression, permit only boolean enabled/validated flags, reject unknown keys and malformed values with SchemaException. Preserve exact expression matching, nullable native metadata, existing name behavior and mismatch order. Broaden input PHPDoc to actual boundary, narrow via explicit validated assertions; no detector changes.
+- Native SQLite public API regression covers missing, mistyped, blank, null and unknown expectations plus a valid comparison. No query-path changes. EXEC-03: committed, exact-head verification pending.
 
 ## Completion gate
 

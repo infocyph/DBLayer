@@ -24,7 +24,7 @@ final readonly class SchemaManager
     /**
      * Compare exact native CHECK text and explicitly requested catalog flags.
      *
-     * @param array{expression:string,enabled?:bool,validated?:bool} $expected
+     * @param array<array-key,mixed> $expected
      * @return list<array{attribute:string,expected:string|bool,actual:string|bool|null}>
      * @throws \Throwable
      */

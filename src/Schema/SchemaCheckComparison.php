@@ -11,7 +11,7 @@ final class SchemaCheckComparison
 {
     /**
      * @param list<array{name:?string,expression:string,enabled:?bool,validated:?bool}> $checks
-     * @param array{expression:string,enabled?:bool,validated?:bool} $expected
+     * @param array<array-key,mixed> $expected
      * @return list<array{attribute:string,expected:string|bool,actual:string|bool|null}>
      * @throws SchemaException
      */
@@ -20,9 +20,7 @@ final class SchemaCheckComparison
         if (str_contains($name, "\0")) {
             throw SchemaException::invalid('Invalid CHECK name.');
         }
-        if (trim($expected['expression']) === '') {
-            throw SchemaException::invalid('Expected native CHECK expression cannot be empty.');
-        }
+        self::validate($expected);
         $matches = array_values(array_filter($checks, static fn(array $check): bool => $check['name'] === $name));
         if ($matches === []) {
             return [['attribute' => 'expression', 'expected' => $expected['expression'], 'actual' => null]];
@@ -39,5 +37,27 @@ final class SchemaCheckComparison
         }
 
         return $differences;
+    }
+
+    /**
+     * @param array<array-key,mixed> $expected
+     * @phpstan-assert array{expression:string,enabled?:bool,validated?:bool} $expected
+     * @psalm-assert array{expression:string,enabled?:bool,validated?:bool} $expected
+     * @throws SchemaException
+     */
+    private static function validate(array $expected): void
+    {
+        $expression = $expected['expression'] ?? null;
+        if (!is_string($expression) || trim($expression) === '') {
+            throw SchemaException::invalid('Expected native CHECK expression must be a nonempty string.');
+        }
+        foreach ($expected as $attribute => $value) {
+            if ($attribute === 'expression') {
+                continue;
+            }
+            if (!in_array($attribute, ['enabled', 'validated'], true) || !is_bool($value)) {
+                throw SchemaException::invalid('Unknown or incorrectly typed CHECK expectation: ' . $attribute);
+            }
+        }
     }
 }
