@@ -1,7 +1,8 @@
 name: "DBLayer Downstream Smoke"
 
 on:
-  # Deferred during implementation; restore automatic PR qualification before release.
+  pull_request:
+    branches: [ "main", "master" ]
   workflow_dispatch:
 
 concurrency:

@@ -37,7 +37,7 @@ V01–V13 remain verified as recorded in the archived tracker. Q01–Q04 are now
 | R13 | AS-12; DBL-AUTH-05,09 | Closed with operating restriction | AS-12a–e1; native independent writer contention and bounded cyclic recursive CTE with tenant/prefix isolation. No portable cycle prevention or graph consistency from recursion alone; application must serialize graph writes using native lock/transaction policy. |
 | R14 | AS-13 | Closed within supported contract | Existing green five-engine SchemaMigrationIntegrationTest, PinnedSchemaReadIntegrationTest, SchemaResetDependenciesIntegrationTest, MigrationEdgeCasesIntegrationTest, LockingIntegrationTest, AdvancedQueryFeaturesIntegrationTest, transaction/cache/pool regressions constitute integrated library qualification. No new duplicate harness. |
 | R15 | AS-00/14 | Open final gate | Final PHPForge rule-by-rule and BC review of the complete candidate, not merely green tools. Existing analyzer/QA/docs evidence is green; no exhaustive full-source sign-off claimed. Decide release version only after BC review. |
-| R16 | AS-15 | Open final gate | Restore deferred original PR workflow triggers and verify all mandatory plus Native Transport, Release Performance, Downstream Smoke at exact candidate. No thresholds relaxed; no auto merge/tag/publication. |
+| R16 | AS-15 | Open final gate | Original PR workflow triggers restored; verify all mandatory plus Native Transport, Release Performance, Downstream Smoke at exact candidate. No thresholds relaxed; no auto merge/tag/publication. |
 
 ### Current counts
 
@@ -45,6 +45,10 @@ V01–V13 remain verified as recorded in the archived tracker. Q01–Q04 are now
 - 13 of 16 residual acceptance items closed (R01–R09, R11–R14); closures with restrictions are supported-contract dispositions, not additional code.
 - 3 residual items open: R10 (recovery proof decision), R15 (final audit/version assessment), R16 (exact-head qualification).
 - No new feature implementation claimed in this reconciliation. No hidden native fallback, analyzer suppression or test weakening.
+
+### Release workflow restoration
+
+AS-15/R16: restored the exact original pull_request triggers for Native Transport, Release Performance and Downstream Smoke (main/master), retaining manual dispatch, concurrency cancellation and unchanged jobs/thresholds. Candidate qualification is pending, not closed.
 
 ### Final completion policy
 
