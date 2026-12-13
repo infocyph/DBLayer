@@ -51,7 +51,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; remaining catalog limitations open) |
-| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–e committed) |
+| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–f committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
@@ -500,6 +500,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/TYPE/DATA: compare unambiguous foreign key group selected by ordered local columns; check exact referenced namespace/table/ordered columns and native actions, optional name/enabled/validated. Missing group or unknown requested state differs; ambiguous groups reject. No guessed SQLite names, implicit referenced column mapping or effective session enforcement. Reuse ordered identifier validation.
 - Extend five-engine composite FK fixture with exact match, reversed target order, action mismatch, absent group and unknown validation. No query hot-path overhead. Deferrability/MATCH and constraint-name resolution remain open. Hosted evidence pending (EXEC-03).
+
+## AS-08f — Explicit native CHECK definition comparison
+
+- CORE/TYPE/DATA: compare named native CHECK expression text and optional enabled/validated flags. Missing/unknown state is a difference; ambiguous names and empty expression reject. Never execute expectation text or claim semantic equivalence. SQLite catalog remains explicitly unsupported in this batch. No DML overhead.
+- Extend native CHECK fixture to compare exact expression, changed expression, absent name and unavailable enabled state. Existing invalid-write assertions retained. Semantic expression normalization and SQLite extraction remain open; hosted evidence pending (EXEC-03).
 
 ## Completion gate
 

@@ -593,6 +593,17 @@ without exposing constraint names. An unknown implicit target column
 does not match a named target expectation. No session enforcement or
 deferrability equivalence is inferred.
 
+CHECK Drift Diagnostics
+-----------------------
+
+``compareCheck(table, name, expected)`` compares a named native CHECK
+against an explicit expression string and optional enabled and validated
+flags. A missing constraint or unknown requested flag is a difference.
+The expression must match the server's catalog text exactly; it is never
+executed and is not normalized into a cross-dialect semantic expression.
+SQLite CHECK inspection remains unsupported until a definition reader is
+available. Effective session state remains a separate observation.
+
 DDL Support Matrix
 ------------------
 

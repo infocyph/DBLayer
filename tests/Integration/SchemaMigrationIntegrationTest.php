@@ -1027,6 +1027,20 @@ it('enforces named CHECK constraints on writes and preserves SQL unknown semanti
                 ->and($checks[0]['expression'])->toContain('quantity')
                 ->and($checks[0]['enabled'])->toBe(in_array($driver, ['mysql', 'mssql'], true) ? true : null)
                 ->and($checks[0]['validated'])->toBe(in_array($driver, ['pgsql', 'mssql'], true) ? true : null);
+
+            $expression = $checks[0]['expression'];
+            expect($schema->compareCheck($name, $constraint, ['expression' => $expression]))->toBe([])
+                ->and($schema->compareCheck($name, $constraint, ['expression' => '1 = 1']))->toBe([
+                    ['attribute' => 'expression', 'expected' => '1 = 1', 'actual' => $expression],
+                ])
+                ->and($schema->compareCheck($name, 'absent_check', ['expression' => $expression]))->toBe([
+                    ['attribute' => 'expression', 'expected' => $expression, 'actual' => null],
+                ])
+                ->and($schema->compareCheck($name, $constraint, ['expression' => $expression, 'enabled' => true]))->toBe(
+                    in_array($driver, ['mysql', 'mssql'], true) ? [] : [
+                        ['attribute' => 'enabled', 'expected' => true, 'actual' => null],
+                    ],
+                );
         }
 
         expect($connection->table($name)->insert([

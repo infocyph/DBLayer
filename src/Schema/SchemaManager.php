@@ -22,6 +22,18 @@ final readonly class SchemaManager
     }
 
     /**
+     * Compare exact native CHECK text and explicitly requested catalog flags.
+     *
+     * @param array{expression:string,enabled?:bool,validated?:bool} $expected
+     * @return list<array{attribute:string,expected:string|bool,actual:string|bool|null}>
+     * @throws \Throwable
+     */
+    public function compareCheck(string $table, string $name, array $expected): array
+    {
+        return SchemaCheckComparison::compare($this->inspectChecks($table), $name, $expected);
+    }
+
+    /**
      * Compare explicit native column attributes; unknown metadata is a difference.
      *
      * @param array<string,array<string,string|int|bool>> $expected
