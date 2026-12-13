@@ -32,10 +32,12 @@ trait ConnectionSchemaOperations
             throw ConnectionException::invalidConfiguration('Pinned ledger mutation requires a real INSERT, UPDATE or DELETE.');
         }
         $this->assertSchemaReadWriter($writer);
+        $frame = $this->managedTransactionToken();
         $finalSql = $this->prepareSqlForExecution($query->sql, $query->bindings, $query->origin);
 
-        return $this->executeWithRetry($finalSql, $query->bindings, true, function (PDO $pdo) use ($query, $writer, $finalSql): int {
+        return $this->executeWithRetry($finalSql, $query->bindings, true, function (PDO $pdo) use ($query, $writer, $finalSql, $frame): int {
             $this->assertSchemaReadWriter($writer, $pdo);
+            $this->assertSchemaFrame($frame);
 
             try {
                 $statement = $this->runStatement($pdo, $finalSql, $query->bindings, true, $query->sql);
@@ -72,11 +74,13 @@ trait ConnectionSchemaOperations
         if ($this->pretending || $this->pdo !== $writer) {
             throw ConnectionException::invalidConfiguration('Schema reset requires its original real writer.');
         }
+        $frame = $this->managedTransactionToken();
         $finalSql = $this->prepareSqlForExecution($sql, [], SqlOrigin::RAW);
-        $this->executeWithRetry($finalSql, [], true, function (PDO $pdo) use ($writer, $finalSql, $sql): PDOStatement {
+        $this->executeWithRetry($finalSql, [], true, function (PDO $pdo) use ($writer, $finalSql, $sql, $frame): PDOStatement {
             if ($pdo !== $writer || $this->pdo !== $writer) {
                 throw ConnectionException::invalidConfiguration('Schema reset requires its original real writer.');
             }
+            $this->assertSchemaFrame($frame);
 
             try {
                 return $this->runStatement($pdo, $finalSql, [], true, $sql);
@@ -111,14 +115,18 @@ trait ConnectionSchemaOperations
             throw ConnectionException::invalidConfiguration('Authoritative schema inspection requires real database execution.');
         }
         $this->assertSchemaReadWriter($writer);
+        $frame = $writer === null ? null : $this->managedTransactionToken();
         $finalSql = $this->prepareSqlForExecution($sql, $bindings, SqlOrigin::RAW);
 
         return $this->executeWithRetry(
             $finalSql,
             $bindings,
             false,
-            function (PDO $pdo) use ($finalSql, $bindings, $sql, $writer): array {
+            function (PDO $pdo) use ($finalSql, $bindings, $sql, $writer, $frame): array {
                 $this->assertSchemaReadWriter($writer, $pdo);
+                if ($writer !== null) {
+                    $this->assertSchemaFrame($frame);
+                }
 
                 try {
                     return $this->fetchSchemaResult($pdo, $finalSql, $bindings, $sql);
@@ -134,6 +142,14 @@ trait ConnectionSchemaOperations
             },
             forceWriter: true,
         );
+    }
+
+    /** @throws ConnectionException */
+    private function assertSchemaFrame(?\stdClass $frame): void
+    {
+        if ($this->managedTransactionToken() !== $frame) {
+            throw ConnectionException::invalidConfiguration('Pinned execution lost its managed transaction frame.');
+        }
     }
 
     /** @throws ConnectionException */
