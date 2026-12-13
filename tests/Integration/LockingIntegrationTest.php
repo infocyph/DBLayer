@@ -183,6 +183,41 @@ it('surfaces write-lock contention across concurrent connections', function (str
     }
 })->with('dblayer_drivers');
 
+it('reserves SQLite write ownership at native immediate transaction begin', function (): void {
+    $config = ['driver' => 'sqlite', 'database' => ':memory:', 'transaction_mode' => 'immediate'];
+    if (!defined('Pdo\\Sqlite::ATTR_TRANSACTION_MODE')) {
+        expect(fn(): ConnectionConfig => ConnectionConfig::fromArray($config))->toThrow(ConnectionException::class, 'requires PHP 8.5');
+        return;
+    }
+    $file = tempnam(sys_get_temp_dir(), 'dblayer-immediate-');
+    Assert::assertIsString($file);
+    $config['database'] = $file;
+    $config['options'] = [PDO::ATTR_TIMEOUT => 0];
+    $owner = new Connection(ConnectionConfig::fromArray($config), 'immediate_owner');
+    $contender = new Connection(ConnectionConfig::fromArray($config), 'immediate_contender');
+
+    try {
+        $owner->statement('CREATE TABLE reserved_rows (id INTEGER PRIMARY KEY)');
+        $contender->getPdo();
+        $owner->begin();
+        expect($owner->managedTransactionLevel())->toBe(1)
+            ->and($owner->getPdo()->inTransaction())->toBeTrue();
+        expect(fn() => $contender->begin())->toThrow(PDOException::class)
+            ->and($contender->managedTransactionLevel())->toBe(0)
+            ->and($contender->getPdo()->inTransaction())->toBeFalse();
+        $owner->table('reserved_rows')->insert(['id' => 1]);
+        $owner->commitTransaction();
+        $contender->transaction(static function (Connection $active): void {
+            $active->table('reserved_rows')->insert(['id' => 2]);
+        });
+        expect($owner->table('reserved_rows')->orderBy('id')->pluck('id'))->toBe([1, 2]);
+    } finally {
+        $owner->disconnect();
+        $contender->disconnect();
+        unlink($file);
+    }
+});
+
 it('allows concurrent SQLite readers with the default deferred transaction mode', function (): void {
     $databaseFile = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
         . DIRECTORY_SEPARATOR

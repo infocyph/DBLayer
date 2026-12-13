@@ -55,6 +55,12 @@ it('applies defaults owned by each concrete driver', function (): void {
         ]);
 });
 
+it('rejects invalid SQLite native transaction mode configuration', function (): void {
+    expect(fn(): ConnectionConfig => ConnectionConfig::fromArray(['driver' => 'sqlite', 'transaction_mode' => 'row']))
+        ->toThrow(ConnectionException::class, 'must be deferred, immediate or exclusive');
+    expect(ConnectionConfig::fromArray(['driver' => 'sqlite', 'transaction_mode' => 'deferred'])->get('transaction_mode'))->toBe('deferred');
+});
+
 it('rejects built-in options that do not apply to the selected driver', function (
     array $config,
     string $message,
