@@ -801,6 +801,12 @@ final class Connection
         return $this->transactionManager?->level($this) ?? 0;
     }
 
+    /** @internal */
+    public function managedTransactionToken(): ?\stdClass
+    {
+        return $this->transactionManager?->token($this);
+    }
+
     /**
      * Merge SQL query comment context map.
      *

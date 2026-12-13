@@ -28,6 +28,9 @@ final class Transaction
 
     private ?float $startedAt = null;
 
+    /** @var array<int,\stdClass> */
+    private array $tokens = [];
+
     /**
      * @var array{
      *     total:int,
@@ -72,6 +75,7 @@ final class Transaction
             $this->stats['savepoints']++;
         }
         $this->level++;
+        $this->tokens[$this->level] = new \stdClass();
         $this->stats['current_level'] = $this->level;
         if ($this->level === 1) {
             Events::dispatch('db.transaction.beginning', [new TransactionBeginning($this->connection)]);
@@ -92,6 +96,7 @@ final class Transaction
             $completedLevel = $this->level;
             $targetLevel = $completedLevel - 1;
             $this->releaseSavepoint($targetLevel);
+            unset($this->tokens[$completedLevel]);
             $this->level = $targetLevel;
             $this->stats['current_level'] = $this->level;
             $this->promoteAfterCommitCallbacks($completedLevel, $targetLevel);
@@ -205,6 +210,7 @@ final class Transaction
             $targetLevel = $completedLevel - 1;
             $this->rollbackToSavepoint($targetLevel);
             $this->discardAfterCommitCallbacks($completedLevel);
+            unset($this->tokens[$completedLevel]);
             $this->level = $targetLevel;
             $this->stats['current_level'] = $this->level;
 
@@ -220,6 +226,16 @@ final class Transaction
         $this->stats['current_level'] = 0;
         $this->finishTopLevel();
         Events::dispatch('db.transaction.rolled_back', [new TransactionRolledBack($this->connection, $durationMs)]);
+    }
+
+    /**
+     * Identity of the currently active managed transaction frame.
+     *
+     * @internal
+     */
+    public function token(): ?\stdClass
+    {
+        return $this->tokens[$this->level] ?? null;
     }
 
     /**
@@ -336,6 +352,7 @@ final class Transaction
 
     private function finishTopLevel(): void
     {
+        $this->tokens = [];
         if ($this->startedAt !== null) {
             $this->stats['elapsed_time'] += microtime(true) - $this->startedAt;
         }

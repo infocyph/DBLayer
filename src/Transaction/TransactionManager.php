@@ -250,6 +250,12 @@ final class TransactionManager
         }
     }
 
+    /** @internal */
+    public function token(Connection $connection): ?\stdClass
+    {
+        return ($this->transactions[spl_object_id($connection)] ?? null)?->token();
+    }
+
     /**
      * Get total number of tracked connections.
      */

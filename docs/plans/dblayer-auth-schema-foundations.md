@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h12 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h13 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -838,6 +838,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/EXEC-03: native SQLite in-memory fixture replaces the writer from the MAX(batch) query observer after existing ledger discovery. Require pinned read rejection, no migration callback DDL and no ledger initialization on the replacement database. The original writer remains referenced for identity comparison. No sleeps or automatic replay.
 - Tests only; exact-head hosted verification pending.
+
+## AS-11h13 — Track managed transaction frame identity
+
+- DATA/CORE: assign a distinct identity object to each successfully begun managed transaction/savepoint frame; discard the frame on successful commit/rollback, and clear all identities on top-level completion or ambiguous commit disposal. Expose current identity through internal manager/connection accessors without creating a transaction on read.
+- This permits same-PDO, same-depth managed transaction replacement detection while preserving balanced nested savepoints. No native raw PDO transaction identity claim; normal DML path unchanged. Runner integration and tests follow. EXEC-03: committed; hosted qualification pending.
 
 ## Completion gate
 
