@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–p committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–f committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -510,6 +510,13 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/TYPE/DATA: resolve implicit referenced columns against the native target primary key in the same SQLite namespace, requiring matching key arity and native ordinal. Missing targets or incompatible key counts preserve null; explicitly referenced column names are unaffected. Do not infer names or enforcement from this resolution.
 - Native fixture covers implicit composite target, mismatched arity, missing target and structural comparison. No ordinary DML overhead. SQLite CHECK-definition extraction and named FK metadata remain open. Hosted evidence pending (EXEC-03).
+
+## AS-07p — SQLite stored-DDL lexical boundaries
+
+- Incoming head `fb3b58448199040c0b8c0852709107737163fa32`: all six QA jobs, all three analysis, three benchmark, clean install, preparation and documentation jobs passed in runs 49098632270/49098632083. Full job evidence captured before edits.
+- Maintainer approved SQLite-specific lexical scanner, no general SQL parser/dependency/FFI. Consulted upstream SQLite 3.55 parse.y and build.c: CHECK is not a fallback identifier keyword; column/table CHECK grammar uses parenthesized expressions; quoted names and comments must be respected. Native constraint-name parser state can persist within a column; distinguish explicit syntactic declaration from native diagnostic name, do not use this extractor for destructive name targeting without separate qualification.
+- CORE/TYPE/STRUCT/PERF: streaming anchored token recognition, byte offsets, doubled quote handling, bracket/backtick identifiers, SQLite line/block comments, non-ASCII bare identifiers, fail closed for incomplete quotes/comments/NUL. No global SQL inspector reuse (different dialect semantics), no DML overhead. Unit fixtures cover lexical offsets and adversarial invalid input.
+- AS-07q extraction, AS-07r writer integration, AS-07s named FK/constraint metadata, AS-07t collation/generated/identity, AS-07u lifecycle/adversarial qualification remain tracked. EXEC-03: committed, hosted verification pending.
 
 ## Completion gate
 
