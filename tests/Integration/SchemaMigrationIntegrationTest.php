@@ -1186,6 +1186,54 @@ it('uses explicit case-sensitive native collations in indexed character columns'
     }
 })->with('dblayer_drivers');
 
+it('rejects network guarded constraint drops while an independent writer owns a conflicting lock', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'guard_lock_owner');
+    dblayerAddConnectionForDriver($driver, 'guard_lock_contender');
+    $owner = DB::connection('guard_lock_owner');
+    $contender = DB::connection('guard_lock_contender');
+    $schema = new SchemaManager($owner);
+    $guarded = new SchemaManager($contender);
+    $name = dblayerTable('guard_lock_items');
+    $check = dblayerTable('guard_lock_positive');
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($check): void {
+            $table->integer('id')->primary();
+            $table->check($check, CheckPredicate::compare('id', '>', 0));
+        });
+        expect($owner->table($name)->insert(['id' => 1]))->toBeTrue();
+        if ($driver === 'pgsql') {
+            $contender->statement("SET lock_timeout = '250ms'");
+        } else {
+            $contender->unprepared('SET LOCK_TIMEOUT 250');
+        }
+        $owner->begin();
+        try {
+            $owner->statement('UPDATE ' . $name . ' SET id = 2 WHERE id = 1');
+            try {
+                $guarded->table($name, static fn(Blueprint $table) => $table->dropCheck($check));
+                \PHPUnit\Framework\Assert::fail('Expected a native lock timeout.');
+            } catch (ConnectionException $failure) {
+                if ($driver === 'pgsql') {
+                    expect($failure->nativeSqlState())->toBe('55P03');
+                } else {
+                    expect($failure->nativeDriverCode())->toBe(1222);
+                }
+            }
+            expect($owner->managedTransactionLevel())->toBe(1)
+                ->and($contender->managedTransactionLevel())->toBe(0);
+        } finally {
+            $owner->rollbackTransaction();
+        }
+        expect(array_column($guarded->inspectChecks($name), 'name'))->toBe([$check])
+            ->and($owner->table($name)->count())->toBe(1);
+        $guarded->table($name, static fn(Blueprint $table) => $table->dropCheck($check));
+        expect($guarded->inspectChecks($name))->toBe([]);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(['pgsql', 'mssql']);
+
 it('guards SQL Server typed constraint drops and preserves other constraint kinds', function (): void {
     dblayerAddConnectionForDriver('mssql', 'mssql_guarded_drop');
     $connection = DB::connection('mssql_guarded_drop');

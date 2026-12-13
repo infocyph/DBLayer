@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3, AS-07u5e1–e2 committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3, AS-07u5e1–e2, AS-07u5g1 committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -714,6 +714,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/STRUCT/EXEC-03: native SQL Server fixture exercises wrong-kind CHECK/FK/PK operations on an empty table, verifies all original constraints and transaction level survive, and then exercises successful mixed typed drops. Explicit guarded dispatch avoids using void-returning calls as match values. Document READ COMMITTED and disk-based table requirement, plus locking behavior.
 - Independent competing-session lock qualification and MariaDB nontransactional DDL safety remain open. Exact-head hosted verification pending.
+
+## AS-07u5g1 — Native network lock contention qualification
+
+- DATA/EXEC-03: deterministic two-connection PostgreSQL/SQL Server fixture holds an uncommitted conflicting DML lock, sets the contender's native lock timeout to 250ms, and requires guarded CHECK drop to fail with the corresponding native lock timeout (55P03/1222). Verify original owner level, contender cleanup, surviving constraint and successful retry only after owner rollback. No sleeps or automatic replay. This is lock-contention evidence, not a general concurrent DDL proof.
+- Tests only. Exact-head hosted verification pending; MariaDB implicit-commit/metadata-lock strategy remains open.
 
 ## Completion gate
 
