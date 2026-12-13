@@ -146,6 +146,19 @@ final readonly class SchemaManager
     }
 
     /**
+     * Inspect native CHECK definitions where the server exposes a catalog.
+     *
+     * @return list<array{name:string,expression:string,enabled:?bool,validated:?bool}>
+     * @throws \Throwable
+     */
+    public function inspectChecks(string $table): array
+    {
+        $columns = $this->inspectColumns($table);
+
+        return SchemaCheckCatalog::read($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+    }
+
+    /**
      * Inspect native column metadata for an ordinary table. SQLite resolves
      * unqualified names in native search order; qualify for exact identity.
      *

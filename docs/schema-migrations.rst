@@ -490,6 +490,18 @@ PostgreSQL validation and SQL Server enabled/trusted metadata do not
 establish effective session enforcement. Unknown state remains null.
 Do not use a catalog grouping ID as a stable cross-migration identifier.
 
+Native CHECK Inspection
+-----------------------
+
+``SchemaManager::inspectChecks(table)`` returns named native CHECK
+definitions and observable enabled/validated attributes for MySQL,
+MariaDB, PostgreSQL and SQL Server. Expression text is native and not
+a portable canonical form. A null flag is unknown, not proof of
+enforcement. SQLite 3.55 has no CHECK-definition pragma; inspection fails
+explicitly instead of reporting that no CHECK constraints exist. The
+SQLite table-definition parser and effective session enforcement checks
+are separate work.
+
 DDL Support Matrix
 ------------------
 

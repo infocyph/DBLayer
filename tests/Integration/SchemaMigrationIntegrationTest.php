@@ -881,6 +881,16 @@ it('enforces named CHECK constraints on writes and preserves SQL unknown semanti
             ));
         });
 
+        if ($driver === 'sqlite') {
+            expect(fn(): array => $schema->inspectChecks($name))->toThrow(SchemaException::class);
+        } else {
+            $checks = $schema->inspectChecks($name);
+            expect(array_column($checks, 'name'))->toBe([$constraint])
+                ->and($checks[0]['expression'])->toContain('quantity')
+                ->and($checks[0]['enabled'])->toBe(in_array($driver, ['mysql', 'mssql'], true) ? true : null)
+                ->and($checks[0]['validated'])->toBe(in_array($driver, ['pgsql', 'mssql'], true) ? true : null);
+        }
+
         expect($connection->table($name)->insert([
             ['id' => 1, 'quantity' => 5, 'minimum' => 3],
             ['id' => 2, 'quantity' => null, 'minimum' => 3],

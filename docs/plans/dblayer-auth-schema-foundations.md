@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–k committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–l committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | Pending |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | Pending |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | Pending |
@@ -355,6 +355,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - Add inspectForeignKeyColumns(table): ordered local/referenced column pairs, native grouping identity, names where visible, namespace, actions and observable enabled/validated state across five dialects. SQLite names/implicit target columns unknown; SQL Server disabled/trust state and PostgreSQL convalidated exposed, session enforcement not inferred. No normal query path impact.
 - Extend existing five-engine composite FK integration fixture to assert native metadata order/actions and empty parent FK list before actual insert/cascade tests. Full catalog completeness, effective enforcement, MATCH/deferrability, named SQLite constraint parsing and comparison still pending. CORE/TYPE/DATA/EXEC-03: committed, hosted verification pending.
+
+## AS-07l — Native CHECK definition inspection
+
+- Add inspectChecks(table) for MySQL, MariaDB, PostgreSQL and SQL Server: native expression text, name, catalog-enabled and validation/trust flags where exposed. MySQL uses enforced, SQL Server disabled/trust, PostgreSQL convalidated, MariaDB flags unknown. No claim of effective session enforcement or semantic expression equivalence.
+- Verified SQLite 3.55 upstream pragma registry (tool/mkpragmatab.tcl) has no CHECK-definition pragma. Explicitly reject unavailable inspection, preserve existing native write enforcement tests, and track structural SQLite table SQL parsing rather than guess from regex or report false empty checks.
+- Existing native CHECK integration fixture asserts catalog state on supported engines, explicit unsupported inspection on SQLite, and still tests writes on all five. CORE/TYPE/DATA/EXEC-03: committed; hosted verification pending.
 
 ## Completion gate
 
