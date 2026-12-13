@@ -58,6 +58,17 @@ final class SQLiteTableDefinitionScanner
      */
     public static function entries(string $sql): array
     {
+        return array_map(static fn(array $entry): array => array_column($entry, 'token'), self::entryTokens($sql));
+    }
+
+    /**
+     * Return table entries with original byte offsets for exact expression extraction.
+     *
+     * @return list<list<array{token:string,offset:int}>>
+     * @throws SchemaException
+     */
+    public static function entryTokens(string $sql): array
+    {
         $tokens = self::openBody($sql);
         $entries = self::readEntries($tokens);
         self::validateTail($tokens);
@@ -145,7 +156,7 @@ final class SQLiteTableDefinitionScanner
 
     /**
      * @param TokenStream $tokens
-     * @return list<list<string>>
+     * @return list<list<array{token:string,offset:int}>>
      * @throws SchemaException
      */
     private static function readEntries(Generator $tokens): array
@@ -154,7 +165,8 @@ final class SQLiteTableDefinitionScanner
         $entry = [];
         $depth = 0;
         while ($tokens->valid()) {
-            $token = self::currentToken($tokens)['token'];
+            $current = self::currentToken($tokens);
+            $token = $current['token'];
             $tokens->next();
             if ($depth !== 0 || !in_array($token, [',', ')'], true)) {
                 $depth += match ($token) {
@@ -162,7 +174,7 @@ final class SQLiteTableDefinitionScanner
                     ')' => -1,
                     default => 0,
                 };
-                $entry[] = $token;
+                $entry[] = $current;
 
                 continue;
             }

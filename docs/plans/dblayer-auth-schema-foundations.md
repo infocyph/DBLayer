@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1 committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t2a committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -575,6 +575,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/TYPE/DATA/STRUCT: enrich native pragma column rows from the resolved writer stored definition; recognize only top-level explicit column COLLATE, not nested expression or table/index clauses. Preserve declaration spelling, native row order and null for implicit default collation; no case/byte-equivalence inference. Reuse scanner and catalog boundary. No normal-query overhead.
 - Native SQLite fixture covers quoted identifiers, explicit NOCASE/RTRIM, nested CHECK/generated collations, table UNIQUE collation, comparison and unknown defaults. Existing other-engine descriptors unchanged. EXEC-03: committed; exact-head verification pending.
+
+## AS-07t2a — Preserve original SQLite table-entry offsets
+
+- CORE/STRUCT/TYPE: expose existing lexical table entries with original token byte offsets for exact stored generated-expression extraction; keep existing token-string entry contract for FK callers. No expression reserialization, additional parser or DML cost.
+- Regression verifies offsets against source bytes through nested punctuation, quoted literals and comments. Existing CHECK and FK contracts unchanged. EXEC-03: exact-head hosted verification pending.
 
 ## Completion gate
 

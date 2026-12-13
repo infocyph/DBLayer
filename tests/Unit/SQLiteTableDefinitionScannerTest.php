@@ -97,3 +97,15 @@ it('extracts explicit SQLite foreign key declarations without guessing inherited
         ['name' => null, 'columns' => ['alternate'], 'referencedTable' => 'fallback', 'referencedColumns' => []],
     ]);
 });
+
+it('retains original SQLite entry byte offsets across comments and quoted text', function (): void {
+    $sql = "CREATE TABLE t (id INT, value TEXT AS (printf('%s,)', id /* comment */)))";
+    $entries = SQLiteTableDefinitionScanner::entryTokens($sql);
+    expect(array_column($entries[0], 'token'))->toBe(['id', 'INT'])
+        ->and(array_column($entries[1], 'token'))->toBe(['value', 'TEXT', 'AS', '(', 'printf', '(', "'%s,)'", ',', 'id', ')', ')']);
+    foreach ($entries as $entry) {
+        foreach ($entry as $token) {
+            expect(substr($sql, $token['offset'], strlen($token['token'])))->toBe($token['token']);
+        }
+    }
+});
