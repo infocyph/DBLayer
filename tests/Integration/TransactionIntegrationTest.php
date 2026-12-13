@@ -133,13 +133,12 @@ it('rejects unbalanced nested callback frames without finalizing either frame', 
 it('retains the outer frame through balanced nested callback transactions', function (string $driver): void {
     dblayerAddConnectionForDriver($driver);
     $connection = DB::connection();
-    $result = $connection->transaction(static function (Connection $active): mixed {
-        $inner = $active->transaction(static fn(): int => 42);
-        expect($active->managedTransactionLevel())->toBe(1);
+    expect($connection->transaction(static function (Connection $active): int {
+        expect($active->transaction(static fn(): int => 42))->toBe(42)
+            ->and($active->managedTransactionLevel())->toBe(1);
 
-        return $inner;
-    });
-    expect($result)->toBe(42)->and($connection->managedTransactionLevel())->toBe(0);
+        return 42;
+    }))->toBe(42)->and($connection->managedTransactionLevel())->toBe(0);
 })->with('dblayer_drivers');
 
 it('does not run a callback after a beginning observer replaces its transaction frame', function (): void {

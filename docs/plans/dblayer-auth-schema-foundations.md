@@ -51,11 +51,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–f, AS-07u5a–c, AS-07u5d1–d3, AS-07u5e1–e2, AS-07u5g1–g2, AS-07u5f1, AS-07u4g committed) |
-| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
-| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
+| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600; AS-08i3 committed) |
+| AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; AS-09h1–h3 verified at 73ad0ae; AS-09h4–h6 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h24, AS-11i1–i2 committed) |
-| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1–a6, AS-12b1 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h24, AS-11i1–i12 and remediations committed) |
+| AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | In progress (AS-12a1–a6, AS-12b1–b3f and remediations, AS-12c1–c2, AS-12d1/d1r1 committed; recursive qualification open) |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
 | AS-15 | Exact-head release qualification and compatibility/version decision | Pending |
@@ -1240,6 +1240,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 ## AS-09h6: qualify native pool identity and persistence option typing
 
 - Incoming head: `2ab52ae8580d4cda606d08422c452799c4ff8d73`. TYPE/DATA: preserve strict PDO persistence rejection and native backend identity comparison, including exact scalar type; reject a null baseline. Targets two open Psalm findings. No extra ordinary-query work.
+- EXEC-03: exact-head hosted qualification pending; no suppression, disabled gate or vendor patch.
+
+## AS-12d1r1: assert nested transaction results and reconcile tracker
+
+- Incoming head: `d5a36de3e9ef455941a16dc9aa6e386b69264032`. TYPE/FLOW: assert inner and outer callback results directly, retain both managed nesting assertions, and avoid two mixed local assignments. Incoming 1a1093a run 49130991314 had three analysis, five QA, three benchmarks, preparation and clean install passing; last QA was running when inspected; documentation passed. Main queue now reflects later AS-08/09/11/12 work. Eleven non-outdated Psalm review threads observed before these five batches; resolution is not yet asserted.
 - EXEC-03: exact-head hosted qualification pending; no suppression, disabled gate or vendor patch.
 
 ## Completion gate
