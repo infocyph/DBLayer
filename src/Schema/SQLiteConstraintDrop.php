@@ -28,8 +28,9 @@ final class SQLiteConstraintDrop
         $connection->begin();
         try {
             foreach ($statements as $index => $statement) {
+                self::assertWriter($connection, $writer);
                 if (isset($targets[$index])) {
-                    self::assertKind($connection, $namespace, $table, $targets[$index]);
+                    self::assertKind($connection, $writer, $namespace, $table, $targets[$index]);
                 }
                 self::assertWriter($connection, $writer);
                 $connection->executePinnedSchemaStatement($statement, $writer);
@@ -73,15 +74,15 @@ final class SQLiteConstraintDrop
      * @param array{type:string,name:string} $target
      * @throws Throwable
      */
-    private static function assertKind(Connection $connection, ?string $namespace, string $table, array $target): void
+    private static function assertKind(Connection $connection, PDO $writer, ?string $namespace, string $table, array $target): void
     {
-        $row = $connection->selectSchemaRows(SQLiteSchemaDialect::RESOLVED_OBJECT_SQL, [$table, $namespace])[0] ?? [];
+        $row = $connection->selectSchemaRows(SQLiteSchemaDialect::RESOLVED_OBJECT_SQL, [$table, $namespace], $writer)[0] ?? [];
         $schema = $row['schema'] ?? null;
         $name = $row['name'] ?? null;
         if (($row['type'] ?? null) !== 'table' || !is_string($schema) || !is_string($name)) {
             throw SchemaException::invalid('Guarded SQLite constraint drop requires an ordinary table.');
         }
-        $definition = SQLiteStoredTable::definition($connection, $schema, $name);
+        $definition = SQLiteStoredTable::definition($connection, $schema, $name, $writer);
         SQLiteNamedConstraints::assertDropKind($definition, $target['name'], $target['type']);
     }
 

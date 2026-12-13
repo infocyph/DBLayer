@@ -50,7 +50,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-04 | CHECK compilation/lifecycle/enforcement, five dialects | In progress (AS-04a–j committed; native ALTER tests passed at prior head) |
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
-| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a committed) |
+| AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; AS-07o–u2 verified at cb2a049; AS-07s1–s5, AS-07t1–t4 verified at 8433600; AS-07u3a–f, AS-07u4a–b committed) |
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
@@ -651,6 +651,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: add optional physical PDO pin to writer-only schema catalog reads; verify wrapper identity before dispatch and selected handle within the operation. For pinned reads, convert native PDO failure before the retry boundary; unpinned catalog reads retain existing retry semantics. Keep raw SQL policy and associative fetch behavior. Extract result fetching without changing DML.
 - Native regression covers correct writer and foreign PDO rejection. Normalize guarded ALTER EOF separation. Guard integration remains AS-07u4b. EXEC-03: exact-head hosted verification pending.
+
+## AS-07u4b — Pin SQLite constraint proof to its transaction writer
+
+- DATA/CORE: propagate the physical writer through resolved-object and stored-DDL catalog reads; assert active transaction and writer identity before reading and again before executing guarded ALTER statements. A failed pinned read cannot silently reconnect and supply proof from a replacement session. Ordinary inspection callers retain their previous semantics.
+- Reuse existing native cross-kind, namespace, nested transaction and pinned read fixtures. Concurrent independent connection conflict qualification remains open. EXEC-03: committed, exact-head hosted verification pending.
 
 ## Completion gate
 
