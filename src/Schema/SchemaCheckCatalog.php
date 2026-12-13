@@ -77,7 +77,7 @@ final class SchemaCheckCatalog
         return match ($driver) {
             'mysql' => [
                 <<<'SQL'
-                SELECT t.constraint_name, c.check_clause AS check_expression,
+                SELECT t.constraint_name AS constraint_name, c.check_clause AS check_expression,
                        CASE WHEN t.enforced = 'YES' THEN 1 ELSE 0 END AS enabled_flag,
                        NULL AS validated_flag
                 FROM information_schema.table_constraints AS t
@@ -90,7 +90,7 @@ final class SchemaCheckCatalog
             ],
             'mariadb' => [
                 <<<'SQL'
-                SELECT constraint_name, check_clause AS check_expression,
+                SELECT constraint_name AS constraint_name, check_clause AS check_expression,
                        NULL AS enabled_flag, NULL AS validated_flag
                 FROM information_schema.check_constraints
                 WHERE constraint_schema = ? AND table_name = ?

@@ -142,7 +142,7 @@ final class SchemaIndexCatalog
         return match ($driver) {
             'mysql', 'mariadb' => [
                 <<<'SQL'
-                SELECT index_name, seq_in_index AS member_ordinal, column_name,
+                SELECT index_name AS index_name, seq_in_index AS member_ordinal, column_name AS column_name,
                        CASE WHEN non_unique = 0 THEN 1 ELSE 0 END AS unique_flag,
                        CASE WHEN index_name = 'PRIMARY' THEN 1 ELSE 0 END AS primary_flag,
                        0 AS included_flag, 0 AS partial_flag, NULL AS usable_flag,

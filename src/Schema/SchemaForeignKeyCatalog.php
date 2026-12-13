@@ -96,8 +96,8 @@ final class SchemaForeignKeyCatalog
         return match ($driver) {
             'mysql', 'mariadb' => [
                 <<<'SQL'
-                SELECT k.constraint_name AS constraint_id, k.constraint_name,
-                       k.ordinal_position AS member_ordinal, k.column_name,
+                SELECT k.constraint_name AS constraint_id, k.constraint_name AS constraint_name,
+                       k.ordinal_position AS member_ordinal, k.column_name AS column_name,
                        k.referenced_table_schema AS referenced_namespace, k.referenced_table_name AS referenced_table,
                        k.referenced_column_name AS referenced_column,
                        r.update_rule AS update_action, r.delete_rule AS delete_action,

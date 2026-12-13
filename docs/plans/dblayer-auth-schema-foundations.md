@@ -362,6 +362,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Verified SQLite 3.55 upstream pragma registry (tool/mkpragmatab.tcl) has no CHECK-definition pragma. Explicitly reject unavailable inspection, preserve existing native write enforcement tests, and track structural SQLite table SQL parsing rather than guess from regex or report false empty checks.
 - Existing native CHECK integration fixture asserts catalog state on supported engines, explicit unsupported inspection on SQLite, and still tests writes on all five. CORE/TYPE/DATA/EXEC-03: committed; hosted verification pending.
 
+## AS-07m — Catalog result alias portability
+
+- Incoming head `d098cbb4440a1445d31569be4ba89381283ff679`: [Security & Standards 49092642656](https://github.com/infocyph/DBLayer/actions/runs/49092642656) all three analysis and benchmark jobs passed, clean installation and documentation passed. Six QA jobs failed; inspected PHP 8.6 stable reports 1464 passing, three failing tests (index member, CHECK definition, FK constraint_name metadata). All other QA gates passed.
+- Native MySQL-family information_schema fields may retain uppercase server metadata names when selected without aliases. Explicitly alias all projected fields to the reader contract, as the passing column catalog does. Preserve strict normalization, no fallback to guessed keys or skipped tests. Root-cause hypothesis requires hosted verification.
+- FLOW-02/TYPE/DATA/EXEC-03: committed, exact-head evidence pending.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.
