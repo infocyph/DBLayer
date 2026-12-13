@@ -92,6 +92,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Tests: five-dialect compiler matrix, eight negative definitions and valid ALTER controls. Native integration, SET NULL policy, case-folding semantics and exact-head analyzer evidence remain pending.
 - CORE-01, TYPE-01, SEC-01, DATA-01, COMPAT-02, EXEC-03: minimal shared DDL-only checks; no query hot-path changes. Hosted evidence pending.
 
+## AS-02b — Mandatory analysis remediation
+
+- Incoming head: `db3ea44c4818575d882d9ee19a8f2251b0896148`; [Security & Standards run 49084480958](https://github.com/infocyph/DBLayer/actions/runs/49084480958). All three PHP analysis jobs reported the same five PHPStan errors (one cognitive complexity, four regex offset access diagnostics) and one Psalm missing throws annotation. Documentation passed; QA was running when inspected.
+- Extracted the CREATE-only definition validation as one cohesive method, added the actual exception contract and asserted regex capture presence before comparisons. No suppression, detector change, reduced assertion, or runtime query path modification.
+- FLOW-02, STRUCT-01, TYPE-01, COMPAT-02, EXEC-03: source fixes committed; exact-head hosted verification pending. Prior failing analysis is not reclassified as passing until rerun succeeds.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

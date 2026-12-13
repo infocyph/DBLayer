@@ -177,19 +177,7 @@ final readonly class SchemaGrammar
      */
     private function compileCreate(Blueprint $blueprint): array
     {
-        if ($blueprint->columns() === []) {
-            throw SchemaException::invalid('A new table requires at least one column.');
-        }
-        if (array_any($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->change)) {
-            throw SchemaException::invalid('Columns cannot be marked change() while creating a table.');
-        }
-        $columnNames = array_map(static fn(ColumnDefinition $column): string => $column->name, $blueprint->columns());
-        foreach ($blueprint->indexes() as $index) {
-            $this->validateKeyColumns($index['columns'], $columnNames);
-        }
-        foreach ($blueprint->foreignKeys() as $foreign) {
-            $this->validateKeyColumns($foreign->columns, $columnNames);
-        }
+        $this->validateCreateDefinition($blueprint);
         $definitions = array_map($this->columnCompiler->compile(...), $blueprint->columns());
         $primaryCount = count(array_filter($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->primary))
             + count(array_filter($blueprint->indexes(), static fn(array $index): bool => $index['type'] === 'primary'));
@@ -280,7 +268,10 @@ final readonly class SchemaGrammar
         return $sql;
     }
 
-    /** @param list<string> $columns */
+    /**
+     * @param list<string> $columns
+     * @throws SchemaException
+     */
     private function compilePrimaryConstraint(array $columns, ?string $name, ?string $table = null): string
     {
         $this->validateKeyColumns($columns);
@@ -298,6 +289,24 @@ final readonly class SchemaGrammar
     private function compileRenameIndex(string $table, string $from, string $to): string
     {
         return $this->dialect->compileRenameIndex($this->physicalTable($table), $from, $to);
+    }
+
+    /** @throws SchemaException */
+    private function validateCreateDefinition(Blueprint $blueprint): void
+    {
+        if ($blueprint->columns() === []) {
+            throw SchemaException::invalid('A new table requires at least one column.');
+        }
+        if (array_any($blueprint->columns(), static fn(ColumnDefinition $column): bool => $column->change)) {
+            throw SchemaException::invalid('Columns cannot be marked change() while creating a table.');
+        }
+        $columnNames = array_map(static fn(ColumnDefinition $column): string => $column->name, $blueprint->columns());
+        foreach ($blueprint->indexes() as $index) {
+            $this->validateKeyColumns($index['columns'], $columnNames);
+        }
+        foreach ($blueprint->foreignKeys() as $foreign) {
+            $this->validateKeyColumns($foreign->columns, $columnNames);
+        }
     }
 
     /**

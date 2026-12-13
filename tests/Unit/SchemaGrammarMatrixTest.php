@@ -327,9 +327,11 @@ it('bounds generated PostgreSQL index and foreign key names deterministically', 
     preg_match('/INDEX "([^"]+)"/', $sql[1], $first);
     preg_match('/INDEX "([^"]+)"/', $sql[2], $second);
 
-    foreach ([$foreign, $first, $second] as $match) {
-        \PHPUnit\Framework\Assert::assertIsString($match[1] ?? null);
-        expect(strlen($match[1]))->toBeLessThanOrEqual(63);
+    \PHPUnit\Framework\Assert::assertIsString($foreign[1] ?? null);
+    \PHPUnit\Framework\Assert::assertIsString($first[1] ?? null);
+    \PHPUnit\Framework\Assert::assertIsString($second[1] ?? null);
+    foreach ([$foreign[1], $first[1], $second[1]] as $name) {
+        expect(strlen($name))->toBeLessThanOrEqual(63);
     }
 
     expect($first[1])->not->toBe($second[1])
