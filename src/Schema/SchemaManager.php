@@ -306,7 +306,7 @@ final readonly class SchemaManager
         $definition($blueprint);
         $statements = $this->grammar->compile($blueprint);
         if ($this->grammar->driver() === 'sqlite') {
-            $targets = SQLiteConstraintDrop::targets($statements, $blueprint->commands());
+            $targets = SchemaConstraintDropTargets::targets($statements, $blueprint->commands());
             if ($targets !== []) {
                 [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
                 $this->withInvalidation([$table], function () use ($namespace, $physical, $statements, $targets): void {
