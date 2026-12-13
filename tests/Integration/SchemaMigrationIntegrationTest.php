@@ -991,6 +991,29 @@ it('inspects authoritative native ordinary table column descriptors', function (
     expect(fn(): array => $schema->inspectColumns($name))->toThrow(SchemaException::class);
 })->with('dblayer_drivers');
 
+it('reads explicit SQLite column collations without confusing expression and index clauses', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement(<<<'SQL'
+        CREATE TABLE collation_declarations (
+            id INTEGER PRIMARY KEY,
+            label TEXT COLLATE NOCASE,
+            "quoted,column" TEXT COLLATE "RTRIM",
+            plain TEXT CHECK (plain COLLATE NOCASE <> ''),
+            generated TEXT AS (label COLLATE RTRIM),
+            UNIQUE (plain COLLATE NOCASE)
+        )
+        SQL);
+    $columns = array_column($schema->inspectColumns('collation_declarations'), 'collation', 'name');
+    expect($columns)->toBe([
+        'id' => null,
+        'label' => 'NOCASE',
+        'quoted,column' => 'RTRIM',
+        'plain' => null,
+        'generated' => null,
+    ])->and($schema->compareColumns('collation_declarations', ['label' => ['collation' => 'NOCASE']]))->toBe([]);
+});
+
 it('uses explicit case-sensitive native collations in indexed character columns', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'collation_matrix');
     $connection = DB::connection('collation_matrix');

@@ -37,7 +37,12 @@ final class SchemaColumnCatalog
             throw SchemaException::invalid('Ordinary table column metadata is absent or not visible.');
         }
 
-        return array_map(self::normalize(...), $rows);
+        $columns = array_map(self::normalize(...), $rows);
+        if ($driver === 'sqlite') {
+            return self::sqliteCollations($connection, $columns);
+        }
+
+        return $columns;
     }
 
     /**
@@ -229,5 +234,22 @@ final class SchemaColumnCatalog
             ],
             default => throw SchemaException::unsupported($driver, 'inspect columns'),
         };
+    }
+
+    /**
+     * @param non-empty-list<ColumnRow> $columns
+     * @return non-empty-list<ColumnRow>
+     * @throws \Throwable
+     */
+    private static function sqliteCollations(Connection $connection, array $columns): array
+    {
+        $definition = SQLiteStoredTable::definition($connection, $columns[0]['namespace'], $columns[0]['table']);
+        $collations = SQLiteColumnDeclarations::collations($definition);
+        foreach ($columns as &$column) {
+            $column['collation'] = $collations[SQLiteColumnDeclarations::key($column['name'])] ?? null;
+        }
+        unset($column);
+
+        return $columns;
     }
 }

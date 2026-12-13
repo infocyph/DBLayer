@@ -463,8 +463,10 @@ and column name, native ordinal, native type, declared NOT NULL flag and
 native default representation. It also exposes native collation name,
 identity/auto-increment flag, generated-column flag and native generation
 expression when available. A null metadata attribute is not proof that a
-feature is absent: SQLite does not expose column collation, identity or
-generation expression through table_xinfo. PostgreSQL serial sequence defaults
+feature is absent. SQLite reads explicit column COLLATE declarations from
+stored DDL (implicit default collations remain null); expression and index
+collations do not count as column declarations. Identity and generation
+expression are not exposed through table_xinfo. PostgreSQL serial sequence defaults
 are distinct from native identity columns. Character maximum length,
 character octet length, numeric precision and scale are native catalog
 attributes when exposed by the server. Null means unavailable or not
