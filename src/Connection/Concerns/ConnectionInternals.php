@@ -12,6 +12,7 @@ use Infocyph\DBLayer\Connection\PrivateQueryCacheLockProvider;
 use Infocyph\DBLayer\Connection\QueryRuntimePolicy;
 use Infocyph\DBLayer\Connection\ReadReplicaSessionPolicy;
 use Infocyph\DBLayer\Connection\SqlStatementInspector;
+use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
 use Infocyph\DBLayer\Driver\SQLite\SQLiteDriver;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
@@ -1145,11 +1146,14 @@ trait ConnectionInternals
         }
 
         try {
-            if ($this->driver instanceof SQLiteDriver) {
-                foreach ([$this->pdo, $this->readPdo] as $pdo) {
-                    if ($pdo !== null) {
-                        SQLiteDriver::restoreConstraintEnforcement($pdo);
-                    }
+            foreach ([$this->pdo, $this->readPdo] as $pdo) {
+                if ($pdo === null) {
+                    continue;
+                }
+                if ($this->driver instanceof SQLiteDriver) {
+                    SQLiteDriver::restoreConstraintEnforcement($pdo);
+                } elseif ($this->driver instanceof AbstractMySqlFamilyDriver) {
+                    $this->driver->restoreConstraintEnforcement($pdo);
                 }
             }
             $this->syncServerSideStatementTimeouts();

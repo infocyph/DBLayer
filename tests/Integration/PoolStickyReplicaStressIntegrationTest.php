@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Schema\SchemaManager;
 
 it('handles pooled load with sticky reads and replica failover', function (string $driver): void {
     $connectionName = 'stress_pool_replica_' . $driver;
@@ -125,3 +126,33 @@ it('handles pooled load with sticky reads and replica failover', function (strin
 
     unset($sqliteFile);
 })->with('dblayer_drivers');
+
+it('restores MySQL-family writer constraint enforcement when a pooled handle is reused', function (string $driver): void {
+    $name = 'integrity_pool_' . $driver;
+    dblayerAddConnectionForDriver($driver, $name);
+    $manager = DB::poolManager(['max_connections' => 1]);
+    $first = $manager->checkout($name);
+    $connection = $first->connection();
+    $pdo = $connection->getPdo();
+    $expected = ['foreignKeyChecks' => true, 'checkConstraints' => $driver === 'mariadb' ? true : null, 'uniqueChecks' => true, 'originTriggers' => null];
+    try {
+        expect((new SchemaManager($connection))->inspectSessionIntegrity())->toBe($expected);
+        $pdo->exec('SET SESSION foreign_key_checks = 0, SESSION unique_checks = 0');
+        if ($driver === 'mariadb') {
+            $pdo->exec('SET SESSION check_constraint_checks = 0');
+        }
+        expect((new SchemaManager($connection))->inspectSessionIntegrity())->toBe([
+            'foreignKeyChecks' => false, 'checkConstraints' => $driver === 'mariadb' ? false : null, 'uniqueChecks' => false, 'originTriggers' => null,
+        ]);
+    } finally {
+        $first->release();
+    }
+    $second = $manager->checkout($name);
+    try {
+        expect($second->connection()->getPdo())->toBe($pdo)
+            ->and((new SchemaManager($second->connection()))->inspectSessionIntegrity())->toBe($expected);
+    } finally {
+        $second->release();
+        $manager->getPool()->closeAll();
+    }
+})->with(['mysql', 'mariadb']);
