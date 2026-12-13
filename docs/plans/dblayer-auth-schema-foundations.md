@@ -368,6 +368,12 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 - Native MySQL-family information_schema fields may retain uppercase server metadata names when selected without aliases. Explicitly alias all projected fields to the reader contract, as the passing column catalog does. Preserve strict normalization, no fallback to guessed keys or skipped tests. Root-cause hypothesis requires hosted verification.
 - FLOW-02/TYPE/DATA/EXEC-03: committed, exact-head evidence pending.
 
+## AS-09a — Native writer session integrity inspection
+
+- CORE-01/TYPE/DATA: expose current writer session controls separately from per-constraint catalog flags. MySQL/MariaDB foreign_key_checks and unique_checks, MariaDB check_constraint_checks, SQLite FK and ignore_check_constraints, PostgreSQL origin-trigger mode. SQL Server has no comparable global switch in this reader; nulls explicitly unknown, not enforcement true. No runtime query path changes or writes.
+- Five-engine fixture verifies available flags and toggles/restores SQLite and MySQL-family controls, preserving original SQLite state. No privilege escalation or change to existing constraint policy. Current state is a leased-session observation, not a catalog or trust certificate. Hosted verification pending (EXEC-03).
+- AS-09 connection initialization and pooled session ownership remain open.
+
 ## Completion gate
 
 Native API and compatibility documentation, real five-engine enforcement and structural drift tests, migration recovery and pool isolation, stable/lowest supported PHP QA, zero actionable mandatory analyzer findings, unchanged release performance gates and exact-head hosted evidence. Release version remains unassigned until BC impact is assessed. No external application changes or acceptance gates.

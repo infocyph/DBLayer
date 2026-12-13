@@ -502,6 +502,19 @@ explicitly instead of reporting that no CHECK constraints exist. The
 SQLite table-definition parser and effective session enforcement checks
 are separate work.
 
+Session Integrity Inspection
+----------------------------
+
+``SchemaManager::inspectSessionIntegrity()`` reads native writer session
+controls without changing them. It reports foreign key, CHECK and unique
+check switches where available, plus PostgreSQL's origin-trigger mode.
+Null means this control is not available through the session reader;
+SQL Server enforcement is represented in the individual constraint
+catalog instead. These switches are not a guarantee that a particular
+constraint exists, is enabled, is trusted, or has validated existing rows.
+Read and use this state on the same leased connection without intervening
+session changes.
+
 DDL Support Matrix
 ------------------
 

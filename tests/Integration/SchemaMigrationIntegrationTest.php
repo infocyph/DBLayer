@@ -762,6 +762,51 @@ it('inspects SQLite rowid primary keys without inventing physical indexes', func
         ->and($schema->inspectPrimaryKeyColumns('no_primary'))->toBe([]);
 });
 
+it('reports native session integrity controls without inferring unknown flags', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'session_integrity');
+    $connection = DB::connection('session_integrity');
+    $schema = new SchemaManager($connection);
+    $state = $schema->inspectSessionIntegrity();
+
+    expect(array_keys($state))->toBe(['foreignKeyChecks', 'checkConstraints', 'uniqueChecks', 'originTriggers']);
+    if ($driver === 'sqlite') {
+        $pdo = $connection->getPdo();
+        $pdo->exec('PRAGMA foreign_keys = OFF');
+        $pdo->exec('PRAGMA ignore_check_constraints = ON');
+        try {
+            expect($schema->inspectSessionIntegrity())->toBe([
+                'foreignKeyChecks' => false,
+                'checkConstraints' => false,
+                'uniqueChecks' => null,
+                'originTriggers' => null,
+            ]);
+            $pdo->exec('PRAGMA foreign_keys = ON');
+            $pdo->exec('PRAGMA ignore_check_constraints = OFF');
+            expect($schema->inspectSessionIntegrity()['foreignKeyChecks'])->toBeTrue()
+                ->and($schema->inspectSessionIntegrity()['checkConstraints'])->toBeTrue();
+        } finally {
+            $pdo->exec('PRAGMA foreign_keys = ' . ($state['foreignKeyChecks'] === true ? 'ON' : 'OFF'));
+            $pdo->exec('PRAGMA ignore_check_constraints = ' . ($state['checkConstraints'] === true ? 'OFF' : 'ON'));
+        }
+    } elseif ($driver === 'mysql' || $driver === 'mariadb') {
+        expect($state['foreignKeyChecks'])->toBeTrue()
+            ->and($state['uniqueChecks'])->toBeTrue()
+            ->and($state['checkConstraints'])->toBe($driver === 'mariadb' ? true : null);
+        $pdo = $connection->getPdo();
+        $pdo->exec('SET SESSION foreign_key_checks = 0');
+        try {
+            expect($schema->inspectSessionIntegrity()['foreignKeyChecks'])->toBeFalse();
+        } finally {
+            $pdo->exec('SET SESSION foreign_key_checks = 1');
+        }
+    } elseif ($driver === 'pgsql') {
+        expect($state['originTriggers'])->toBeTrue()
+            ->and($state['foreignKeyChecks'])->toBeNull();
+    } else {
+        expect(array_values($state))->toBe([null, null, null, null]);
+    }
+})->with('dblayer_drivers');
+
 it('inspects ordered physical composite index members across native catalogs', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'index_catalog');
     $connection = DB::connection('index_catalog');

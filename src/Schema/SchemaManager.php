@@ -213,6 +213,17 @@ final readonly class SchemaManager
     }
 
     /**
+     * Inspect current writer session integrity controls, not a table certificate.
+     *
+     * @return array{foreignKeyChecks:?bool,checkConstraints:?bool,uniqueChecks:?bool,originTriggers:?bool}
+     * @throws \Throwable
+     */
+    public function inspectSessionIntegrity(): array
+    {
+        return SchemaSessionCatalog::read($this->connection);
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
