@@ -7,6 +7,8 @@ use Infocyph\CacheLayer\Cache\Lock\LockHandle;
 use Infocyph\CacheLayer\Cache\Lock\LockProviderInterface;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuting;
+use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Exceptions\QueryException;
@@ -1735,6 +1737,34 @@ it('restores the managed SQLite level when another reader blocks a guarded ALTER
     } finally {
         DB::purge();
         unlink($file);
+    }
+});
+
+it('does not execute or clean up a guarded SQLite drop on a replacement managed frame', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE guarded_frame (id INTEGER CONSTRAINT positive CHECK (id > 0))');
+    $replaced = false;
+    $listener = static function (QueryExecuting $event) use ($connection, &$replaced): void {
+        if ($event->connection === $connection && !$replaced && str_contains(strtolower($event->sql), 'drop constraint')) {
+            $replaced = true;
+            $connection->commitTransaction();
+            $connection->begin();
+        }
+    };
+    Events::listen('db.query.executing', $listener);
+
+    try {
+        expect(fn() => $schema->table('guarded_frame', static fn(Blueprint $table) => $table->dropCheck('positive')))
+            ->toThrow(MigrationException::class);
+        expect($replaced)->toBeTrue()
+            ->and($connection->managedTransactionLevel())->toBe(1)
+            ->and(array_column($schema->inspectChecks('guarded_frame'), 'name'))->toBe(['positive']);
+    } finally {
+        Events::forget('db.query.executing', $listener);
+        if ($connection->managedTransactionLevel() > 0) {
+            $connection->rollbackTransaction();
+        }
     }
 });
 

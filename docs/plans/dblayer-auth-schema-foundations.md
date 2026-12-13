@@ -54,7 +54,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–g, AS-08h1–h2, AS-08i1–i2 verified at 8433600) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; AS-09f1–f2, AS-09g1–g4 committed; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f, AS-10p1–p3 committed; stable QA at 2faf6f0 passed) |
-| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h20 committed) |
+| AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g, AS-11h1–h21 committed) |
 | AS-12 | Atomic claims, transaction/locking and bounded recursive query qualification | Pending |
 | AS-13 | Generic five-engine DDL/DML qualification; namespace/drift fixtures | Pending |
 | AS-14 | Full remaining audit, PHPForge rules, analyzers and documentation | Pending |
@@ -878,6 +878,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - DATA/CORE: acquire the exact managed frame before beginning-event observers via a dedicated internal owned begin path. On beginning failure, recover only that frame. Guarded SQLite/PostgreSQL/SQL Server operations carry that token alongside the writer, verify it before and after proof/statement boundaries, and clean up only the owned frame. A caller replacement or unbalanced frame is never deliberately finalized.
 - Retain deterministic schema error behavior and original cleanup cause. Raw PDO replacement remains outside the guarantee. EXEC-03: committed; hosted qualification pending.
+
+## AS-11h21 — Ownership adversarial regressions and explicit raw PDO boundary
+
+- DATA/COMPAT/EXEC-03: cover beginning observer replacement before callback entry, explicit manual commit/rollback rejection on a replacement PDO, and guarded SQLite DROP observer replacement on the same PDO. Verify neither replacement frame nor constraint is silently finalized. Document caller cleanup, pool rejection, unique savepoint names, no replay on ownership loss and the fundamental raw PDO transaction-control boundary.
+- No universal native transaction sentinel introduced: SQL Server lacks RELEASE SAVEPOINT and PDO cannot provide a portable native identity; raw transaction controls remain explicitly unmanaged. No added database round trips on ordinary successful managed transaction paths. Managed ownership implementation complete at source level, exact-head hosted qualification pending. Remaining project workstreams and MariaDB generic CHECK guard are not claimed closed.
 
 ## Completion gate
 
