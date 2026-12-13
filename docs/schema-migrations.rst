@@ -567,6 +567,11 @@ and expression expectations use exact catalog representations, not SQL
 semantic equivalence. Extra columns and unrequested attributes are not
 checked. An empty result means only the requested attributes matched.
 
+``comparePrimaryKeyColumns(table, expected)`` compares the complete ordered
+logical primary key, including SQLite rowid aliases. An empty expected list
+requests no visible primary key. Column order matters; this does not certify
+physical index usability or effective enforcement.
+
 DDL Support Matrix
 ------------------
 

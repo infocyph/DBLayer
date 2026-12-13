@@ -783,7 +783,9 @@ it('inspects SQLite rowid primary keys without inventing physical indexes', func
 
     expect($schema->inspectPrimaryKeyColumns('rowid_items'))->toBe(['id'])
         ->and($schema->inspectIndexColumns('rowid_items'))->toBe([])
-        ->and($schema->inspectPrimaryKeyColumns('no_primary'))->toBe([]);
+        ->and($schema->inspectPrimaryKeyColumns('no_primary'))->toBe([])
+        ->and($schema->comparePrimaryKeyColumns('rowid_items', ['id']))->toBe([])
+        ->and($schema->comparePrimaryKeyColumns('no_primary', []))->toBe([]);
 });
 
 it('enforces SQLite foreign keys by default on new and reconnected handles', function (): void {
@@ -876,7 +878,12 @@ it('inspects ordered physical composite index members across native catalogs', f
             ->and(array_column($unique, 'unique'))->toBe([true, true])
             ->and(array_column($unique, 'partial'))->toBe([false, false])
             ->and(array_column($primary, 'column'))->toBe(['first_id', 'second_id'])
-            ->and($schema->inspectPrimaryKeyColumns($name))->toBe(['first_id', 'second_id']);
+            ->and($schema->inspectPrimaryKeyColumns($name))->toBe(['first_id', 'second_id'])
+            ->and($schema->comparePrimaryKeyColumns($name, ['first_id', 'second_id']))->toBe([])
+            ->and($schema->comparePrimaryKeyColumns($name, ['second_id', 'first_id']))->toBe([
+                ['attribute' => 'primaryKeyColumns', 'expected' => ['second_id', 'first_id'], 'actual' => ['first_id', 'second_id']],
+            ])
+            ->and(fn(): array => $schema->comparePrimaryKeyColumns($name, ['first_id', 'first_id']))->toThrow(SchemaException::class);
     } finally {
         $schema->dropIfExists($name);
     }

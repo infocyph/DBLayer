@@ -39,6 +39,18 @@ final readonly class SchemaManager
     }
 
     /**
+     * Compare ordered logical primary key columns, including an empty key.
+     *
+     * @param list<string> $expected
+     * @return list<array{attribute:string,expected:list<string>,actual:list<string>}>
+     * @throws \Throwable
+     */
+    public function comparePrimaryKeyColumns(string $table, array $expected): array
+    {
+        return SchemaKeyComparison::primary($this->inspectPrimaryKeyColumns($table), $expected);
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException

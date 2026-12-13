@@ -51,7 +51,7 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 | AS-05 | Collation and comparison intent | In progress (AS-05a–b committed) |
 | AS-06 | Bounded binary keys and binding | In progress (AS-06a–f committed) |
 | AS-07 | Structured native catalog inspection and capabilities, writer/namespace | In progress (AS-07a–n verified at 17dd404; remaining catalog limitations open) |
-| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a committed) |
+| AS-08 | Semantic comparison and drift/error diagnostics | In progress (AS-08a–b committed) |
 | AS-09 | Writer integrity, FK policy, reconnect/pool lifecycle | In progress (AS-09a–e verified at 17dd404; remaining network session policy open) |
 | AS-10 | Destructive scope, enforcement restoration, failure cleanup/cache | In progress (AS-10a–d verified at 17dd404; AS-10e–f committed) |
 | AS-11 | Interrupted migrations and recovery | In progress (AS-11a–g committed) |
@@ -479,6 +479,11 @@ Primary evidence: [SchemaGrammar](https://github.com/infocyph/DBLayer/blob/a5f77
 
 - CORE/TYPE/DATA/STRUCT: compare requested native column attributes with strict scalar typing and deterministic ordering. Missing columns and unknown catalog values are explicit differences, invalid expectation fields or absent metadata reject. No implicit migration, cross-engine type coercion, SQL expression equivalence or extra-column assertion. Only requested attributes are certified; null expected values are deliberately not accepted because native null may be unavailable.
 - Five-engine integration covers match, mismatch, missing, unknown SQLite length, invalid expectation and absent table. Schema-only work, no normal query overhead. Ordered keys, FK/CHECK comparison and completeness remain open. Hosted evidence pending (EXEC-03).
+
+## AS-08b — Ordered logical primary key comparison
+
+- Compare complete logical primary key order, including explicit no-key expectation; reject duplicate and qualified expected names. Reuse native primary catalog rather than reconstructing keys from SQL. Return deterministic expected/actual column lists for drift. Definition comparison only; no proof of effective enforcement or catalog privilege completeness.
+- Extend five-engine composite fixture with reversed-order mismatch and invalid duplicate expectation, SQLite rowid/no-key regression. CORE/TYPE/DATA/EXEC-03: committed; hosted proof pending.
 
 ## Completion gate
 
