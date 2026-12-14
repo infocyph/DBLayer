@@ -2311,3 +2311,103 @@ it('reads SQLite semantic evidence from the qualified prefixed table', function 
         ->and($aux[0]['collation'])->toBe('BINARY')
         ->and($aux[0]['descending'])->toBeTrue();
 });
+
+it('distinguishes MySQL-family index visibility, direction and prefix length', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'semantic_visibility');
+    $connection = DB::connection('semantic_visibility');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('semantic_visibility');
+    $index = dblayerTable('semantic_prefix');
+    $writer = $connection->getPdo();
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->string('label', 32);
+        });
+        $writer->exec("CREATE INDEX $index ON $name (label(5) DESC)");
+        $writer->exec("ALTER TABLE $name ALTER INDEX $index " . ($driver === 'mysql' ? 'INVISIBLE' : 'IGNORED'));
+
+        $members = array_values(array_filter(
+            $schema->inspectIndexSemantics($name),
+            static fn(array $member): bool => $member['index'] === $index,
+        ));
+        expect($members)->toHaveCount(1)
+            ->and($members[0]['visible'])->toBeFalse()
+            ->and($members[0]['descending'])->toBeTrue()
+            ->and($members[0]['prefixLength'])->toBe(5)
+            ->and($members[0]['unique'])->toBeFalse();
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(['mysql', 'mariadb']);
+
+it('distinguishes PostgreSQL collation overrides, nondefault operator classes, NULL policy and included columns', function (): void {
+    dblayerAddConnectionForDriver('pgsql', 'semantic_pgsql');
+    $connection = DB::connection('semantic_pgsql');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('semantic_pgsql');
+    $index = dblayerTable('semantic_pg_index');
+    $deferred = dblayerTable('semantic_pg_deferred');
+    $writer = $connection->getPdo();
+
+    try {
+        $writer->exec("CREATE TABLE $name (id INTEGER PRIMARY KEY, label VARCHAR(32), deferred_id INTEGER)");
+        $writer->exec('CREATE UNIQUE INDEX ' . $index . ' ON ' . $name . ' (label COLLATE "C" varchar_pattern_ops DESC NULLS LAST) INCLUDE (id) NULLS NOT DISTINCT');
+        $writer->exec("ALTER TABLE $name ADD CONSTRAINT $deferred UNIQUE (deferred_id) DEFERRABLE INITIALLY DEFERRED");
+
+        $members = $schema->inspectIndexSemantics($name);
+        $keys = array_values(array_filter($members, static fn(array $member): bool => $member['index'] === $index));
+        $deferredKeys = array_values(array_filter($members, static fn(array $member): bool => $member['index'] === $deferred));
+        expect($keys)->toHaveCount(2)
+            ->and($keys[0]['collation'])->toBe('C')
+            ->and($keys[0]['collationNamespace'])->toBe('pg_catalog')
+            ->and($keys[0]['operatorClass'])->toBe('varchar_pattern_ops')
+            ->and($keys[0]['defaultOperatorClass'])->toBeFalse()
+            ->and($keys[0]['descending'])->toBeTrue()
+            ->and($keys[0]['nullsFirst'])->toBeFalse()
+            ->and($keys[0]['nullsNotDistinct'])->toBeTrue()
+            ->and($keys[1]['included'])->toBeTrue()
+            ->and($keys[1]['operatorClass'])->toBeNull()
+            ->and($keys[1]['descending'])->toBeNull()
+            ->and($deferredKeys)->toHaveCount(1)
+            ->and($deferredKeys[0]['immediate'])->toBeFalse();
+    } finally {
+        $schema->dropIfExists($name);
+    }
+});
+
+it('distinguishes SQL Server duplicate-key policy and disabled indexes', function (): void {
+    dblayerAddConnectionForDriver('mssql', 'semantic_mssql');
+    $connection = DB::connection('semantic_mssql');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('semantic_mssql');
+    $index = dblayerTable('semantic_ms_index');
+    $writer = $connection->getPdo();
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->string('label', 32)->nullable();
+        });
+        $writer->exec("CREATE UNIQUE NONCLUSTERED INDEX $index ON $name (label DESC) WITH (IGNORE_DUP_KEY = ON)");
+        $members = array_values(array_filter(
+            $schema->inspectIndexSemantics($name),
+            static fn(array $member): bool => $member['index'] === $index,
+        ));
+        expect($members)->toHaveCount(1)
+            ->and($members[0]['ignoreDuplicateKey'])->toBeTrue()
+            ->and($members[0]['descending'])->toBeTrue()
+            ->and($members[0]['usable'])->toBeTrue();
+
+        $writer->exec("ALTER INDEX $index ON $name DISABLE");
+        $disabled = array_values(array_filter(
+            $schema->inspectIndexSemantics($name),
+            static fn(array $member): bool => $member['index'] === $index,
+        ));
+        expect($disabled)->toHaveCount(1)
+            ->and($disabled[0]['usable'])->toBeFalse();
+    } finally {
+        $schema->dropIfExists($name);
+    }
+});
