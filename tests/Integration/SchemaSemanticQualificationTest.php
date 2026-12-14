@@ -135,12 +135,13 @@ it('rejects hidden SQL Server CHECK definitions even for an empty expectation', 
         $table->integer('quantity');
         $table->check($check, CheckPredicate::compare('quantity', '>', 0));
     };
-    $empty = static fn(Blueprint $table) => $table->integer('quantity');
+    $empty = static function (Blueprint $table): void {
+        $table->integer('quantity');
+    };
 
+    $qualified = 'dbo.' . $name;
     try {
-        $schema->create($name, $definition);
-        $column = $schema->inspectColumns($name)[0];
-        $qualified = $column['namespace'] . '.' . $name;
+        $schema->create($qualified, $definition);
         $writer->exec("CREATE USER $user WITHOUT LOGIN");
         try {
             $writer->exec("GRANT SELECT ON OBJECT::$qualified TO $user");
@@ -166,7 +167,7 @@ it('rejects hidden SQL Server CHECK definitions even for an empty expectation', 
             $writer->exec('DROP USER ' . $user);
         }
     } finally {
-        $schema->dropIfExists($name);
+        $schema->dropIfExists($qualified);
     }
 });
 

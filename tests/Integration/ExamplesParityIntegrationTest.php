@@ -583,6 +583,7 @@ it('keeps examples and integration coverage in sync', function (): void {
             'SchemaMigrationIntegrationTest.php',
             'MigrationEdgeCasesIntegrationTest.php',
             'SchemaResetDependenciesIntegrationTest.php',
+            'SchemaSemanticQualificationTest.php',
             'PinnedSchemaReadIntegrationTest.php',
             'SeedRunnerEdgeCasesIntegrationTest.php',
         ],
