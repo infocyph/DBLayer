@@ -16,6 +16,8 @@ use PDO;
  * @internal
  * @phpstan-type IndexMember array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}
  * @psalm-type IndexMember = array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}
+ * @phpstan-type SemanticMember array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,descending:?bool,origin:?string}
+ * @psalm-type SemanticMember = array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,descending:?bool,origin:?string}
  */
 final class SchemaIndexCatalog
 {
@@ -100,6 +102,37 @@ final class SchemaIndexCatalog
         [$sql, $bindings] = self::query($driver, $namespace, $table, $identity);
 
         return array_map(self::normalize(...), $connection->selectSchemaRows($sql, $bindings));
+    }
+
+    /**
+     * Read native physical index semantics without changing the structural API.
+     *
+     * @return list<SemanticMember>
+     * @throws \Throwable
+     */
+    public static function readSemantics(Connection $connection, string $namespace, string $table): array
+    {
+        $driver = $connection->getDriverName();
+        if ($driver !== 'sqlite') {
+            throw SchemaException::unsupported($driver, 'inspect index semantics');
+        }
+        [$sql, $bindings] = self::sqliteQuery($namespace, $table, true);
+
+        return array_map(self::normalizeSemantics(...), $connection->selectSchemaRows($sql, $bindings));
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @return SemanticMember
+     * @throws SchemaException
+     */
+    private static function normalizeSemantics(array $row): array
+    {
+        return self::normalize($row) + [
+            'collation' => SchemaCatalogValue::nullableString($row, 'index_collation'),
+            'descending' => SchemaCatalogValue::nullableFlag($row, 'descending_flag'),
+            'origin' => SchemaCatalogValue::nullableString($row, 'index_origin'),
+        ];
     }
 
     /**
@@ -233,20 +266,31 @@ final class SchemaIndexCatalog
                 SQL,
                 [$identity],
             ],
-            'sqlite' => [
-                <<<'SQL'
-                SELECT i.name AS index_name, c.seqno + 1 AS member_ordinal, c.name AS column_name,
-                       i."unique" AS unique_flag, CASE WHEN i.origin = 'pk' THEN 1 ELSE 0 END AS primary_flag,
-                       0 AS included_flag, i.partial AS partial_flag, NULL AS usable_flag,
-                       NULL AS prefix_length
-                FROM pragma_index_list(?, ?) AS i
-                CROSS JOIN pragma_index_xinfo(i.name, ?) AS c
-                WHERE c."key" = 1
-                ORDER BY i.name, c.seqno
-                SQL,
-                [$table, $namespace, $namespace],
-            ],
+            'sqlite' => self::sqliteQuery($namespace, $table),
             default => throw SchemaException::unsupported($driver, 'inspect index columns'),
         };
+    }
+
+    /** @return array{string,list<string>} */
+    private static function sqliteQuery(string $namespace, string $table, bool $semantics = false): array
+    {
+        $sql = <<<'SQL'
+            SELECT i.name AS index_name, c.seqno + 1 AS member_ordinal, c.name AS column_name,
+                   i."unique" AS unique_flag, CASE WHEN i.origin = 'pk' THEN 1 ELSE 0 END AS primary_flag,
+                   0 AS included_flag, i.partial AS partial_flag, NULL AS usable_flag,
+                   NULL AS prefix_length
+            SQL;
+        if ($semantics) {
+            $sql .= ', c.coll AS index_collation, c.desc AS descending_flag, i.origin AS index_origin';
+        }
+        $sql .= <<<'SQL'
+
+            FROM pragma_index_list(?, ?) AS i
+            CROSS JOIN pragma_index_xinfo(i.name, ?) AS c
+            WHERE c."key" = 1
+            ORDER BY i.name, c.seqno
+            SQL;
+
+        return [$sql, [$table, $namespace, $namespace]];
     }
 }

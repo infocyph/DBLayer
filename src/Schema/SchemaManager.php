@@ -256,6 +256,20 @@ final readonly class SchemaManager
     }
 
     /**
+     * Inspect native physical index semantics. Null attributes are not proof of equivalence.
+     * Currently supported for SQLite; implicit rowid primary keys are not physical indexes.
+     *
+     * @return list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,descending:?bool,origin:?string}>
+     * @throws \Throwable
+     */
+    public function inspectIndexSemantics(string $table): array
+    {
+        $columns = $this->inspectColumns($table);
+
+        return SchemaIndexCatalog::readSemantics($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+    }
+
+    /**
      * Inspect the logical primary key in declared key order.
      *
      * @return list<string>

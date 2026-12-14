@@ -2198,3 +2198,28 @@ it('enforces composite foreign keys and confines native cascades to the owning t
         $schema->dropIfExists($parent);
     }
 })->with('dblayer_drivers');
+
+it('inspects SQLite native index collation and ordering without changing structural metadata', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE semantic_keys (id INTEGER PRIMARY KEY, label TEXT COLLATE NOCASE)');
+    $connection->statement('CREATE UNIQUE INDEX semantic_label ON semantic_keys (label COLLATE BINARY DESC)');
+    $connection->statement('CREATE INDEX semantic_expression ON semantic_keys (lower(label)) WHERE label IS NOT NULL');
+
+    $members = $schema->inspectIndexSemantics('semantic_keys');
+    expect($members)->toHaveCount(2)
+        ->and($members[0]['column'])->toBeNull()
+        ->and($members[0]['partial'])->toBeTrue()
+        ->and($members[1]['column'])->toBe('label')
+        ->and($members[1]['collation'])->toBe('BINARY')
+        ->and($members[1]['descending'])->toBeTrue()
+        ->and($members[1]['origin'])->toBe('c')
+        ->and($members[1]['unique'])->toBeTrue()
+        ->and(array_column($members, 'primary'))->toBe([false, false])
+        ->and($schema->inspectPrimaryKeyColumns('semantic_keys'))->toBe(['id'])
+        ->and(array_map(static function (array $member): array {
+            unset($member['collation'], $member['descending'], $member['origin']);
+
+            return $member;
+        }, $members))->toBe($schema->inspectIndexColumns('semantic_keys'));
+});
