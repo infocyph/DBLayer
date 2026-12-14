@@ -338,6 +338,8 @@ database remains responsible for accepting it for the concrete schema.
 
 Alter-table commands are ``dropColumn()``, ``renameColumn()``, ``dropIndex()``,
 ``dropUnique()``, ``renameIndex()``, ``dropPrimary()``, and ``dropForeign()``.
+SQLite and PostgreSQL verify index ownership on the selected table before
+removing an index. PostgreSQL also verifies ownership before renaming one.
 Convenience methods are ``rememberToken()``, ``dropRememberToken()``,
 ``dropTimestamps()``, and ``dropSoftDeletes()``.
 

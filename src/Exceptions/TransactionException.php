@@ -17,6 +17,15 @@ final class TransactionException extends DBException
         return new self('Failed to begin transaction: ' . $message);
     }
 
+    /** @internal */
+    public static function cacheInvalidationAlsoFailed(self $primary, Throwable $cleanup): self
+    {
+        return new self(
+            $primary->getMessage() . ' Cache invalidation after the uncertain commit also failed: ' . $cleanup->getMessage(),
+            previous: $primary,
+        )->withNativeFailure($primary);
+    }
+
     public static function commitFailed(string $message): self
     {
         return new self('Failed to commit transaction: ' . $message);

@@ -311,7 +311,7 @@ final readonly class SchemaManager
         $definition($blueprint);
         $statements = $this->grammar->compile($blueprint);
         $targets = $this->guardedDropTargets($statements, $blueprint->commands());
-        if ($targets !== []) {
+        if ($targets !== [] && !$this->connection->isPretending()) {
             [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
             $this->withInvalidation([$table], function () use ($namespace, $physical, $statements, $targets): void {
                 $identity = $namespace === null ? $physical : $namespace . '.' . $physical;
@@ -452,7 +452,7 @@ final readonly class SchemaManager
 
     /**
      * @param non-empty-list<string> $statements
-     * @param array<int,array{type:string,name:string}> $targets
+     * @param array<int,array{type:string,name:string,to?:string}> $targets
      * @throws Throwable
      */
     private function executeGuardedAlter(?string $namespace, string $physical, string $identity, array $statements, array $targets): void
@@ -489,13 +489,6 @@ final readonly class SchemaManager
      */
     private function executeMySqlFamilyAlter(?string $namespace, array $statements): void
     {
-        if ($this->connection->isPretending()) {
-            foreach ($statements as $statement) {
-                $this->connection->statement($statement);
-            }
-
-            return;
-        }
         $writer = $this->connection->getPdo();
         $database = $namespace === null ? $this->connection->mysqlSchemaNamespace($writer) : null;
         $assertNamespace = $database === null ? null : function () use ($writer, $database): void {
@@ -513,13 +506,14 @@ final readonly class SchemaManager
      *
      * @param non-empty-list<string> $statements
      * @param list<array{type:string,from?:string,to?:string,name?:string}> $commands
-     * @return array<int,array{type:string,name:string}>
+     * @return array<int,array{type:string,name:string,to?:string}>
      */
     private function guardedDropTargets(array $statements, array $commands): array
     {
         $kinds = match ($this->grammar->driver()) {
-            'sqlite' => ['dropCheck', 'dropForeign'],
-            'pgsql', 'mssql', 'mysql', 'mariadb' => ['dropCheck', 'dropForeign', 'dropPrimary'],
+            'sqlite' => ['dropCheck', 'dropForeign', 'dropIndex', 'dropUnique'],
+            'pgsql' => ['dropCheck', 'dropForeign', 'dropPrimary', 'dropIndex', 'dropUnique', 'renameIndex'],
+            'mssql', 'mysql', 'mariadb' => ['dropCheck', 'dropForeign', 'dropPrimary'],
             default => [],
         };
         if ($kinds === []) {
@@ -529,7 +523,11 @@ final readonly class SchemaManager
         $targets = [];
         foreach ($commands as $index => $command) {
             if (in_array($command['type'], $kinds, true)) {
-                $targets[$offset + $index] = ['type' => $command['type'], 'name' => $command['name'] ?? ''];
+                $target = ['type' => $command['type'], 'name' => $command['name'] ?? $command['from'] ?? ''];
+                if (isset($command['to'])) {
+                    $target['to'] = $command['to'];
+                }
+                $targets[$offset + $index] = $target;
             }
         }
 

@@ -633,13 +633,7 @@ class DB
             return;
         }
 
-        $cache = static::$cache;
-        static::afterCommit(
-            static function () use ($cache, $tags): void {
-                $cache->invalidateTags($tags);
-            },
-            $connection,
-        );
+        static::connection($connection)->scheduleCacheInvalidation(static::$cache, $tags);
     }
 
     /**

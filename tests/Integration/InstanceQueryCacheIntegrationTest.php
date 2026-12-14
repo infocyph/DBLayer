@@ -136,6 +136,27 @@ it('keys cached raw queries by the exact compiled SQL', function (): void {
     expect($connection->getStats()['reads'])->toBe($before + 2);
 });
 
+it('invalidates SQLite cache dependencies across qualified and unqualified names', function (?string $namespace): void {
+    $connection = dblayerInstanceCachedSqliteConnection();
+    $connection->setQueryCache(Cache::memory('cache-qualified-sqlite-' . bin2hex(random_bytes(4))));
+    if ($namespace === 'aux') {
+        $connection->statement("ATTACH DATABASE ':memory:' AS aux");
+    }
+    $qualified = ($namespace ?? 'main') . '.cache_items';
+    $connection->statement('CREATE TABLE ' . $qualified . ' (id INTEGER PRIMARY KEY, qty INTEGER)');
+    $connection->table($qualified)->insert(['id' => 1, 'qty' => 1]);
+    $read = $connection->table('cache_items')->cacheFor(60);
+    expect($read->get())->toBe([['id' => 1, 'qty' => 1]]);
+
+    $connection->table($qualified)->where('id', '=', 1)->update(['qty' => 2]);
+    expect($read->get())->toBe([['id' => 1, 'qty' => 2]]);
+
+    $qualifiedRead = $connection->table($qualified)->cacheFor(60);
+    expect($qualifiedRead->get())->toBe([['id' => 1, 'qty' => 2]]);
+    $connection->table('cache_items')->where('id', '=', 1)->update(['qty' => 3]);
+    expect($qualifiedRead->get())->toBe([['id' => 1, 'qty' => 3]]);
+})->with([[null], ['aux']]);
+
 it('records cached reads in pretend mode without populating or evicting cache entries', function (): void {
     $connection = dblayerSeededQueryCacheConnection();
     $read = $connection->table('cache_items')->cacheFor(60);

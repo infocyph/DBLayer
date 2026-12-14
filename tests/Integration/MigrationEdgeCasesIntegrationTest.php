@@ -273,16 +273,17 @@ it('requires explicit approval before dropping all sqlite user tables', function
     $connection = migrationEdgeConnection();
     $schema = new SchemaManager($connection);
     $schema->create('first_drop_target', static fn(Blueprint $table) => $table->id());
-    $schema->create('second_drop_target', static fn(Blueprint $table) => $table->id());
+    $schema->create('sqlitebox', static fn(Blueprint $table) => $table->id());
 
     expect(fn() => $schema->dropAllTables())
         ->toThrow(MigrationException::class, 'explicit authorization')
         ->and($schema->hasTable('first_drop_target'))->toBeTrue()
-        ->and($schema->hasTable('second_drop_target'))->toBeTrue();
+        ->and($schema->tables())->toContain('sqlitebox');
 
     $schema->dropAllTables(true);
 
-    expect($schema->tables())->toBe([]);
+    expect($schema->tables())->toBe([])
+        ->and($schema->hasTable('sqlitebox'))->toBeFalse();
 });
 
 it('rejects bulk resets on prefixed connections before touching any tables', function (): void {

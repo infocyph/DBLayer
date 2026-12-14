@@ -130,8 +130,8 @@ identity, optional ``cache_scope``, the dependency fingerprint (including
 ``cache_dependency_scope``), result mode, the exact compiled SQL, and
 normalized scalar bindings. They do not contain passwords, TLS material, or
 physical replica indexes. Result-scope, binding and query digests use SHA3-256.
-The v4 result scope intentionally rotates older
-result keys so entries tagged with a different deployment identity are not reused.
+SQLite uses the v5 result scope so entries carrying older dependency tags
+expire independently. The patched library repopulates those results on demand.
 
 Use ``cache_scope`` when result visibility depends on application/session state
 such as RLS or role/tenant policy that is not otherwise represented by the
@@ -156,10 +156,16 @@ internal tags are database-scoped hashes, while caller tags are validated
 exactly and rejected when empty, longer than 64 bytes, or outside CacheLayer's
 documented tag alphabet.
 
-Structured writes schedule invalidation on the exact owning connection with
-``Connection::afterCommit()``. Invalidation runs after the successful top-level
-commit. A rollback, rolled-back savepoint, or failed transaction retry therefore
-does not evict valid cached data.
+SQLite uses the same dependency tag for qualified and unqualified references
+with the same table name. Tables with the same name across attached databases
+can therefore cause extra evictions. The compiled SQL still distinguishes
+qualified result keys.
+
+Structured writes schedule invalidation on the owning connection.
+Invalidation runs after a successful top-level commit and after an ambiguous
+commit outcome, when changes may have persisted. DBLayer discards pending
+invalidations for a normal rollback, a rolled-back savepoint, or a failed
+attempt that is retried before commit.
 
 Two connection instances may intentionally share the same CacheLayer backend.
 When they identify the same database/table dependency, a structured write from

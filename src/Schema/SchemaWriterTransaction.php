@@ -16,8 +16,8 @@ final class SchemaWriterTransaction
 {
     /**
      * @param non-empty-list<string> $statements
-     * @param array<int,array{type:string,name:string}> $targets
-     * @param Closure(PDO,array{type:string,name:string}):?string $guard A replacement statement, or null to retain the compiled statement.
+     * @param array<int,array{type:string,name:string,to?:string}> $targets
+     * @param Closure(PDO,array{type:string,name:string,to?:string}):(string|array{sql:string,assertOwner:Closure():void}|null) $guard
      * @param (Closure(PDO):void)|null $prepare
      * @throws Throwable
      */
@@ -63,19 +63,24 @@ final class SchemaWriterTransaction
 
     /**
      * @param non-empty-list<string> $statements
-     * @param array<int,array{type:string,name:string}> $targets
-     * @param Closure(PDO,array{type:string,name:string}):?string $guard
+     * @param array<int,array{type:string,name:string,to?:string}> $targets
+     * @param Closure(PDO,array{type:string,name:string,to?:string}):(string|array{sql:string,assertOwner:Closure():void}|null) $guard
      * @throws Throwable
      */
     private static function executeStatements(Connection $connection, PDO $writer, \stdClass $token, array $statements, array $targets, Closure $guard): void
     {
         foreach ($statements as $index => $statement) {
             self::assertWriter($connection, $writer, $token);
+            $guarded = null;
             if (isset($targets[$index])) {
-                $statement = $guard($writer, $targets[$index]) ?? $statement;
+                $guarded = $guard($writer, $targets[$index]);
                 self::assertWriter($connection, $writer, $token);
             }
-            $connection->executePinnedSchemaStatement($statement, $writer);
+            $connection->executePinnedSchemaStatement(
+                is_array($guarded) ? $guarded['sql'] : ($guarded ?? $statement),
+                $writer,
+                is_array($guarded) ? $guarded['assertOwner'] : null,
+            );
         }
     }
 

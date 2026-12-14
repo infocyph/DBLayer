@@ -6,7 +6,9 @@ namespace Infocyph\DBLayer\Schema;
 
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Exceptions\SchemaException;
+use Infocyph\DBLayer\Schema\Dialect\SchemaDialect;
 use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
+use PDO;
 
 /**
  * Native index-member metadata. A member may be an expression rather than a column.
@@ -17,6 +19,51 @@ use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
  */
 final class SchemaIndexCatalog
 {
+    /**
+     * Build the qualified DDL and recheck ownership on the writer immediately before execution.
+     *
+     * @param array{type:string,name:string,to?:string} $target
+     * @return array{sql:string,assertOwner:\Closure():void}
+     * @throws SchemaException
+     */
+    public static function guardedMutation(PDO $writer, SchemaDialect $dialect, string $namespace, string $table, array $target, ?string $oid = null): array
+    {
+        $physical = $namespace . '.' . $table;
+        $name = $target['name'];
+        $sql = $target['type'] === 'renameIndex'
+            ? $dialect->compileRenameIndex($physical, $name, $target['to'] ?? '')
+            : $dialect->compileDropIndex($physical, $name);
+        $parts = explode('.', $name);
+        $index = end($parts);
+        [$lookup, $bindings] = $oid !== null
+            ? [
+                'SELECT 1 FROM pg_catalog.pg_index WHERE indrelid = CAST(? AS oid) AND indrelid = pg_catalog.to_regclass(?) AND indexrelid = pg_catalog.to_regclass(?)',
+                [$oid, $dialect->wrap($physical), $dialect->wrap($namespace . '.' . $index)],
+            ]
+            : [
+                'SELECT 1 FROM ' . $dialect->wrap($namespace) . '.sqlite_schema WHERE type = \'index\' AND tbl_name = ? COLLATE NOCASE AND name = ? COLLATE NOCASE',
+                [$table, $index],
+            ];
+
+        return [
+            'sql' => $sql,
+            'assertOwner' => static function () use ($writer, $lookup, $bindings, $name): void {
+                $statement = $writer->prepare($lookup);
+                if ($statement === false) {
+                    throw SchemaException::invalid('Cannot prepare native index ownership check.');
+                }
+
+                try {
+                    if (!$statement->execute($bindings) || $statement->fetchColumn() === false) {
+                        throw SchemaException::invalid('Index does not belong to the requested table: ' . $name);
+                    }
+                } finally {
+                    $statement->closeCursor();
+                }
+            },
+        ];
+    }
+
     /**
      * @return list<string>
      * @throws \Throwable

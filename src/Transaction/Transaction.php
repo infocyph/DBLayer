@@ -21,7 +21,7 @@ final class Transaction
 
     private const int MAX_ATTEMPTS = 3;
 
-    /** @var array<int,list<callable():void>> */
+    /** @var array<int,list<array{callback:callable():void,cacheInvalidation:bool}>> */
     private array $afterCommitCallbacks = [];
 
     private int $level = 0;
@@ -56,12 +56,7 @@ final class Transaction
 
     public function afterCommit(callable $callback): void
     {
-        if ($this->level === 0) {
-            $callback();
-
-            return;
-        }
-        $this->afterCommitCallbacks[$this->level][] = $callback;
+        $this->queueAfterCommit($callback, false);
     }
 
     /**
@@ -196,6 +191,15 @@ final class Transaction
     public function inTransaction(): bool
     {
         return $this->level > 0;
+    }
+
+    /**
+     * @internal
+     * @param callable():void $callback
+     */
+    public function invalidateCacheAfterCommit(callable $callback): void
+    {
+        $this->queueAfterCommit($callback, true);
     }
 
     public function level(): int
@@ -349,9 +353,7 @@ final class Transaction
             $info = $this->connection->getPdo()->errorInfo();
         } catch (PDOException $failure) {
             if ($this->isAmbiguousCommitState($failure->errorInfo ?? [], (string) $failure->getCode())) {
-                $this->discardAmbiguousCommit();
-
-                throw TransactionException::failed($failure);
+                $this->discardAmbiguousCommit(TransactionException::failed($failure));
             }
 
             throw $failure;
@@ -360,7 +362,7 @@ final class Transaction
         $message = $info[2] ?? null;
         $failure = TransactionException::commitFailed(is_string($message) && $message !== '' ? $message : 'The PDO driver returned false.');
         if ($this->isAmbiguousCommitState($info, '')) {
-            $this->discardAmbiguousCommit();
+            $this->discardAmbiguousCommit($failure);
         }
 
         throw $failure;
@@ -391,13 +393,25 @@ final class Transaction
         }
     }
 
-    private function discardAmbiguousCommit(): void
+    /**
+     * @param list<array{callback:callable():void,cacheInvalidation:bool}>|null $callbacks
+     * @throws TransactionException
+     */
+    private function discardAmbiguousCommit(TransactionException $primary, ?array $callbacks = null): never
     {
-        $this->afterCommitCallbacks = [];
+        $callbacks ??= $this->drainAfterCommitCallbacks();
         $this->level = 0;
         $this->stats['current_level'] = 0;
         $this->finishTopLevel();
         $this->connection->disconnect();
+
+        try {
+            $this->runAfterCommitCallbacks($callbacks, ambiguous: true);
+        } catch (Throwable $cleanup) {
+            throw TransactionException::cacheInvalidationAlsoFailed($primary, $cleanup);
+        }
+
+        throw $primary;
     }
 
     private function dispatchBeginning(): void
@@ -407,7 +421,7 @@ final class Transaction
         }
     }
 
-    /** @return list<callable():void> */
+    /** @return list<array{callback:callable():void,cacheInvalidation:bool}> */
     private function drainAfterCommitCallbacks(): array
     {
         if ($this->afterCommitCallbacks === []) {
@@ -485,6 +499,31 @@ final class Transaction
         }
     }
 
+    /** @param callable():void $callback */
+    private function queueAfterCommit(callable $callback, bool $cacheInvalidation): void
+    {
+        if ($this->level === 0) {
+            $callback();
+
+            return;
+        }
+        $this->afterCommitCallbacks[$this->level][] = ['callback' => $callback, 'cacheInvalidation' => $cacheInvalidation];
+    }
+
+    /** @throws Throwable */
+    private function recoverAmbiguousCommit(Throwable $error): never
+    {
+        $callbacks = $this->drainAfterCommitCallbacks();
+        $primary = TransactionException::failed($error);
+
+        try {
+            $this->rollBack();
+        } catch (Throwable $rollbackFailure) {
+            $primary = TransactionException::rollbackAlsoFailed($error, $rollbackFailure);
+        }
+        $this->discardAmbiguousCommit($primary, $callbacks);
+    }
+
     /**
      * Recover failed attempts without replaying or masking an uncertain COMMIT.
      * @throws \Throwable
@@ -502,7 +541,9 @@ final class Transaction
             throw TransactionException::ownershipLost($e);
         }
 
-        $uncertainCommit = $committing && $this->level === 1;
+        if ($committing && $this->level === 1) {
+            $this->recoverAmbiguousCommit($e);
+        }
 
         try {
             $this->rollBack();
@@ -510,10 +551,6 @@ final class Transaction
             $this->connection->disconnect();
 
             throw TransactionException::rollbackAlsoFailed($e, $rollbackFailure);
-        }
-        if ($uncertainCommit) {
-            // A failed COMMIT response is not proof that the write was rejected.
-            $this->connection->disconnect();
         }
     }
 
@@ -549,15 +586,19 @@ final class Transaction
     }
 
     /**
-     * @param list<callable():void> $callbacks
+     * @param list<array{callback:callable():void,cacheInvalidation:bool}> $callbacks
      * @throws \Throwable
      */
-    private function runAfterCommitCallbacks(array $callbacks): void
+    private function runAfterCommitCallbacks(array $callbacks, bool $ambiguous = false): void
     {
         $firstFailure = null;
-        foreach ($callbacks as $callback) {
+        foreach ($callbacks as $entry) {
+            if ($ambiguous && !$entry['cacheInvalidation']) {
+                continue;
+            }
+
             try {
-                $callback();
+                $entry['callback']();
             } catch (Throwable $exception) {
                 $firstFailure ??= $exception;
             }

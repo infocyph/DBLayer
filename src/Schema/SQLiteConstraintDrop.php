@@ -15,7 +15,7 @@ final class SQLiteConstraintDrop
 {
     /**
      * @param non-empty-list<string> $statements
-     * @param array<int,array{type:string,name:string}> $targets
+     * @param array<int,array{type:string,name:string,to?:string}> $targets
      * @throws Throwable
      */
     public static function execute(Connection $connection, ?string $namespace, string $table, array $statements, array $targets): void
@@ -24,19 +24,16 @@ final class SQLiteConstraintDrop
             $connection,
             $statements,
             $targets,
-            static function (PDO $writer, array $target) use ($connection, $namespace, $table): ?string {
-                self::assertKind($connection, $writer, $namespace, $table, $target);
-
-                return null;
-            },
+            static fn(PDO $writer, array $target): ?array => self::guardedStatement($connection, $writer, $namespace, $table, $target),
         );
     }
 
     /**
-     * @param array{type:string,name:string} $target
+     * @param array{type:string,name:string,to?:string} $target
+     * @return array{sql:string,assertOwner:\Closure():void}|null
      * @throws Throwable
      */
-    private static function assertKind(Connection $connection, PDO $writer, ?string $namespace, string $table, array $target): void
+    private static function guardedStatement(Connection $connection, PDO $writer, ?string $namespace, string $table, array $target): ?array
     {
         $row = $connection->selectSchemaRows(SQLiteSchemaDialect::RESOLVED_OBJECT_SQL, [$table, $namespace], $writer)[0] ?? [];
         $schema = $row['schema'] ?? null;
@@ -44,7 +41,12 @@ final class SQLiteConstraintDrop
         if (($row['type'] ?? null) !== 'table' || !is_string($schema) || !is_string($name)) {
             throw SchemaException::invalid('Guarded SQLite constraint drop requires an ordinary table.');
         }
+        if (in_array($target['type'], ['dropIndex', 'dropUnique'], true)) {
+            return SchemaIndexCatalog::guardedMutation($writer, new SQLiteSchemaDialect(), $schema, $name, $target);
+        }
         $definition = SQLiteStoredTable::definition($connection, $schema, $name, $writer);
         SQLiteNamedConstraints::assertDropKind($definition, $target['name'], $target['type']);
+
+        return null;
     }
 }

@@ -15,7 +15,7 @@ final class PostgreSQLConstraintDrop
 {
     /**
      * @param non-empty-list<string> $statements
-     * @param array<int,array{type:string,name:string}> $targets
+     * @param array<int,array{type:string,name:string,to?:string}> $targets
      * @throws Throwable
      */
     public static function execute(Connection $connection, string $table, array $statements, array $targets): void
@@ -24,7 +24,7 @@ final class PostgreSQLConstraintDrop
             $connection,
             $statements,
             $targets,
-            static fn(PDO $writer, array $target): string => self::guardedStatement($connection, $writer, $table, $target),
+            static fn(PDO $writer, array $target): string|array => self::guardedStatement($connection, $writer, $table, $target),
             static function (PDO $writer) use ($connection): void {
                 self::assertIsolation($connection, $writer);
             },
@@ -41,7 +41,7 @@ final class PostgreSQLConstraintDrop
     }
 
     /**
-     * @param array{type:string,name:string} $target
+     * @param array{type:string,name:string,to?:string} $target
      * @throws Throwable
      */
     private static function assertKind(Connection $connection, PDO $writer, string $identity, array $target): void
@@ -63,10 +63,11 @@ final class PostgreSQLConstraintDrop
     }
 
     /**
-     * @param array{type:string,name:string} $target
+     * @param array{type:string,name:string,to?:string} $target
+     * @return string|array{sql:string,assertOwner:\Closure():void}
      * @throws Throwable
      */
-    private static function guardedStatement(Connection $connection, PDO $writer, string $table, array $target): string
+    private static function guardedStatement(Connection $connection, PDO $writer, string $table, array $target): string|array
     {
         $dialect = new PostgreSQLSchemaDialect();
         $resolved = self::resolveTable($connection, $writer, $dialect->wrap($table));
@@ -75,6 +76,9 @@ final class PostgreSQLConstraintDrop
         $connection->executePinnedSchemaStatement('LOCK TABLE ' . $identity . ' IN ACCESS EXCLUSIVE MODE', $writer);
         if (self::resolveTable($connection, $writer, $identity) !== $resolved) {
             throw SchemaException::invalid('PostgreSQL constraint drop table changed while acquiring its lock.');
+        }
+        if (in_array($target['type'], ['dropIndex', 'dropUnique', 'renameIndex'], true)) {
+            return SchemaIndexCatalog::guardedMutation($writer, $dialect, $resolved['namespace'], $resolved['table'], $target, $resolved['oid']);
         }
         if ($target['type'] === 'dropPrimary' && $target['name'] === '') {
             $target['name'] = $resolved['table'] . '_pkey';
