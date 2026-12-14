@@ -152,7 +152,7 @@ final class SchemaCheckCatalog
                        CASE WHEN t.enforced = 'YES' THEN 1 WHEN t.enforced = 'NO' THEN 0 ELSE NULL END AS enabled_flag,
                        NULL AS validated_flag, 1 AS supported_flag
                 FROM information_schema.table_constraints AS t
-                JOIN information_schema.check_constraints AS c
+                LEFT JOIN information_schema.check_constraints AS c
                   ON CAST(c.constraint_schema AS BINARY) = CAST(t.constraint_schema AS BINARY)
                   AND CAST(c.constraint_name AS BINARY) = CAST(t.constraint_name AS BINARY)
                 WHERE CAST(t.table_schema AS BINARY) = CAST(? AS BINARY)

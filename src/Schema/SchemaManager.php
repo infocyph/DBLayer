@@ -715,6 +715,7 @@ final readonly class SchemaManager
         [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
         $columns = SchemaColumnCatalog::read($this->connection, $namespace, $physical, $writer, true);
         $identity = [$columns[0]['namespace'], $columns[0]['table']];
+        SchemaSemanticVisibility::assertComplete($this->connection, $identity[0], $identity[1], $writer);
         $names = [];
         foreach ($columns as $column) {
             if ([$column['namespace'], $column['table']] !== $identity || isset($names[$column['name']])) {
