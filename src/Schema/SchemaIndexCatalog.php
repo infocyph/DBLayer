@@ -95,6 +95,40 @@ final class SchemaIndexCatalog
     }
 
     /**
+     * Inspect primary-key evidence, including a separately proven SQLite rowid alias.
+     *
+     * @param non-empty-list<ColumnRow> $columns
+     * @return array{columns:list<string>,implicitRowid:bool,members:list<SemanticMember>}
+     * @throws \Throwable
+     */
+    public static function primarySemantics(Connection $connection, array $columns, PDO $writer): array
+    {
+        $members = array_values(array_filter(
+            self::readSemantics($connection, $columns, $writer),
+            static fn(array $member): bool => $member['primary'],
+        ));
+        $keys = [];
+        foreach ($members as $member) {
+            if (!$member['included']) {
+                $keys[] = self::primaryColumnName($member['column']);
+            }
+        }
+        if ($connection->getDriverName() !== 'sqlite') {
+            return ['columns' => $keys, 'implicitRowid' => false, 'members' => $members];
+        }
+        $logical = self::primaryColumns($connection, $columns[0]['namespace'], $columns[0]['table'], $writer);
+        $rowid = array_values(array_filter($columns, static fn(array $column): bool => $column['nativeIdentity'] === true));
+        if ($members === [] && count($rowid) === 1 && $logical === [$rowid[0]['name']]) {
+            return ['columns' => $logical, 'implicitRowid' => true, 'members' => []];
+        }
+        if ($logical !== $keys || $rowid !== []) {
+            throw SchemaException::invalid('Inconsistent SQLite primary key catalog evidence.');
+        }
+
+        return ['columns' => $logical, 'implicitRowid' => false, 'members' => $members];
+    }
+
+    /**
      * @return list<IndexMember>
      * @throws \Throwable
      */
@@ -132,67 +166,6 @@ final class SchemaIndexCatalog
         unset($member);
 
         return $members;
-    }
-
-    /**
-     * Inspect primary-key evidence, including a separately proven SQLite rowid alias.
-     *
-     * @param non-empty-list<ColumnRow> $columns
-     * @return array{columns:list<string>,implicitRowid:bool,members:list<SemanticMember>}
-     * @throws \Throwable
-     */
-    public static function primarySemantics(Connection $connection, array $columns, PDO $writer): array
-    {
-        $members = array_values(array_filter(
-            self::readSemantics($connection, $columns, $writer),
-            static fn(array $member): bool => $member['primary'],
-        ));
-        $keys = [];
-        foreach ($members as $member) {
-            if (!$member['included']) {
-                $keys[] = self::primaryColumnName($member['column']);
-            }
-        }
-        if ($connection->getDriverName() !== 'sqlite') {
-            return ['columns' => $keys, 'implicitRowid' => false, 'members' => $members];
-        }
-        $logical = self::primaryColumns($connection, $columns[0]['namespace'], $columns[0]['table'], $writer);
-        $rowid = array_values(array_filter($columns, static fn(array $column): bool => $column['nativeIdentity'] === true));
-        if ($members === [] && count($rowid) === 1 && $logical === [$rowid[0]['name']]) {
-            return ['columns' => $logical, 'implicitRowid' => true, 'members' => []];
-        }
-        if ($logical !== $keys || $rowid !== []) {
-            throw SchemaException::invalid('Inconsistent SQLite primary key catalog evidence.');
-        }
-
-        return ['columns' => $logical, 'implicitRowid' => false, 'members' => $members];
-    }
-
-    /**
-     * @param array<string,mixed> $row
-     * @return SemanticMember
-     * @throws SchemaException
-     */
-    private static function normalizeSemantics(array $row): array
-    {
-        return self::normalize($row) + [
-            'collation' => SchemaCatalogValue::nullableString($row, 'index_collation'),
-            'collationNamespace' => SchemaCatalogValue::nullableString($row, 'index_collation_namespace'),
-            'columnCollation' => SchemaCatalogValue::nullableString($row, 'column_collation'),
-            'columnCollationNamespace' => SchemaCatalogValue::nullableString($row, 'column_collation_namespace'),
-            'descending' => SchemaCatalogValue::nullableFlag($row, 'descending_flag'),
-            'nullsFirst' => SchemaCatalogValue::nullableFlag($row, 'nulls_first_flag'),
-            'origin' => SchemaCatalogValue::nullableString($row, 'index_origin'),
-            'method' => SchemaCatalogValue::nullableString($row, 'index_method'),
-            'operatorClass' => SchemaCatalogValue::nullableString($row, 'operator_class'),
-            'operatorClassNamespace' => SchemaCatalogValue::nullableString($row, 'operator_class_namespace'),
-            'defaultOperatorClass' => SchemaCatalogValue::nullableFlag($row, 'default_operator_class_flag'),
-            'nullsNotDistinct' => SchemaCatalogValue::nullableFlag($row, 'nulls_not_distinct_flag'),
-            'visible' => SchemaCatalogValue::nullableFlag($row, 'visible_flag'),
-            'ignoreDuplicateKey' => SchemaCatalogValue::nullableFlag($row, 'ignore_duplicate_key_flag'),
-            'immediate' => SchemaCatalogValue::nullableFlag($row, 'immediate_flag'),
-            'exclusion' => SchemaCatalogValue::nullableFlag($row, 'exclusion_flag'),
-        ];
     }
 
     /**
@@ -236,6 +209,33 @@ final class SchemaIndexCatalog
             'partial' => self::flag($row, 'partial_flag'),
             'usable' => $row['usable_flag'] === null ? null : self::flag($row, 'usable_flag'),
             'prefixLength' => $prefix,
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @return SemanticMember
+     * @throws SchemaException
+     */
+    private static function normalizeSemantics(array $row): array
+    {
+        return self::normalize($row) + [
+            'collation' => SchemaCatalogValue::nullableString($row, 'index_collation'),
+            'collationNamespace' => SchemaCatalogValue::nullableString($row, 'index_collation_namespace'),
+            'columnCollation' => SchemaCatalogValue::nullableString($row, 'column_collation'),
+            'columnCollationNamespace' => SchemaCatalogValue::nullableString($row, 'column_collation_namespace'),
+            'descending' => SchemaCatalogValue::nullableFlag($row, 'descending_flag'),
+            'nullsFirst' => SchemaCatalogValue::nullableFlag($row, 'nulls_first_flag'),
+            'origin' => SchemaCatalogValue::nullableString($row, 'index_origin'),
+            'method' => SchemaCatalogValue::nullableString($row, 'index_method'),
+            'operatorClass' => SchemaCatalogValue::nullableString($row, 'operator_class'),
+            'operatorClassNamespace' => SchemaCatalogValue::nullableString($row, 'operator_class_namespace'),
+            'defaultOperatorClass' => SchemaCatalogValue::nullableFlag($row, 'default_operator_class_flag'),
+            'nullsNotDistinct' => SchemaCatalogValue::nullableFlag($row, 'nulls_not_distinct_flag'),
+            'visible' => SchemaCatalogValue::nullableFlag($row, 'visible_flag'),
+            'ignoreDuplicateKey' => SchemaCatalogValue::nullableFlag($row, 'ignore_duplicate_key_flag'),
+            'immediate' => SchemaCatalogValue::nullableFlag($row, 'immediate_flag'),
+            'exclusion' => SchemaCatalogValue::nullableFlag($row, 'exclusion_flag'),
         ];
     }
 

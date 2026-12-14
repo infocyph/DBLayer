@@ -127,6 +127,45 @@ final class SchemaIndexQueries
         return $sql . ' WHERE i.indrelid = pg_catalog.to_regclass(?) ORDER BY idx.relname, k.ord';
     }
 
+    private static function sqlite(bool $semantics): string
+    {
+        $sql = <<<'SQL'
+            SELECT i.name AS index_name, c.seqno + 1 AS member_ordinal, c.name AS column_name,
+                   i."unique" AS unique_flag, CASE WHEN i.origin = 'pk' THEN 1 ELSE 0 END AS primary_flag,
+                   0 AS included_flag, i.partial AS partial_flag, NULL AS usable_flag,
+                   NULL AS prefix_length
+            SQL;
+        if ($semantics) {
+            $sql .= <<<'SQL'
+                ,
+                   c.coll AS index_collation,
+                   NULL AS index_collation_namespace,
+                   NULL AS column_collation,
+                   NULL AS column_collation_namespace,
+                   c.desc AS descending_flag,
+                   NULL AS nulls_first_flag,
+                   i.origin AS index_origin,
+                   'btree' AS index_method,
+                   NULL AS operator_class,
+                   NULL AS operator_class_namespace,
+                   NULL AS default_operator_class_flag,
+                   CASE WHEN i."unique" = 1 THEN 0 ELSE NULL END AS nulls_not_distinct_flag,
+                   NULL AS visible_flag,
+                   NULL AS ignore_duplicate_key_flag,
+                   NULL AS immediate_flag,
+                   NULL AS exclusion_flag
+                SQL;
+        }
+
+        return $sql . <<<'SQL'
+
+            FROM pragma_index_list(?, ?) AS i
+            CROSS JOIN pragma_index_xinfo(i.name, ?) AS c
+            WHERE c."key" = 1
+            ORDER BY i.name, c.seqno
+            SQL;
+    }
+
     private static function sqlServer(bool $semantics): string
     {
         $sql = <<<'SQL'
@@ -169,45 +208,6 @@ final class SchemaIndexQueries
             LEFT JOIN sys.columns AS c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
             WHERE i.object_id = OBJECT_ID(?, 'U') AND i.index_id > 0
             ORDER BY i.name, ic.is_included_column, member_ordinal, ic.index_column_id
-            SQL;
-    }
-
-    private static function sqlite(bool $semantics): string
-    {
-        $sql = <<<'SQL'
-            SELECT i.name AS index_name, c.seqno + 1 AS member_ordinal, c.name AS column_name,
-                   i."unique" AS unique_flag, CASE WHEN i.origin = 'pk' THEN 1 ELSE 0 END AS primary_flag,
-                   0 AS included_flag, i.partial AS partial_flag, NULL AS usable_flag,
-                   NULL AS prefix_length
-            SQL;
-        if ($semantics) {
-            $sql .= <<<'SQL'
-                ,
-                   c.coll AS index_collation,
-                   NULL AS index_collation_namespace,
-                   NULL AS column_collation,
-                   NULL AS column_collation_namespace,
-                   c.desc AS descending_flag,
-                   NULL AS nulls_first_flag,
-                   i.origin AS index_origin,
-                   'btree' AS index_method,
-                   NULL AS operator_class,
-                   NULL AS operator_class_namespace,
-                   NULL AS default_operator_class_flag,
-                   CASE WHEN i."unique" = 1 THEN 0 ELSE NULL END AS nulls_not_distinct_flag,
-                   NULL AS visible_flag,
-                   NULL AS ignore_duplicate_key_flag,
-                   NULL AS immediate_flag,
-                   NULL AS exclusion_flag
-                SQL;
-        }
-
-        return $sql . <<<'SQL'
-
-            FROM pragma_index_list(?, ?) AS i
-            CROSS JOIN pragma_index_xinfo(i.name, ?) AS c
-            WHERE c."key" = 1
-            ORDER BY i.name, c.seqno
             SQL;
     }
 }

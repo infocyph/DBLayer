@@ -2303,10 +2303,10 @@ it('reads SQLite semantic evidence from the qualified prefixed table', function 
     $writer->exec('CREATE INDEX aux.same_index ON app_items (label DESC)');
     $schema = new SchemaManager($connection);
 
-    expect($schema->inspectIndexSemantics('main.items')[0]['collation'])->toBe('NOCASE')
-        ->and($schema->inspectPrimaryKeySemantics('main.items')['implicitRowid'])->toBeTrue()
-        ->and($schema->inspectPrimaryKeySemantics('aux.items')['implicitRowid'])->toBeFalse();
-    $aux = array_values(array_filter($schema->inspectIndexSemantics('aux.items'), static fn(array $member): bool => $member['index'] === 'same_index'));
+    expect($schema->inspectIndexSemantics('items')[0]['collation'])->toBe('NOCASE')
+        ->and($schema->inspectPrimaryKeySemantics('main.app_items')['implicitRowid'])->toBeTrue()
+        ->and($schema->inspectPrimaryKeySemantics('aux.app_items')['implicitRowid'])->toBeFalse();
+    $aux = array_values(array_filter($schema->inspectIndexSemantics('aux.app_items'), static fn(array $member): bool => $member['index'] === 'same_index'));
     expect($aux)->toHaveCount(1)
         ->and($aux[0]['collation'])->toBe('BINARY')
         ->and($aux[0]['descending'])->toBeTrue();
