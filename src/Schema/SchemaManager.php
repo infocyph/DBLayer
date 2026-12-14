@@ -264,9 +264,22 @@ final readonly class SchemaManager
      */
     public function inspectIndexSemantics(string $table): array
     {
-        $columns = $this->inspectColumns($table);
+        $writer = $this->connection->getPdo();
 
-        return SchemaIndexCatalog::readSemantics($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+        return SchemaIndexCatalog::readSemantics($this->connection, $this->semanticColumns($table, $writer), $writer);
+    }
+
+    /**
+     * Inspect the logical primary key with physical member evidence or a proven SQLite rowid alias.
+     *
+     * @return array{columns:list<string>,implicitRowid:bool,members:list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool}>}
+     * @throws \Throwable
+     */
+    public function inspectPrimaryKeySemantics(string $table): array
+    {
+        $writer = $this->connection->getPdo();
+
+        return SchemaIndexCatalog::primarySemantics($this->connection, $this->semanticColumns($table, $writer), $writer);
     }
 
     /**
@@ -561,6 +574,27 @@ final readonly class SchemaManager
             array_values(array_unique($tables)),
         );
         $this->connection->invalidateQueryCacheTagsAfterCommit($tags);
+    }
+
+    /**
+     * @return non-empty-list<array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,sqliteAutoincrement:?bool,generated:?bool,generatedExpression:?string,characterMaximumLength:?int,characterOctetLength:?int,numericPrecision:?int,numericScale:?int}>
+     * @throws Throwable
+     */
+    private function semanticColumns(string $table, PDO $writer): array
+    {
+        Blueprint::assertIdentifier($table);
+        [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
+        $columns = SchemaColumnCatalog::read($this->connection, $namespace, $physical, $writer, true);
+        $identity = [$columns[0]['namespace'], $columns[0]['table']];
+        $names = [];
+        foreach ($columns as $column) {
+            if ([$column['namespace'], $column['table']] !== $identity || isset($names[$column['name']])) {
+                throw SchemaException::invalid('Ambiguous native table column metadata.');
+            }
+            $names[$column['name']] = true;
+        }
+
+        return $columns;
     }
 
     private function physicalTable(string $table): string

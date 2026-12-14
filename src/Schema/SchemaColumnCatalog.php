@@ -8,6 +8,7 @@ use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Exceptions\SchemaException;
 use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
 use Infocyph\DBLayer\Schema\Dialect\SQLiteSchemaDialect;
+use PDO;
 
 /**
  * Authoritative ordinary-table column catalog reads.
@@ -22,7 +23,7 @@ final class SchemaColumnCatalog
      * @return non-empty-list<ColumnRow>
      * @throws \Throwable
      */
-    public static function read(Connection $connection, ?string $namespace, string $table): array
+    public static function read(Connection $connection, ?string $namespace, string $table, ?PDO $writer = null, bool $effectiveSqliteCollations = false): array
     {
         Blueprint::assertUnqualifiedIdentifier($table);
         if ($namespace !== null) {
@@ -32,14 +33,14 @@ final class SchemaColumnCatalog
         $dialect = SchemaDialectRegistry::resolve($driver);
         $identity = $dialect->wrap($namespace === null ? $table : $namespace . '.' . $table);
         [$sql, $bindings] = self::query($driver, $namespace, $table, $identity);
-        $rows = $connection->selectSchemaRows($sql, $bindings);
+        $rows = $connection->selectSchemaRows($sql, $bindings, $writer);
         if ($rows === []) {
             throw SchemaException::invalid('Ordinary table column metadata is absent or not visible.');
         }
 
         $columns = array_map(self::normalize(...), $rows);
         if ($driver === 'sqlite') {
-            return self::sqliteDeclarations($connection, $columns);
+            return self::sqliteDeclarations($connection, $columns, $writer, $effectiveSqliteCollations);
         }
 
         return $columns;
@@ -216,14 +217,14 @@ final class SchemaColumnCatalog
      * @return non-empty-list<ColumnRow>
      * @throws \Throwable
      */
-    private static function sqliteDeclarations(Connection $connection, array $columns): array
+    private static function sqliteDeclarations(Connection $connection, array $columns, ?PDO $writer, bool $effectiveCollations): array
     {
-        $definition = SQLiteStoredTable::definition($connection, $columns[0]['namespace'], $columns[0]['table']);
+        $definition = SQLiteStoredTable::definition($connection, $columns[0]['namespace'], $columns[0]['table'], $writer);
         $declarations = SQLiteColumnDeclarations::read($definition);
         foreach ($columns as &$column) {
             $declaration = $declarations['columns'][SQLiteColumnDeclarations::key($column['name'])] ?? null;
             $column['sqliteAutoincrement'] = $column['nativeIdentity'] === true && $declarations['autoincrement'];
-            $column['collation'] = $declaration['collation'] ?? null;
+            $column['collation'] = $declaration['collation'] ?? ($effectiveCollations && $declaration !== null ? 'BINARY' : null);
             if ($column['generated'] === true) {
                 $column['generatedExpression'] = $declaration['generatedExpression'] ?? null;
             }

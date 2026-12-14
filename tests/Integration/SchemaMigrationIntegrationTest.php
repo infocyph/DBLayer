@@ -2212,6 +2212,7 @@ it('inspects SQLite native index collation and ordering without changing structu
         ->and($members[0]['partial'])->toBeTrue()
         ->and($members[1]['column'])->toBe('label')
         ->and($members[1]['collation'])->toBe('BINARY')
+        ->and($members[1]['columnCollation'])->toBe('NOCASE')
         ->and($members[1]['descending'])->toBeTrue()
         ->and($members[1]['origin'])->toBe('c')
         ->and($members[1]['unique'])->toBeTrue()
@@ -2265,3 +2266,48 @@ it('reads native index method, direction, uniqueness and column collation across
         $schema->dropIfExists($name);
     }
 })->with('dblayer_drivers');
+
+it('distinguishes SQLite rowid aliases, physical primary keys and absent primary keys', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE rowid_semantic (id INTEGER PRIMARY KEY)');
+    $connection->statement('CREATE TABLE indexed_semantic (id INTEGER PRIMARY KEY DESC)');
+    $connection->statement('CREATE TABLE composite_semantic (a TEXT COLLATE NOCASE, b INTEGER, PRIMARY KEY (a, b)) WITHOUT ROWID');
+    $connection->statement('CREATE TABLE absent_semantic (id INTEGER)');
+
+    expect($schema->inspectPrimaryKeySemantics('rowid_semantic'))->toBe([
+        'columns' => ['id'], 'implicitRowid' => true, 'members' => [],
+    ])->and($schema->inspectPrimaryKeySemantics('absent_semantic'))->toBe([
+        'columns' => [], 'implicitRowid' => false, 'members' => [],
+    ]);
+    $indexed = $schema->inspectPrimaryKeySemantics('indexed_semantic');
+    expect($indexed['columns'])->toBe(['id'])
+        ->and($indexed['implicitRowid'])->toBeFalse()
+        ->and($indexed['members'][0]['descending'])->toBeTrue();
+    $composite = $schema->inspectPrimaryKeySemantics('composite_semantic');
+    expect($composite['columns'])->toBe(['a', 'b'])
+        ->and($composite['implicitRowid'])->toBeFalse()
+        ->and(array_column($composite['members'], 'columnCollation'))->toBe(['NOCASE', 'BINARY'])
+        ->and(array_column($composite['members'], 'collation'))->toBe(['NOCASE', 'BINARY']);
+});
+
+it('reads SQLite semantic evidence from the qualified prefixed table', function (): void {
+    DB::purge();
+    DB::addConnection(['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => 'app_']);
+    $connection = DB::connection();
+    $writer = $connection->getPdo();
+    $writer->exec("ATTACH DATABASE ':memory:' AS aux");
+    $writer->exec('CREATE TABLE main.app_items (id INTEGER PRIMARY KEY, label TEXT COLLATE NOCASE)');
+    $writer->exec('CREATE TABLE aux.app_items (id TEXT PRIMARY KEY, label TEXT)');
+    $writer->exec('CREATE INDEX main.same_index ON app_items (label)');
+    $writer->exec('CREATE INDEX aux.same_index ON app_items (label DESC)');
+    $schema = new SchemaManager($connection);
+
+    expect($schema->inspectIndexSemantics('main.items')[0]['collation'])->toBe('NOCASE')
+        ->and($schema->inspectPrimaryKeySemantics('main.items')['implicitRowid'])->toBeTrue()
+        ->and($schema->inspectPrimaryKeySemantics('aux.items')['implicitRowid'])->toBeFalse();
+    $aux = array_values(array_filter($schema->inspectIndexSemantics('aux.items'), static fn(array $member): bool => $member['index'] === 'same_index'));
+    expect($aux)->toHaveCount(1)
+        ->and($aux[0]['collation'])->toBe('BINARY')
+        ->and($aux[0]['descending'])->toBeTrue();
+});

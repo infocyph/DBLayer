@@ -1,6 +1,6 @@
 # DBLayer native schema semantic verification
 
-Status: OPEN — DBL-SEM-01 in progress. Scope exclusively DBLayer; external consumer qualification is excluded.
+Status: OPEN — DBL-SEM-01 implementation present; hosted verification pending. Scope exclusively DBLayer; external consumer qualification is excluded.
 
 Baseline DBLayer main 6004f892f212f63bfd67ae6d7e1605c42acdcae3. Source inventory: SchemaIndexCatalog blob b8f1043ee7c6b8d8f2041031beb1d2e52620f888; SchemaCheckCatalog blob f2288ca985bb2d3b19ea44b28619911bf0bef2bf; SchemaManager at the same pinned baseline.
 Engineering contract: [PHPForge principles](https://github.com/infocyph/PHPForge/blob/main/resources/engineering-principles.md), reviewed blob c1f68be02b22a4d3377b7be91f563b12e7f68955.
@@ -9,7 +9,7 @@ Engineering contract: [PHPForge principles](https://github.com/infocyph/PHPForge
 
 | ID | Native DBLayer work | State |
 | --- | --- | --- |
-| DBL-SEM-01 | Index member semantic inspection: collation, operator class/method, ordering, null uniqueness and visibility where applicable; explicit unknown state | Open |
+| DBL-SEM-01 | Index member semantic inspection: collation, operator class/method, ordering, null uniqueness and visibility where applicable; explicit unknown state | Implemented; CI pending |
 | DBL-SEM-02 | Compare simple declared indexes against native semantics including primary keys, reject missing/ambiguous/unusable/partial/expression/prefix mismatch | Open |
 | DBL-SEM-03 | Native compiler expectations for SQLite exact CHECK inventory, bounded binary and implicit engine constraints | Open |
 | DBL-SEM-04 | Restricted network CHECK equivalence contract, exact/mismatch/unsupported evidence, no unsafe SQL rewriting | Open |
@@ -43,7 +43,7 @@ One coherent batch per commit. Update this tracker with affected paths, PHPForge
 
 | Batch | Exit criteria | Evidence |
 | --- | --- | --- |
-| DBL-SEM-01 | Typed native metadata for relevant key semantics and explicit unknowns; namespace-safe writer reads | All five physical index catalogs implemented; SQLite column collation/implicit PK and pinned writer qualification pending |
+| DBL-SEM-01 | Typed native metadata for relevant key semantics and explicit unknowns; namespace-safe writer reads | Five native catalogs, effective SQLite column collation, logical primary evidence and pinned writer reads implemented; hosted qualification pending |
 | DBL-SEM-02 | Named/simple primary and unique/nonunique index comparisons; distinguish collation/opclass, invalid and filtered keys, unsupported semantics | Pending |
 | DBL-SEM-03 | Exact SQLite supported CHECK inventory including compiler-generated binary constraints; reject missing, extra or altered constraints | Pending |
 | DBL-SEM-04 | Restricted structured CHECK comparison for network engines; account for native formatting, implicit constraints, literal/cast/grouping/NULL semantics | Pending |
@@ -57,3 +57,5 @@ One coherent batch per commit. Update this tracker with affected paths, PHPForge
 - DBL-SEM-01a: `SchemaIndexCatalog`, `SchemaManager`, `SchemaMigrationIntegrationTest`: opt-in SQLite physical index metadata (collation, direction, origin); existing shape preserved and rowid PK not invented. EXEC-01/CORE-01/COMPAT (scope, preserve contracts), TYPE (strict catalog scalar validation), DATA (qualified writer reads), FLOW-02/EXEC-03 (native positive/negative regression and exact-head hosted QA pending). No new dependencies, writes or request-path changes. Network engine support and primary semantics remain open.
 
 - DBL-SEM-01b–d: shared structural/semantic SQL projections in `SchemaIndexQueries`, typed descriptor in `SchemaIndexCatalog`, `SchemaManager` and five-engine integration regression. MySQL visibility, MariaDB ignored state, PostgreSQL namespace-qualified collation/opclass plus ordering/NULL/deferral/exclusion flags, SQL Server index type, ordering and duplicate-key policy. Fixed NULL uniqueness rules are projected only for applicable native unique index kinds; nonapplicable/unexposed options remain null. EXEC-01/CORE-01/COMPAT/TYPE/DATA: existing structural shape retained, native scalar validation, qualified read-only catalog SQL; FLOW-02/EXEC-03: hosted validation pending. Prior 7505ce2 CI had successful completed checks and no reported failures when reviewed, mandatory QA remained in progress.
+
+- DBL-SEM-01e: `SchemaColumnCatalog`, `SchemaIndexCatalog`, `SchemaManager`, `SchemaIndexQueries` and integration regressions: pin writer during qualified column/index/primary inspection; reject mixed or duplicate column identities; preserve old column collation shape; resolve effective SQLite column collation only for located declarations; distinguish implicit rowid aliases from physical primary members and absent PK. MySQL exact catalog identity comparison uses explicit binary casts. EXEC-01/CORE-01/COMPAT/TYPE/DATA: scope, existing public shapes, scalar/identity boundary and pinned writer; FLOW-02/EXEC-03: hosted QA and exact-head verification pending. Read sequence is not an atomic schema snapshot against concurrent external DDL; use administrative coordination. No automatic repair or request-path metadata work.

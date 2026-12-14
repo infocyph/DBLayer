@@ -14,6 +14,8 @@ use PDO;
  * Native index-member metadata. A member may be an expression rather than a column.
  *
  * @internal
+ * @phpstan-import-type ColumnRow from SchemaColumnCatalog
+ * @psalm-import-type ColumnRow from SchemaColumnCatalog
  * @phpstan-type IndexMember array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}
  * @psalm-type IndexMember = array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}
  * @phpstan-type SemanticMember array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool}
@@ -70,17 +72,18 @@ final class SchemaIndexCatalog
      * @return list<string>
      * @throws \Throwable
      */
-    public static function primaryColumns(Connection $connection, string $namespace, string $table): array
+    public static function primaryColumns(Connection $connection, string $namespace, string $table, ?PDO $writer = null): array
     {
         if ($connection->getDriverName() === 'sqlite') {
             $rows = $connection->selectSchemaRows(
                 'SELECT name AS column_name FROM pragma_table_xinfo(?, ?) WHERE pk > 0 ORDER BY pk',
                 [$table, $namespace],
+                $writer,
             );
 
             return array_map(static fn(array $row): string => self::primaryColumnName($row['column_name'] ?? null), $rows);
         }
-        $members = self::read($connection, $namespace, $table);
+        $members = self::read($connection, $namespace, $table, $writer);
         $columns = [];
         foreach ($members as $member) {
             if ($member['primary'] && !$member['included']) {
@@ -95,28 +98,74 @@ final class SchemaIndexCatalog
      * @return list<IndexMember>
      * @throws \Throwable
      */
-    public static function read(Connection $connection, string $namespace, string $table): array
+    public static function read(Connection $connection, string $namespace, string $table, ?PDO $writer = null): array
     {
         $driver = $connection->getDriverName();
         $identity = SchemaDialectRegistry::resolve($driver)->wrap($namespace . '.' . $table);
         [$sql, $bindings] = SchemaIndexQueries::query($driver, $namespace, $table, $identity);
 
-        return array_map(self::normalize(...), $connection->selectSchemaRows($sql, $bindings));
+        return array_map(self::normalize(...), $connection->selectSchemaRows($sql, $bindings, $writer));
     }
 
     /**
      * Read native physical index semantics without changing the structural API.
      *
+     * @param non-empty-list<ColumnRow> $columns
      * @return list<SemanticMember>
      * @throws \Throwable
      */
-    public static function readSemantics(Connection $connection, string $namespace, string $table, ?PDO $writer = null): array
+    public static function readSemantics(Connection $connection, array $columns, PDO $writer): array
     {
         $driver = $connection->getDriverName();
+        $namespace = $columns[0]['namespace'];
+        $table = $columns[0]['table'];
         $identity = SchemaDialectRegistry::resolve($driver)->wrap($namespace . '.' . $table);
         [$sql, $bindings] = SchemaIndexQueries::query($driver, $namespace, $table, $identity, true);
+        $members = array_map(self::normalizeSemantics(...), $connection->selectSchemaRows($sql, $bindings, $writer));
+        if ($driver !== 'sqlite') {
+            return $members;
+        }
+        $collations = array_column($columns, 'collation', 'name');
+        foreach ($members as &$member) {
+            $member['columnCollation'] = $member['column'] === null ? null : ($collations[$member['column']] ?? null);
+        }
+        unset($member);
 
-        return array_map(self::normalizeSemantics(...), $connection->selectSchemaRows($sql, $bindings, $writer));
+        return $members;
+    }
+
+    /**
+     * Inspect primary-key evidence, including a separately proven SQLite rowid alias.
+     *
+     * @param non-empty-list<ColumnRow> $columns
+     * @return array{columns:list<string>,implicitRowid:bool,members:list<SemanticMember>}
+     * @throws \Throwable
+     */
+    public static function primarySemantics(Connection $connection, array $columns, PDO $writer): array
+    {
+        $members = array_values(array_filter(
+            self::readSemantics($connection, $columns, $writer),
+            static fn(array $member): bool => $member['primary'],
+        ));
+        $keys = [];
+        foreach ($members as $member) {
+            if (!$member['included']) {
+                $keys[] = self::primaryColumnName($member['column']);
+            }
+        }
+        if ($connection->getDriverName() !== 'sqlite') {
+            return ['columns' => $keys, 'implicitRowid' => false, 'members' => $members];
+        }
+        $logical = self::primaryColumns($connection, $columns[0]['namespace'], $columns[0]['table'], $writer);
+        $rowid = array_values(array_filter($columns, static fn(array $column): bool => $column['nativeIdentity'] === true));
+        if ($members === [] && count($rowid) === 1 && $logical === [$rowid[0]['name']]) {
+            return ['columns' => $logical, 'implicitRowid' => true, 'members' => []];
+        }
+        if ($logical !== $keys || $rowid !== []) {
+            throw SchemaException::invalid('Inconsistent SQLite primary key catalog evidence.');
+        }
+
+        return ['columns' => $logical, 'implicitRowid' => false, 'members' => $members];
     }
 
     /**

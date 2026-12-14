@@ -61,9 +61,9 @@ final class SchemaIndexQueries
         if ($semantics) {
             $sql .= <<<'SQL'
 
-                LEFT JOIN information_schema.columns AS c ON BINARY c.table_schema = BINARY s.table_schema
-                    AND BINARY c.table_name = BINARY s.table_name AND c.column_name = s.column_name
-                WHERE BINARY s.table_schema = BINARY ? AND BINARY s.table_name = BINARY ?
+                LEFT JOIN information_schema.columns AS c ON CAST(c.table_schema AS BINARY) = CAST(s.table_schema AS BINARY)
+                    AND CAST(c.table_name AS BINARY) = CAST(s.table_name AS BINARY) AND c.column_name = s.column_name
+                WHERE CAST(s.table_schema AS BINARY) = CAST(? AS BINARY) AND CAST(s.table_name AS BINARY) = CAST(? AS BINARY)
                 SQL;
         } else {
             $sql .= ' WHERE s.table_schema = ? AND s.table_name = ?';
