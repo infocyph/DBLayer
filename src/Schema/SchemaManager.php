@@ -259,7 +259,7 @@ final readonly class SchemaManager
      * Inspect native physical index semantics. Null attributes are not proof of equivalence.
      * Supports all five native engines; implicit SQLite rowid keys are not physical indexes.
      *
-     * @return list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool}>
+     * @return list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool,collationMatchesColumn:?bool,operatorClassMatchesColumnType:?bool,storageEngine:?string,uniqueChecks:?bool,columnNotNull:?bool}>
      * @throws \Throwable
      */
     public function inspectIndexSemantics(string $table): array
@@ -285,7 +285,7 @@ final readonly class SchemaManager
     /**
      * Inspect the logical primary key with physical member evidence or a proven SQLite rowid alias.
      *
-     * @return array{columns:list<string>,implicitRowid:bool,members:list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool}>}
+     * @return array{columns:list<string>,implicitRowid:bool,members:list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool,collationMatchesColumn:?bool,operatorClassMatchesColumnType:?bool,storageEngine:?string,uniqueChecks:?bool,columnNotNull:?bool}>}
      * @throws \Throwable
      */
     public function inspectPrimaryKeySemantics(string $table): array

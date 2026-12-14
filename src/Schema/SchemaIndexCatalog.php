@@ -18,8 +18,8 @@ use PDO;
  * @psalm-import-type ColumnRow from SchemaColumnCatalog
  * @phpstan-type IndexMember array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}
  * @psalm-type IndexMember = array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}
- * @phpstan-type SemanticMember array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool}
- * @psalm-type SemanticMember = array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool}
+ * @phpstan-type SemanticMember array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool,collationMatchesColumn:?bool,operatorClassMatchesColumnType:?bool,storageEngine:?string,uniqueChecks:?bool,columnNotNull:?bool}
+ * @psalm-type SemanticMember = array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool,collationMatchesColumn:?bool,operatorClassMatchesColumnType:?bool,storageEngine:?string,uniqueChecks:?bool,columnNotNull:?bool}
  */
 final class SchemaIndexCatalog
 {
@@ -156,12 +156,18 @@ final class SchemaIndexCatalog
         $identity = SchemaDialectRegistry::resolve($driver)->wrap($namespace . '.' . $table);
         [$sql, $bindings] = SchemaIndexQueries::query($driver, $namespace, $table, $identity, true);
         $members = array_map(self::normalizeSemantics(...), $connection->selectSchemaRows($sql, $bindings, $writer));
-        if ($driver !== 'sqlite') {
-            return $members;
-        }
-        $collations = array_column($columns, 'collation', 'name');
+        $byName = array_column($columns, null, 'name');
         foreach ($members as &$member) {
-            $member['columnCollation'] = $member['column'] === null ? null : ($collations[$member['column']] ?? null);
+            $column = $member['column'] === null ? null : ($byName[$member['column']] ?? null);
+            $member['columnNotNull'] = $column['declaredNotNull'] ?? null;
+            if ($driver === 'sqlite') {
+                $member['columnCollation'] = $column['collation'] ?? null;
+                $member['collationMatchesColumn'] = $member['collation'] !== null && $member['columnCollation'] !== null
+                    ? strcasecmp($member['collation'], $member['columnCollation']) === 0
+                    : null;
+            } elseif ($column === null) {
+                $member['collationMatchesColumn'] = null;
+            }
         }
         unset($member);
 
@@ -236,6 +242,11 @@ final class SchemaIndexCatalog
             'ignoreDuplicateKey' => SchemaCatalogValue::nullableFlag($row, 'ignore_duplicate_key_flag'),
             'immediate' => SchemaCatalogValue::nullableFlag($row, 'immediate_flag'),
             'exclusion' => SchemaCatalogValue::nullableFlag($row, 'exclusion_flag'),
+            'collationMatchesColumn' => SchemaCatalogValue::nullableFlag($row, 'collation_matches_column_flag'),
+            'operatorClassMatchesColumnType' => SchemaCatalogValue::nullableFlag($row, 'operator_class_matches_column_type_flag'),
+            'storageEngine' => SchemaCatalogValue::nullableString($row, 'storage_engine'),
+            'uniqueChecks' => SchemaCatalogValue::nullableFlag($row, 'unique_checks_flag'),
+            'columnNotNull' => null,
         ];
     }
 

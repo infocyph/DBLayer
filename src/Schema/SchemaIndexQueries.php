@@ -54,7 +54,11 @@ final class SchemaIndexQueries
                    {$visibility} AS visible_flag,
                    NULL AS ignore_duplicate_key_flag,
                    NULL AS immediate_flag,
-                   NULL AS exclusion_flag
+                   NULL AS exclusion_flag,
+                   CASE WHEN c.column_name IS NOT NULL AND s.index_type = 'BTREE' THEN 1 ELSE NULL END AS collation_matches_column_flag,
+                   NULL AS operator_class_matches_column_type_flag,
+                   t.engine AS storage_engine,
+                   @@SESSION.unique_checks AS unique_checks_flag
                 SQL;
         }
         $sql .= ' FROM information_schema.statistics AS s';
@@ -63,6 +67,8 @@ final class SchemaIndexQueries
 
                 LEFT JOIN information_schema.columns AS c ON CAST(c.table_schema AS BINARY) = CAST(s.table_schema AS BINARY)
                     AND CAST(c.table_name AS BINARY) = CAST(s.table_name AS BINARY) AND c.column_name = s.column_name
+                LEFT JOIN information_schema.tables AS t ON CAST(t.table_schema AS BINARY) = CAST(s.table_schema AS BINARY)
+                    AND CAST(t.table_name AS BINARY) = CAST(s.table_name AS BINARY)
                 WHERE CAST(s.table_schema AS BINARY) = CAST(? AS BINARY) AND CAST(s.table_name AS BINARY) = CAST(? AS BINARY)
                 SQL;
         } else {
@@ -101,7 +107,16 @@ final class SchemaIndexQueries
                    NULL AS visible_flag,
                    NULL AS ignore_duplicate_key_flag,
                    CASE WHEN i.indimmediate THEN 1 ELSE 0 END AS immediate_flag,
-                   CASE WHEN i.indisexclusion THEN 1 ELSE 0 END AS exclusion_flag
+                   CASE WHEN i.indisexclusion THEN 1 ELSE 0 END AS exclusion_flag,
+                   CASE WHEN a.attnum IS NULL OR k.ord > i.indnkeyatts THEN NULL
+                        WHEN i.indcollation[(k.ord - 1)::int] <> a.attcollation THEN 0
+                        WHEN a.attcollation = 0 OR (co.oid IS NOT NULL AND aco.oid IS NOT NULL AND cn.oid IS NOT NULL AND acn.oid IS NOT NULL) THEN 1
+                        ELSE NULL END AS collation_matches_column_flag,
+                   CASE WHEN op.oid IS NULL OR a.attnum IS NULL THEN NULL
+                        WHEN op.opcintype = a.atttypid OR (op.opcintype = 'pg_catalog.text'::regtype AND a.atttypid = 'pg_catalog.varchar'::regtype) THEN 1
+                        ELSE NULL END AS operator_class_matches_column_type_flag,
+                   NULL AS storage_engine,
+                   NULL AS unique_checks_flag
                 SQL;
         }
         $sql .= <<<'SQL'
@@ -153,7 +168,11 @@ final class SchemaIndexQueries
                    NULL AS visible_flag,
                    NULL AS ignore_duplicate_key_flag,
                    NULL AS immediate_flag,
-                   NULL AS exclusion_flag
+                   NULL AS exclusion_flag,
+                   NULL AS collation_matches_column_flag,
+                   NULL AS operator_class_matches_column_type_flag,
+                   NULL AS storage_engine,
+                   NULL AS unique_checks_flag
                 SQL;
         }
 
@@ -197,7 +216,11 @@ final class SchemaIndexQueries
                    NULL AS visible_flag,
                    CAST(i.ignore_dup_key AS int) AS ignore_duplicate_key_flag,
                    NULL AS immediate_flag,
-                   NULL AS exclusion_flag
+                   NULL AS exclusion_flag,
+                   CASE WHEN ic.key_ordinal > 0 AND i.type IN (1, 2) AND c.column_id IS NOT NULL THEN 1 ELSE NULL END AS collation_matches_column_flag,
+                   NULL AS operator_class_matches_column_type_flag,
+                   NULL AS storage_engine,
+                   NULL AS unique_checks_flag
                 SQL;
         }
 
