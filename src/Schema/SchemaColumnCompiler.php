@@ -25,6 +25,24 @@ final readonly class SchemaColumnCompiler
     }
 
     /**
+     * Compiler-emitted column CHECK clauses, without engine-generated names.
+     *
+     * @return list<string>
+     * @throws SchemaException
+     */
+    public function checkExpressions(ColumnDefinition $column): array
+    {
+        $expressions = [];
+        foreach ([$this->choiceConstraint($column), $this->storage->binaryConstraint($column)] as $clause) {
+            if ($clause !== '') {
+                $expressions[] = substr($clause, 8, -1);
+            }
+        }
+
+        return $expressions;
+    }
+
+    /**
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      */
     public function compileType(ColumnDefinition $column): string
