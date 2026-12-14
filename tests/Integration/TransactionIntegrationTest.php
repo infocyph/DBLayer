@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\DB;
 use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
@@ -645,13 +646,16 @@ it('preserves exactly one native SQLite write when the commit response is lost',
     };
     $pdo->exec('CREATE TABLE uncertain_commit (id INTEGER PRIMARY KEY)');
     (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
+    $cache = Cache::memory('uncertain-commit');
+    $connection->setQueryCache($cache);
+    $cache->remember('rows', static fn(): array => [], 60, [$connection->cacheTableTag('uncertain_commit')]);
     $attempts = 0;
     $effects = 0;
 
     expect(function () use ($connection, &$attempts, &$effects): void {
         $connection->transaction(static function (Connection $active) use (&$attempts, &$effects): void {
             ++$attempts;
-            $active->getPdo()->exec('INSERT INTO uncertain_commit VALUES (1)');
+            $active->table('uncertain_commit')->insert(['id' => 1]);
             $active->afterCommit(static function () use (&$effects): void {
                 ++$effects;
             });
@@ -664,7 +668,8 @@ it('preserves exactly one native SQLite write when the commit response is lost',
         ->and($attempts)->toBe(1)
         ->and($effects)->toBe(0)
         ->and($connection->isConnected())->toBeFalse()
-        ->and($connection->transactionLevel())->toBe(0);
+        ->and($connection->transactionLevel())->toBe(0)
+        ->and($cache->has('rows'))->toBeFalse();
 });
 
 it('discards a manually managed transaction after an ambiguous native COMMIT', function (string $state, int $vendor, bool $returnsFalse): void {
@@ -699,9 +704,13 @@ it('discards a manually managed transaction after an ambiguous native COMMIT', f
     };
     $pdo->exec('CREATE TABLE manual_commit_fault (id INTEGER PRIMARY KEY)');
     (new ReflectionProperty($connection, 'pdo'))->setValue($connection, $pdo);
+    $cache = Cache::memory('manual-commit-fault');
+    DB::setCache($cache);
+    $cache->remember('rows', static fn(): array => [], 60, ['manual-commit-rows']);
     $effects = 0;
     $connection->beginTransaction();
     $pdo->exec('INSERT INTO manual_commit_fault VALUES (1)');
+    DB::invalidateCacheTagsAfterCommit(['manual-commit-rows']);
     $connection->afterCommit(static function () use (&$effects): void {
         ++$effects;
     });
@@ -714,7 +723,8 @@ it('discards a manually managed transaction after an ambiguous native COMMIT', f
     expect((int) $statement->fetchColumn())->toBe(1)
         ->and($effects)->toBe(0)
         ->and($connection->isConnected())->toBeFalse()
-        ->and($connection->transactionLevel())->toBe(0);
+        ->and($connection->transactionLevel())->toBe(0)
+        ->and($cache->has('rows'))->toBeFalse();
 })->with([
     ['08S01', 0, false],
     ['40003', 0, false],

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Connection;
 
 use Generator;
+use Infocyph\CacheLayer\Cache\CacheInterface;
 use Infocyph\DBLayer\Connection\Concerns\ConnectionCacheIdentity;
 use Infocyph\DBLayer\Connection\Concerns\ConnectionInternals;
 use Infocyph\DBLayer\Connection\Concerns\ConnectionMonitoring;
@@ -716,8 +717,7 @@ final class Connection
     }
 
     /**
-     * Invalidate query-cache tags after a managed commit, or immediately when
-     * an externally owned native transaction makes deferred commit ownership unknowable.
+     * Invalidate query-cache tags after a managed commit or a lost commit outcome.
      *
      * @param list<string> $tags
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -730,16 +730,7 @@ final class Connection
             return;
         }
 
-        $cache = $this->queryCache();
-        if ($this->managedTransactionLevel() === 0 && $this->hasActiveNativeTransaction()) {
-            throw ConnectionException::invalidConfiguration(
-                'Cache invalidation cannot be deferred for an externally owned native PDO transaction.',
-            );
-        }
-
-        $this->afterCommit(static function () use ($cache, $tags): void {
-            $cache->invalidateTags($tags);
-        });
+        $this->scheduleCacheInvalidation($this->queryCache(), $tags);
     }
 
     /**
@@ -1042,6 +1033,24 @@ final class Connection
         $rows = intdiv($available, $parametersPerRow);
 
         return max(1, $requested === null ? $rows : min($rows, max(1, $requested)));
+    }
+
+    /**
+     * @internal
+     * @param list<string> $tags
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
+    public function scheduleCacheInvalidation(CacheInterface $cache, array $tags): void
+    {
+        if ($this->managedTransactionLevel() === 0 && $this->hasActiveNativeTransaction()) {
+            throw ConnectionException::invalidConfiguration(
+                'Cache invalidation cannot be deferred for an externally owned native PDO transaction.',
+            );
+        }
+
+        $this->getTransactionManager()->forConnection($this)->invalidateCacheAfterCommit(static function () use ($cache, $tags): void {
+            $cache->invalidateTags($tags);
+        });
     }
 
     /**

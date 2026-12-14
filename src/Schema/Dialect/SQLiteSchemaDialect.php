@@ -124,6 +124,6 @@ final class SQLiteSchemaDialect extends SchemaDialect
     {
         unset($database);
 
-        return ['sql' => "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'", 'bindings' => [], 'key' => 'name'];
+        return ['sql' => "SELECT name FROM main.sqlite_schema WHERE type = 'table' AND substr(lower(name), 1, 7) <> 'sqlite_'", 'bindings' => [], 'key' => 'name'];
     }
 }

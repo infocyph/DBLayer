@@ -100,7 +100,7 @@
     },
     "scripts": {
         "post-update-cmd": [
-            "@php .automation/scripts/ci/provision-sqlite.php"
+            "@php -r \"if (is_file('.automation/scripts/ci/provision-sqlite.php')) { require '.automation/scripts/ci/provision-sqlite.php'; }\""
         ]
     }
 }

@@ -101,6 +101,8 @@ propagates a failure without replaying the callback, even when its message
 resembles a transient conflict. An uncertain top-level commit discards the
 native connection. Reconcile the durable result using an application-owned
 idempotency key before retrying; after-commit callbacks may not have run.
+DBLayer conservatively invalidates pending query-cache tags when a commit
+outcome is ambiguous.
 Manual DBLayer-managed top-level commits also discard the connection and clear
 pending callbacks for recognized connection-loss or unknown-completion errors.
 They surface a TransactionException (preserving the original PDO exception

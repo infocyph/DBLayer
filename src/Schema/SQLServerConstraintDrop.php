@@ -15,7 +15,7 @@ final class SQLServerConstraintDrop
 {
     /**
      * @param non-empty-list<string> $statements
-     * @param array<int,array{type:string,name:string}> $targets
+     * @param array<int,array{type:string,name:string,to?:string}> $targets
      * @throws Throwable
      */
     public static function execute(Connection $connection, string $table, array $statements, array $targets): void
@@ -41,7 +41,7 @@ final class SQLServerConstraintDrop
     }
 
     /**
-     * @param array{type:string,name:string} $target
+     * @param array{type:string,name:string,to?:string} $target
      * @throws Throwable
      */
     private static function assertKind(Connection $connection, PDO $writer, string $identity, array $target): void
@@ -63,7 +63,7 @@ final class SQLServerConstraintDrop
     }
 
     /**
-     * @param array{type:string,name:string} $target
+     * @param array{type:string,name:string,to?:string} $target
      * @throws Throwable
      */
     private static function guardedStatement(Connection $connection, PDO $writer, string $table, array $target): string

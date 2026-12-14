@@ -242,6 +242,53 @@ it('isolates SQLite indexes and table renames across attached schemas', function
         ->and($schema->hasTable('aux.renamed'))->toBeTrue();
 });
 
+it('scopes native index changes to the requested table', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'index_owner');
+    $schema = new SchemaManager(DB::connection('index_owner'));
+    $selected = dblayerTable('index_selected');
+    $owner = dblayerTable('index_owner');
+    $index = $owner . '_lookup';
+    $renamed = $owner . '_renamed';
+    $schema->create($selected, static fn(Blueprint $table) => $table->integer('id'));
+    try {
+        $schema->create($owner, static function (Blueprint $table) use ($index): void {
+            $table->integer('id');
+            $table->unique('id', $index);
+        });
+        expect(fn() => $schema->table($selected, static function (Blueprint $table) use ($index): void {
+            $table->integer('other');
+            $table->dropUnique($index);
+        }))->toThrow(SchemaException::class, 'Index does not belong')
+            ->and($schema->hasColumn($selected, 'other'))->toBeFalse();
+
+        if ($driver === 'pgsql') {
+            expect(fn() => $schema->table($selected, static fn(Blueprint $table) => $table->renameIndex($index, $renamed)))
+                ->toThrow(SchemaException::class, 'Index does not belong');
+        }
+
+        expect($schema->compareIndexColumns($owner, $index, ['id'], unique: true))->toBe([]);
+        $schema->table($owner, static fn(Blueprint $table) => $table->dropUnique($index));
+        expect($schema->inspectIndexColumns($owner))->toBe([]);
+    } finally {
+        $schema->dropIfExists($owner);
+        $schema->dropIfExists($selected);
+    }
+})->with(['sqlite', 'pgsql']);
+
+it('preserves a round-trip floating point CHECK threshold in SQLite', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $schema->create('rates', static function (Blueprint $table): void {
+        $table->float('amount');
+        $table->check('minimum_amount', CheckPredicate::compare('amount', '>=', 1.000000000000001));
+    });
+
+    $pdo = $connection->getPdo();
+    expect(fn() => $pdo->exec('INSERT INTO rates VALUES (1)'))->toThrow(PDOException::class, 'CHECK constraint failed');
+    $pdo->exec('INSERT INTO rates VALUES (1.000000000000001)');
+    expect($connection->table('rates')->count())->toBe(1);
+});
+
 it('compiles driver-specific column types and rejects unsafe ddl', function (string $driver): void {
     $grammar = new SchemaGrammar($driver);
     $blueprint = new Blueprint('events', true);

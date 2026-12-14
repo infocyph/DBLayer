@@ -185,6 +185,6 @@ final readonly class CheckPredicate
             return ($dialect->isSqlServer() ? "N'" : "'") . str_replace("'", "''", $value) . "'";
         }
 
-        return (string) $value;
+        return is_float($value) ? sprintf('%.17H', $value) : (string) $value;
     }
 }

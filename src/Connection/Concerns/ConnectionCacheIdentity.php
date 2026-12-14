@@ -63,12 +63,13 @@ trait ConnectionCacheIdentity
         $schema = $this->config->get('schema');
         $username = $this->config->get('username');
         $explicitScope = $this->config->get('cache_scope');
+        $driver = $this->getDriverName();
 
         return $this->cacheScopeFingerprintMemo = substr(hash('sha3-256', implode("\0", [
-            'v4',
+            $driver === 'sqlite' ? 'v5' : 'v4',
             $this->cacheDependencyFingerprint(),
             $this->name,
-            $this->getDriverName(),
+            $driver,
             $this->getDatabaseName(),
             $this->tablePrefix,
             is_string($schema) ? $schema : '',
@@ -91,7 +92,11 @@ trait ConnectionCacheIdentity
         $normalizedTable = strtolower(trim($table));
         $schema = $this->config->get('schema');
 
-        if (!str_contains($normalizedTable, '.') && is_string($schema) && $schema !== '') {
+        $separator = strrpos($normalizedTable, '.');
+        if ($this->getDriverName() === 'sqlite') {
+            // Unqualified SQLite names can resolve to temp, main or an attached database.
+            $normalizedTable = $separator === false ? $normalizedTable : substr($normalizedTable, $separator + 1);
+        } elseif ($separator === false && is_string($schema) && $schema !== '') {
             $normalizedTable = strtolower($schema) . '.' . $normalizedTable;
         }
 
