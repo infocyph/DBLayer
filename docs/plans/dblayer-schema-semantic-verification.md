@@ -1,6 +1,6 @@
 # DBLayer native schema semantic verification
 
-Status: OPEN — DBL-SEM-01 and DBL-SEM-02 implemented; hosted verification pending. Scope exclusively DBLayer; external consumer qualification is excluded.
+Status: OPEN — DBL-SEM-01 through DBL-SEM-03 implemented; hosted verification pending. Scope exclusively DBLayer; external consumer qualification is excluded.
 
 Baseline DBLayer main 6004f892f212f63bfd67ae6d7e1605c42acdcae3. Source inventory: SchemaIndexCatalog blob b8f1043ee7c6b8d8f2041031beb1d2e52620f888; SchemaCheckCatalog blob f2288ca985bb2d3b19ea44b28619911bf0bef2bf; SchemaManager at the same pinned baseline.
 Engineering contract: [PHPForge principles](https://github.com/infocyph/PHPForge/blob/main/resources/engineering-principles.md), reviewed blob c1f68be02b22a4d3377b7be91f563b12e7f68955.
@@ -11,7 +11,7 @@ Engineering contract: [PHPForge principles](https://github.com/infocyph/PHPForge
 | --- | --- | --- |
 | DBL-SEM-01 | Index member semantic inspection: collation, operator class/method, ordering, null uniqueness and visibility where applicable; explicit unknown state | Implemented; CI pending |
 | DBL-SEM-02 | Compare simple declared indexes against native semantics including primary keys, reject missing/ambiguous/unusable/partial/expression/prefix mismatch | Implemented; CI pending |
-| DBL-SEM-03 | Native compiler expectations for SQLite exact CHECK inventory, bounded binary and implicit engine constraints | Open |
+| DBL-SEM-03 | Native compiler expectations for SQLite exact CHECK inventory, bounded binary and implicit engine constraints | Implemented; CI pending |
 | DBL-SEM-04 | Restricted network CHECK equivalence contract, exact/mismatch/unsupported evidence, no unsafe SQL rewriting | Open |
 | DBL-SEM-05 | Positive/negative native catalog tests on all five engines, namespace/prefix and permissions, malformed/unknown metadata | Open |
 | DBL-SEM-06 | Public API docs, mandatory QA and analysis PHP 8.4–8.6, DBLayer release qualification | Open |
@@ -45,7 +45,7 @@ One coherent batch per commit. Update this tracker with affected paths, PHPForge
 | --- | --- | --- |
 | DBL-SEM-01 | Typed native metadata for relevant key semantics and explicit unknowns; namespace-safe writer reads | Five native catalogs, effective SQLite column collation, logical primary evidence and pinned writer reads implemented; hosted qualification pending |
 | DBL-SEM-02 | Named/simple primary and unique/nonunique index comparisons; distinguish collation/opclass, invalid and filtered keys, unsupported semantics | Comparison APIs and native/unknown/ambiguous evidence regressions present; exact-head hosted verification pending |
-| DBL-SEM-03 | Exact SQLite supported CHECK inventory including compiler-generated binary constraints; reject missing, extra or altered constraints | Pending |
+| DBL-SEM-03 | Exact SQLite supported CHECK inventory including compiler-generated binary constraints; reject missing, extra or altered constraints | Compiler-derived inventory, comparison, pinned enforcement and native/negative regression tests implemented; CI pending |
 | DBL-SEM-04 | Restricted structured CHECK comparison for network engines; account for native formatting, implicit constraints, literal/cast/grouping/NULL semantics | Pending |
 | DBL-SEM-05 | Five-engine native positive/negative regressions; same-name cross-namespace, prefixes, unknown and malformed metadata, enforcement state | Pending |
 | DBL-SEM-06 | Document APIs and limits, reconcile PHPForge evidence, exact-head required CI green, DBLayer release qualification | Pending |
@@ -75,3 +75,5 @@ One coherent batch per commit. Update this tracker with affected paths, PHPForge
 - SEM-03a: derive SQLite full expected CHECK inventory from the real CREATE compiler through `SchemaGrammar::sqliteCheckExpectations()` and existing lexical extraction (including qualified CREATE table identifiers). This automatically includes bounded binary and enum column CHECKs rather than maintaining parallel expression templates. Pin session integrity reads via optional writer parameter; existing callers unchanged. No DDL execution or runtime-path work. CORE-01/COMPAT/DATA/TYPE: single compiler source and qualified catalog boundary. Hosted validation pending.
 
 - SEM-03b: `SchemaManager::compareCheckSemantics()` compares the entire CREATE Blueprint CHECK inventory using the existing stored-definition scanner and pinned writer session enforcement. `SQLiteCheckInventoryComparison` reports exact named expression/name drift, missing/extra unnamed checks by multiplicity, ambiguous duplicate names as unsupported, missing declared column bindings, and disabled/unknown enforcement. Non-SQLite is explicitly unsupported until SEM-04. Catalog definition errors fail closed; native execution errors propagate. Exact expression bytes except outer whitespace are intentionally conservative; column attributes, function/collation implementation and historical data validation are outside the CHECK inventory certificate. No execution of catalog expressions, temporary DDL, or changes to existing structural APIs. Tests and hosted evidence pending.
+
+- SEM-03c: native tests cover exact compiler-generated bounded binary, unbounded binary (no implicit CHECK), enum literals, structured nested predicates, byte length and float precision, default-text decoys, no writes, disabled/re-enabled enforcement, altered named and unnamed checks, duplicate names, missing table/bindings, prefixed and shadowed attached tables, network unsupported. Unit tests cover order-independent inventory multiplicity, unknown enforcement and exact expression byte differences (casts, grouping, operator, literal and formatting). FLOW-02/EXEC-03: exact-head hosted QA and analysis pending; prior fixes superseded by concurrency, no claim of green. SEM-04 not started.

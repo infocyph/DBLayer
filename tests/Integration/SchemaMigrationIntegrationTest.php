@@ -2497,3 +2497,113 @@ it('refuses MySQL-family unique-key certification when writer uniqueness checks 
         $schema->dropIfExists($name);
     }
 })->with(['mysql', 'mariadb']);
+
+it('certifies the complete compiled SQLite CHECK inventory including implicit bounded binary and enum constraints', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $definition = static function (Blueprint $table): void {
+        $table->integer('id')->primary();
+        $table->binary('payload', 16)->nullable();
+        $table->binary('unbounded')->nullable();
+        $table->enum('state', ['active)', "it's ok"])->nullable();
+        $table->integer('size')->nullable();
+        $table->float('ratio');
+        $table->string('description')->default('CHECK (ignored)');
+        $table->check('payload_size', CheckPredicate::byteLengthEquals('payload', 'size'));
+        $table->check('valid_size', CheckPredicate::anyOf(
+            CheckPredicate::isNull('size'),
+            CheckPredicate::allOf(
+                CheckPredicate::compare('size', '>=', 0),
+                CheckPredicate::negate(CheckPredicate::in('size', [99, 100])),
+            ),
+        ));
+        $table->check('ratio_min', CheckPredicate::compare('ratio', '>=', 1.000000000000001));
+        $table->check('description_valid', CheckPredicate::compare('description', '<>', "don't"));
+    };
+    $schema->create('exact_checks', $definition);
+    $expected = ['status' => 'equivalent', 'differences' => []];
+    $checks = $schema->inspectChecks('exact_checks');
+    expect(array_column($checks, 'name'))->toBe([null, null, 'payload_size', 'valid_size', 'ratio_min', 'description_valid'])
+        ->and($checks[0]['expression'])->toContain("typeof(", "'blob'", '16')
+        ->and($checks[1]['expression'])->toContain("'active)'", "'it''s ok'")
+        ->and($schema->compareCheckSemantics('exact_checks', $definition))->toBe($expected)
+        ->and($connection->table('exact_checks')->count())->toBe(0);
+
+    $writer = $connection->getPdo();
+    $writer->exec('PRAGMA ignore_check_constraints = ON');
+    try {
+        expect($schema->compareCheckSemantics('exact_checks', $definition))->toBe([
+            'status' => 'mismatch',
+            'differences' => [[
+                'attribute' => 'checkConstraints', 'name' => null, 'reason' => 'mismatch', 'expected' => true, 'actual' => false,
+            ]],
+        ]);
+    } finally {
+        $writer->exec('PRAGMA ignore_check_constraints = OFF');
+    }
+    expect($schema->compareCheckSemantics('exact_checks', $definition))->toBe($expected);
+});
+
+it('detects altered explicit and implicit SQLite CHECKs and rejects ambiguous or missing native evidence', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $expected = static function (Blueprint $table): void {
+        $table->binary('payload', 16);
+        $table->integer('id');
+        $table->check('positive', CheckPredicate::compare('id', '>', 0));
+    };
+    $schema->create('altered_checks', static function (Blueprint $table): void {
+        $table->binary('payload', 32);
+        $table->integer('id');
+        $table->check('positive', CheckPredicate::compare('id', '>=', 0));
+        $table->check('extra', CheckPredicate::compare('id', '<', 100));
+    });
+    $drift = $schema->compareCheckSemantics('altered_checks', $expected);
+    expect($drift['status'])->toBe('mismatch')
+        ->and(array_column($drift['differences'], 'attribute'))->toContain('missing', 'unexpected', 'expression');
+
+    $connection->getPdo()->exec('CREATE TABLE duplicate_checks (id INTEGER, CONSTRAINT positive CHECK ("id" > 0), CONSTRAINT positive CHECK ("id" > 0))');
+    $one = static function (Blueprint $table): void {
+        $table->integer('id');
+        $table->check('positive', CheckPredicate::compare('id', '>', 0));
+    };
+    expect($schema->compareCheckSemantics('duplicate_checks', $one)['status'])->toBe('unsupported')
+        ->and($schema->compareCheckSemantics('missing_table', $one)['status'])->toBe('unsupported');
+    $schema->create('missing_binding', static fn(Blueprint $table) => $table->integer('other'));
+    expect(array_column($schema->compareCheckSemantics('missing_binding', $one)['differences'], 'attribute'))->toContain('columnBinding', 'missing');
+});
+
+it('isolates SQLite CHECK semantic verification by namespace and prefix', function (): void {
+    DB::purge();
+    DB::addConnection(['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => 'app_']);
+    $connection = DB::connection();
+    $schema = new SchemaManager($connection);
+    $writer = $connection->getPdo();
+    $writer->exec("ATTACH DATABASE ':memory:' AS aux");
+    $definition = static function (Blueprint $table): void {
+        $table->integer('quantity');
+        $table->check('positive', CheckPredicate::compare('quantity', '>', 0));
+    };
+    $schema->create('items', $definition);
+    $schema->create('aux.app_items', static function (Blueprint $table): void {
+        $table->integer('quantity');
+        $table->check('positive', CheckPredicate::compare('quantity', '>=', 0));
+    });
+    $writer->exec('CREATE TEMP TABLE app_items (quantity INTEGER)');
+    expect($schema->compareCheckSemantics('items', $definition)['status'])->toBe('mismatch')
+        ->and($schema->compareCheckSemantics('main.app_items', $definition)['status'])->toBe('equivalent')
+        ->and($schema->compareCheckSemantics('aux.app_items', $definition)['status'])->toBe('mismatch');
+});
+
+it('reports network CHECK semantics as unsupported before invoking the declaration', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'network_check_semantic');
+    $schema = new SchemaManager(DB::connection('network_check_semantic'));
+    expect($schema->compareCheckSemantics('not_created', static function (Blueprint $table): void {
+        throw new RuntimeException('Unsupported driver must not invoke the declaration.');
+    }))->toBe([
+        'status' => 'unsupported',
+        'differences' => [[
+            'attribute' => 'driver', 'name' => null, 'reason' => 'unsupported', 'expected' => 'sqlite', 'actual' => $driver,
+        ]],
+    ]);
+})->with(['mysql', 'mariadb', 'pgsql', 'mssql']);
