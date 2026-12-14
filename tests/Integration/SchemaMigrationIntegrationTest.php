@@ -2217,9 +2217,51 @@ it('inspects SQLite native index collation and ordering without changing structu
         ->and($members[1]['unique'])->toBeTrue()
         ->and(array_column($members, 'primary'))->toBe([false, false])
         ->and($schema->inspectPrimaryKeyColumns('semantic_keys'))->toBe(['id'])
-        ->and(array_map(static function (array $member): array {
-            unset($member['collation'], $member['descending'], $member['origin']);
-
-            return $member;
-        }, $members))->toBe($schema->inspectIndexColumns('semantic_keys'));
+        ->and(array_map(static fn(array $member): array => array_intersect_key($member, array_flip([
+            'index', 'ordinal', 'column', 'unique', 'primary', 'included', 'partial', 'usable', 'prefixLength',
+        ])), $members))->toBe($schema->inspectIndexColumns('semantic_keys'));
 });
+
+it('reads native index method, direction, uniqueness and column collation across engines', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'semantic_index');
+    $connection = DB::connection('semantic_index');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('semantic_index');
+    $index = dblayerTable('semantic_unique');
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($index): void {
+            $table->integer('id');
+            $table->string('label', 32)->nullable();
+            $table->unique(['label', 'id'], $index);
+        });
+
+        $members = array_values(array_filter(
+            $schema->inspectIndexSemantics($name),
+            static fn(array $member): bool => $member['index'] === $index,
+        ));
+        expect(array_column($members, 'column'))->toBe(['label', 'id'])
+            ->and(array_column($members, 'descending'))->toBe([false, false])
+            ->and(array_column($members, 'unique'))->toBe([true, true])
+            ->and(array_column($members, 'nullsNotDistinct'))->toBe([$driver === 'mssql', $driver === 'mssql']);
+        expect($members[0]['method'])->toBe(match ($driver) {
+            'mysql', 'mariadb' => 'BTREE',
+            'mssql' => 'NONCLUSTERED',
+            default => 'btree',
+        })->and($members[0]['collation'])->not->toBeNull();
+        if ($driver === 'pgsql') {
+            expect($members[0]['operatorClass'])->not->toBeNull()
+                ->and($members[0]['operatorClassNamespace'])->toBe('pg_catalog')
+                ->and($members[0]['defaultOperatorClass'])->toBeTrue()
+                ->and($members[0]['nullsFirst'])->toBeFalse();
+        }
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            expect($members[0]['visible'])->toBeTrue();
+        }
+        if ($driver === 'mssql') {
+            expect($members[0]['ignoreDuplicateKey'])->toBeFalse();
+        }
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');

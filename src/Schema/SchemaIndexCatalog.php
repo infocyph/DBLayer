@@ -16,8 +16,8 @@ use PDO;
  * @internal
  * @phpstan-type IndexMember array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}
  * @psalm-type IndexMember = array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}
- * @phpstan-type SemanticMember array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,descending:?bool,origin:?string}
- * @psalm-type SemanticMember = array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,descending:?bool,origin:?string}
+ * @phpstan-type SemanticMember array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool}
+ * @psalm-type SemanticMember = array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool}
  */
 final class SchemaIndexCatalog
 {
@@ -99,7 +99,7 @@ final class SchemaIndexCatalog
     {
         $driver = $connection->getDriverName();
         $identity = SchemaDialectRegistry::resolve($driver)->wrap($namespace . '.' . $table);
-        [$sql, $bindings] = self::query($driver, $namespace, $table, $identity);
+        [$sql, $bindings] = SchemaIndexQueries::query($driver, $namespace, $table, $identity);
 
         return array_map(self::normalize(...), $connection->selectSchemaRows($sql, $bindings));
     }
@@ -110,15 +110,13 @@ final class SchemaIndexCatalog
      * @return list<SemanticMember>
      * @throws \Throwable
      */
-    public static function readSemantics(Connection $connection, string $namespace, string $table): array
+    public static function readSemantics(Connection $connection, string $namespace, string $table, ?PDO $writer = null): array
     {
         $driver = $connection->getDriverName();
-        if ($driver !== 'sqlite') {
-            throw SchemaException::unsupported($driver, 'inspect index semantics');
-        }
-        [$sql, $bindings] = self::sqliteQuery($namespace, $table, true);
+        $identity = SchemaDialectRegistry::resolve($driver)->wrap($namespace . '.' . $table);
+        [$sql, $bindings] = SchemaIndexQueries::query($driver, $namespace, $table, $identity, true);
 
-        return array_map(self::normalizeSemantics(...), $connection->selectSchemaRows($sql, $bindings));
+        return array_map(self::normalizeSemantics(...), $connection->selectSchemaRows($sql, $bindings, $writer));
     }
 
     /**
@@ -130,8 +128,21 @@ final class SchemaIndexCatalog
     {
         return self::normalize($row) + [
             'collation' => SchemaCatalogValue::nullableString($row, 'index_collation'),
+            'collationNamespace' => SchemaCatalogValue::nullableString($row, 'index_collation_namespace'),
+            'columnCollation' => SchemaCatalogValue::nullableString($row, 'column_collation'),
+            'columnCollationNamespace' => SchemaCatalogValue::nullableString($row, 'column_collation_namespace'),
             'descending' => SchemaCatalogValue::nullableFlag($row, 'descending_flag'),
+            'nullsFirst' => SchemaCatalogValue::nullableFlag($row, 'nulls_first_flag'),
             'origin' => SchemaCatalogValue::nullableString($row, 'index_origin'),
+            'method' => SchemaCatalogValue::nullableString($row, 'index_method'),
+            'operatorClass' => SchemaCatalogValue::nullableString($row, 'operator_class'),
+            'operatorClassNamespace' => SchemaCatalogValue::nullableString($row, 'operator_class_namespace'),
+            'defaultOperatorClass' => SchemaCatalogValue::nullableFlag($row, 'default_operator_class_flag'),
+            'nullsNotDistinct' => SchemaCatalogValue::nullableFlag($row, 'nulls_not_distinct_flag'),
+            'visible' => SchemaCatalogValue::nullableFlag($row, 'visible_flag'),
+            'ignoreDuplicateKey' => SchemaCatalogValue::nullableFlag($row, 'ignore_duplicate_key_flag'),
+            'immediate' => SchemaCatalogValue::nullableFlag($row, 'immediate_flag'),
+            'exclusion' => SchemaCatalogValue::nullableFlag($row, 'exclusion_flag'),
         ];
     }
 
@@ -207,90 +218,5 @@ final class SchemaIndexCatalog
         }
 
         return $name;
-    }
-
-    /**
-     * @return array{string,list<string>}
-     * @throws SchemaException
-     */
-    private static function query(string $driver, string $namespace, string $table, string $identity): array
-    {
-        return match ($driver) {
-            'mysql', 'mariadb' => [
-                <<<'SQL'
-                SELECT index_name AS index_name, seq_in_index AS member_ordinal, column_name AS column_name,
-                       CASE WHEN non_unique = 0 THEN 1 ELSE 0 END AS unique_flag,
-                       CASE WHEN index_name = 'PRIMARY' THEN 1 ELSE 0 END AS primary_flag,
-                       0 AS included_flag, 0 AS partial_flag, NULL AS usable_flag,
-                       sub_part AS prefix_length
-                FROM information_schema.statistics
-                WHERE table_schema = ? AND table_name = ?
-                ORDER BY index_name, seq_in_index
-                SQL,
-                [$namespace, $table],
-            ],
-            'pgsql' => [
-                <<<'SQL'
-                SELECT idx.relname AS index_name, k.ord AS member_ordinal, a.attname AS column_name,
-                       CASE WHEN i.indisunique THEN 1 ELSE 0 END AS unique_flag,
-                       CASE WHEN i.indisprimary THEN 1 ELSE 0 END AS primary_flag,
-                       CASE WHEN k.ord > i.indnkeyatts THEN 1 ELSE 0 END AS included_flag,
-                       CASE WHEN i.indpred IS NOT NULL THEN 1 ELSE 0 END AS partial_flag,
-                       CASE WHEN i.indisvalid AND i.indisready AND i.indislive THEN 1 ELSE 0 END AS usable_flag,
-                       NULL AS prefix_length
-                FROM pg_catalog.pg_index AS i
-                JOIN pg_catalog.pg_class AS idx ON idx.oid = i.indexrelid
-                CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
-                LEFT JOIN pg_catalog.pg_attribute AS a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
-                WHERE i.indrelid = pg_catalog.to_regclass(?)
-                ORDER BY idx.relname, k.ord
-                SQL,
-                [$identity],
-            ],
-            'mssql' => [
-                <<<'SQL'
-                SELECT i.name AS index_name,
-                       CASE WHEN ic.key_ordinal > 0 THEN ic.key_ordinal ELSE ic.index_column_id END AS member_ordinal,
-                       c.name AS column_name,
-                       CASE WHEN i.is_unique = 1 THEN 1 ELSE 0 END AS unique_flag,
-                       CASE WHEN i.is_primary_key = 1 THEN 1 ELSE 0 END AS primary_flag,
-                       CASE WHEN ic.is_included_column = 1 THEN 1 ELSE 0 END AS included_flag,
-                       CASE WHEN i.has_filter = 1 THEN 1 ELSE 0 END AS partial_flag,
-                       CASE WHEN i.is_disabled = 0 AND i.is_hypothetical = 0 THEN 1 ELSE 0 END AS usable_flag,
-                       NULL AS prefix_length
-                FROM sys.indexes AS i
-                JOIN sys.index_columns AS ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
-                LEFT JOIN sys.columns AS c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-                WHERE i.object_id = OBJECT_ID(?, 'U') AND i.index_id > 0
-                ORDER BY i.name, ic.is_included_column, member_ordinal, ic.index_column_id
-                SQL,
-                [$identity],
-            ],
-            'sqlite' => self::sqliteQuery($namespace, $table),
-            default => throw SchemaException::unsupported($driver, 'inspect index columns'),
-        };
-    }
-
-    /** @return array{string,list<string>} */
-    private static function sqliteQuery(string $namespace, string $table, bool $semantics = false): array
-    {
-        $sql = <<<'SQL'
-            SELECT i.name AS index_name, c.seqno + 1 AS member_ordinal, c.name AS column_name,
-                   i."unique" AS unique_flag, CASE WHEN i.origin = 'pk' THEN 1 ELSE 0 END AS primary_flag,
-                   0 AS included_flag, i.partial AS partial_flag, NULL AS usable_flag,
-                   NULL AS prefix_length
-            SQL;
-        if ($semantics) {
-            $sql .= ', c.coll AS index_collation, c.desc AS descending_flag, i.origin AS index_origin';
-        }
-        $sql .= <<<'SQL'
-
-            FROM pragma_index_list(?, ?) AS i
-            CROSS JOIN pragma_index_xinfo(i.name, ?) AS c
-            WHERE c."key" = 1
-            ORDER BY i.name, c.seqno
-            SQL;
-
-        return [$sql, [$table, $namespace, $namespace]];
     }
 }

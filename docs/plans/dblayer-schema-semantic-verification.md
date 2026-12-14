@@ -43,7 +43,7 @@ One coherent batch per commit. Update this tracker with affected paths, PHPForge
 
 | Batch | Exit criteria | Evidence |
 | --- | --- | --- |
-| DBL-SEM-01 | Typed native metadata for relevant key semantics and explicit unknowns; namespace-safe writer reads | SQLite physical index metadata implemented; network engines and implicit PK evidence pending; hosted CI pending |
+| DBL-SEM-01 | Typed native metadata for relevant key semantics and explicit unknowns; namespace-safe writer reads | All five physical index catalogs implemented; SQLite column collation/implicit PK and pinned writer qualification pending |
 | DBL-SEM-02 | Named/simple primary and unique/nonunique index comparisons; distinguish collation/opclass, invalid and filtered keys, unsupported semantics | Pending |
 | DBL-SEM-03 | Exact SQLite supported CHECK inventory including compiler-generated binary constraints; reject missing, extra or altered constraints | Pending |
 | DBL-SEM-04 | Restricted structured CHECK comparison for network engines; account for native formatting, implicit constraints, literal/cast/grouping/NULL semantics | Pending |
@@ -55,3 +55,5 @@ One coherent batch per commit. Update this tracker with affected paths, PHPForge
 - PLAN-01: DBLayer main baseline verified; branch created. Plan only.
 
 - DBL-SEM-01a: `SchemaIndexCatalog`, `SchemaManager`, `SchemaMigrationIntegrationTest`: opt-in SQLite physical index metadata (collation, direction, origin); existing shape preserved and rowid PK not invented. EXEC-01/CORE-01/COMPAT (scope, preserve contracts), TYPE (strict catalog scalar validation), DATA (qualified writer reads), FLOW-02/EXEC-03 (native positive/negative regression and exact-head hosted QA pending). No new dependencies, writes or request-path changes. Network engine support and primary semantics remain open.
+
+- DBL-SEM-01b–d: shared structural/semantic SQL projections in `SchemaIndexQueries`, typed descriptor in `SchemaIndexCatalog`, `SchemaManager` and five-engine integration regression. MySQL visibility, MariaDB ignored state, PostgreSQL namespace-qualified collation/opclass plus ordering/NULL/deferral/exclusion flags, SQL Server index type, ordering and duplicate-key policy. Fixed NULL uniqueness rules are projected only for applicable native unique index kinds; nonapplicable/unexposed options remain null. EXEC-01/CORE-01/COMPAT/TYPE/DATA: existing structural shape retained, native scalar validation, qualified read-only catalog SQL; FLOW-02/EXEC-03: hosted validation pending. Prior 7505ce2 CI had successful completed checks and no reported failures when reviewed, mandatory QA remained in progress.
