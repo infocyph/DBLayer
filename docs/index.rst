@@ -12,7 +12,7 @@ that still provides:
 - Multi-driver support (MySQL, MariaDB, PostgreSQL, Microsoft SQL Server, SQLite)
 - Read/write splitting with replica strategies
 - Transaction and retry controls, writer-owned locks and native SQLite transaction modes
-- Structured schema constraints, native catalog inspection and drift comparison
+- Structured schema constraints, native catalog inspection, drift comparison and restricted key/CHECK semantic verification
 - Durable interrupted migration recovery and guarded destructive DDL
 - Native session integrity checks and tokenized pooling
 - Security checks, telemetry, profiling, and on-demand database-system monitoring

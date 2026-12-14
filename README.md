@@ -31,7 +31,7 @@ multi-driver execution, and operational controls without requiring a full ORM.
 - **Telemetry** - Query + transaction observability export
 - **Performance diagnostics** - Native execution plans and query-shape reports
 - **Pagination** - Offset, composite keyset, opaque next/previous cursors, and resumable chunks
-- **Schema & Migrations** - Native structured CHECK constraints, explicit collations, bounded binary keys, composite foreign keys, guarded constraint removal, catalog inspection and drift comparison; deterministic migration ledger, leases, dry runs and explicit interrupted-migration recovery with optional structural proof
+- **Schema & Migrations** - Native structured CHECK constraints, explicit collations, bounded binary keys, composite foreign keys, guarded constraint removal, catalog inspection, drift comparison and [restricted native key/CHECK semantic verification](docs/schema-migrations.rst#native-schema-semantic-verification); deterministic migration ledger, leases, dry runs and explicit interrupted-migration recovery with optional structural proof
 - **Advanced SQL** - Structured joins, set operations and recursive CTEs with caller-defined depth and termination predicates
 - **Seeding** - Explicit transactional seed trees with synchronous nested composition
 - **Relations** - Explicit bounded one, many, and many-to-many array projection without ORM behavior

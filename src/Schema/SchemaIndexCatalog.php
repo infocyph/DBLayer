@@ -14,8 +14,12 @@ use PDO;
  * Native index-member metadata. A member may be an expression rather than a column.
  *
  * @internal
+ * @phpstan-import-type ColumnRow from SchemaColumnCatalog
+ * @psalm-import-type ColumnRow from SchemaColumnCatalog
  * @phpstan-type IndexMember array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}
  * @psalm-type IndexMember = array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}
+ * @phpstan-type SemanticMember array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool,collationMatchesColumn:?bool,operatorClassMatchesColumnType:?bool,storageEngine:?string,uniqueChecks:?bool,columnNotNull:?bool}
+ * @psalm-type SemanticMember = array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool,collationMatchesColumn:?bool,operatorClassMatchesColumnType:?bool,storageEngine:?string,uniqueChecks:?bool,columnNotNull:?bool}
  */
 final class SchemaIndexCatalog
 {
@@ -68,17 +72,18 @@ final class SchemaIndexCatalog
      * @return list<string>
      * @throws \Throwable
      */
-    public static function primaryColumns(Connection $connection, string $namespace, string $table): array
+    public static function primaryColumns(Connection $connection, string $namespace, string $table, ?PDO $writer = null): array
     {
         if ($connection->getDriverName() === 'sqlite') {
             $rows = $connection->selectSchemaRows(
                 'SELECT name AS column_name FROM pragma_table_xinfo(?, ?) WHERE pk > 0 ORDER BY pk',
                 [$table, $namespace],
+                $writer,
             );
 
             return array_map(static fn(array $row): string => self::primaryColumnName($row['column_name'] ?? null), $rows);
         }
-        $members = self::read($connection, $namespace, $table);
+        $members = self::read($connection, $namespace, $table, $writer);
         $columns = [];
         foreach ($members as $member) {
             if ($member['primary'] && !$member['included']) {
@@ -90,16 +95,83 @@ final class SchemaIndexCatalog
     }
 
     /**
+     * Inspect primary-key evidence, including a separately proven SQLite rowid alias.
+     *
+     * @param non-empty-list<ColumnRow> $columns
+     * @return array{columns:list<string>,implicitRowid:bool,members:list<SemanticMember>}
+     * @throws \Throwable
+     */
+    public static function primarySemantics(Connection $connection, array $columns, PDO $writer): array
+    {
+        $members = array_values(array_filter(
+            self::readSemantics($connection, $columns, $writer),
+            static fn(array $member): bool => $member['primary'],
+        ));
+        $keys = [];
+        foreach ($members as $member) {
+            if (!$member['included']) {
+                $keys[] = self::primaryColumnName($member['column']);
+            }
+        }
+        if ($connection->getDriverName() !== 'sqlite') {
+            return ['columns' => $keys, 'implicitRowid' => false, 'members' => $members];
+        }
+        $logical = self::primaryColumns($connection, $columns[0]['namespace'], $columns[0]['table'], $writer);
+        $rowid = array_values(array_filter($columns, static fn(array $column): bool => $column['nativeIdentity'] === true));
+        if ($members === [] && count($rowid) === 1 && $logical === [$rowid[0]['name']]) {
+            return ['columns' => $logical, 'implicitRowid' => true, 'members' => []];
+        }
+        if ($logical !== $keys || $rowid !== []) {
+            throw SchemaException::invalid('Inconsistent SQLite primary key catalog evidence.');
+        }
+
+        return ['columns' => $logical, 'implicitRowid' => false, 'members' => $members];
+    }
+
+    /**
      * @return list<IndexMember>
      * @throws \Throwable
      */
-    public static function read(Connection $connection, string $namespace, string $table): array
+    public static function read(Connection $connection, string $namespace, string $table, ?PDO $writer = null): array
     {
         $driver = $connection->getDriverName();
         $identity = SchemaDialectRegistry::resolve($driver)->wrap($namespace . '.' . $table);
-        [$sql, $bindings] = self::query($driver, $namespace, $table, $identity);
+        [$sql, $bindings] = SchemaIndexQueries::query($driver, $namespace, $table, $identity);
 
-        return array_map(self::normalize(...), $connection->selectSchemaRows($sql, $bindings));
+        return array_map(self::normalize(...), $connection->selectSchemaRows($sql, $bindings, $writer));
+    }
+
+    /**
+     * Read native physical index semantics without changing the structural API.
+     *
+     * @param non-empty-list<ColumnRow> $columns
+     * @return list<SemanticMember>
+     * @throws \Throwable
+     */
+    public static function readSemantics(Connection $connection, array $columns, PDO $writer): array
+    {
+        $driver = $connection->getDriverName();
+        $namespace = $columns[0]['namespace'];
+        $table = $columns[0]['table'];
+        $identity = SchemaDialectRegistry::resolve($driver)->wrap($namespace . '.' . $table);
+        [$sql, $bindings] = SchemaIndexQueries::query($driver, $namespace, $table, $identity, true);
+        $members = array_map(self::normalizeSemantics(...), $connection->selectSchemaRows($sql, $bindings, $writer));
+        $byName = array_column($columns, null, 'name');
+        foreach ($members as &$member) {
+            $column = $member['column'] === null ? null : ($byName[$member['column']] ?? null);
+            $member['columnNotNull'] = $column['declaredNotNull'] ?? null;
+            if ($driver === 'sqlite') {
+                $member['columnCollation'] = $column['collation'] ?? null;
+                $member['collationMatchesColumn'] = $member['collation'] !== null && $member['columnCollation'] !== null
+                    ? strcasecmp($member['collation'], $member['columnCollation']) === 0
+                    : null;
+            } elseif ($column === null) {
+                $member['collationMatchesColumn'] = null;
+            }
+        }
+        unset($member);
+
+        return $members;
     }
 
     /**
@@ -125,10 +197,10 @@ final class SchemaIndexCatalog
     {
         $name = $row['index_name'] ?? null;
         $column = $row['column_name'] ?? null;
-        $ordinal = filter_var($row['member_ordinal'] ?? null, FILTER_VALIDATE_INT);
+        $ordinal = SchemaCatalogValue::nullableInteger($row, 'member_ordinal');
         $prefix = self::prefixLength($row);
         if (!is_string($name) || $name === '' || !array_key_exists('column_name', $row)
-            || ($column !== null && !is_string($column)) || $ordinal === false || $ordinal < 1
+            || ($column !== null && !is_string($column)) || $ordinal === null || $ordinal < 1
             || !array_key_exists('usable_flag', $row)) {
             throw SchemaException::invalid('Incomplete index member metadata.');
         }
@@ -148,18 +220,44 @@ final class SchemaIndexCatalog
 
     /**
      * @param array<string,mixed> $row
+     * @return SemanticMember
+     * @throws SchemaException
+     */
+    private static function normalizeSemantics(array $row): array
+    {
+        return self::normalize($row) + [
+            'collation' => SchemaCatalogValue::nullableString($row, 'index_collation'),
+            'collationNamespace' => SchemaCatalogValue::nullableString($row, 'index_collation_namespace'),
+            'columnCollation' => SchemaCatalogValue::nullableString($row, 'column_collation'),
+            'columnCollationNamespace' => SchemaCatalogValue::nullableString($row, 'column_collation_namespace'),
+            'descending' => SchemaCatalogValue::nullableFlag($row, 'descending_flag'),
+            'nullsFirst' => SchemaCatalogValue::nullableFlag($row, 'nulls_first_flag'),
+            'origin' => SchemaCatalogValue::nullableString($row, 'index_origin'),
+            'method' => SchemaCatalogValue::nullableString($row, 'index_method'),
+            'operatorClass' => SchemaCatalogValue::nullableString($row, 'operator_class'),
+            'operatorClassNamespace' => SchemaCatalogValue::nullableString($row, 'operator_class_namespace'),
+            'defaultOperatorClass' => SchemaCatalogValue::nullableFlag($row, 'default_operator_class_flag'),
+            'nullsNotDistinct' => SchemaCatalogValue::nullableFlag($row, 'nulls_not_distinct_flag'),
+            'visible' => SchemaCatalogValue::nullableFlag($row, 'visible_flag'),
+            'ignoreDuplicateKey' => SchemaCatalogValue::nullableFlag($row, 'ignore_duplicate_key_flag'),
+            'immediate' => SchemaCatalogValue::nullableFlag($row, 'immediate_flag'),
+            'exclusion' => SchemaCatalogValue::nullableFlag($row, 'exclusion_flag'),
+            'collationMatchesColumn' => SchemaCatalogValue::nullableFlag($row, 'collation_matches_column_flag'),
+            'operatorClassMatchesColumnType' => SchemaCatalogValue::nullableFlag($row, 'operator_class_matches_column_type_flag'),
+            'storageEngine' => SchemaCatalogValue::nullableString($row, 'storage_engine'),
+            'uniqueChecks' => SchemaCatalogValue::nullableFlag($row, 'unique_checks_flag'),
+            'columnNotNull' => null,
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $row
      * @throws SchemaException
      */
     private static function prefixLength(array $row): ?int
     {
-        if (!array_key_exists('prefix_length', $row)) {
-            throw SchemaException::invalid('Missing index prefix metadata.');
-        }
-        if ($row['prefix_length'] === null) {
-            return null;
-        }
-        $value = filter_var($row['prefix_length'], FILTER_VALIDATE_INT);
-        if ($value === false || $value < 1) {
+        $value = SchemaCatalogValue::nullableInteger($row, 'prefix_length');
+        if ($value !== null && $value < 1) {
             throw SchemaException::invalid('Invalid index prefix length.');
         }
 
@@ -174,79 +272,5 @@ final class SchemaIndexCatalog
         }
 
         return $name;
-    }
-
-    /**
-     * @return array{string,list<string>}
-     * @throws SchemaException
-     */
-    private static function query(string $driver, string $namespace, string $table, string $identity): array
-    {
-        return match ($driver) {
-            'mysql', 'mariadb' => [
-                <<<'SQL'
-                SELECT index_name AS index_name, seq_in_index AS member_ordinal, column_name AS column_name,
-                       CASE WHEN non_unique = 0 THEN 1 ELSE 0 END AS unique_flag,
-                       CASE WHEN index_name = 'PRIMARY' THEN 1 ELSE 0 END AS primary_flag,
-                       0 AS included_flag, 0 AS partial_flag, NULL AS usable_flag,
-                       sub_part AS prefix_length
-                FROM information_schema.statistics
-                WHERE table_schema = ? AND table_name = ?
-                ORDER BY index_name, seq_in_index
-                SQL,
-                [$namespace, $table],
-            ],
-            'pgsql' => [
-                <<<'SQL'
-                SELECT idx.relname AS index_name, k.ord AS member_ordinal, a.attname AS column_name,
-                       CASE WHEN i.indisunique THEN 1 ELSE 0 END AS unique_flag,
-                       CASE WHEN i.indisprimary THEN 1 ELSE 0 END AS primary_flag,
-                       CASE WHEN k.ord > i.indnkeyatts THEN 1 ELSE 0 END AS included_flag,
-                       CASE WHEN i.indpred IS NOT NULL THEN 1 ELSE 0 END AS partial_flag,
-                       CASE WHEN i.indisvalid AND i.indisready AND i.indislive THEN 1 ELSE 0 END AS usable_flag,
-                       NULL AS prefix_length
-                FROM pg_catalog.pg_index AS i
-                JOIN pg_catalog.pg_class AS idx ON idx.oid = i.indexrelid
-                CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord)
-                LEFT JOIN pg_catalog.pg_attribute AS a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
-                WHERE i.indrelid = pg_catalog.to_regclass(?)
-                ORDER BY idx.relname, k.ord
-                SQL,
-                [$identity],
-            ],
-            'mssql' => [
-                <<<'SQL'
-                SELECT i.name AS index_name,
-                       CASE WHEN ic.key_ordinal > 0 THEN ic.key_ordinal ELSE ic.index_column_id END AS member_ordinal,
-                       c.name AS column_name,
-                       CASE WHEN i.is_unique = 1 THEN 1 ELSE 0 END AS unique_flag,
-                       CASE WHEN i.is_primary_key = 1 THEN 1 ELSE 0 END AS primary_flag,
-                       CASE WHEN ic.is_included_column = 1 THEN 1 ELSE 0 END AS included_flag,
-                       CASE WHEN i.has_filter = 1 THEN 1 ELSE 0 END AS partial_flag,
-                       CASE WHEN i.is_disabled = 0 AND i.is_hypothetical = 0 THEN 1 ELSE 0 END AS usable_flag,
-                       NULL AS prefix_length
-                FROM sys.indexes AS i
-                JOIN sys.index_columns AS ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
-                LEFT JOIN sys.columns AS c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
-                WHERE i.object_id = OBJECT_ID(?, 'U') AND i.index_id > 0
-                ORDER BY i.name, ic.is_included_column, member_ordinal, ic.index_column_id
-                SQL,
-                [$identity],
-            ],
-            'sqlite' => [
-                <<<'SQL'
-                SELECT i.name AS index_name, c.seqno + 1 AS member_ordinal, c.name AS column_name,
-                       i."unique" AS unique_flag, CASE WHEN i.origin = 'pk' THEN 1 ELSE 0 END AS primary_flag,
-                       0 AS included_flag, i.partial AS partial_flag, NULL AS usable_flag,
-                       NULL AS prefix_length
-                FROM pragma_index_list(?, ?) AS i
-                CROSS JOIN pragma_index_xinfo(i.name, ?) AS c
-                WHERE c."key" = 1
-                ORDER BY i.name, c.seqno
-                SQL,
-                [$table, $namespace, $namespace],
-            ],
-            default => throw SchemaException::unsupported($driver, 'inspect index columns'),
-        };
     }
 }

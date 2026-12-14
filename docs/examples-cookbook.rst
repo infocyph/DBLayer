@@ -58,6 +58,15 @@ Schema + Seed
        },
    ]);
 
+Native Schema Verification
+--------------------------
+
+After installing a schema with a migration, verify the intended simple
+keys and complete CHECK declaration with the opt-in semantic comparators.
+Require equivalent results and treat exceptions as verification failures.
+Use the original writer and quiescent DDL/session state. See
+:ref:`native-schema-semantic-verification` for the full example and contract.
+
 DB Facade Recipes
 -----------------
 

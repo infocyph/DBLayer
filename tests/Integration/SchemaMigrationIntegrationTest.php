@@ -2198,3 +2198,492 @@ it('enforces composite foreign keys and confines native cascades to the owning t
         $schema->dropIfExists($parent);
     }
 })->with('dblayer_drivers');
+
+it('inspects SQLite native index collation and ordering without changing structural metadata', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE semantic_keys (id INTEGER PRIMARY KEY, label TEXT COLLATE NOCASE)');
+    $connection->statement('CREATE UNIQUE INDEX semantic_label ON semantic_keys (label COLLATE BINARY DESC)');
+    $connection->statement('CREATE INDEX semantic_expression ON semantic_keys (lower(label)) WHERE label IS NOT NULL');
+
+    $members = $schema->inspectIndexSemantics('semantic_keys');
+    expect($members)->toHaveCount(2)
+        ->and($members[0]['column'])->toBeNull()
+        ->and($members[0]['partial'])->toBeTrue()
+        ->and($members[1]['column'])->toBe('label')
+        ->and($members[1]['collation'])->toBe('BINARY')
+        ->and($members[1]['columnCollation'])->toBe('NOCASE')
+        ->and($members[1]['descending'])->toBeTrue()
+        ->and($members[1]['origin'])->toBe('c')
+        ->and($members[1]['unique'])->toBeTrue()
+        ->and(array_column($members, 'primary'))->toBe([false, false])
+        ->and($schema->inspectPrimaryKeyColumns('semantic_keys'))->toBe(['id'])
+        ->and(array_map(static fn(array $member): array => array_intersect_key($member, array_flip([
+            'index', 'ordinal', 'column', 'unique', 'primary', 'included', 'partial', 'usable', 'prefixLength',
+        ])), $members))->toBe($schema->inspectIndexColumns('semantic_keys'));
+    $overridden = $schema->compareIndexSemantics('semantic_keys', 'semantic_label', ['label'], true);
+    expect($overridden['status'])->toBe('mismatch')
+        ->and(array_column($overridden['differences'], 'attribute'))->toContain('collationMatchesColumn', 'descending');
+    $expression = $schema->compareIndexSemantics('semantic_keys', 'semantic_expression', ['label']);
+    expect($expression['status'])->toBe('mismatch')
+        ->and(array_column($expression['differences'], 'attribute'))->toContain('columns', 'partial');
+});
+
+it('reads native index method, direction, uniqueness and column collation across engines', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'semantic_index');
+    $connection = DB::connection('semantic_index');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('semantic_index');
+    $index = dblayerTable('semantic_unique');
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($index): void {
+            $table->integer('id');
+            $table->string('label', 32)->nullable();
+            $table->unique(['label', 'id'], $index);
+        });
+
+        $members = array_values(array_filter(
+            $schema->inspectIndexSemantics($name),
+            static fn(array $member): bool => $member['index'] === $index,
+        ));
+        expect(array_column($members, 'column'))->toBe(['label', 'id'])
+            ->and(array_column($members, 'descending'))->toBe([false, false])
+            ->and(array_column($members, 'unique'))->toBe([true, true])
+            ->and(array_column($members, 'nullsNotDistinct'))->toBe([$driver === 'mssql', $driver === 'mssql']);
+        expect($members[0]['method'])->toBe(match ($driver) {
+            'mysql', 'mariadb' => 'BTREE',
+            'mssql' => 'NONCLUSTERED',
+            default => 'btree',
+        })->and($members[0]['collation'])->not->toBeNull();
+        if ($driver === 'pgsql') {
+            expect($members[0]['operatorClass'])->not->toBeNull()
+                ->and($members[0]['operatorClassNamespace'])->toBe('pg_catalog')
+                ->and($members[0]['defaultOperatorClass'])->toBeTrue()
+                ->and($members[0]['nullsFirst'])->toBeFalse();
+        }
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            expect($members[0]['visible'])->toBeTrue();
+        }
+        if ($driver === 'mssql') {
+            expect($members[0]['ignoreDuplicateKey'])->toBeFalse();
+        }
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
+it('distinguishes SQLite rowid aliases, physical primary keys and absent primary keys', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('CREATE TABLE rowid_semantic (id INTEGER PRIMARY KEY)');
+    $connection->statement('CREATE TABLE indexed_semantic (id INTEGER PRIMARY KEY DESC)');
+    $connection->statement('CREATE TABLE composite_semantic (a TEXT COLLATE NOCASE, b INTEGER, PRIMARY KEY (a, b)) WITHOUT ROWID');
+    $connection->statement('CREATE TABLE absent_semantic (id INTEGER)');
+
+    expect($schema->inspectPrimaryKeySemantics('rowid_semantic'))->toBe([
+        'columns' => ['id'], 'implicitRowid' => true, 'members' => [],
+    ])->and($schema->inspectPrimaryKeySemantics('absent_semantic'))->toBe([
+        'columns' => [], 'implicitRowid' => false, 'members' => [],
+    ]);
+    $indexed = $schema->inspectPrimaryKeySemantics('indexed_semantic');
+    expect($indexed['columns'])->toBe(['id'])
+        ->and($indexed['implicitRowid'])->toBeFalse()
+        ->and($indexed['members'][0]['descending'])->toBeTrue();
+    $composite = $schema->inspectPrimaryKeySemantics('composite_semantic');
+    expect($composite['columns'])->toBe(['a', 'b'])
+        ->and($composite['implicitRowid'])->toBeFalse()
+        ->and(array_column($composite['members'], 'columnCollation'))->toBe(['NOCASE', 'BINARY'])
+        ->and(array_column($composite['members'], 'collation'))->toBe(['NOCASE', 'BINARY']);
+    expect($schema->comparePrimaryKeySemantics('rowid_semantic', ['id']))->toBe(['status' => 'equivalent', 'differences' => []])
+        ->and($schema->comparePrimaryKeySemantics('composite_semantic', ['a', 'b']))->toBe(['status' => 'equivalent', 'differences' => []])
+        ->and($schema->comparePrimaryKeySemantics('indexed_semantic', ['id'])['status'])->toBe('mismatch')
+        ->and($schema->comparePrimaryKeySemantics('absent_semantic', ['id'])['status'])->toBe('mismatch');
+});
+
+it('reads SQLite semantic evidence from the qualified prefixed table', function (): void {
+    DB::purge();
+    DB::addConnection(['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => 'app_']);
+    $connection = DB::connection();
+    $writer = $connection->getPdo();
+    $writer->exec("ATTACH DATABASE ':memory:' AS aux");
+    $writer->exec('CREATE TABLE main.app_items (id INTEGER PRIMARY KEY, label TEXT COLLATE NOCASE)');
+    $writer->exec('CREATE TABLE aux.app_items (id TEXT PRIMARY KEY, label TEXT)');
+    $writer->exec('CREATE INDEX main.same_index ON app_items (label)');
+    $writer->exec('CREATE INDEX aux.same_index ON app_items (label DESC)');
+    $schema = new SchemaManager($connection);
+
+    expect($schema->inspectIndexSemantics('items')[0]['collation'])->toBe('NOCASE')
+        ->and($schema->inspectPrimaryKeySemantics('main.app_items')['implicitRowid'])->toBeTrue()
+        ->and($schema->inspectPrimaryKeySemantics('aux.app_items')['implicitRowid'])->toBeFalse();
+    $aux = array_values(array_filter($schema->inspectIndexSemantics('aux.app_items'), static fn(array $member): bool => $member['index'] === 'same_index'));
+    expect($aux)->toHaveCount(1)
+        ->and($aux[0]['collation'])->toBe('BINARY')
+        ->and($aux[0]['descending'])->toBeTrue();
+    expect($schema->compareIndexSemantics('items', 'same_index', ['label'])['status'])->toBe('equivalent')
+        ->and($schema->compareIndexSemantics('aux.app_items', 'same_index', ['label'])['status'])->toBe('mismatch');
+    $nullablePrimary = $schema->comparePrimaryKeySemantics('aux.app_items', ['id']);
+    expect($nullablePrimary['status'])->toBe('mismatch')
+        ->and(array_column($nullablePrimary['differences'], 'attribute'))->toContain('columnNotNull');
+});
+
+it('distinguishes MySQL-family index visibility, direction and prefix length', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'semantic_visibility');
+    $connection = DB::connection('semantic_visibility');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('semantic_visibility');
+    $index = dblayerTable('semantic_prefix');
+    $writer = $connection->getPdo();
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->string('label', 32);
+        });
+        $writer->exec("CREATE INDEX $index ON $name (label(5) DESC)");
+        $writer->exec("ALTER TABLE $name ALTER INDEX $index " . ($driver === 'mysql' ? 'INVISIBLE' : 'IGNORED'));
+
+        $members = array_values(array_filter(
+            $schema->inspectIndexSemantics($name),
+            static fn(array $member): bool => $member['index'] === $index,
+        ));
+        expect($members)->toHaveCount(1)
+            ->and($members[0]['visible'])->toBeFalse()
+            ->and($members[0]['descending'])->toBeTrue()
+            ->and($members[0]['prefixLength'])->toBe(5)
+            ->and($members[0]['unique'])->toBeFalse();
+        $comparison = $schema->compareIndexSemantics($name, $index, ['label']);
+        expect($comparison['status'])->toBe('mismatch')
+            ->and(array_column($comparison['differences'], 'attribute'))->toContain('visible', 'descending', 'prefixLength');
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(['mysql', 'mariadb']);
+
+it('distinguishes PostgreSQL collation overrides, nondefault operator classes, NULL policy and included columns', function (): void {
+    dblayerAddConnectionForDriver('pgsql', 'semantic_pgsql');
+    $connection = DB::connection('semantic_pgsql');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('semantic_pgsql');
+    $index = dblayerTable('semantic_pg_index');
+    $deferred = dblayerTable('semantic_pg_deferred');
+    $writer = $connection->getPdo();
+
+    try {
+        $writer->exec("CREATE TABLE $name (id INTEGER PRIMARY KEY, label VARCHAR(32), deferred_id INTEGER)");
+        $writer->exec('CREATE UNIQUE INDEX ' . $index . ' ON ' . $name . ' (label COLLATE "C" varchar_pattern_ops DESC NULLS LAST) INCLUDE (id) NULLS NOT DISTINCT');
+        $writer->exec("ALTER TABLE $name ADD CONSTRAINT $deferred UNIQUE (deferred_id) DEFERRABLE INITIALLY DEFERRED");
+
+        $members = $schema->inspectIndexSemantics($name);
+        $keys = array_values(array_filter($members, static fn(array $member): bool => $member['index'] === $index));
+        $deferredKeys = array_values(array_filter($members, static fn(array $member): bool => $member['index'] === $deferred));
+        expect($keys)->toHaveCount(2)
+            ->and($keys[0]['collation'])->toBe('C')
+            ->and($keys[0]['collationNamespace'])->toBe('pg_catalog')
+            ->and($keys[0]['operatorClass'])->toBe('varchar_pattern_ops')
+            ->and($keys[0]['defaultOperatorClass'])->toBeFalse()
+            ->and($keys[0]['descending'])->toBeTrue()
+            ->and($keys[0]['nullsFirst'])->toBeFalse()
+            ->and($keys[0]['nullsNotDistinct'])->toBeTrue()
+            ->and($keys[1]['included'])->toBeTrue()
+            ->and($keys[1]['operatorClass'])->toBeNull()
+            ->and($keys[1]['descending'])->toBeNull()
+            ->and($deferredKeys)->toHaveCount(1)
+            ->and($deferredKeys[0]['immediate'])->toBeFalse();
+        $comparison = $schema->compareIndexSemantics($name, $index, ['label'], true);
+        expect($comparison['status'])->toBe('mismatch')
+            ->and(array_column($comparison['differences'], 'attribute'))->toContain('collationMatchesColumn', 'defaultOperatorClass', 'descending', 'nullsNotDistinct', 'included');
+        $deferredComparison = $schema->compareIndexSemantics($name, $deferred, ['deferred_id'], true);
+        expect($deferredComparison['status'])->toBe('mismatch')
+            ->and(array_column($deferredComparison['differences'], 'attribute'))->toContain('immediate');
+    } finally {
+        $schema->dropIfExists($name);
+    }
+});
+
+it('distinguishes SQL Server duplicate-key policy and disabled indexes', function (): void {
+    dblayerAddConnectionForDriver('mssql', 'semantic_mssql');
+    $connection = DB::connection('semantic_mssql');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('semantic_mssql');
+    $index = dblayerTable('semantic_ms_index');
+    $writer = $connection->getPdo();
+
+    try {
+        $schema->create($name, static function (Blueprint $table): void {
+            $table->integer('id')->primary();
+            $table->string('label', 32)->nullable();
+        });
+        $writer->exec("CREATE UNIQUE NONCLUSTERED INDEX $index ON $name (label DESC) WITH (IGNORE_DUP_KEY = ON)");
+        $members = array_values(array_filter(
+            $schema->inspectIndexSemantics($name),
+            static fn(array $member): bool => $member['index'] === $index,
+        ));
+        expect($members)->toHaveCount(1)
+            ->and($members[0]['ignoreDuplicateKey'])->toBeTrue()
+            ->and($members[0]['descending'])->toBeTrue()
+            ->and($members[0]['usable'])->toBeTrue();
+
+        $comparison = $schema->compareIndexSemantics($name, $index, ['label'], true);
+        expect($comparison['status'])->toBe('mismatch')
+            ->and(array_column($comparison['differences'], 'attribute'))->toContain('ignoreDuplicateKey', 'descending');
+
+        $writer->exec("ALTER INDEX $index ON $name DISABLE");
+        $disabled = array_values(array_filter(
+            $schema->inspectIndexSemantics($name),
+            static fn(array $member): bool => $member['index'] === $index,
+        ));
+        expect($disabled)->toHaveCount(1)
+            ->and($disabled[0]['usable'])->toBeFalse();
+        $disabledComparison = $schema->compareIndexSemantics($name, $index, ['label'], true);
+        expect($disabledComparison['status'])->toBe('mismatch')
+            ->and(array_column($disabledComparison['differences'], 'attribute'))->toContain('usable');
+    } finally {
+        $schema->dropIfExists($name);
+    }
+});
+
+it('certifies ordinary declared simple keys and rejects mismatches across native engines', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'semantic_compare');
+    $connection = DB::connection('semantic_compare');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('semantic_compare');
+    $unique = dblayerTable('semantic_cmp_unique');
+    $index = dblayerTable('semantic_cmp_index');
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($unique, $index): void {
+            $table->integer('first_id');
+            $table->integer('second_id');
+            $table->string('label', 32)->nullable();
+            $table->primary(['first_id', 'second_id']);
+            $table->unique(['label', 'second_id'], $unique);
+            $table->index('second_id', $index);
+        });
+        $equivalent = ['status' => 'equivalent', 'differences' => []];
+        expect($schema->compareIndexSemantics($name, $unique, ['label', 'second_id'], true))->toBe($equivalent)
+            ->and($schema->compareIndexSemantics($name, $index, ['second_id']))->toBe($equivalent)
+            ->and($schema->comparePrimaryKeySemantics($name, ['first_id', 'second_id']))->toBe($equivalent)
+            ->and($schema->compareIndexSemantics($name, $unique, ['second_id', 'label'], true)['status'])->toBe('mismatch')
+            ->and($schema->compareIndexSemantics($name, $unique, ['label', 'second_id'])['status'])->toBe('mismatch')
+            ->and($schema->compareIndexSemantics($name, 'absent_index', ['label'])['status'])->toBe('mismatch')
+            ->and($schema->comparePrimaryKeySemantics($name, ['second_id', 'first_id'])['status'])->toBe('mismatch')
+            ->and(fn(): array => $schema->compareIndexSemantics($name, $index, []))->toThrow(SchemaException::class)
+            ->and(fn(): array => $schema->comparePrimaryKeySemantics($name, ['first_id', 'first_id']))->toThrow(SchemaException::class);
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with('dblayer_drivers');
+
+it('refuses MySQL-family unique-key certification when writer uniqueness checks are disabled', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'semantic_unique_checks');
+    $connection = DB::connection('semantic_unique_checks');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('semantic_unique_checks');
+    $index = dblayerTable('semantic_checked');
+    $writer = $connection->getPdo();
+
+    try {
+        $schema->create($name, static function (Blueprint $table) use ($index): void {
+            $table->integer('id');
+            $table->unique('id', $index);
+        });
+        $writer->exec('SET SESSION unique_checks = 0');
+        $comparison = $schema->compareIndexSemantics($name, $index, ['id'], true);
+        expect($comparison['status'])->toBe('mismatch')
+            ->and(array_column($comparison['differences'], 'attribute'))->toContain('uniqueChecks');
+    } finally {
+        $writer->exec('SET SESSION unique_checks = 1');
+        $schema->dropIfExists($name);
+    }
+})->with(['mysql', 'mariadb']);
+
+it('certifies the complete compiled SQLite CHECK inventory including implicit bounded binary and enum constraints', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $definition = static function (Blueprint $table): void {
+        $table->integer('id')->primary();
+        $table->binary('payload', 16)->nullable();
+        $table->binary('unbounded')->nullable();
+        $table->enum('state', ['active)', "it's ok"])->nullable();
+        $table->integer('size')->nullable();
+        $table->float('ratio');
+        $table->string('description')->default('CHECK (ignored)');
+        $table->check('payload_size', CheckPredicate::byteLengthEquals('payload', 'size'));
+        $table->check('valid_size', CheckPredicate::anyOf(
+            CheckPredicate::isNull('size'),
+            CheckPredicate::allOf(
+                CheckPredicate::compare('size', '>=', 0),
+                CheckPredicate::negate(CheckPredicate::in('size', [99, 100])),
+            ),
+        ));
+        $table->check('ratio_min', CheckPredicate::compare('ratio', '>=', 1.000000000000001));
+        $table->check('description_valid', CheckPredicate::compare('description', '<>', "don't"));
+    };
+    $schema->create('exact_checks', $definition);
+    $expected = ['status' => 'equivalent', 'differences' => []];
+    $checks = $schema->inspectChecks('exact_checks');
+    expect(array_column($checks, 'name'))->toBe([null, null, 'payload_size', 'valid_size', 'ratio_min', 'description_valid'])
+        ->and($checks[0]['expression'])->toContain("typeof(", "'blob'", '16')
+        ->and($checks[1]['expression'])->toContain("'active)'", "'it''s ok'")
+        ->and($schema->compareCheckSemantics('exact_checks', $definition))->toBe($expected)
+        ->and($connection->table('exact_checks')->count())->toBe(0);
+
+    $writer = $connection->getPdo();
+    $writer->exec('PRAGMA ignore_check_constraints = ON');
+    try {
+        expect($schema->compareCheckSemantics('exact_checks', $definition))->toBe([
+            'status' => 'mismatch',
+            'differences' => [[
+                'attribute' => 'checkConstraints', 'name' => null, 'reason' => 'mismatch', 'expected' => true, 'actual' => false,
+            ]],
+        ]);
+    } finally {
+        $writer->exec('PRAGMA ignore_check_constraints = OFF');
+    }
+    expect($schema->compareCheckSemantics('exact_checks', $definition))->toBe($expected);
+});
+
+it('detects altered explicit and implicit SQLite CHECKs and rejects ambiguous or missing native evidence', function (): void {
+    $connection = schemaTestConnection();
+    $schema = new SchemaManager($connection);
+    $expected = static function (Blueprint $table): void {
+        $table->binary('payload', 16);
+        $table->integer('id');
+        $table->check('positive', CheckPredicate::compare('id', '>', 0));
+    };
+    $schema->create('altered_checks', static function (Blueprint $table): void {
+        $table->binary('payload', 32);
+        $table->integer('id');
+        $table->check('positive', CheckPredicate::compare('id', '>=', 0));
+        $table->check('extra', CheckPredicate::compare('id', '<', 100));
+    });
+    $drift = $schema->compareCheckSemantics('altered_checks', $expected);
+    expect($drift['status'])->toBe('mismatch')
+        ->and(array_column($drift['differences'], 'attribute'))->toContain('missing', 'unexpected', 'expression');
+
+    $connection->getPdo()->exec('CREATE TABLE duplicate_checks (id INTEGER, CONSTRAINT positive CHECK ("id" > 0), CONSTRAINT positive CHECK ("id" > 0))');
+    $one = static function (Blueprint $table): void {
+        $table->integer('id');
+        $table->check('positive', CheckPredicate::compare('id', '>', 0));
+    };
+    expect($schema->compareCheckSemantics('duplicate_checks', $one)['status'])->toBe('unsupported')
+        ->and($schema->compareCheckSemantics('missing_table', $one)['status'])->toBe('unsupported');
+    $schema->create('missing_binding', static fn(Blueprint $table) => $table->integer('other'));
+    expect(array_column($schema->compareCheckSemantics('missing_binding', $one)['differences'], 'attribute'))->toContain('columnBinding', 'missing');
+});
+
+it('isolates SQLite CHECK semantic verification by namespace and prefix', function (): void {
+    DB::purge();
+    DB::addConnection(['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => 'app_']);
+    $connection = DB::connection();
+    $schema = new SchemaManager($connection);
+    $writer = $connection->getPdo();
+    $writer->exec("ATTACH DATABASE ':memory:' AS aux");
+    $definition = static function (Blueprint $table): void {
+        $table->integer('quantity');
+        $table->check('positive', CheckPredicate::compare('quantity', '>', 0));
+    };
+    $schema->create('items', $definition);
+    $schema->create('aux.app_items', static function (Blueprint $table): void {
+        $table->integer('quantity');
+        $table->check('positive', CheckPredicate::compare('quantity', '>=', 0));
+    });
+    $writer->exec('CREATE TEMP TABLE app_items (quantity INTEGER)');
+    expect($schema->compareCheckSemantics('items', $definition)['status'])->toBe('mismatch')
+        ->and($schema->compareCheckSemantics('main.app_items', $definition)['status'])->toBe('equivalent')
+        ->and($schema->compareCheckSemantics('aux.app_items', $definition)['status'])->toBe('mismatch');
+});
+
+it('certifies supported network CHECK declarations and detects native drift', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'network_check_semantic');
+    $connection = DB::connection('network_check_semantic');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('network_check_semantic');
+    $check = dblayerTable('network_positive');
+    $definition = static function (Blueprint $table) use ($check): void {
+        $table->integer('quantity')->nullable();
+        $table->integer('minimum');
+        $table->check($check, CheckPredicate::anyOf(
+            CheckPredicate::isNull('quantity'),
+            CheckPredicate::allOf(
+                CheckPredicate::compare('quantity', '>', 0),
+                CheckPredicate::compareColumns('quantity', '>=', 'minimum'),
+            ),
+        ));
+    };
+
+    try {
+        $schema->create($name, $definition);
+        expect($schema->compareCheckSemantics($name, $definition))->toBe(['status' => 'equivalent', 'differences' => []])
+            ->and($connection->table($name)->count())->toBe(0);
+        $altered = $schema->compareCheckSemantics($name, static function (Blueprint $table) use ($check): void {
+            $table->integer('quantity')->nullable();
+            $table->integer('minimum');
+            $table->check($check, CheckPredicate::compare('quantity', '>=', 0));
+        });
+        expect($altered['status'])->toBe('mismatch')
+            ->and(array_column($altered['differences'], 'attribute'))->toContain('expression');
+        expect($schema->compareCheckSemantics($name, static function (Blueprint $table): void {
+            $table->integer('quantity');
+            $table->integer('minimum');
+        })['status'])->toBe('mismatch');
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(['mysql', 'mariadb', 'pgsql', 'mssql']);
+
+it('certifies compiler and engine generated network binary and JSON CHECKs', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'network_implicit_check');
+    $connection = DB::connection('network_implicit_check');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('network_implicit_check');
+    $definition = static function (Blueprint $table): void {
+        $table->binary('payload', 16)->nullable();
+        $table->json('document')->nullable();
+    };
+
+    try {
+        $schema->create($name, $definition);
+        expect($schema->compareCheckSemantics($name, $definition))->toBe(['status' => 'equivalent', 'differences' => []]);
+        $missing = $schema->compareCheckSemantics($name, static function (Blueprint $table): void {
+            $table->binary('payload')->nullable();
+            $table->text('document')->nullable();
+        });
+        expect($missing['status'])->toBe('mismatch')
+            ->and(array_column($missing['differences'], 'attribute'))->toContain('unexpected');
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(['mariadb', 'pgsql']);
+
+it('rejects disabled or unvalidated native network CHECK declarations', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'network_disabled_check');
+    $connection = DB::connection('network_disabled_check');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('network_disabled_check');
+    $check = dblayerTable('network_enforced');
+    $writer = $connection->getPdo();
+    $definition = static function (Blueprint $table) use ($check): void {
+        $table->integer('quantity');
+        $table->check($check, CheckPredicate::compare('quantity', '>', 0));
+    };
+
+    try {
+        $schema->create($name, $definition);
+        $writer->exec(match ($driver) {
+            'mysql' => "ALTER TABLE $name ALTER CHECK $check NOT ENFORCED",
+            'mariadb' => 'SET SESSION check_constraint_checks = OFF',
+            'pgsql' => "ALTER TABLE $name DROP CONSTRAINT $check, ADD CONSTRAINT $check CHECK (quantity > 0) NOT VALID",
+            default => "ALTER TABLE $name NOCHECK CONSTRAINT $check",
+        });
+        $result = $schema->compareCheckSemantics($name, $definition);
+        expect($result['status'])->toBe('mismatch')
+            ->and(array_column($result['differences'], 'attribute'))->toContain($driver === 'pgsql' ? 'validated' : 'enabled');
+    } finally {
+        if ($driver === 'mariadb') {
+            $writer->exec('SET SESSION check_constraint_checks = ON');
+        }
+        $schema->dropIfExists($name);
+    }
+})->with(['mysql', 'mariadb', 'pgsql', 'mssql']);

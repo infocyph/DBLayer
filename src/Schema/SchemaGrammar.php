@@ -100,6 +100,36 @@ final readonly class SchemaGrammar
         return $this->dialect->dropTableSuffix();
     }
 
+    /**
+     * Derive explicit and implicit network CHECK expectations from the CREATE declaration.
+     *
+     * @return list<array{name:?string,expression:string}>
+     * @throws SchemaException
+     */
+    public function networkCheckExpectations(Blueprint $blueprint): array
+    {
+        $this->compile($blueprint);
+
+        return NetworkCheckExpectations::compile($blueprint, $this->dialect, $this->columnCompiler);
+    }
+
+    /**
+     * Derive the exact SQLite CHECK inventory from the real CREATE compiler.
+     * Includes unnamed column checks emitted by the compiler.
+     *
+     * @return list<array{name:?string,expression:string}>
+     * @throws SchemaException
+     */
+    public function sqliteCheckExpectations(Blueprint $blueprint): array
+    {
+        if (!$this->dialect->isSqlite() || !$blueprint->creating) {
+            throw SchemaException::unsupported($this->driver(), 'SQLite CREATE CHECK expectations');
+        }
+        $statements = $this->compile($blueprint);
+
+        return SQLiteTableDefinitionScanner::checks($statements[0]);
+    }
+
     public function supportsTransactionalDdl(): bool
     {
         return $this->dialect->supportsTransactionalDdl();

@@ -36,6 +36,47 @@ final readonly class SchemaManager
     }
 
     /**
+     * Compare the complete native CHECK inventory against a CREATE Blueprint.
+     * SQLite is exact; network engines use a restricted expression grammar.
+     * Column attributes and historical row validation are separate concerns.
+     *
+     * @return array{status:'equivalent'|'mismatch'|'unsupported',differences:list<array{attribute:string,name:?string,reason:'mismatch'|'unsupported',expected:string|bool|null,actual:string|bool|null}>}
+     * @throws Throwable
+     */
+    public function compareCheckSemantics(string $table, callable $definition): array
+    {
+        $blueprint = new Blueprint($table, true);
+        $definition($blueprint);
+        $driver = $this->grammar->driver();
+        if ($driver !== 'sqlite') {
+            return $this->compareNetworkChecks($blueprint, $driver);
+        }
+        $expected = $this->grammar->sqliteCheckExpectations($blueprint);
+        $writer = $this->connection->getPdo();
+
+        try {
+            $columns = $this->semanticColumns($table, $writer);
+            $actual = SQLiteTableDefinitionScanner::checks(SQLiteStoredTable::definition(
+                $this->connection,
+                $columns[0]['namespace'],
+                $columns[0]['table'],
+                $writer,
+            ));
+        } catch (SchemaException $failure) {
+            return SQLiteCheckInventoryComparison::unsupported('catalog', 'readable SQLite table definition', $failure->getMessage());
+        }
+        $session = SchemaSessionCatalog::read($this->connection, $writer);
+
+        return SQLiteCheckInventoryComparison::compare(
+            $expected,
+            $actual,
+            $session['checkConstraints'],
+            array_map(static fn(ColumnDefinition $column): string => $column->name, $blueprint->columns()),
+            array_column($columns, 'name'),
+        );
+    }
+
+    /**
      * Compare explicit native column attributes; unknown metadata is a difference.
      *
      * @param array<array-key,mixed> $expected
@@ -72,6 +113,25 @@ final readonly class SchemaManager
     }
 
     /**
+     * Compare a simple named Blueprint index against native semantic evidence.
+     * Collation is relative to the current column declaration; unknown evidence never matches.
+     *
+     * @param array<array-key,mixed> $expected
+     * @return array{status:'equivalent'|'mismatch'|'unsupported',differences:list<array{attribute:string,ordinal:?int,reason:'mismatch'|'unsupported',expected:bool|int|string|list<string|null>|null,actual:bool|int|string|list<string|null>|null}>}
+     * @throws Throwable
+     */
+    public function compareIndexSemantics(string $table, string $index, array $expected, bool $unique = false): array
+    {
+        Blueprint::assertUnqualifiedIdentifier($index);
+        SchemaKeyComparison::validateColumns($expected);
+        if ($expected === []) {
+            throw SchemaException::invalid('Expected index columns cannot be empty.');
+        }
+
+        return SchemaIndexSemanticComparison::index($this->grammar->driver(), $this->inspectIndexSemantics($table), $index, $expected, $unique);
+    }
+
+    /**
      * Compare ordered logical primary key columns, including an empty key.
      *
      * @param array<array-key,mixed> $expected
@@ -81,6 +141,23 @@ final readonly class SchemaManager
     public function comparePrimaryKeyColumns(string $table, array $expected): array
     {
         return SchemaKeyComparison::primary($this->inspectPrimaryKeyColumns($table), $expected);
+    }
+
+    /**
+     * Compare a declared non-empty primary key, including an implicit SQLite rowid alias.
+     *
+     * @param array<array-key,mixed> $expected
+     * @return array{status:'equivalent'|'mismatch'|'unsupported',differences:list<array{attribute:string,ordinal:?int,reason:'mismatch'|'unsupported',expected:bool|int|string|list<string|null>|null,actual:bool|int|string|list<string|null>|null}>}
+     * @throws Throwable
+     */
+    public function comparePrimaryKeySemantics(string $table, array $expected): array
+    {
+        SchemaKeyComparison::validateColumns($expected);
+        if ($expected === []) {
+            throw SchemaException::invalid('Expected primary key columns cannot be empty.');
+        }
+
+        return SchemaIndexSemanticComparison::primary($this->grammar->driver(), $this->inspectPrimaryKeySemantics($table), $expected);
     }
 
     public function connection(): Connection
@@ -256,6 +333,20 @@ final readonly class SchemaManager
     }
 
     /**
+     * Inspect native physical index semantics. Null attributes are not proof of equivalence.
+     * Supports all five native engines; implicit SQLite rowid keys are not physical indexes.
+     *
+     * @return list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool,collationMatchesColumn:?bool,operatorClassMatchesColumnType:?bool,storageEngine:?string,uniqueChecks:?bool,columnNotNull:?bool}>
+     * @throws \Throwable
+     */
+    public function inspectIndexSemantics(string $table): array
+    {
+        $writer = $this->connection->getPdo();
+
+        return SchemaIndexCatalog::readSemantics($this->connection, $this->semanticColumns($table, $writer), $writer);
+    }
+
+    /**
      * Inspect the logical primary key in declared key order.
      *
      * @return list<string>
@@ -266,6 +357,19 @@ final readonly class SchemaManager
         $columns = $this->inspectColumns($table);
 
         return SchemaIndexCatalog::primaryColumns($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+    }
+
+    /**
+     * Inspect the logical primary key with physical member evidence or a proven SQLite rowid alias.
+     *
+     * @return array{columns:list<string>,implicitRowid:bool,members:list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool,collationMatchesColumn:?bool,operatorClassMatchesColumnType:?bool,storageEngine:?string,uniqueChecks:?bool,columnNotNull:?bool}>}
+     * @throws \Throwable
+     */
+    public function inspectPrimaryKeySemantics(string $table): array
+    {
+        $writer = $this->connection->getPdo();
+
+        return SchemaIndexCatalog::primarySemantics($this->connection, $this->semanticColumns($table, $writer), $writer);
     }
 
     /**
@@ -394,6 +498,31 @@ final readonly class SchemaManager
         Blueprint::assertUnqualifiedIdentifier($namespace);
 
         return $namespace;
+    }
+
+    /**
+     * @return array{status:'equivalent'|'mismatch'|'unsupported',differences:list<array{attribute:string,name:?string,reason:'mismatch'|'unsupported',expected:string|bool|null,actual:string|bool|null}>}
+     * @throws Throwable
+     */
+    private function compareNetworkChecks(Blueprint $blueprint, string $driver): array
+    {
+        $expected = $this->grammar->networkCheckExpectations($blueprint);
+        $writer = $this->connection->getPdo();
+
+        try {
+            $columns = $this->semanticColumns($blueprint->table, $writer);
+            $actual = SchemaCheckCatalog::readSemantics($this->connection, $columns[0]['namespace'], $columns[0]['table'], $writer);
+        } catch (SchemaException $failure) {
+            return SQLiteCheckInventoryComparison::unsupported('catalog', 'readable native CHECK inventory', $failure->getMessage());
+        }
+
+        return NetworkCheckInventoryComparison::compare(
+            $driver,
+            $expected,
+            $actual,
+            array_map(static fn(ColumnDefinition $column): string => $column->name, $blueprint->columns()),
+            array_column($columns, 'name'),
+        );
     }
 
     /**
@@ -574,6 +703,28 @@ final readonly class SchemaManager
         }
 
         return $tables;
+    }
+
+    /**
+     * @return non-empty-list<array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,sqliteAutoincrement:?bool,generated:?bool,generatedExpression:?string,characterMaximumLength:?int,characterOctetLength:?int,numericPrecision:?int,numericScale:?int}>
+     * @throws Throwable
+     */
+    private function semanticColumns(string $table, PDO $writer): array
+    {
+        Blueprint::assertIdentifier($table);
+        [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
+        $columns = SchemaColumnCatalog::read($this->connection, $namespace, $physical, $writer, true);
+        $identity = [$columns[0]['namespace'], $columns[0]['table']];
+        SchemaSemanticVisibility::assertComplete($this->connection, [$namespace, $physical], $identity, $writer);
+        $names = [];
+        foreach ($columns as $column) {
+            if ([$column['namespace'], $column['table']] !== $identity || isset($names[$column['name']])) {
+                throw SchemaException::invalid('Ambiguous native table column metadata.');
+            }
+            $names[$column['name']] = true;
+        }
+
+        return $columns;
     }
 
     /** @return array{0:string|null,1:string} */

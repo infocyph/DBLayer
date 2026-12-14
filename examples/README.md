@@ -141,3 +141,11 @@ The host's real container and named connection can use the same flow without
 creating workers or event loops. Static queries still return rows/DTOs. See
 [TableRepository](../docs/api-table-repository.rst) for the instance API and write
 allowlists.
+
+## Native schema verification
+
+For read-only verification of an installed schema, see the
+[native semantic verification guide](../docs/schema-migrations.rst#native-schema-semantic-verification).
+The five-engine fixtures in `tests/Integration/SchemaSemanticQualificationTest.php`
+and `tests/Integration/SchemaMigrationIntegrationTest.php` cover supported
+keys and CHECKs, namespace isolation and fail-closed evidence.

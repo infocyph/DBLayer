@@ -113,6 +113,10 @@ final class SQLiteTableDefinitionScanner
         self::expectToken($tokens, 'CREATE');
         self::expectToken($tokens, 'TABLE');
         self::readName($tokens);
+        if ($tokens->valid() && self::currentToken($tokens)['token'] === '.') {
+            $tokens->next();
+            self::readName($tokens);
+        }
         self::expectToken($tokens, '(');
 
         return $tokens;
