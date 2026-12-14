@@ -28,6 +28,10 @@ final class NetworkCheckInventoryComparison
      */
     public static function compare(string $driver, array $expected, array $actual, array $expectedColumns, array $actualColumns): array
     {
+        $names = array_column($actual, 'name');
+        if (in_array(null, $names, true) || count(array_unique($names, SORT_REGULAR)) !== count($names)) {
+            return self::result([self::difference('catalogIdentity', null, 'unsupported', 'unique native CHECK names', 'missing or duplicate name')]);
+        }
         $differences = [];
         foreach (array_diff($expectedColumns, $actualColumns) as $column) {
             $differences[] = self::difference('columnBinding', null, 'mismatch', $column, null);

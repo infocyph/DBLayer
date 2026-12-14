@@ -57,11 +57,11 @@ final class SchemaColumnCatalog
         $table = $row['table_name'] ?? null;
         $name = $row['column_name'] ?? null;
         $type = $row['native_type'] ?? null;
-        $ordinal = filter_var($row['ordinal_position'] ?? null, FILTER_VALIDATE_INT);
+        $ordinal = SchemaCatalogValue::nullableInteger($row, 'ordinal_position');
         $notNull = $row['not_null'] ?? null;
         $default = $row['native_default'] ?? null;
         if (!is_string($namespace) || !is_string($table) || !is_string($name) || !is_string($type)
-            || $ordinal === false || $ordinal < 1 || !in_array($notNull, [0, 1, '0', '1'], true)
+            || $ordinal === null || $ordinal < 1 || !in_array($notNull, [0, 1, '0', '1'], true)
             || !array_key_exists('native_default', $row) || ($default !== null && !is_scalar($default))) {
             throw SchemaException::invalid('Database returned incomplete or invalid column metadata.');
         }
@@ -79,31 +79,11 @@ final class SchemaColumnCatalog
             'sqliteAutoincrement' => null,
             'generated' => SchemaCatalogValue::nullableFlag($row, 'generated_flag'),
             'generatedExpression' => SchemaCatalogValue::nullableString($row, 'generated_expression'),
-            'characterMaximumLength' => self::nullableInteger($row, 'character_maximum_length'),
-            'characterOctetLength' => self::nullableInteger($row, 'character_octet_length'),
-            'numericPrecision' => self::nullableInteger($row, 'numeric_precision'),
-            'numericScale' => self::nullableInteger($row, 'numeric_scale'),
+            'characterMaximumLength' => SchemaCatalogValue::nullableInteger($row, 'character_maximum_length'),
+            'characterOctetLength' => SchemaCatalogValue::nullableInteger($row, 'character_octet_length'),
+            'numericPrecision' => SchemaCatalogValue::nullableInteger($row, 'numeric_precision'),
+            'numericScale' => SchemaCatalogValue::nullableInteger($row, 'numeric_scale'),
         ];
-    }
-
-    /**
-     * @param array<string,mixed> $row
-     * @throws SchemaException
-     */
-    private static function nullableInteger(array $row, string $key): ?int
-    {
-        if (!array_key_exists($key, $row)) {
-            throw SchemaException::invalid(sprintf('Missing catalog integer "%s".', $key));
-        }
-        if ($row[$key] === null) {
-            return null;
-        }
-        $value = filter_var($row[$key], FILTER_VALIDATE_INT);
-        if ($value === false) {
-            throw SchemaException::invalid(sprintf('Invalid catalog integer "%s".', $key));
-        }
-
-        return $value;
     }
 
     /**

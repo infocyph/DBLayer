@@ -67,3 +67,15 @@ it('does not discard unknown or duplicate explicit native CHECK evidence', funct
         ->and(NetworkCheckInventoryComparison::compare('pgsql', $expected, [array_replace($actual, ['enabled' => null])], ['quantity'], ['quantity'])['status'])->toBe('unsupported')
         ->and(NetworkCheckInventoryComparison::compare('pgsql', [], [$actual], ['quantity'], ['quantity'])['status'])->toBe('mismatch');
 });
+
+it('rejects duplicate native names even when separate implicit CHECK expressions match', function (): void {
+    $expected = [
+        ['name' => null, 'expression' => 'quantity > 0'],
+        ['name' => null, 'expression' => 'quantity < 10'],
+    ];
+    $actual = [
+        ['name' => 'generated', 'expression' => 'quantity > 0', 'enabled' => true, 'validated' => true, 'supported' => true],
+        ['name' => 'generated', 'expression' => 'quantity < 10', 'enabled' => true, 'validated' => true, 'supported' => true],
+    ];
+    expect(NetworkCheckInventoryComparison::compare('pgsql', $expected, $actual, ['quantity'], ['quantity'])['status'])->toBe('unsupported');
+});

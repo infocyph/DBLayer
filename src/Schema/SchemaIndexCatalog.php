@@ -197,10 +197,10 @@ final class SchemaIndexCatalog
     {
         $name = $row['index_name'] ?? null;
         $column = $row['column_name'] ?? null;
-        $ordinal = filter_var($row['member_ordinal'] ?? null, FILTER_VALIDATE_INT);
+        $ordinal = SchemaCatalogValue::nullableInteger($row, 'member_ordinal');
         $prefix = self::prefixLength($row);
         if (!is_string($name) || $name === '' || !array_key_exists('column_name', $row)
-            || ($column !== null && !is_string($column)) || $ordinal === false || $ordinal < 1
+            || ($column !== null && !is_string($column)) || $ordinal === null || $ordinal < 1
             || !array_key_exists('usable_flag', $row)) {
             throw SchemaException::invalid('Incomplete index member metadata.');
         }
@@ -256,14 +256,8 @@ final class SchemaIndexCatalog
      */
     private static function prefixLength(array $row): ?int
     {
-        if (!array_key_exists('prefix_length', $row)) {
-            throw SchemaException::invalid('Missing index prefix metadata.');
-        }
-        if ($row['prefix_length'] === null) {
-            return null;
-        }
-        $value = filter_var($row['prefix_length'], FILTER_VALIDATE_INT);
-        if ($value === false || $value < 1) {
+        $value = SchemaCatalogValue::nullableInteger($row, 'prefix_length');
+        if ($value !== null && $value < 1) {
             throw SchemaException::invalid('Invalid index prefix length.');
         }
 
