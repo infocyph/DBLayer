@@ -44,3 +44,26 @@ it('fails closed on unsupported native trees, flags and ambiguous generated CHEC
         ->and(NetworkCheckInventoryComparison::compare('pgsql', $expected, [array_replace($actual, ['enabled' => null])], ['payload'], ['payload'])['status'])->toBe('unsupported')
         ->and(NetworkCheckInventoryComparison::compare('pgsql', $expected, [array_replace($actual, ['validated' => false])], ['payload'], ['payload'])['status'])->toBe('mismatch');
 });
+
+it('rejects hostile or incomplete native CHECK grammar and excessive nesting', function (): void {
+    $columns = ['quantity', 'minimum'];
+    foreach ([
+        '', 'quantity >', 'quantity > 0 /* hidden */', 'quantity > 0 -- hidden',
+        'quantity > 0 OR', 'quantity IN ()', 'quantity > 0; SELECT 1',
+        'quantity > 0 AND missing > 0', 'quantity > 0 COLLATE x',
+        str_repeat('(', 65) . 'quantity > 0' . str_repeat(')', 65),
+        str_repeat('NOT ', 65) . 'quantity > 0',
+        str_repeat(' ', 65537) . 'quantity > 0',
+    ] as $expression) {
+        expect(NetworkCheckExpression::normalize('pgsql', $expression, $columns))->toBeNull();
+    }
+});
+
+it('does not discard unknown or duplicate explicit native CHECK evidence', function (): void {
+    $expected = [['name' => 'positive', 'expression' => '"quantity" > 0']];
+    $actual = ['name' => 'positive', 'expression' => 'quantity > 0', 'enabled' => true, 'validated' => true, 'supported' => true];
+    expect(NetworkCheckInventoryComparison::compare('pgsql', $expected, [$actual, $actual], ['quantity'], ['quantity'])['status'])->toBe('unsupported')
+        ->and(NetworkCheckInventoryComparison::compare('pgsql', $expected, [array_replace($actual, ['validated' => null])], ['quantity'], ['quantity'])['status'])->toBe('unsupported')
+        ->and(NetworkCheckInventoryComparison::compare('pgsql', $expected, [array_replace($actual, ['enabled' => null])], ['quantity'], ['quantity'])['status'])->toBe('unsupported')
+        ->and(NetworkCheckInventoryComparison::compare('pgsql', [], [$actual], ['quantity'], ['quantity'])['status'])->toBe('mismatch');
+});

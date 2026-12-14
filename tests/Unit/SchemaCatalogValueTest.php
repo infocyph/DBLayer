@@ -26,3 +26,12 @@ it('distinguishes missing and nullable native catalog strings', function (): voi
         ->and(fn() => SchemaCatalogValue::nullableString([], 'name'))->toThrow(SchemaException::class)
         ->and(fn() => SchemaCatalogValue::nullableString(['name' => 1], 'name'))->toThrow(SchemaException::class);
 });
+
+it('rejects malformed catalog scalar representations instead of coercing them', function (): void {
+    foreach ([' 1', '1.0', '', 'true', -1, 1.0, [], new \stdClass()] as $value) {
+        expect(fn(): ?bool => SchemaCatalogValue::nullableFlag(['flag' => $value], 'flag'))->toThrow(SchemaException::class);
+    }
+    foreach ([false, 1.0, [], new \stdClass()] as $value) {
+        expect(fn(): ?string => SchemaCatalogValue::nullableString(['name' => $value], 'name'))->toThrow(SchemaException::class);
+    }
+});

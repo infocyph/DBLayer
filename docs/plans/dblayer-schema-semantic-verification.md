@@ -1,6 +1,6 @@
 # DBLayer native schema semantic verification
 
-Status: OPEN — DBL-SEM-01 through DBL-SEM-04 implemented within the supported subset; hosted verification pending. Scope exclusively DBLayer; external consumer qualification is excluded.
+Status: OPEN — DBL-SEM-01 through DBL-SEM-05 implementation and qualification fixtures present within the supported subset; exact-head hosted verification pending. Scope exclusively DBLayer; external consumer qualification is excluded.
 
 Baseline DBLayer main 6004f892f212f63bfd67ae6d7e1605c42acdcae3. Source inventory: SchemaIndexCatalog blob b8f1043ee7c6b8d8f2041031beb1d2e52620f888; SchemaCheckCatalog blob f2288ca985bb2d3b19ea44b28619911bf0bef2bf; SchemaManager at the same pinned baseline.
 Engineering contract: [PHPForge principles](https://github.com/infocyph/PHPForge/blob/main/resources/engineering-principles.md), reviewed blob c1f68be02b22a4d3377b7be91f563b12e7f68955.
@@ -13,7 +13,7 @@ Engineering contract: [PHPForge principles](https://github.com/infocyph/PHPForge
 | DBL-SEM-02 | Compare simple declared indexes against native semantics including primary keys, reject missing/ambiguous/unusable/partial/expression/prefix mismatch | Implemented; CI pending |
 | DBL-SEM-03 | Native compiler expectations for SQLite exact CHECK inventory, bounded binary and implicit engine constraints | Implemented; CI pending |
 | DBL-SEM-04 | Restricted network CHECK equivalence contract, exact/mismatch/unsupported evidence, no unsafe SQL rewriting | Implemented; CI pending |
-| DBL-SEM-05 | Positive/negative native catalog tests on all five engines, namespace/prefix and permissions, malformed/unknown metadata | Open |
+| DBL-SEM-05 | Positive/negative native catalog tests on all five engines, namespace/prefix and permissions, malformed/unknown metadata | Implemented; CI pending |
 | DBL-SEM-06 | Public API docs, mandatory QA and analysis PHP 8.4–8.6, DBLayer release qualification | Open |
 
 SQLite: pragma_index_xinfo coll/desc/key and pragma_index_list origin/partial, column vs index collation, implicit rowid PK. MySQL/MariaDB: information_schema.statistics INDEX_TYPE, COLLATION (direction, not character collation), column character collation, prefix and visibility/ignored state as supported. PostgreSQL: pg_index.indcollation, indclass, indoption, indnullsnotdistinct, pg_opclass and pg_am; exact collation namespace, default operator class, key vs included member. SQL Server: sys.indexes.type, is_unique, is_disabled, is_hypothetical, has_filter, ignore_dup_key; sys.index_columns and sys.columns.collation_name. Unknown evidence never inferred from driver alone.
@@ -47,7 +47,7 @@ One coherent batch per commit. Update this tracker with affected paths, PHPForge
 | DBL-SEM-02 | Named/simple primary and unique/nonunique index comparisons; distinguish collation/opclass, invalid and filtered keys, unsupported semantics | Comparison APIs and native/unknown/ambiguous evidence regressions present; exact-head hosted verification pending |
 | DBL-SEM-03 | Exact SQLite supported CHECK inventory including compiler-generated binary constraints; reject missing, extra or altered constraints | Compiler-derived inventory, comparison, pinned enforcement and native/negative regression tests implemented; CI pending |
 | DBL-SEM-04 | Restricted structured CHECK comparison for network engines; account for native formatting, implicit constraints, literal/cast/grouping/NULL semantics | Network catalog, compiler-derived expectations, bounded expression grammar, enforcement and regression coverage implemented; CI pending |
-| DBL-SEM-05 | Five-engine native positive/negative regressions; same-name cross-namespace, prefixes, unknown and malformed metadata, enforcement state | Pending |
+| DBL-SEM-05 | Five-engine native positive/negative regressions; same-name cross-namespace, prefixes, unknown and malformed metadata, enforcement state | Qualification fixtures and visibility hardening present; exact-head hosted QA pending |
 | DBL-SEM-06 | Document APIs and limits, reconcile PHPForge evidence, exact-head required CI green, DBLayer release qualification | Pending |
 
 ## Evidence register
@@ -93,3 +93,5 @@ One coherent batch per commit. Update this tracker with affected paths, PHPForge
 - SEM-05a: fail-closed metadata completeness boundary: SQL Server semantic inspection requires effective object VIEW DEFINITION on the pinned writer, even when column metadata is visible. MySQL semantic CHECK inventory uses LEFT JOIN so an unreadable constraint clause fails normalization rather than silently disappearing. Structural APIs and request paths remain unchanged. TYPE/DATA/COMPAT; no privilege escalation or permission changes in production code. Native permission regression and exact-head QA pending.
 
 - SEM-05b: MySQL-family semantic inspection requires exact resolved catalog identity and a permanent native SHOW CREATE TABLE header on the pinned writer; reject case-ambiguous lookups and temporary-table shadows before comparing keys or CHECKs. The returned DDL is not evaluated or parsed as a CHECK expression. This is intentionally conservative for case-insensitive installations (use exact catalog spelling). Existing structural reads unchanged. Native regressions and exact-head QA pending.
+
+- SEM-05c: native qualification fixtures cover logical prefix versus qualified physical ownership on all five engines; same-name cross-schema PostgreSQL and SQL Server; MySQL/MariaDB permanent table versus temporary shadow and exact spelling; SQL Server denied/granted object definition visibility using a temporary database principal; unsupported native functions and missing tables; strict malformed scalar, grammar size/depth and duplicate/unknown evidence cases. SEM-04 remediation 8eee8ff standalone PHPStan/Psalm passed; superseded matrix jobs are not accepted as green. FLOW-02/EXEC-03 exact-head QA/analysis pending. Native permissions exercise SQL Server directly; other engine grants remain deployment-specific and native permission failures must not be certified. Cross-database MySQL/MariaDB fixture creation requires administrative grants and is not assumed. SEM-06 remains open.
