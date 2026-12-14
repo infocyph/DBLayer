@@ -2598,7 +2598,7 @@ it('isolates SQLite CHECK semantic verification by namespace and prefix', functi
 it('reports network CHECK semantics as unsupported before invoking the declaration', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'network_check_semantic');
     $schema = new SchemaManager(DB::connection('network_check_semantic'));
-    expect($schema->compareCheckSemantics('not_created', static function (Blueprint $table): void {
+    expect($schema->compareCheckSemantics('not_created', static function (): void {
         throw new RuntimeException('Unsupported driver must not invoke the declaration.');
     }))->toBe([
         'status' => 'unsupported',
