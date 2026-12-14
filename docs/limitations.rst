@@ -28,6 +28,21 @@ Scope Boundaries
   settings automatically. Apply evidence-backed maintenance through explicit
   application migrations/deployment procedures.
 
+Native Semantic Verification Boundaries
+---------------------------------------
+
+- Opt-in key and CHECK verification is restricted to the documented
+  Blueprint subset, not all column attributes, foreign keys, historical
+  rows or external function/collation implementations.
+- SQLite CHECK comparison is exact-text. Native network casts, arrays,
+  expanded membership and other rewrites may reject equivalence.
+- Catalog reads require an exclusively owned writer and quiescent DDL
+  and session state. MySQL/MariaDB require exact table spelling and no
+  temporary shadow; SQL Server requires effective VIEW DEFINITION.
+- MySQL-family key comparison requires visible InnoDB B-tree keys;
+  PostgreSQL operator classes have a restricted built-in compatibility
+  subset. See :ref:`native-schema-semantic-verification` for contracts.
+
 Atomic Claim Boundaries
 -----------------------
 

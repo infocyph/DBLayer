@@ -514,8 +514,9 @@ unknown when this catalog reader cannot establish it.
 SQLite rowid primary keys without a separate index are not index members.
 Use ``inspectPrimaryKeyColumns(table)`` for the ordered logical primary
 key, including SQLite rowid aliases; an empty list denotes no visible primary
-key. Index direction, expression text, collation and predicate text remain
-separate inspection concerns. The table identity
+key. Index direction and collation are available through the separate
+semantic inspection API below; expression and predicate text are not
+returned by this structural reader. The table identity
 is resolved first on the writer; the reads are not a transactional catalog
 snapshot, so prevent concurrent DDL when relying on inspection results.
 This API is not a uniqueness or readiness certificate.
@@ -633,6 +634,146 @@ executed and is not normalized into a cross-dialect semantic expression.
 SQLite named declarations participate in exact-text comparison; ambiguous
 names reject. Unnamed declarations can be inspected but cannot be selected
 by name. Effective session state remains a separate observation.
+
+.. _native-schema-semantic-verification:
+
+Native Schema Semantic Verification
+-----------------------------------
+
+The additive semantic APIs are intended for explicit deployment preflight,
+migration verification and administrative diagnostics. They do not replace
+structural inspection or execute a migration. They use the selected writer
+on all five native engines.
+
+.. list-table::
+   :header-rows: 1
+
+   * - SchemaManager method
+     - Contract
+   * - ``inspectIndexSemantics(table)``
+     - Ordered physical index members with additional native evidence.
+   * - ``inspectPrimaryKeySemantics(table)``
+     - Logical ordered columns, implicit SQLite rowid flag and physical members.
+   * - ``compareIndexSemantics(table, index, expected, unique = false)``
+     - Named simple index, nonempty ordered column list and uniqueness.
+   * - ``comparePrimaryKeySemantics(table, expected)``
+     - Nonempty ordered primary key, including SQLite rowid aliases.
+   * - ``compareCheckSemantics(table, definition)``
+     - Entire CHECK inventory derived from a CREATE Blueprint callback.
+
+The index inspector retains index, ordinal, column, unique, primary,
+included, partial, usable and prefixLength and adds:
+
+- ``collation``, ``collationNamespace``, ``columnCollation``,
+  ``columnCollationNamespace``, ``collationMatchesColumn``;
+- ``descending``, ``nullsFirst``, ``origin``, ``method``;
+- ``operatorClass``, ``operatorClassNamespace``, ``defaultOperatorClass``,
+  ``operatorClassMatchesColumnType``;
+- ``nullsNotDistinct``, ``visible``, ``ignoreDuplicateKey``, ``immediate``,
+  ``exclusion``, ``storageEngine``, ``uniqueChecks``, ``columnNotNull``.
+
+Null denotes unavailable or inapplicable evidence, not false. Primary
+inspection returns ``columns``, ``implicitRowid`` and ``members``.
+A proven SQLite INTEGER rowid alias has no physical members; an absent
+primary key has empty columns and members and implicitRowid false.
+
+Comparators return ``status`` and ``differences``. Each difference has
+attribute, reason, expected and actual fields, plus ordinal (keys) or
+name (CHECKs), which may be null.
+
+- ``equivalent``: all required evidence for the supported comparison matched.
+- ``mismatch``: a concrete difference; takes precedence over unsupported
+  evidence when both are present.
+- ``unsupported``: required semantics cannot be proven.
+
+Invalid declarations and native execution failures may throw. Key inspection
+and comparison throw on unreadable or malformed table/catalog metadata;
+CHECK comparison reports a catalog SchemaException as unsupported when
+resolving the table or CHECK definitions. Treat exceptions and every
+non-equivalent result as a failed readiness check.
+
+Example (after installing this declaration in a migration):
+
+.. code-block:: php
+
+   use Infocyph\DBLayer\DB;
+   use Infocyph\DBLayer\Schema\Blueprint;
+   use Infocyph\DBLayer\Schema\CheckPredicate;
+
+   $definition = static function (Blueprint $table): void {
+       $table->integer('id')->primary();
+       $table->integer('quantity');
+       $table->index('quantity', 'items_quantity_idx');
+       $table->check('items_quantity_valid',
+           CheckPredicate::compare('quantity', '>=', 0));
+   };
+
+   $schema = DB::schema();
+   $results = [
+       $schema->comparePrimaryKeySemantics('items', ['id']),
+       $schema->compareIndexSemantics('items', 'items_quantity_idx', ['quantity']),
+       $schema->compareCheckSemantics('items', $definition),
+   ];
+
+   foreach ($results as $result) {
+       if ($result['status'] !== 'equivalent') {
+           throw new \RuntimeException('Native schema verification failed.');
+       }
+   }
+
+Key comparison scope
+~~~~~~~~~~~~~~~~~~~~
+
+Only simple ascending, full-column Blueprint keys are certified. Expression,
+prefix, partial and included-member keys are outside this contract.
+Collation is relative to the existing column declaration; other column
+attributes must be verified separately.
+
+- SQLite: physical B-tree origin, direction, collation, uniqueness and
+  primary-key nullability or proven implicit rowid alias.
+- MySQL/MariaDB: visible InnoDB B-tree indexes, inherited collation,
+  direction, uniqueness and writer unique-check state where required.
+- PostgreSQL: usable B-tree, inherited native collation identity, supported
+  built-in default operator class and compatible input type, direction,
+  NULL ordering/uniqueness and immediate uniqueness.
+- SQL Server: usable rowstore, direction, inherited collation and uniqueness
+  with duplicate-key ignoring disabled. Clustering alone is not a difference.
+
+CHECK comparison scope
+~~~~~~~~~~~~~~~~~~~~~~
+
+Pass a complete CREATE declaration, not an ALTER callback or partial list
+of checks. The existing compiler supplies expectations.
+
+SQLite compares exact inner expression bytes apart from surrounding
+whitespace, including anonymous multiplicity, bounded binary and enum checks.
+Network engines compare restricted expression trees with known column
+bindings, literal types and values, comparison and NULL predicates, boolean
+grouping and selected native functions. Generated names can match unambiguous
+compiler-generated expressions, including PostgreSQL bounded binary and
+MariaDB JSON validity checks. Enforcement is checked; PostgreSQL validation
+and SQL Server trust are additionally required. SQLite and MariaDB use
+the writer session CHECK enforcement switch.
+
+The parser does not strip casts, collations, charset conversions or
+unfamiliar functions. PostgreSQL ANY/ARRAY and inserted casts, SQL Server
+expanded membership and other native rewrites may be unsupported or
+mismatches even when logically equivalent. This is not a SQL theorem prover.
+
+Operational requirements
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use an exclusively owned writer session and prevent concurrent DDL,
+session changes and connection replacement. Multiple catalog reads are
+not an atomic snapshot. Qualified names identify physical tables; only
+unqualified logical names receive the configured prefix. MySQL/MariaDB
+require exact catalog spelling and reject temporary shadows; SQL Server
+requires effective object VIEW DEFINITION. Use complete metadata visibility.
+
+Do not infer historical row integrity, arbitrary function or collation
+implementation identity, foreign-key semantics or a complete schema proof.
+Verify those separately. No catalog expression is executed, no automatic
+repair or temporary DDL occurs, and ordinary query paths are unchanged.
 
 DDL Support Matrix
 ------------------

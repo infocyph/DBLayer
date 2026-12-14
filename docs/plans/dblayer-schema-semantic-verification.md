@@ -1,6 +1,6 @@
 # DBLayer native schema semantic verification
 
-Status: OPEN — DBL-SEM-01 through DBL-SEM-05 implementation and qualification fixtures present within the supported subset; exact-head hosted verification pending. Scope exclusively DBLayer; external consumer qualification is excluded.
+Status: OPEN — SEM-01 through SEM-06 code, audit remediation, fixtures and documentation present; final exact-head hosted qualification pending. Scope exclusively DBLayer; external consumer qualification is excluded.
 
 Baseline DBLayer main 6004f892f212f63bfd67ae6d7e1605c42acdcae3. Source inventory: SchemaIndexCatalog blob b8f1043ee7c6b8d8f2041031beb1d2e52620f888; SchemaCheckCatalog blob f2288ca985bb2d3b19ea44b28619911bf0bef2bf; SchemaManager at the same pinned baseline.
 Engineering contract: [PHPForge principles](https://github.com/infocyph/PHPForge/blob/main/resources/engineering-principles.md), reviewed blob c1f68be02b22a4d3377b7be91f563b12e7f68955.
@@ -14,7 +14,7 @@ Engineering contract: [PHPForge principles](https://github.com/infocyph/PHPForge
 | DBL-SEM-03 | Native compiler expectations for SQLite exact CHECK inventory, bounded binary and implicit engine constraints | Implemented; CI pending |
 | DBL-SEM-04 | Restricted network CHECK equivalence contract, exact/mismatch/unsupported evidence, no unsafe SQL rewriting | Implemented; CI pending |
 | DBL-SEM-05 | Positive/negative native catalog tests on all five engines, namespace/prefix and permissions, malformed/unknown metadata | Implemented; CI pending |
-| DBL-SEM-06 | Public API docs, mandatory QA and analysis PHP 8.4–8.6, DBLayer release qualification | Open |
+| DBL-SEM-06 | Public API docs, mandatory QA and analysis PHP 8.4–8.6, DBLayer release qualification | Documentation and scoped audit present; CI pending |
 
 SQLite: pragma_index_xinfo coll/desc/key and pragma_index_list origin/partial, column vs index collation, implicit rowid PK. MySQL/MariaDB: information_schema.statistics INDEX_TYPE, COLLATION (direction, not character collation), column character collation, prefix and visibility/ignored state as supported. PostgreSQL: pg_index.indcollation, indclass, indoption, indnullsnotdistinct, pg_opclass and pg_am; exact collation namespace, default operator class, key vs included member. SQL Server: sys.indexes.type, is_unique, is_disabled, is_hypothetical, has_filter, ignore_dup_key; sys.index_columns and sys.columns.collation_name. Unknown evidence never inferred from driver alone.
 
@@ -29,7 +29,7 @@ No version or release target assigned. No merge, tag or publication authorized.
 
 The existing `SchemaManager::inspectIndexColumns()`, `compareIndexColumns()`, `inspectChecks()` and `compareCheck()` APIs provide structural/native-text evidence; they are not complete semantic certificates. Native migration execution is already supported. Preserve existing API contracts and native schema/connection ownership. The required new capability is read-only verification of the supported DBLayer Blueprint and CheckPredicate subset, not arbitrary SQL equivalence or a second migration engine.
 
-Proposed result contract (final API names and shapes to be chosen after source review):
+Implemented result contract (see public schema guide for API names, shapes and exception handling):
 
 - Equivalent: all required semantic attributes proven for the supported declaration.
 - Mismatch: a concrete difference, with expected and observed evidence.
@@ -48,7 +48,7 @@ One coherent batch per commit. Update this tracker with affected paths, PHPForge
 | DBL-SEM-03 | Exact SQLite supported CHECK inventory including compiler-generated binary constraints; reject missing, extra or altered constraints | Compiler-derived inventory, comparison, pinned enforcement and native/negative regression tests implemented; CI pending |
 | DBL-SEM-04 | Restricted structured CHECK comparison for network engines; account for native formatting, implicit constraints, literal/cast/grouping/NULL semantics | Network catalog, compiler-derived expectations, bounded expression grammar, enforcement and regression coverage implemented; CI pending |
 | DBL-SEM-05 | Five-engine native positive/negative regressions; same-name cross-namespace, prefixes, unknown and malformed metadata, enforcement state | Qualification fixtures and visibility hardening present; exact-head hosted QA pending |
-| DBL-SEM-06 | Document APIs and limits, reconcile PHPForge evidence, exact-head required CI green, DBLayer release qualification | Pending |
+| DBL-SEM-06 | Document APIs and limits, reconcile PHPForge evidence, exact-head required CI green, DBLayer release qualification | Documentation and audit fixes present; exact-head hosted acceptance remains open |
 
 ## Evidence register
 
@@ -99,3 +99,5 @@ One coherent batch per commit. Update this tracker with affected paths, PHPForge
 - SEM-05 CI remediation: all six QA jobs at 9718065 had 1749 passing tests and one example parity inventory failure; register SchemaSemanticQualificationTest under schema_migrations. Psalm (all three analysis jobs and standalone) reported MissingClosureReturnType and four TaintedSql paths from catalog-derived namespace in test privilege DDL. Use explicitly owned dbo fixture and void closure; no suppressions. PHPStan, Pint, Comment Policy, native transport, smoke, documentation and CodeQL passed. Exact-head rerun required.
 
 - SEM-06a audit remediation: shared strict native integer boundary rejects booleans, floats, noncanonical numeric strings and overflow before column/index normalization; preserve signed native length/scale values and nullable state. Reject globally duplicate or absent native network CHECK identities before named/implicit matching. Unit regressions cover both. Remove redundant index API comment. TYPE/SEC/DATA/CORE-01/FLOW-02: no cast-based acceptance, no detector changes; structural output shapes retained; native CI pending.
+
+- SEM-06b: synchronize README, schema guide (five APIs, evidence, status/exception contract, native capabilities and example), limitations, docs index/cookbook and examples README. Scoped branch review: EXEC-01/02/03, CORE/COMPAT additive APIs and unchanged dependencies; TYPE/SEC/DATA strict catalog values, ownership, no SQL execution, conservative parser; STRUCT/FLOW complexity/root-cause remediation and hosted gates; MEM bounded parser and admin inventory; REQUEST/PERF/CONFIG/OPS opt-in calls, unchanged common query path and worker configuration; OBS existing diagnostics, no new logging. Review covers semantic diff and touched contracts, not unrelated library modules. Exact-head quality and runtime/throughput acceptance pending. No version assigned, merge/tag/publication; retain plan until required final-head checks pass.
