@@ -36,8 +36,8 @@ final readonly class SchemaManager
     }
 
     /**
-     * Compare the complete SQLite CHECK inventory against a CREATE Blueprint.
-     * Expression bytes (apart from outer whitespace) and constraint multiplicity are exact.
+     * Compare the complete native CHECK inventory against a CREATE Blueprint.
+     * SQLite is exact; network engines use a restricted expression grammar.
      * Column attributes and historical row validation are separate concerns.
      *
      * @return array{status:'equivalent'|'mismatch'|'unsupported',differences:list<array{attribute:string,name:?string,reason:'mismatch'|'unsupported',expected:string|bool|null,actual:string|bool|null}>}
@@ -45,11 +45,12 @@ final readonly class SchemaManager
      */
     public function compareCheckSemantics(string $table, callable $definition): array
     {
-        if ($this->grammar->driver() !== 'sqlite') {
-            return SQLiteCheckInventoryComparison::unsupported('driver', 'sqlite', $this->grammar->driver());
-        }
         $blueprint = new Blueprint($table, true);
         $definition($blueprint);
+        $driver = $this->grammar->driver();
+        if ($driver !== 'sqlite') {
+            return $this->compareNetworkChecks($blueprint, $driver);
+        }
         $expected = $this->grammar->sqliteCheckExpectations($blueprint);
         $writer = $this->connection->getPdo();
 
@@ -497,6 +498,31 @@ final readonly class SchemaManager
         Blueprint::assertUnqualifiedIdentifier($namespace);
 
         return $namespace;
+    }
+
+    /**
+     * @return array{status:'equivalent'|'mismatch'|'unsupported',differences:list<array{attribute:string,name:?string,reason:'mismatch'|'unsupported',expected:string|bool|null,actual:string|bool|null}>}
+     * @throws Throwable
+     */
+    private function compareNetworkChecks(Blueprint $blueprint, string $driver): array
+    {
+        $expected = $this->grammar->networkCheckExpectations($blueprint);
+        $writer = $this->connection->getPdo();
+
+        try {
+            $columns = $this->semanticColumns($blueprint->table, $writer);
+            $actual = SchemaCheckCatalog::readSemantics($this->connection, $columns[0]['namespace'], $columns[0]['table'], $writer);
+        } catch (SchemaException $failure) {
+            return SQLiteCheckInventoryComparison::unsupported('catalog', 'readable native CHECK inventory', $failure->getMessage());
+        }
+
+        return NetworkCheckInventoryComparison::compare(
+            $driver,
+            $expected,
+            $actual,
+            array_map(static fn(ColumnDefinition $column): string => $column->name, $blueprint->columns()),
+            array_column($columns, 'name'),
+        );
     }
 
     /**
