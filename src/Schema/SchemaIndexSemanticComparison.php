@@ -77,7 +77,8 @@ final class SchemaIndexSemanticComparison
     /**
      * @param EvidenceValue $expected
      * @param EvidenceValue $actual
-     * @param 'mismatch'|'unsupported' $reason
+     * @phpstan-param 'mismatch'|'unsupported' $reason
+     * @psalm-param 'mismatch'|'unsupported' $reason
      * @return Difference
      */
     private static function difference(string $attribute, ?int $ordinal, string $reason, bool|int|string|array|null $expected, bool|int|string|array|null $actual): array
@@ -101,7 +102,8 @@ final class SchemaIndexSemanticComparison
     }
 
     /**
-     * @param SemanticMember $row
+     * @phpstan-param SemanticMember $row
+     * @psalm-param SemanticMember $row
      * @return list<Difference>
      */
     private static function member(string $driver, array $row, bool $unique, bool $primary): array
@@ -135,7 +137,8 @@ final class SchemaIndexSemanticComparison
     }
 
     /**
-     * @param SemanticMember $row
+     * @phpstan-param SemanticMember $row
+     * @psalm-param SemanticMember $row
      * @return array<string,array{bool|string,bool|string|null}>
      */
     private static function nativeAttributes(string $driver, array $row, bool $unique, bool $primary): array
@@ -192,6 +195,7 @@ final class SchemaIndexSemanticComparison
         foreach ($differences as $difference) {
             if ($difference['reason'] === 'mismatch') {
                 $status = 'mismatch';
+
                 break;
             }
         }
