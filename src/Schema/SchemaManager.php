@@ -36,6 +36,46 @@ final readonly class SchemaManager
     }
 
     /**
+     * Compare the complete SQLite CHECK inventory against a CREATE Blueprint.
+     * Expression bytes (apart from outer whitespace) and constraint multiplicity are exact.
+     * Column attributes and historical row validation are separate concerns.
+     *
+     * @return array{status:'equivalent'|'mismatch'|'unsupported',differences:list<array{attribute:string,name:?string,reason:'mismatch'|'unsupported',expected:string|bool|null,actual:string|bool|null}>}
+     * @throws Throwable
+     */
+    public function compareCheckSemantics(string $table, callable $definition): array
+    {
+        if ($this->grammar->driver() !== 'sqlite') {
+            return SQLiteCheckInventoryComparison::unsupported('driver', 'sqlite', $this->grammar->driver());
+        }
+        $blueprint = new Blueprint($table, true);
+        $definition($blueprint);
+        $expected = $this->grammar->sqliteCheckExpectations($blueprint);
+        $writer = $this->connection->getPdo();
+
+        try {
+            $columns = $this->semanticColumns($table, $writer);
+            $actual = SQLiteTableDefinitionScanner::checks(SQLiteStoredTable::definition(
+                $this->connection,
+                $columns[0]['namespace'],
+                $columns[0]['table'],
+                $writer,
+            ));
+        } catch (SchemaException $failure) {
+            return SQLiteCheckInventoryComparison::unsupported('catalog', 'readable SQLite table definition', $failure->getMessage());
+        }
+        $session = SchemaSessionCatalog::read($this->connection, $writer);
+
+        return SQLiteCheckInventoryComparison::compare(
+            $expected,
+            $actual,
+            $session['checkConstraints'],
+            array_map(static fn(ColumnDefinition $column): string => $column->name, $blueprint->columns()),
+            array_column($columns, 'name'),
+        );
+    }
+
+    /**
      * Compare explicit native column attributes; unknown metadata is a difference.
      *
      * @param array<array-key,mixed> $expected
