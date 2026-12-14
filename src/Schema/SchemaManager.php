@@ -72,6 +72,25 @@ final readonly class SchemaManager
     }
 
     /**
+     * Compare a simple named Blueprint index against native semantic evidence.
+     * Collation is relative to the current column declaration; unknown evidence never matches.
+     *
+     * @param array<array-key,mixed> $expected
+     * @return array{status:'equivalent'|'mismatch'|'unsupported',differences:list<array{attribute:string,ordinal:?int,reason:'mismatch'|'unsupported',expected:bool|int|string|list<string|null>|null,actual:bool|int|string|list<string|null>|null}>}
+     * @throws Throwable
+     */
+    public function compareIndexSemantics(string $table, string $index, array $expected, bool $unique = false): array
+    {
+        Blueprint::assertUnqualifiedIdentifier($index);
+        SchemaKeyComparison::validateColumns($expected);
+        if ($expected === []) {
+            throw SchemaException::invalid('Expected index columns cannot be empty.');
+        }
+
+        return SchemaIndexSemanticComparison::index($this->grammar->driver(), $this->inspectIndexSemantics($table), $index, $expected, $unique);
+    }
+
+    /**
      * Compare ordered logical primary key columns, including an empty key.
      *
      * @param array<array-key,mixed> $expected
@@ -81,6 +100,23 @@ final readonly class SchemaManager
     public function comparePrimaryKeyColumns(string $table, array $expected): array
     {
         return SchemaKeyComparison::primary($this->inspectPrimaryKeyColumns($table), $expected);
+    }
+
+    /**
+     * Compare a declared non-empty primary key, including an implicit SQLite rowid alias.
+     *
+     * @param array<array-key,mixed> $expected
+     * @return array{status:'equivalent'|'mismatch'|'unsupported',differences:list<array{attribute:string,ordinal:?int,reason:'mismatch'|'unsupported',expected:bool|int|string|list<string|null>|null,actual:bool|int|string|list<string|null>|null}>}
+     * @throws Throwable
+     */
+    public function comparePrimaryKeySemantics(string $table, array $expected): array
+    {
+        SchemaKeyComparison::validateColumns($expected);
+        if ($expected === []) {
+            throw SchemaException::invalid('Expected primary key columns cannot be empty.');
+        }
+
+        return SchemaIndexSemanticComparison::primary($this->grammar->driver(), $this->inspectPrimaryKeySemantics($table), $expected);
     }
 
     public function connection(): Connection
