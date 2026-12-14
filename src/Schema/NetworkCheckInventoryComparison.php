@@ -33,49 +33,11 @@ final class NetworkCheckInventoryComparison
             $differences[] = self::difference('columnBinding', null, 'mismatch', $column, null);
         }
         $remaining = $actual;
-        $implicit = [];
-        foreach ($expected as $check) {
-            if ($check['name'] === null) {
-                $implicit[] = $check;
-
-                continue;
-            }
-            $matches = array_filter($remaining, static fn(array $row): bool => $row['name'] === $check['name']);
-            if (count($matches) !== 1) {
-                $differences[] = self::difference('catalogIdentity', $check['name'], $matches === [] ? 'mismatch' : 'unsupported', $check['expression'], $matches === [] ? null : 'duplicate name');
-                $remaining = array_diff_key($remaining, $matches);
-
-                continue;
-            }
-            $key = array_key_first($matches);
-            $row = $matches[$key];
-            unset($remaining[$key]);
-            array_push($differences, ...self::compareCheck($driver, $check, $row, $actualColumns));
-        }
-        $unresolved = false;
-        foreach ($implicit as $check) {
-            $tree = NetworkCheckExpression::normalize($driver, $check['expression'], $actualColumns);
-            $matches = [];
-            $unknown = $tree === null;
-            foreach ($remaining as $key => $row) {
-                $observed = NetworkCheckExpression::normalize($driver, $row['expression'], $actualColumns);
-                if ($observed === null || $row['supported'] !== true) {
-                    $unknown = true;
-                } elseif ($tree !== null && $tree === $observed) {
-                    $matches[$key] = $row;
-                }
-            }
-            if (count($matches) !== 1) {
-                $unresolved = $unresolved || $unknown || $matches !== [];
-                $differences[] = self::difference('implicitCheck', null, $unknown || $matches !== [] ? 'unsupported' : 'mismatch', $check['expression'], null);
-
-                continue;
-            }
-            $key = array_key_first($matches);
-            $row = $matches[$key];
-            unset($remaining[$key]);
-            array_push($differences, ...self::compareCheck($driver, $check, $row, $actualColumns));
-        }
+        $implicit = array_values(array_filter($expected, static fn(array $check): bool => $check['name'] === null));
+        $named = array_values(array_filter($expected, static fn(array $check): bool => $check['name'] !== null));
+        array_push($differences, ...self::compareNamed($driver, $named, $remaining, $actualColumns));
+        [$implicitDifferences, $unresolved] = self::compareImplicit($driver, $implicit, $remaining, $actualColumns);
+        array_push($differences, ...$implicitDifferences);
         foreach ($remaining as $row) {
             $differences[] = self::difference('unexpected', $row['name'], $unresolved ? 'unsupported' : 'mismatch', null, $row['expression']);
         }
@@ -116,6 +78,59 @@ final class NetworkCheckInventoryComparison
     }
 
     /**
+     * @param list<Check> $expected
+     * @param array<int,NativeCheck> $remaining
+     * @param list<string> $actualColumns
+     * @return array{list<Difference>,bool}
+     */
+    private static function compareImplicit(string $driver, array $expected, array &$remaining, array $actualColumns): array
+    {
+        $differences = [];
+        $unresolved = false;
+        foreach ($expected as $check) {
+            [$matches, $unknown] = self::implicitMatches($driver, $check['expression'], $remaining, $actualColumns);
+            if (count($matches) !== 1) {
+                $unresolved = $unresolved || $unknown || $matches !== [];
+                $differences[] = self::difference('implicitCheck', null, $unknown || $matches !== [] ? 'unsupported' : 'mismatch', $check['expression'], null);
+
+                continue;
+            }
+            $key = array_key_first($matches);
+            $row = $matches[$key];
+            unset($remaining[$key]);
+            array_push($differences, ...self::compareCheck($driver, $check, $row, $actualColumns));
+        }
+
+        return [$differences, $unresolved];
+    }
+
+    /**
+     * @param list<Check> $expected
+     * @param array<int,NativeCheck> $remaining
+     * @param list<string> $actualColumns
+     * @return list<Difference>
+     */
+    private static function compareNamed(string $driver, array $expected, array &$remaining, array $actualColumns): array
+    {
+        $differences = [];
+        foreach ($expected as $check) {
+            $matches = array_filter($remaining, static fn(array $row): bool => $row['name'] === $check['name']);
+            if (count($matches) !== 1) {
+                $differences[] = self::difference('catalogIdentity', $check['name'], $matches === [] ? 'mismatch' : 'unsupported', $check['expression'], $matches === [] ? null : 'duplicate name');
+                $remaining = array_diff_key($remaining, $matches);
+
+                continue;
+            }
+            $key = array_key_first($matches);
+            $row = $matches[$key];
+            unset($remaining[$key]);
+            array_push($differences, ...self::compareCheck($driver, $check, $row, $actualColumns));
+        }
+
+        return $differences;
+    }
+
+    /**
      * @phpstan-param 'mismatch'|'unsupported' $reason
      * @psalm-param 'mismatch'|'unsupported' $reason
      * @return Difference
@@ -123,6 +138,28 @@ final class NetworkCheckInventoryComparison
     private static function difference(string $attribute, ?string $name, string $reason, string|bool|null $expected, string|bool|null $actual): array
     {
         return ['attribute' => $attribute, 'name' => $name, 'reason' => $reason, 'expected' => $expected, 'actual' => $actual];
+    }
+
+    /**
+     * @param array<int,NativeCheck> $remaining
+     * @param list<string> $actualColumns
+     * @return array{array<int,NativeCheck>,bool}
+     */
+    private static function implicitMatches(string $driver, string $expression, array $remaining, array $actualColumns): array
+    {
+        $tree = NetworkCheckExpression::normalize($driver, $expression, $actualColumns);
+        $matches = [];
+        $unknown = $tree === null;
+        foreach ($remaining as $key => $row) {
+            $observed = NetworkCheckExpression::normalize($driver, $row['expression'], $actualColumns);
+            if ($observed === null || $row['supported'] !== true) {
+                $unknown = true;
+            } elseif ($tree !== null && $tree === $observed) {
+                $matches[$key] = $row;
+            }
+        }
+
+        return [$matches, $unknown];
     }
 
     /**

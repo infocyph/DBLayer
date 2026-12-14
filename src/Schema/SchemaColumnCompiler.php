@@ -32,14 +32,10 @@ final readonly class SchemaColumnCompiler
      */
     public function checkExpressions(ColumnDefinition $column): array
     {
-        $expressions = [];
-        foreach ([$this->choiceConstraint($column), $this->storage->binaryConstraint($column)] as $clause) {
-            if ($clause !== '') {
-                $expressions[] = substr($clause, 8, -1);
-            }
-        }
-
-        return $expressions;
+        return array_map(
+            static fn(string $clause): string => substr($clause, 8, -1),
+            array_values(array_filter([$this->choiceConstraint($column), $this->storage->binaryConstraint($column)])),
+        );
     }
 
     /**

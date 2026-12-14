@@ -203,5 +203,4 @@ final class SchemaCheckCatalog
             default => throw SchemaException::unsupported($driver, 'network CHECK semantic inspection'),
         };
     }
-
 }

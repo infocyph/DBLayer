@@ -48,19 +48,10 @@ final class NetworkCheckExpression
     private static function classify(string $driver, string $token): string
     {
         if ($token[0] === "'" || strtoupper(substr($token, 0, 2)) === "N'") {
-            if ($token[0] !== "'" && $driver !== 'mssql') {
-                throw SchemaException::invalid('Unsupported national CHECK literal.');
-            }
-
-            return 'literal:' . ($token[0] === "'" ? $token : 'N' . substr($token, 1));
+            return self::literal($driver, $token);
         }
         if (in_array($token[0], ['"', "\x60", '['], true)) {
-            $quote = $token[0];
-            if (($quote === '"' && $driver !== 'pgsql') || ($quote === "\x60" && !in_array($driver, ['mysql', 'mariadb'], true)) || ($quote === '[' && $driver !== 'mssql')) {
-                throw SchemaException::invalid('Unsupported CHECK identifier quoting.');
-            }
-
-            return 'column:' . str_replace($quote . $quote, $quote, substr($token, 1, -1));
+            return self::identifier($driver, $token);
         }
         if (preg_match('/^-?[0-9]/D', $token) === 1) {
             return 'number:' . $token;
@@ -74,6 +65,36 @@ final class NetworkCheckExpression
         }
 
         return $token === '!=' ? '<>' : $token;
+    }
+
+    /** @throws SchemaException */
+    private static function identifier(string $driver, string $token): string
+    {
+        $quote = $token[0];
+        $allowed = match ($driver) {
+            'pgsql' => '"',
+            'mysql', 'mariadb' => "\x60",
+            'mssql' => '[',
+            default => '',
+        };
+        if ($quote !== $allowed) {
+            throw SchemaException::invalid('Unsupported CHECK identifier quoting.');
+        }
+
+        return 'column:' . str_replace($quote . $quote, $quote, substr($token, 1, -1));
+    }
+
+    /** @throws SchemaException */
+    private static function literal(string $driver, string $token): string
+    {
+        if ($token[0] === "'") {
+            return 'literal:' . $token;
+        }
+        if ($driver !== 'mssql') {
+            throw SchemaException::invalid('Unsupported national CHECK literal.');
+        }
+
+        return 'literal:N' . substr($token, 1);
     }
 
     /**
@@ -167,19 +188,7 @@ final class NetworkCheckExpression
             return serialize([$negated ? 'IS NOT NULL' : 'IS NULL', $left]);
         }
         if ($operator === 'IN' || $operator === 'NOT') {
-            $this->take();
-            if ($operator === 'NOT') {
-                $this->expect('IN');
-            }
-            $this->expect('(');
-            $values = [$this->atom($depth)];
-            while ($this->peek() === ',') {
-                $this->take();
-                $values[] = $this->atom($depth);
-            }
-            $this->expect(')');
-
-            return serialize([$operator === 'NOT' ? 'NOT IN' : 'IN', $left, $values]);
+            return $this->membership($left, $operator, $depth);
         }
 
         return $left;
@@ -215,6 +224,24 @@ final class NetworkCheckExpression
         if ($this->take() !== $token) {
             throw SchemaException::invalid('Unsupported CHECK expression structure.');
         }
+    }
+
+    /** @throws SchemaException */
+    private function membership(string $left, string $operator, int $depth): string
+    {
+        $this->take();
+        if ($operator === 'NOT') {
+            $this->expect('IN');
+        }
+        $this->expect('(');
+        $values = [$this->atom($depth)];
+        while ($this->peek() === ',') {
+            $this->take();
+            $values[] = $this->atom($depth);
+        }
+        $this->expect(')');
+
+        return serialize([$operator === 'NOT' ? 'NOT IN' : 'IN', $left, $values]);
     }
 
     /** @throws SchemaException */

@@ -108,24 +108,9 @@ final readonly class SchemaGrammar
      */
     public function networkCheckExpectations(Blueprint $blueprint): array
     {
-        if ($this->dialect->isSqlite() || !$blueprint->creating) {
-            throw SchemaException::unsupported($this->driver(), 'network CREATE CHECK expectations');
-        }
         $this->compile($blueprint);
-        $checks = [];
-        foreach ($blueprint->columns() as $column) {
-            foreach ($this->columnCompiler->checkExpressions($column) as $expression) {
-                $checks[] = ['name' => null, 'expression' => $expression];
-            }
-            if ($this->driver() === 'mariadb' && in_array($column->type, ['json', 'jsonb'], true)) {
-                $checks[] = ['name' => null, 'expression' => 'json_valid(' . $this->wrap($column->name) . ')'];
-            }
-        }
-        foreach ($blueprint->checks() as $name => $predicate) {
-            $checks[] = ['name' => $name, 'expression' => $predicate->compile($this->dialect)];
-        }
 
-        return $checks;
+        return NetworkCheckExpectations::compile($blueprint, $this->dialect, $this->columnCompiler);
     }
 
     /**
