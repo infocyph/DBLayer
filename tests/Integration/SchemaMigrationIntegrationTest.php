@@ -2595,15 +2595,95 @@ it('isolates SQLite CHECK semantic verification by namespace and prefix', functi
         ->and($schema->compareCheckSemantics('aux.app_items', $definition)['status'])->toBe('mismatch');
 });
 
-it('reports network CHECK semantics as unsupported before invoking the declaration', function (string $driver): void {
+it('certifies supported network CHECK declarations and detects native drift', function (string $driver): void {
     dblayerAddConnectionForDriver($driver, 'network_check_semantic');
-    $schema = new SchemaManager(DB::connection('network_check_semantic'));
-    expect($schema->compareCheckSemantics('not_created', static function (): void {
-        throw new RuntimeException('Unsupported driver must not invoke the declaration.');
-    }))->toBe([
-        'status' => 'unsupported',
-        'differences' => [[
-            'attribute' => 'driver', 'name' => null, 'reason' => 'unsupported', 'expected' => 'sqlite', 'actual' => $driver,
-        ]],
-    ]);
+    $connection = DB::connection('network_check_semantic');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('network_check_semantic');
+    $check = dblayerTable('network_positive');
+    $definition = static function (Blueprint $table) use ($check): void {
+        $table->integer('quantity')->nullable();
+        $table->integer('minimum');
+        $table->check($check, CheckPredicate::anyOf(
+            CheckPredicate::isNull('quantity'),
+            CheckPredicate::allOf(
+                CheckPredicate::compare('quantity', '>', 0),
+                CheckPredicate::compareColumns('quantity', '>=', 'minimum'),
+            ),
+        ));
+    };
+
+    try {
+        $schema->create($name, $definition);
+        expect($schema->compareCheckSemantics($name, $definition))->toBe(['status' => 'equivalent', 'differences' => []])
+            ->and($connection->table($name)->count())->toBe(0);
+        $altered = $schema->compareCheckSemantics($name, static function (Blueprint $table) use ($check): void {
+            $table->integer('quantity')->nullable();
+            $table->integer('minimum');
+            $table->check($check, CheckPredicate::compare('quantity', '>=', 0));
+        });
+        expect($altered['status'])->toBe('mismatch')
+            ->and(array_column($altered['differences'], 'attribute'))->toContain('expression');
+        expect($schema->compareCheckSemantics($name, static function (Blueprint $table): void {
+            $table->integer('quantity');
+            $table->integer('minimum');
+        })['status'])->toBe('mismatch');
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(['mysql', 'mariadb', 'pgsql', 'mssql']);
+
+it('certifies compiler and engine generated network binary and JSON CHECKs', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'network_implicit_check');
+    $connection = DB::connection('network_implicit_check');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('network_implicit_check');
+    $definition = static function (Blueprint $table): void {
+        $table->binary('payload', 16)->nullable();
+        $table->json('document')->nullable();
+    };
+
+    try {
+        $schema->create($name, $definition);
+        expect($schema->compareCheckSemantics($name, $definition))->toBe(['status' => 'equivalent', 'differences' => []]);
+        $missing = $schema->compareCheckSemantics($name, static function (Blueprint $table): void {
+            $table->binary('payload')->nullable();
+            $table->text('document')->nullable();
+        });
+        expect($missing['status'])->toBe('mismatch')
+            ->and(array_column($missing['differences'], 'attribute'))->toContain('unexpected');
+    } finally {
+        $schema->dropIfExists($name);
+    }
+})->with(['mariadb', 'pgsql']);
+
+it('rejects disabled or unvalidated native network CHECK declarations', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'network_disabled_check');
+    $connection = DB::connection('network_disabled_check');
+    $schema = new SchemaManager($connection);
+    $name = dblayerTable('network_disabled_check');
+    $check = dblayerTable('network_enforced');
+    $writer = $connection->getPdo();
+    $definition = static function (Blueprint $table) use ($check): void {
+        $table->integer('quantity');
+        $table->check($check, CheckPredicate::compare('quantity', '>', 0));
+    };
+
+    try {
+        $schema->create($name, $definition);
+        $writer->exec(match ($driver) {
+            'mysql' => "ALTER TABLE $name ALTER CHECK $check NOT ENFORCED",
+            'mariadb' => 'SET SESSION check_constraint_checks = OFF',
+            'pgsql' => "ALTER TABLE $name DROP CONSTRAINT $check, ADD CONSTRAINT $check CHECK (quantity > 0) NOT VALID",
+            default => "ALTER TABLE $name NOCHECK CONSTRAINT $check",
+        });
+        $result = $schema->compareCheckSemantics($name, $definition);
+        expect($result['status'])->toBe('mismatch')
+            ->and(array_column($result['differences'], 'attribute'))->toContain($driver === 'pgsql' ? 'validated' : 'enabled');
+    } finally {
+        if ($driver === 'mariadb') {
+            $writer->exec('SET SESSION check_constraint_checks = ON');
+        }
+        $schema->dropIfExists($name);
+    }
 })->with(['mysql', 'mariadb', 'pgsql', 'mssql']);

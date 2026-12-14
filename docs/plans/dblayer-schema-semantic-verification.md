@@ -1,6 +1,6 @@
 # DBLayer native schema semantic verification
 
-Status: OPEN — DBL-SEM-01 through DBL-SEM-03 implemented; hosted verification pending. Scope exclusively DBLayer; external consumer qualification is excluded.
+Status: OPEN — DBL-SEM-01 through DBL-SEM-04 implemented within the supported subset; hosted verification pending. Scope exclusively DBLayer; external consumer qualification is excluded.
 
 Baseline DBLayer main 6004f892f212f63bfd67ae6d7e1605c42acdcae3. Source inventory: SchemaIndexCatalog blob b8f1043ee7c6b8d8f2041031beb1d2e52620f888; SchemaCheckCatalog blob f2288ca985bb2d3b19ea44b28619911bf0bef2bf; SchemaManager at the same pinned baseline.
 Engineering contract: [PHPForge principles](https://github.com/infocyph/PHPForge/blob/main/resources/engineering-principles.md), reviewed blob c1f68be02b22a4d3377b7be91f563b12e7f68955.
@@ -12,7 +12,7 @@ Engineering contract: [PHPForge principles](https://github.com/infocyph/PHPForge
 | DBL-SEM-01 | Index member semantic inspection: collation, operator class/method, ordering, null uniqueness and visibility where applicable; explicit unknown state | Implemented; CI pending |
 | DBL-SEM-02 | Compare simple declared indexes against native semantics including primary keys, reject missing/ambiguous/unusable/partial/expression/prefix mismatch | Implemented; CI pending |
 | DBL-SEM-03 | Native compiler expectations for SQLite exact CHECK inventory, bounded binary and implicit engine constraints | Implemented; CI pending |
-| DBL-SEM-04 | Restricted network CHECK equivalence contract, exact/mismatch/unsupported evidence, no unsafe SQL rewriting | Open |
+| DBL-SEM-04 | Restricted network CHECK equivalence contract, exact/mismatch/unsupported evidence, no unsafe SQL rewriting | Implemented; CI pending |
 | DBL-SEM-05 | Positive/negative native catalog tests on all five engines, namespace/prefix and permissions, malformed/unknown metadata | Open |
 | DBL-SEM-06 | Public API docs, mandatory QA and analysis PHP 8.4–8.6, DBLayer release qualification | Open |
 
@@ -46,7 +46,7 @@ One coherent batch per commit. Update this tracker with affected paths, PHPForge
 | DBL-SEM-01 | Typed native metadata for relevant key semantics and explicit unknowns; namespace-safe writer reads | Five native catalogs, effective SQLite column collation, logical primary evidence and pinned writer reads implemented; hosted qualification pending |
 | DBL-SEM-02 | Named/simple primary and unique/nonunique index comparisons; distinguish collation/opclass, invalid and filtered keys, unsupported semantics | Comparison APIs and native/unknown/ambiguous evidence regressions present; exact-head hosted verification pending |
 | DBL-SEM-03 | Exact SQLite supported CHECK inventory including compiler-generated binary constraints; reject missing, extra or altered constraints | Compiler-derived inventory, comparison, pinned enforcement and native/negative regression tests implemented; CI pending |
-| DBL-SEM-04 | Restricted structured CHECK comparison for network engines; account for native formatting, implicit constraints, literal/cast/grouping/NULL semantics | Pending |
+| DBL-SEM-04 | Restricted structured CHECK comparison for network engines; account for native formatting, implicit constraints, literal/cast/grouping/NULL semantics | Network catalog, compiler-derived expectations, bounded expression grammar, enforcement and regression coverage implemented; CI pending |
 | DBL-SEM-05 | Five-engine native positive/negative regressions; same-name cross-namespace, prefixes, unknown and malformed metadata, enforcement state | Pending |
 | DBL-SEM-06 | Document APIs and limits, reconcile PHPForge evidence, exact-head required CI green, DBLayer release qualification | Pending |
 
@@ -85,3 +85,5 @@ One coherent batch per commit. Update this tracker with affected paths, PHPForge
 - SEM-04b: bounded network expression grammar: dialect-specific identifier quoting, exact literal types/bytes, numeric lexemes, comparison/NULL/membership, boolean precedence and grouping, limited direct-column native functions. Unknown tokens, casts, charset/collation modifiers, arbitrary functions, ambiguous column bindings, depth/size limits return unsupported. No SQL evaluation or general SQL rewriting. Native CHECK deparsing can still be outside the supported subset; explicit rejection is intentional. Hosted verification pending.
 
 - SEM-04c: integrate all four network engines through existing compareCheckSemantics API; explicit names matched exactly, implicit generated names matched by one unambiguous expression tree, and complete inventory checked for missing/extra constraints and column bindings. Concrete differences take precedence; unsupported expression trees/dependencies/unknown required flags never certify. PostgreSQL and SQL Server require validated/trusted flags; MySQL and MariaDB report present/session enforcement but do not certify historical rows. Native catalog read failures fail closed; no execution or mutation. Hosted tests pending.
+
+- SEM-04d: four-engine positive and drift fixtures, PostgreSQL bounded binary and MariaDB JSON implicit CHECK fixtures, disabled/unvalidated enforcement, parser grouping/literal/unsupported transformations and ambiguous/unknown evidence tests. Prior SEM-03 QA superseded by concurrency; no additional failures observed before cancellation. Known conservative boundaries: PostgreSQL ANY/ARRAY and inserted casts, SQL Server IN expansion, native charset/collation rewrites and unrecognized functions remain unsupported; no historical row proof for MySQL/MariaDB, no certification of column attributes or external function implementations. FLOW-02/EXEC-03 latest-head QA and analysis pending. SEM-05 remains open.
