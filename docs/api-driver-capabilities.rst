@@ -94,6 +94,17 @@ The targetless ``insertIfAbsentAny()`` method uses the same capability flags.
 Custom drivers default to false and must preserve the
 selected native conflict semantics before advertising a claim pathway.
 
+Native constraint failures
+--------------------------
+
+``DBException::nativeConstraintKind($driver)`` reports ``unique``,
+``foreign_key``, ``check`` or ``not_null`` when the driver's SQLSTATE and
+native code establish the kind. SQL Server's shared error code for foreign keys
+and CHECK constraints returns ``foreign_key_or_check``. Unclassified failures
+return ``null``. SQLite may need extended result codes to distinguish the kinds.
+The classification does not identify a specific constraint or imply that an
+operation is safe to retry.
+
 Custom Driver Contract
 ----------------------
 

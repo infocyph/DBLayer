@@ -6,6 +6,41 @@ use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Exceptions\QueryException;
+
+it('classifies real native constraint failures without guessing their target', function (string $driver): void {
+    $options = $driver === 'sqlite' ? ['options' => [Pdo\Sqlite::ATTR_EXTENDED_RESULT_CODES => true]] : [];
+    dblayerAddConnectionForDriver($driver, 'native_error_kind', $options);
+    $connection = DB::connection('native_error_kind');
+    $parent = dblayerTable('error_kind_parent');
+    $child = dblayerTable('error_kind_child');
+
+    try {
+        $connection->statement("create table {$parent} (id integer not null primary key)");
+        $connection->statement("create table {$child} (id integer not null primary key, parent_id integer not null, qty integer not null check (qty >= 0), foreign key (parent_id) references {$parent}(id))");
+        $connection->table($parent)->insert(['id' => 1]);
+        $connection->table($child)->insert(['id' => 1, 'parent_id' => 1, 'qty' => 0]);
+
+        $ambiguous = $driver === 'mssql' ? 'foreign_key_or_check' : null;
+        foreach ([
+            ['unique', 1, 1, 0],
+            [$ambiguous ?? 'foreign_key', 2, 2, 0],
+            [$ambiguous ?? 'check', 2, 1, -1],
+            ['not_null', 2, 1, null],
+        ] as [$expected, $id, $parentId, $quantity]) {
+            try {
+                $connection->table($child)->insert(['id' => $id, 'parent_id' => $parentId, 'qty' => $quantity]);
+                \PHPUnit\Framework\Assert::fail('The native statement should have rejected the row.');
+            } catch (QueryException $failure) {
+                expect($failure->nativeConstraintKind($driver))->toBe($expected)
+                    ->and($failure->isNativeUniqueViolation($driver))->toBe($expected === 'unique');
+            }
+        }
+    } finally {
+        $connection->statement("drop table if exists {$child}");
+        $connection->statement("drop table if exists {$parent}");
+    }
+})->with('dblayer_drivers');
 
 it('runs core query and transaction flow on available drivers', function (string $driver): void {
     $config = dblayerRequireDriver($driver);

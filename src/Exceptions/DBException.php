@@ -68,7 +68,18 @@ class DBException extends RuntimeException
      */
     public function isNativeUniqueViolation(string $driver): bool
     {
-        return DriverProfile::isNativeUniqueViolation($driver, $this->nativeSqlState, $this->nativeDriverCode);
+        return $this->nativeConstraintKind($driver) === 'unique';
+    }
+
+    /**
+     * Classify the native constraint failure from structured metadata for the given driver.
+     * SQL Server uses the same native code for foreign-key and CHECK violations.
+     * @phpstan-return 'unique'|'foreign_key'|'check'|'not_null'|'foreign_key_or_check'|null
+     * @psalm-return 'unique'|'foreign_key'|'check'|'not_null'|'foreign_key_or_check'|null
+     */
+    public function nativeConstraintKind(string $driver): ?string
+    {
+        return DriverProfile::nativeConstraintKind($driver, $this->nativeSqlState, $this->nativeDriverCode);
     }
 
     /** Native vendor error code, if available. */

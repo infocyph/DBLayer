@@ -341,11 +341,11 @@ it('preserves structured native failure metadata through connection and builder 
 });
 
 
-it('classifies only proven native uniqueness codes and keeps generic integrity errors ambiguous', function (
+it('classifies only proven native constraint kinds and preserves ambiguous errors', function (
     string $driver,
     string $state,
     int $code,
-    bool $unique,
+    ?string $kind,
 ): void {
     $native = new PDOException('Diagnostic text is not the classifier.');
     $native->errorInfo = [$state, $code, 'untrusted diagnostic'];
@@ -354,23 +354,34 @@ it('classifies only proven native uniqueness codes and keeps generic integrity e
 
     expect($wrapped->nativeSqlState())->toBe($state)
         ->and($wrapped->nativeDriverCode())->toBe($code)
-        ->and($wrapped->isNativeUniqueViolation($driver))->toBe($unique)
+        ->and($wrapped->nativeConstraintKind($driver))->toBe($kind)
+        ->and($wrapped->isNativeUniqueViolation($driver))->toBe($kind === 'unique')
         ->and($wrapped->getMessage())->not->toContain('untrusted diagnostic');
 })->with([
-    ['pgsql', '23505', 7, true],
-    ['pgsql', '23503', 7, false],
-    ['mysql', '23000', 1062, true],
-    ['mysql', '23000', 1452, false],
-    ['mariadb', '23000', 1062, true],
-    ['mariadb', '22001', 1406, false],
-    ['sqlite', '23000', 1555, true],
-    ['sqlite', '23000', 2067, true],
-    ['sqlite', '23000', 19, false],
-    ['sqlite', '23000', 787, false],
-    ['mssql', '23000', 2601, true],
-    ['mssql', '23000', 2627, true],
-    ['mssql', '23000', 547, false],
-    ['unknown', '23000', 1062, false],
+    ['pgsql', '23505', 7, 'unique'],
+    ['pgsql', '23503', 7, 'foreign_key'],
+    ['pgsql', '23514', 7, 'check'],
+    ['pgsql', '23502', 7, 'not_null'],
+    ['mysql', '23000', 1062, 'unique'],
+    ['mysql', '23000', 1452, 'foreign_key'],
+    ['mysql', 'HY000', 3819, 'check'],
+    ['mysql', '23000', 1048, 'not_null'],
+    ['mariadb', '23000', 1062, 'unique'],
+    ['mariadb', '23000', 4025, 'check'],
+    ['mariadb', '22001', 1406, null],
+    ['sqlite', '23000', 1555, 'unique'],
+    ['sqlite', 'HY000', 1555, 'unique'],
+    ['sqlite', 'HY000', 2067, 'unique'],
+    ['sqlite', 'HY000', 19, null],
+    ['sqlite', 'HY000', 787, 'foreign_key'],
+    ['sqlite', 'HY000', 275, 'check'],
+    ['sqlite', 'HY000', 1299, 'not_null'],
+    ['sqlite', '22000', 1555, null],
+    ['mssql', '23000', 2601, 'unique'],
+    ['mssql', '23000', 2627, 'unique'],
+    ['mssql', '23000', 547, 'foreign_key_or_check'],
+    ['mssql', '23000', 515, 'not_null'],
+    ['unknown', '23000', 1062, null],
 ]);
 
 it('does not replay atomic claims through an opt-in query retry policy', function (): void {

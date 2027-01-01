@@ -26,6 +26,15 @@ final class DriverProfile
     /** @var array<string,list<string>> */
     private const array DEADLOCK_SQLSTATES = ['mysql' => ['40001'], 'mariadb' => ['40001'], 'mssql' => ['40001'], 'pgsql' => ['40P01', '40001'], 'postgres' => ['40P01', '40001']];
 
+    private const array MYSQL_INTEGRITY_CODES = [1048 => 'not_null', 1062 => 'unique', 1451 => 'foreign_key', 1452 => 'foreign_key'];
+
+    private const array NATIVE_CONSTRAINT_CODES = [
+        'mysql' => ['23000' => self::MYSQL_INTEGRITY_CODES, 'HY000' => [3819 => 'check']],
+        'mariadb' => ['23000' => self::MYSQL_INTEGRITY_CODES + [4025 => 'check']],
+        'sqlite' => ['HY000' => [275 => 'check', 787 => 'foreign_key', 1299 => 'not_null', 1555 => 'unique', 2067 => 'unique', 2579 => 'unique']],
+        'mssql' => ['23000' => [515 => 'not_null', 547 => 'foreign_key_or_check', 2601 => 'unique', 2627 => 'unique']],
+    ];
+
     /** @var array<string,list<string>> */
     private const array RETRYABLE_TX_ERROR_CODES = ['mysql' => ['1213', '1205'], 'mariadb' => ['1213', '1205'], 'mssql' => ['1205', '1222'], 'sqlite' => ['5', '6']];
 
@@ -66,12 +75,12 @@ final class DriverProfile
 
     public static function causedByDeadlock(string $driver, Throwable $e): bool
     {
-        return self::causedByDriverClassifier($driver, $e, self::messageSuggestsDeadlock(...), self::metadataSuggestsDeadlock(...));
+        return self::causedByDriverClassifier($driver, $e, self::DEADLOCK_MESSAGE_HINTS, self::DEADLOCK_SQLSTATES, self::DEADLOCK_ERROR_CODES);
     }
 
     public static function causedByRetryableTransactionError(string $driver, Throwable $e): bool
     {
-        return self::causedByDriverClassifier($driver, $e, self::messageSuggestsRetryableTransactionConflict(...), self::metadataSuggestsRetryableTransactionConflict(...));
+        return self::causedByDriverClassifier($driver, $e, self::RETRYABLE_TX_MESSAGE_HINTS, self::RETRYABLE_TX_SQLSTATES, self::RETRYABLE_TX_ERROR_CODES);
     }
 
     public static function createSavepointSql(string $driver, string $savepoint): string
@@ -134,13 +143,36 @@ final class DriverProfile
      */
     public static function isNativeUniqueViolation(string $driver, ?string $state, ?int $code): bool
     {
-        return match ($driver) {
-            'pgsql' => $state === '23505',
-            'mysql', 'mariadb' => $state === '23000' && $code === 1062,
-            'sqlite' => $state === '23000' && in_array($code, [1555, 2067, 2579], true),
-            'mssql' => $state === '23000' && in_array($code, [2601, 2627], true),
-            default => false,
-        };
+        return self::nativeConstraintKind($driver, $state, $code) === 'unique';
+    }
+
+    /**
+     * Classify native constraint failures only where the structured metadata proves the kind.
+     * @internal
+     * @phpstan-return 'unique'|'foreign_key'|'check'|'not_null'|'foreign_key_or_check'|null
+     * @psalm-return 'unique'|'foreign_key'|'check'|'not_null'|'foreign_key_or_check'|null
+     */
+    public static function nativeConstraintKind(string $driver, ?string $state, ?int $code): ?string
+    {
+        if ($driver === 'pgsql') {
+            return match ($state) {
+                '23502' => 'not_null',
+                '23503' => 'foreign_key',
+                '23505' => 'unique',
+                '23514' => 'check',
+                default => null,
+            };
+        }
+
+        if ($state === null || $code === null) {
+            return null;
+        }
+
+        if ($driver === 'sqlite' && $state === '23000') {
+            $state = 'HY000';
+        }
+
+        return self::NATIVE_CONSTRAINT_CODES[$driver][$state][$code] ?? null;
     }
 
     public static function releaseSavepointSql(string $driver, string $savepoint): ?string
@@ -178,25 +210,36 @@ final class DriverProfile
             && version_compare($matches[1], $minimum, '>=');
     }
 
-    private static function causedByDriverClassifier(string $driver, Throwable $e, callable $messageClassifier, callable $metadataClassifier): bool
-    {
+    /**
+     * @param array<string,list<string>> $messageHints
+     * @param array<string,list<string>> $sqlStates
+     * @param array<string,list<string>> $errorCodes
+     */
+    private static function causedByDriverClassifier(
+        string $driver,
+        Throwable $e,
+        array $messageHints,
+        array $sqlStates,
+        array $errorCodes,
+    ): bool {
         $driver = strtolower($driver);
         if ($e instanceof DBException && $e->atomicClaimInserted() !== null) {
             return false;
         }
+        $states = $sqlStates[$driver] ?? [];
+        $codes = $errorCodes[$driver] ?? [];
         if ($e instanceof DBException && ($e->nativeSqlState() !== null || $e->nativeDriverCode() !== null)) {
-            return (bool) $metadataClassifier($driver, $e);
+            return self::metadataMatchesStateAndCodeSets($e, $states, $codes);
         }
 
         if ($e instanceof PDOException && is_array($e->errorInfo) && $e->errorInfo !== []) {
-            return (bool) $metadataClassifier($driver, $e);
+            return self::metadataMatchesStateAndCodeSets($e, $states, $codes);
         }
 
-        if ($messageClassifier($driver, $e->getMessage())) {
-            return true;
-        }
+        $message = $e->getMessage();
 
-        return $e instanceof PDOException && $metadataClassifier($driver, $e);
+        return array_any($messageHints[$driver] ?? $messageHints['default'] ?? [], static fn(string $hint): bool => stripos($message, $hint) !== false)
+            || ($e instanceof PDOException && self::metadataMatchesStateAndCodeSets($e, $states, $codes));
     }
 
     /** @param list<string> $knownCodes */
@@ -220,20 +263,6 @@ final class DriverProfile
         return self::isNativeUniqueViolation($driver, $state, $nativeCode);
     }
 
-    private static function messageSuggestsDeadlock(string $driver, string $message): bool
-    {
-        $hints = self::DEADLOCK_MESSAGE_HINTS[$driver] ?? self::DEADLOCK_MESSAGE_HINTS['default'];
-
-        return array_any($hints, fn(string $needle): bool => stripos($message, $needle) !== false);
-    }
-
-    private static function messageSuggestsRetryableTransactionConflict(string $driver, string $message): bool
-    {
-        $hints = self::RETRYABLE_TX_MESSAGE_HINTS[$driver] ?? self::RETRYABLE_TX_MESSAGE_HINTS['default'];
-
-        return array_any($hints, fn(string $needle): bool => stripos($message, $needle) !== false);
-    }
-
     /**
      * @param list<string> $states
      * @param list<string> $codes
@@ -250,16 +279,6 @@ final class DriverProfile
         $vendor = is_array($info) && isset($info[1]) ? self::nullableString($info[1]) : null;
 
         return self::matchesKnownDeadlockCode($state, $states) || self::matchesKnownDeadlockCode($vendor, $codes) || self::matchesKnownDeadlockCode((string) $e->getCode(), $codes);
-    }
-
-    private static function metadataSuggestsDeadlock(string $driver, PDOException|DBException $e): bool
-    {
-        return self::metadataMatchesStateAndCodeSets($e, self::DEADLOCK_SQLSTATES[$driver] ?? [], self::DEADLOCK_ERROR_CODES[$driver] ?? []);
-    }
-
-    private static function metadataSuggestsRetryableTransactionConflict(string $driver, PDOException|DBException $e): bool
-    {
-        return self::metadataMatchesStateAndCodeSets($e, self::RETRYABLE_TX_SQLSTATES[$driver] ?? [], self::RETRYABLE_TX_ERROR_CODES[$driver] ?? []);
     }
 
     private static function nullableString(mixed $value): ?string
