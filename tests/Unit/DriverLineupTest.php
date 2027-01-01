@@ -139,9 +139,25 @@ it('preserves validated qualified schema identifiers and rejects malformed segme
 it('declares targeted conflict syntax separately from broad ignore and caches immutable driver metadata', function (string $name, bool $targeted): void {
     $driver = DriverRegistry::resolve($name);
     $caps = $driver->getCapabilities();
+    $enabled = $caps->withReturning()->withUpsert()->withInsertIgnore()->withSavepoints()->withSchemas()->withJson()->withWindowFunctions();
+    $disabled = $enabled->withReturning(false)->withUpsert(false)->withInsertIgnore(false)->withSavepoints(false)
+        ->withSchemas(false)->withJson(false)->withWindowFunctions(false);
     expect($caps->supportsTargetedInsertConflict)->toBe($targeted)
         ->and($driver->getCapabilities())->toBe($caps)
-        ->and($caps->withReturning()->withUpsert()->withInsertIgnore()->withSavepoints()->withSchemas()->withJson()->withWindowFunctions()->supportsTargetedInsertConflict)->toBe($targeted);
+        ->and($enabled->supportsTargetedInsertConflict)->toBe($targeted)
+        ->and($disabled->supportsTargetedInsertConflict)->toBe($targeted)
+        ->and($enabled->supportsStrictInsertClaim)->toBe($caps->supportsStrictInsertClaim)
+        ->and($disabled->supportsStrictInsertClaim)->toBe($caps->supportsStrictInsertClaim)
+        ->and(get_object_vars($enabled))->toBe([
+            'supportsReturning' => true, 'supportsInsertIgnore' => true, 'supportsUpsert' => true,
+            'supportsSavepoints' => true, 'supportsSchemas' => true, 'supportsJson' => true, 'supportsWindowFunctions' => true,
+            'supportsTargetedInsertConflict' => $targeted, 'supportsStrictInsertClaim' => $caps->supportsStrictInsertClaim,
+        ])
+        ->and(get_object_vars($disabled))->toBe([
+            'supportsReturning' => false, 'supportsInsertIgnore' => false, 'supportsUpsert' => false,
+            'supportsSavepoints' => false, 'supportsSchemas' => false, 'supportsJson' => false, 'supportsWindowFunctions' => false,
+            'supportsTargetedInsertConflict' => $targeted, 'supportsStrictInsertClaim' => $caps->supportsStrictInsertClaim,
+        ]);
 })->with([
     ['pgsql', true], ['sqlite', true], ['mysql', false], ['mariadb', false], ['mssql', true],
 ]);
