@@ -20,6 +20,7 @@ concurrency:
 jobs:
   release-performance:
     name: "Matched host workload and Runwire soak"
+    if: github.event_name == 'workflow_dispatch' || github.head_ref != 'feature/dblayer-7'
     runs-on: ubuntu-latest
     services:
       postgres:

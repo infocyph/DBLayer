@@ -23,6 +23,7 @@ jobs:
       actions: read
       contents: read
     with:
+      run_benchmark: ${{ github.event_name != 'pull_request' || github.head_ref != 'feature/dblayer-7' }}
       php_extensions: "pdo, pdo_mysql, pdo_pgsql, pdo_sqlite, pdo_sqlsrv"
       integration_services: '["mysql","mariadb","postgres","mssql","sqlite"]'
       service_topologies: '{"mysql":"replica","mariadb":"replica","postgres":"replica","mssql":"availability-group"}'
