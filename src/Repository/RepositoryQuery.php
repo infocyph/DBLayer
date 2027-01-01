@@ -89,7 +89,7 @@ final class RepositoryQuery
                 'Only fluent QueryBuilder operations can be forwarded. Use raw() or builder() for an explicit policy bypass.',
             );
         }
-        $this->builder->$fluent(...$arguments);
+        $this->builder->{$fluent}(...$arguments);
         $this->operations[] = [
             'method' => $fluent,
             'arguments' => $arguments,
@@ -845,7 +845,7 @@ final class RepositoryQuery
 
         foreach ($this->operations as $operation) {
             $method = self::fluentBuilderMethod($operation['method']) ?? throw new BadMethodCallException('Invalid stored fluent operation.');
-            $this->builder->$method(...$operation['arguments']);
+            $this->builder->{$method}(...$operation['arguments']);
         }
 
         foreach ($this->queryScopes as $scope) {
@@ -876,7 +876,7 @@ final class RepositoryQuery
         return static function (QueryBuilder $query) use ($operations, $scopes): void {
             foreach ($operations as $operation) {
                 $method = self::fluentBuilderMethod($operation['method']) ?? throw new BadMethodCallException('Invalid stored fluent operation.');
-                $query->$method(...$operation['arguments']);
+                $query->{$method}(...$operation['arguments']);
             }
 
             foreach ($scopes as $scope) {

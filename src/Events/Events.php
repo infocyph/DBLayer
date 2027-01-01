@@ -316,7 +316,7 @@ final class Events
                 }
 
                 $method = $listener;
-                $listener = static fn(mixed ...$args): mixed => $subscriber->$method(...$args);
+                $listener = static fn(mixed ...$args): mixed => $subscriber->{$method}(...$args);
             }
 
             self::listen($event, $listener);

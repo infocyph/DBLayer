@@ -362,19 +362,20 @@ it('maps MySQL collation and TLS settings to constructor-only PDO attributes', f
 });
 
 it('accepts only null or sufficiently long cursor signing keys', function (): void {
+    $signingKey = random_bytes(32);
     $config = ConnectionConfig::fromArray([
         'driver' => 'sqlite',
         'security' => [
-            'cursor_signing_key' => str_repeat('k', 32),
+            'cursor_signing_key' => $signingKey,
         ],
     ]);
 
-    expect($config->securityConfig()['cursor_signing_key'] ?? null)->toBe(str_repeat('k', 32));
+    expect($config->securityConfig()['cursor_signing_key'] ?? null)->toBe($signingKey);
 
     expect(static fn(): ConnectionConfig => ConnectionConfig::fromArray([
         'driver' => 'sqlite',
         'security' => [
-            'cursor_signing_key' => 'too-short',
+            'cursor_signing_key' => random_bytes(9),
         ],
     ]))->toThrow(ConnectionException::class, 'at least 32 bytes');
 });

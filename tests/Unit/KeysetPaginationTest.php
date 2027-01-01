@@ -20,7 +20,7 @@ function setupKeysetFixture(string $driver, bool $signed = false): array
 {
     $connection = 'keyset_' . $driver . ($signed ? '_signed' : '');
     $overrides = $signed
-        ? ['security' => ['cursor_signing_key' => str_repeat('cursor-secret-', 3)]]
+        ? ['security' => ['cursor_signing_key' => random_bytes(32)]]
         : [];
     dblayerAddConnectionForDriver($driver, $connection, $overrides);
     $table = dblayerTable('keyset_events');
@@ -242,7 +242,7 @@ it('rejects non-finite cursor positions', function (float $position): void {
 it('checks the size of the complete cursor including its signature', function (): void {
     $orders = [['column' => 'sort_key', 'direction' => 'asc']];
     $fingerprint = str_repeat('f', 32);
-    $signingKey = str_repeat('k', 32);
+    $signingKey = random_bytes(32);
     $position = str_repeat('a', 6_044);
 
     $unsigned = CursorCodec::encode($orders, [$position], 'next', $fingerprint);

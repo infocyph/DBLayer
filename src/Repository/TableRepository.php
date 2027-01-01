@@ -114,7 +114,7 @@ abstract class TableRepository implements JsonSerializable
     {
         $query = static::query();
         if (method_exists($query, $method) || method_exists($query->raw(), $method)) {
-            return $query->$method(...$arguments);
+            return $query->{$method}(...$arguments);
         }
 
         throw new BadMethodCallException(sprintf(

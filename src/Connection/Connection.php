@@ -201,7 +201,7 @@ final class Connection
     /**
      * Prepared statement cache buckets in least-to-most-recently-used order.
      *
-     * @var array{write:array<string,PDOStatement>,read:array<string,PDOStatement>}
+     * @var array{write:array<string,PDOStatement<mixed>>,read:array<string,PDOStatement<mixed>>}
      */
     private array $statementCache = [
         'write' => [],
@@ -501,6 +501,7 @@ final class Connection
      * Execute a statement with automatic reconnection on connection loss.
      *
      * @param array<int|string,mixed> $bindings
+     * @return PDOStatement<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
@@ -1559,6 +1560,7 @@ final class Connection
      * Execute a query with explicit type, bypassing SQL write/read classification.
      *
      * @param array<int|string,mixed> $bindings
+     * @return PDOStatement<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable

@@ -260,7 +260,10 @@ final class PostgreSQLDriver extends AbstractPdoDriver
         self::restoreConstraintEnforcement($pdo);
     }
 
-    /** @throws PDOException */
+    /**
+     * @param PDOStatement<mixed>|false $statement
+     * @throws PDOException
+     */
     private static function originTriggersActive(PDOStatement|false $statement): bool
     {
         if ($statement === false) {

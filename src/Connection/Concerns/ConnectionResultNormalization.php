@@ -150,6 +150,7 @@ trait ConnectionResultNormalization
 
     /**
      * @param array<int|string,mixed> $bindings
+     * @return PDOStatement<mixed>
      * @throws Throwable
      */
     private function executeScopedLockingStatement(string $sql, string $finalSql, array $bindings, LockingReadScope $scope): PDOStatement
@@ -188,6 +189,7 @@ trait ConnectionResultNormalization
      * Execute statement using known read/write intent.
      *
      * @param array<int|string,mixed> $bindings
+     * @return PDOStatement<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
@@ -228,6 +230,7 @@ trait ConnectionResultNormalization
     }
 
     /**
+     * @param PDOStatement<mixed> $statement
      * @return array<array-key,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
@@ -246,6 +249,7 @@ trait ConnectionResultNormalization
 
     /**
      * Consume the native claim outcome before observers can reuse the statement.
+     * @param PDOStatement<mixed> $statement
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Throwable
      */
@@ -443,7 +447,10 @@ trait ConnectionResultNormalization
         return $this->nativeClaimAffectedRows($statement);
     }
 
-    /** @return array<int,string> */
+    /**
+     * @param PDOStatement<mixed> $statement
+     * @return array<int,string>
+     */
     private function sqlServerBigIntColumns(PDOStatement $statement): array
     {
         $columns = [];
@@ -462,6 +469,7 @@ trait ConnectionResultNormalization
     }
 
     /**
+     * @param PDOStatement<mixed> $statement
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function sqlServerClaimAffectedRows(PDOStatement $statement): int

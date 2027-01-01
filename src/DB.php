@@ -186,7 +186,7 @@ class DB
      */
     public static function __callStatic(string $method, array $parameters): mixed
     {
-        return static::connection()->$method(...$parameters);
+        return static::connection()->{$method}(...$parameters);
     }
 
     /**

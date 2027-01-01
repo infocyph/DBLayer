@@ -333,6 +333,7 @@ trait ConnectionInternals
         $this->statementCachePdoIds['read'] = null;
     }
 
+    /** @param PDOStatement<mixed> $statement */
     private function closeFailedStatement(PDOStatement $statement): void
     {
         try {
@@ -414,6 +415,7 @@ trait ConnectionInternals
 
     /**
      * Create an inert statement handle used in pretend mode.
+     * @return PDOStatement<mixed>
      */
     private function createPretendStatement(bool $isWrite): PDOStatement
     {
@@ -592,6 +594,8 @@ trait ConnectionInternals
      * Bind values and execute an already-prepared statement.
      *
      * @param array<int|string,mixed> $bindings
+     * @param PDOStatement<mixed> $statement
+     * @return PDOStatement<mixed>
      * @throws \Throwable
      */
     private function executePreparedStatement(PDOStatement $statement, array $bindings): PDOStatement
@@ -842,6 +846,7 @@ trait ConnectionInternals
      * Prepare statement with optional statement cache lookup.
      *
      * @param array<int|string,mixed> $bindings
+     * @return PDOStatement<mixed>
      */
     private function prepareStatementForExecution(
         PDO $pdo,
@@ -1120,6 +1125,7 @@ trait ConnectionInternals
      * Execute a prepared statement on a given PDO instance.
      *
      * @param array<int|string,mixed> $bindings
+     * @return PDOStatement<mixed>
      * @throws \Throwable
      */
     private function runStatement(

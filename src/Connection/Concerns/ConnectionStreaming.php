@@ -26,7 +26,7 @@ trait ConnectionStreaming
     /**
      * Active streaming cursor statements keyed by object id.
      *
-     * @var array<int,PDOStatement>
+     * @var array<int,PDOStatement<mixed>>
      */
     private array $activeStatementCursors = [];
 
@@ -244,6 +244,7 @@ trait ConnectionStreaming
      *   request:?\Infocyph\Runwire\RequestContext,
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
+     * @param PDOStatement<mixed> $statement
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
@@ -340,6 +341,7 @@ trait ConnectionStreaming
      *   request:?\Infocyph\Runwire\RequestContext,
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
+     * @return PDOStatement<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Infocyph\Runwire\Exception\CancelledException
@@ -484,6 +486,7 @@ trait ConnectionStreaming
         }
     }
 
+    /** @param PDOStatement<mixed>|null $statement */
     private function releaseStreamStatement(?PDOStatement $statement, ?int $statementId): void
     {
         if ($statementId !== null) {
