@@ -275,14 +275,7 @@ abstract class Repository
             return true;
         }
 
-        $payload = array_map(
-            function (array $row): array {
-                $prepared = $this->applyWriteCastsToAttributes($this->applyTenantAttributes($row));
-
-                return $this->applyTenantAttributes($this->runPayloadHooks('beforeCreate', $prepared));
-            },
-            $rows,
-        );
+        $payload = array_map($this->prepareCreatePayload(...), $rows);
 
         $inserted = $this->query()->insert($payload);
 
@@ -418,8 +411,7 @@ abstract class Repository
      */
     public function create(array $attributes): array
     {
-        $payload = $this->applyWriteCastsToAttributes($this->applyTenantAttributes($attributes));
-        $payload = $this->applyTenantAttributes($this->runPayloadHooks('beforeCreate', $payload));
+        $payload = $this->prepareCreatePayload($attributes);
 
         $this->query()->insert($payload);
 
@@ -722,33 +714,7 @@ abstract class Repository
      */
     public function firstOrCreate(array $attributes, array $values = []): array
     {
-        $existing = $this->firstByAttributes($attributes);
-
-        if ($existing !== null) {
-            return $existing;
-        }
-
-        $payload = array_merge($attributes, $values);
-
-        try {
-            $this->create($payload);
-        } catch (\Infocyph\DBLayer\Exceptions\QueryException $error) {
-            $raced = $this->firstByAttributes($attributes);
-            if ($raced !== null) {
-                return $raced;
-            }
-
-            throw $error;
-        }
-
-        $created = $this->firstByAttributes($attributes);
-        if ($created !== null) {
-            return $created;
-        }
-
-        $fallback = $this->firstByAttributes($payload);
-
-        return $fallback ?? $this->applyTenantAttributes($payload);
+        return $this->claimOrUpdate($attributes, $values, false);
     }
 
     /**
@@ -1203,35 +1169,7 @@ abstract class Repository
      */
     public function updateOrCreate(array $attributes, array $values = []): array
     {
-        $existing = $this->firstByAttributes($attributes);
-
-        if ($existing === null) {
-            return $this->firstOrCreate($attributes, $values);
-        }
-
-        if ($values === []) {
-            return $existing;
-        }
-
-        $payload = $this->assertTenantAttributes($this->applyWriteCastsToAttributes($values));
-        $payload = $this->assertTenantAttributes($this->runPayloadHooks('beforeUpdate', $payload));
-
-        $primaryKey = $this->primaryKey();
-        if (array_key_exists($primaryKey, $existing)) {
-            $this->updatePreparedById($existing[$primaryKey], $payload);
-
-            $updated = $this->find($existing[$primaryKey]);
-
-            return $updated ?? $existing;
-        }
-
-        $query = $this->applyAttributes($this->query(), $attributes);
-        $affected = $query->update($payload);
-        $this->runVoidHooks('afterUpdate', ['payload' => $payload, 'affected' => $affected]);
-
-        $updated = $this->firstByAttributes($attributes);
-
-        return $updated ?? $existing;
+        return $this->claimOrUpdate($attributes, $values, true);
     }
 
     /**

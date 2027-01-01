@@ -265,16 +265,6 @@ trait ConnectionInternals
     }
 
     /**
-     * Apply best-effort read-only transaction mode for current transaction.
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \InvalidArgumentException
-     */
-    private function applyReadOnlyTransactionMode(): void
-    {
-        $this->driver->applyReadOnlyTransaction($this->getPdo());
-    }
-
-    /**
      * Apply best-effort driver-native statement timeout for one PDO handle.
      */
     private function applyServerSideTimeoutToPdo(?PDO $pdo): void

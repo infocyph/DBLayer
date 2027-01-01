@@ -76,6 +76,42 @@ it('inspects schema on the writer regardless of replica routing and fetch mode',
         ->and($connection->select("SELECT name FROM sqlite_master WHERE name = 'writer_items'"))->toBe([]);
 });
 
+it('uses the writer for repository claim lookup and read-back with sticky reads disabled', function (): void {
+    $name = 'repository_claim_writer';
+    $replicaPath = tempnam(sys_get_temp_dir(), 'dblayer-claim-replica-');
+    if ($replicaPath === false) {
+        throw new RuntimeException('Could not create a replica fixture.');
+    }
+
+    $connection = null;
+    try {
+        $sql = 'create table claim_items (id integer primary key, label text not null)';
+        $seed = new PDO('sqlite:' . $replicaPath);
+        $seed->exec($sql);
+        $seed->exec("insert into claim_items values (1, 'old'), (2, 'replica only')");
+        DB::addConnection([
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'sticky' => false,
+            'read' => [['database' => $replicaPath]],
+        ], $name);
+        $connection = DB::connection($name);
+        $connection->getPdo()->exec($sql);
+        $connection->table('claim_items')->insert(['id' => 1, 'label' => 'writer']);
+        $repository = DB::repository('claim_items', $name);
+
+        expect($repository->firstOrCreate(['id' => 1])['label'])->toBe('writer')
+            ->and($repository->firstOrCreate(['id' => 2], ['label' => 'new'])['label'])->toBe('new')
+            ->and($repository->updateOrCreate(['id' => 1], ['label' => 'updated'])['label'])->toBe('updated')
+            ->and($repository->find(1)['label'] ?? null)->toBe('old')
+            ->and($connection->transactionLevel())->toBe(0);
+    } finally {
+        unset($seed);
+        $connection?->disconnect();
+        unlink($replicaPath);
+    }
+});
+
 it('routes reads to PHPForge physical replicas after primary writes replicate', function (): void {
     $replicationConnections = dblayerReplicationConnections();
 

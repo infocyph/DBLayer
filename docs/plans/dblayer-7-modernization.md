@@ -86,7 +86,7 @@ P0/P1/P2 in the inventory are priorities, distinct from phase IDs. Every phase i
 | P03 | Hot/cold path and resource optimization using OPT01–30; establish A/A variance and A/B matched baseline, no regressions | Deferred until P14 is complete |
 | P04 | Native capability metadata, errors and binding/value contracts, one classification mechanism, DRV/TYP | Native operational diagnostics and numeric bindings verified. Hosted development checks passed. Session-dependent capability, attribution and bulk limits are tracked with their owners below. |
 | P05 | Query and mutation completeness: QB/MUT; one structured representation/compiler/executor, native flags and binding/provenance/dependency propagation | Child payload and mutation scope safety fixes implemented. Native-only additions still listed below. |
-| P06 | Transaction/locking/concurrency and strict claims: TX/MUT15/REP11–12; ownership, fault and contention proofs | Pending |
+| P06 | Transaction/locking/concurrency and strict claims: TX/MUT15/REP11–12; ownership, fault and contention proofs | Writer-owned claims and verified PostgreSQL read-only mode implemented. Advanced lock modes and isolation coverage remain in the inventory below. |
 | P07 | Schema definitions, native assets, snapshots and semantic verification: SCH/INT; inherited SEM preserved, read-only planning and authorized DDL | Pending |
 | P08 | Migration integrity, dependencies, checksums, baseline and explicit online/data operation lifecycle: MIG; failure/recovery qualification | Pending |
 | P09 | Explicit repository and relation completeness: REP; composite keys, atomic persistence, policy-safe pivot operations, no ORM | Pending |
@@ -225,7 +225,7 @@ The original conversation described 201 candidates, but the enumerated IDs total
 | MUT12 | P2 | Missing | Explicit identity override for imports | Pending |
 | MUT13 | P1 | Partial | Strict native-only mutation projections | Pending |
 | MUT14 | P2 | Missing | Native bulk ingestion and streaming export | Pending |
-| MUT15 | P0 | Audit | Strict repository create-or-get; consolidate with REP11/12 | Pending |
+| MUT15 | P0 | Audit | Strict repository create-or-get; consolidate with REP11/12 | Reuses the existing native claim path and verifies the visible row inside the writer transaction. |
 
 ### Schema and DDL (P07/P12)
 
@@ -300,7 +300,7 @@ The original conversation described 201 candidates, but the enumerated IDs total
 | ID | Priority | Initial assessment | Candidate / acceptance scope | State |
 | --- | --- | --- | --- | --- |
 | TX01 | P1 | Missing | Transaction isolation-level API | Pending |
-| TX02 | P0 | Partial | Strict verified read-only transactions | Pending |
+| TX02 | P0 | Partial | Strict verified read-only transactions | PostgreSQL mode verified on the writer before event or callback dispatch. Native writes fail with SQLSTATE 25006. Nested requests and other drivers fail before callback execution. |
 | TX03 | P1 | Partial | Transaction-scoped native configuration | Pending |
 | TX04 | P1 | Missing | SKIP LOCKED | Pending |
 | TX05 | P1 | Missing | NOWAIT | Pending |
@@ -311,7 +311,7 @@ The original conversation described 201 candidates, but the enumerated IDs total
 | TX10 | P1 | Partial | Transaction-wide execution budgets | Pending |
 | TX11 | P1 | Missing | After-rollback callbacks | Pending |
 | TX12 | P1 | Partial | Configurable transaction retry classification | Pending |
-| TX13 | P0 | Partial | Typed native constraint/concurrency errors; consolidate with DRV05-11 | Pending |
+| TX13 | P0 | Partial | Typed native constraint/concurrency errors; consolidate with DRV05-11 | Transaction failures retain native diagnostics. Repository race handling uses the native claim outcome and writer visibility. |
 | TX14 | P1 | Partial | Atomic conditional state transitions | Pending |
 | TX15 | P1 | Partial | Strict compare-and-swap | Pending |
 
@@ -363,8 +363,8 @@ The original conversation described 201 candidates, but the enumerated IDs total
 | REP08 | P1 | Partial | Structured pivot filtering/ordering | Pending |
 | REP09 | P1 | Partial | Nested relationship existence filters | Pending |
 | REP10 | P1 | Partial | Nested relationship aggregates | Pending |
-| REP11 | P0 | Partial | Strict database-backed create-or-get | Pending |
-| REP12 | P0 | Partial | Strict atomic update-or-create | Pending |
+| REP11 | P0 | Partial | Strict database-backed create-or-get | A single managed writer operation uses native claim attribution and strict visible read-back. Verified on five engines and a non-sticky replica configuration. |
+| REP12 | P0 | Partial | Strict atomic update-or-create | Existing rows are locked where supported, then updated by primary key inside the same writer transaction. Native winners follow the update branch. A missing read-back rolls back. |
 | REP13 | P1 | Partial | Native mutation projections in repository | Pending |
 | REP14 | P0 | Audit | Policy application across bulk mutations | Pending |
 | REP15 | P1 | Audit | Commit-aware mutation hooks | Pending |
@@ -525,6 +525,8 @@ Use one commit for each phase. Collect its implementation, verification and trac
 | P04-02 | DRV05–10, TYP03/04/12, native PDO binding and SQL Server plan literals | TYPE-01, DATA-01, STRUCT-11, EXEC-03 | Graphify confirmed DBException and DriverProfile ownership. Default PDO coercion rounded a binary64 value at PHP precision 14 before the fix. Five native engines passed the low-precision float and BIGINT regressions. Four verified exact decimal strings and two verified unsigned BIGINT. PostgreSQL generated SQLSTATE 57014 on a live query timeout. Focused tests passed 23 cases and 74 assertions. | Verified locally. Extension and advanced value contracts remain open. Performance qualification is deferred to P03/P15. | This phase commit |
 | P05-01 | QB01–03/23, MUT09–10, STR02, OPT03/04 | DATA-01, STRUCT-05/11, TYPE-01, EXEC-03 | Graphify traced eager binding capture and late child compilation. Child SELECT, JOIN, CTE, UNION, EXISTS and nested WHERE registrations now retain snapshots. Scalar and membership predicates reuse that path. Complex joins share the structured compiler. Unsupported structured UPDATE and DELETE scopes fail before SQL execution. Repository read ordering still works with single-table mutations. Production source fell by 391 bytes. | Focused native and query suite passed 377 tests and 5,982 assertions. Strict Sphinx passed. Hosted qualification pending. | This phase commit |
 | P02/P04 hosted | Exact-revision development checks | EXEC-03, FLOW-02 | Documentation, native transport, Security & Standards and package lanes completed on the pushed commits. Both performance runs were skipped as scheduled. | Verified. | [P02 QA](https://github.com/infocyph/DBLayer/actions/runs/53157287066), [P04 QA](https://github.com/infocyph/DBLayer/actions/runs/53158571572) |
+| P06-01 | TX02/13, MUT15, REP11/12, DBLayer writer and native claim scope | DATA-01/03/06, STRUCT-11, EXEC-03 | Graphify traced repository mutation and claim ownership. Existing claim code replaces generic exception recovery. Managed writer transactions bypass cached and replica reads. All five engines roll back a hook-deleted claim or update. PostgreSQL verifies read-only mode and rejects writes to ordinary tables. The other four drivers reject unsupported mode before running the callback. | Focused repository, replica and transaction suites passed 138 tests and 1,882 assertions. Strict Sphinx passed. Hosted qualification pending. | This phase commit |
+| P05 hosted | Exact-revision development checks | EXEC-03, FLOW-02 | Documentation, native transport and Security & Standards passed. Performance skipped as scheduled. | Verified. | [P05 QA](https://github.com/infocyph/DBLayer/actions/runs/53160060198) |
 | P01-01 onward | Full audit batches | All applicable 13 families, EXEC-01–03 | File inventory, findings and justified dispositions, exact-head checks | Pending | — |
 
 ### P00 candidate evidence

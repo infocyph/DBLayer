@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Transaction;
 
 use Infocyph\DBLayer\Connection\Connection;
+use Infocyph\DBLayer\Driver\PostgreSQL\PostgreSQLDriver;
 use Infocyph\DBLayer\Driver\Support\DriverProfile;
 use Infocyph\DBLayer\Events\DatabaseEvents\TransactionBeginning;
 use Infocyph\DBLayer\Events\DatabaseEvents\TransactionCommitted;
@@ -134,8 +135,9 @@ final class Transaction
      * @throws \Throwable
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      */
-    public function execute(callable $callback, int $attempts = 1): mixed
+    public function execute(callable $callback, int $attempts = 1, bool $readOnly = false): mixed
     {
+        $readOnlyDriver = $readOnly ? $this->readOnlyDriver() : null;
         $attempts = max(1, min($attempts, self::MAX_ATTEMPTS));
         $attempt = 0;
         beginning:
@@ -146,6 +148,7 @@ final class Transaction
 
         try {
             $token = $this->beginFrame();
+            $readOnlyDriver?->applyReadOnlyTransaction($this->assertWriter());
             $this->dispatchBeginning();
             $this->assertOwnedFrame($token);
             $result = $callback($this->connection);
@@ -508,6 +511,20 @@ final class Transaction
             return;
         }
         $this->afterCommitCallbacks[$this->level][] = ['callback' => $callback, 'cacheInvalidation' => $cacheInvalidation];
+    }
+
+    /** @throws TransactionException */
+    private function readOnlyDriver(): PostgreSQLDriver
+    {
+        $driver = $this->connection->getDriver();
+        if (!$driver instanceof PostgreSQLDriver) {
+            throw TransactionException::beginFailed('Verified read-only transactions require PostgreSQL.');
+        }
+        if ($this->level !== 0) {
+            throw TransactionException::nestedTransactionError($this->level, 'Read-only mode requires a top-level transaction.');
+        }
+
+        return $driver;
     }
 
     /** @throws Throwable */

@@ -220,20 +220,40 @@ it('rejects manual finalization on a replacement physical writer', function (): 
     }
 });
 
-it('supports read-only transaction callbacks', function (string $driver): void {
+it('enforces PostgreSQL read-only mode natively and restores writable transactions after failure', function (): void {
+    dblayerAddConnectionForDriver('pgsql');
+    $table = dblayerTable('read_only_tx');
+    DB::statement("create table {$table} (id integer primary key)");
+
+    try {
+        $mode = DB::readOnlyTransaction(static fn(Connection $connection): mixed => $connection->scalar("select current_setting('transaction_read_only')"));
+        expect($mode)->toBe('on');
+
+        try {
+            DB::readOnlyTransaction(static fn(Connection $connection): int|false => $connection->getPdo()->exec("insert into {$table} values (1)"));
+            Assert::fail('The PostgreSQL writer accepted a write inside a read-only transaction.');
+        } catch (TransactionException $failure) {
+            expect($failure->nativeSqlState())->toBe('25006');
+        }
+
+        DB::transaction(static function (Connection $connection) use ($table): void {
+            expect(fn(): mixed => $connection->readOnlyTransaction(static fn(): null => null))
+                ->toThrow(TransactionException::class, 'top-level transaction');
+            expect($connection->table($table)->insert(['id' => 2]))->toBeTrue();
+        });
+        expect(DB::table($table)->pluck('id'))->toBe([2]);
+    } finally {
+        DB::statement("drop table {$table}");
+    }
+});
+
+it('rejects read-only mode on unverified drivers before invoking the callback', function (string $driver): void {
     dblayerAddConnectionForDriver($driver);
 
-    $value = DB::readOnlyTransaction(
-        static function (Connection $connection): int {
-            $value = $connection->scalar('select 1');
-            Assert::assertIsNumeric($value);
-
-            return (int) $value;
-        },
-    );
-
-    expect($value)->toBe(1);
-})->with('dblayer_drivers');
+    expect(fn(): mixed => DB::readOnlyTransaction(static fn(): never => throw new LogicException('Unexpected callback.')))
+        ->toThrow(TransactionException::class, 'require PostgreSQL')
+        ->and(DB::connection()->transactionLevel())->toBe(0);
+})->with(['sqlite', 'mysql', 'mariadb', 'mssql']);
 
 it('retries transaction callbacks after deadlock-like failures', function (string $driver): void {
     dblayerAddConnectionForDriver($driver);

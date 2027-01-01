@@ -268,6 +268,7 @@ final readonly class QueryPayload
      *   returning?:list<string>,
      *   rawSource?:?string
      * } $overrides
+     * @psalm-taint-specialize
      * @throws LogicException
      */
     public function with(array $overrides): self

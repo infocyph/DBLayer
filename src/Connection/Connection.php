@@ -877,7 +877,7 @@ final class Connection
     }
 
     /**
-     * Execute a callback inside a read-only transaction when supported.
+     * Execute a callback inside a verified PostgreSQL read-only transaction.
      *
      * @param callable(self):mixed $callback
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -893,14 +893,7 @@ final class Connection
             return $this->runWithRunwireBinding($binding, fn(): mixed => $this->readOnlyTransaction($callback, $attempts));
         }
 
-        return $this->transaction(
-            function (self $connection) use ($callback): mixed {
-                $connection->applyReadOnlyTransactionMode();
-
-                return $callback($connection);
-            },
-            $attempts,
-        );
+        return $this->getTransactionManager()->execute($this, $callback, $attempts, readOnly: true);
     }
 
     /**

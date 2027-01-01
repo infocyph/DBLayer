@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Query\Concerns;
 
 use BackedEnum;
+use Infocyph\DBLayer\Exceptions\RecordNotFoundException;
 use Infocyph\DBLayer\Query\Expression;
 use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Repository\Casts\AttributeCast;
@@ -155,6 +156,18 @@ trait RepositoryInternals
             $values,
             fn(array $row): array => $this->applyWriteCastsToAttributes($row),
         );
+    }
+
+    /**
+     * @param array<string,mixed> $target
+     * @param array<string,mixed> $payload
+     * @throws InvalidArgumentException
+     */
+    private function assertClaimIdentity(array $target, array $payload): void
+    {
+        if (array_replace($target, array_intersect_key($payload, $target)) !== $target) {
+            throw new InvalidArgumentException('A repository claim cannot change its identity.');
+        }
     }
 
     /**
@@ -378,6 +391,80 @@ trait RepositoryInternals
     }
 
     /**
+     * @param array<string,mixed> $attributes
+     * @return array<string,mixed>
+     * @throws InvalidArgumentException
+     */
+    private function claimIdentity(array $attributes): array
+    {
+        $target = $this->applyWriteCastsToAttributes($this->applyTenantAttributes($attributes));
+        if (
+            $attributes === []
+            || array_any(array_keys($target), static fn(string $column): bool => preg_match('/^[A-Za-z0-9_]+$/D', $column) !== 1)
+            || array_any($target, static fn(mixed $value): bool => !is_scalar($value))
+        ) {
+            throw new InvalidArgumentException('A repository claim requires plain identity columns with non-null scalar values.');
+        }
+
+        return $target;
+    }
+
+    /**
+     * @param array<string,mixed> $attributes
+     * @param array<string,mixed> $values
+     * @return array<string,mixed>
+     * @throws \Throwable
+     */
+    private function claimOrUpdate(array $attributes, array $values, bool $update): array
+    {
+        $target = $this->claimIdentity($attributes);
+
+        return ArrayNormalizer::stringKeyArray($this->connection->transaction(function () use ($attributes, $values, $target, $update): array {
+            $update = $update && $values !== [];
+            $existing = $this->firstByAttributes($target, lock: $update);
+            if ($existing === null) {
+                $payload = $this->prepareCreatePayload(array_replace($attributes, $values));
+                $this->assertClaimIdentity($target, $payload);
+                $inserted = $this->newQuery()->from($this->table())->insertIfAbsent($payload, array_keys($target));
+                $existing = $this->firstByAttributes($target, lock: true) ?? throw RecordNotFoundException::forRepository(static::class);
+                if ($inserted) {
+                    return $this->finishClaim($target, $payload, $existing);
+                }
+            }
+
+            if (!$update) {
+                return $existing;
+            }
+
+            $payload = $this->assertTenantAttributes($this->applyWriteCastsToAttributes($values));
+            $payload = $this->assertTenantAttributes($this->runPayloadHooks('beforeUpdate', $payload));
+            $this->assertClaimIdentity($target, $payload);
+            $id = $existing[$this->primaryKey()] ?? throw new InvalidArgumentException('Updating a claimed row requires its primary key.');
+            $this->updatePreparedById($id, $payload);
+
+            return $this->firstByAttributes($target, lock: true) ?? throw RecordNotFoundException::forRepository(static::class);
+        })) ?: throw RecordNotFoundException::forRepository(static::class);
+    }
+
+    /**
+     * @param array<string,mixed> $target
+     * @param array<string,mixed> $payload
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>
+     * @throws \Throwable
+     */
+    private function finishClaim(array $target, array $payload, array $row): array
+    {
+        if ($this->hooks['afterCreate'] === []) {
+            return $row;
+        }
+
+        $this->runVoidHooks('afterCreate', ['payload' => $payload, 'row' => $row]);
+
+        return $this->firstByAttributes($target, lock: true) ?? throw RecordNotFoundException::forRepository(static::class);
+    }
+
+    /**
      * Find the first row that matches all given attributes.
      *
      * @param array<string,mixed> $attributes
@@ -391,9 +478,12 @@ trait RepositoryInternals
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
      */
-    private function firstByAttributes(array $attributes): ?array
+    private function firstByAttributes(array $attributes, bool $lock = false): ?array
     {
         $query = $this->applyAttributes($this->query(), $attributes);
+        if ($lock && $this->connection->getDriverName() !== 'sqlite') {
+            $query->lockForUpdate();
+        }
 
         return $this->applyReadCastsToRow($query->first());
     }
@@ -584,6 +674,19 @@ trait RepositoryInternals
         }
 
         return $normalized;
+    }
+
+    /**
+     * @param array<string,mixed> $attributes
+     * @return array<string,mixed>
+     * @psalm-taint-specialize
+     * @throws \Throwable
+     */
+    private function prepareCreatePayload(array $attributes): array
+    {
+        $payload = $this->applyWriteCastsToAttributes($this->applyTenantAttributes($attributes));
+
+        return $this->applyTenantAttributes($this->runPayloadHooks('beforeCreate', $payload));
     }
 
     /**

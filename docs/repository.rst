@@ -90,6 +90,18 @@ key, normalized ``lastInsertId()``, or submitted attributes. If read-back is
 not possible, it returns the cast, tenant-enriched submitted payload. Callers
 that require database defaults must ensure the row can be uniquely reloaded.
 
+``firstOrCreate()`` and ``updateOrCreate()`` use the writer in a managed
+transaction. Supply a non-empty identity with non-null scalar values. If
+creation is needed, the identity must match a unique key supported by the
+native atomic claim path. An active repository tenant is part of that key.
+Create and update values and hooks must preserve the identity.
+
+Both methods fetch the visible row from the writer and preserve repository
+scopes and read casts. A native failure or missing read-back raises a
+transaction error. A successful create runs its create hooks, and an update
+to an existing row runs its update hooks. The hooks run inside the managed
+transaction, including when the caller already owns an outer transaction.
+
 Pattern for scoped reads:
 
 .. code-block:: php
@@ -172,7 +184,7 @@ Feature Scopes
 - Hooks: ``beforeCreate()``, ``afterCreate()``, ``beforeUpdate()``, ``afterUpdate()``, ``beforeDelete()``, ``afterDelete()``
 
 Hook coverage is intentionally explicit: ``create()`` and each ``bulkInsert()``
-row run create hooks; ``updateById()``, ``updateOrCreate()``'s update branch,
+row run create hooks. ``updateById()``, ``updateOrCreate()``'s update branch,
 and optimistic updates run update hooks exactly once; ``deleteById()`` and
 ``forceDeleteById()`` run delete hooks. ``upsert()`` and ``restoreById()`` bypass
 these hooks because they are dedicated bulk/state-transition operations.
