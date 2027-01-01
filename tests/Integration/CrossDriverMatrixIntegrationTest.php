@@ -6,6 +6,7 @@ use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\QueryException;
 
 it('classifies real native constraint failures without guessing their target', function (string $driver): void {
@@ -41,6 +42,60 @@ it('classifies real native constraint failures without guessing their target', f
         $connection->statement("drop table if exists {$parent}");
     }
 })->with('dblayer_drivers');
+
+it('preserves bound float precision and signed bigint values on the native session', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'native_numeric_types');
+    $connection = DB::connection('native_numeric_types');
+    $floatType = match ($driver) {
+        'pgsql' => 'double precision',
+        'mssql' => 'float(53)',
+        'sqlite' => 'real',
+        default => 'double',
+    };
+    $integerType = match ($driver) {
+        'mysql', 'mariadb' => 'signed',
+        'sqlite' => 'integer',
+        default => 'bigint',
+    };
+    $precision = ini_get('precision');
+    ini_set('precision', '8');
+    try {
+        $value = 1.2345678901234567;
+        $read = $connection->scalar("select cast(? as {$floatType})", [$value]);
+        expect($read)->toBe($value);
+
+        $read = $connection->scalar("select cast(? as {$integerType})", ['9223372036854775807']);
+        expect(is_int($read) || is_string($read) ? (string) $read : null)->toBe('9223372036854775807');
+
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            $read = $connection->scalar('select cast(cast(? as char) as unsigned)', ['18446744073709551615']);
+            expect($read)->toBe('18446744073709551615');
+        }
+        if ($driver !== 'sqlite') {
+            $decimal = '12345678901234567890.123456789012345678';
+            $read = $connection->scalar('select cast(? as decimal(38, 18))', [$decimal]);
+            expect($read)->toBe($decimal);
+        }
+    } finally {
+        ini_set('precision', $precision);
+    }
+})->with('dblayer_drivers');
+
+it('reports PostgreSQL statement timeout as cancellation or timeout from the native SQLSTATE', function (): void {
+    dblayerAddConnectionForDriver('pgsql', 'native_timeout_kind');
+    $connection = DB::connection('native_timeout_kind');
+    $connection->statement('set statement_timeout = 25');
+
+    try {
+        $connection->scalar('select pg_catalog.pg_sleep(1)');
+        \PHPUnit\Framework\Assert::fail('PostgreSQL should have interrupted the statement.');
+    } catch (ConnectionException $failure) {
+        expect($failure->nativeSqlState())->toBe('57014')
+            ->and($failure->nativeFailureKind('pgsql'))->toBe('cancelled_or_timeout');
+    } finally {
+        $connection->statement('reset statement_timeout');
+    }
+});
 
 it('runs core query and transaction flow on available drivers', function (string $driver): void {
     $config = dblayerRequireDriver($driver);

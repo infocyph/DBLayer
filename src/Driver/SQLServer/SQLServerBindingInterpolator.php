@@ -205,7 +205,7 @@ final class SQLServerBindingInterpolator
             return (string) $value;
         }
         if (is_float($value) && is_finite($value)) {
-            return (string) $value;
+            return sprintf('%.17H', $value);
         }
         if (!is_string($value)) {
             throw QueryException::invalidParameter('bindings', 'SQL Server execution-plan bindings must be scalar or null.');

@@ -102,8 +102,35 @@ Native constraint failures
 native code establish the kind. SQL Server's shared error code for foreign keys
 and CHECK constraints returns ``foreign_key_or_check``. Unclassified failures
 return ``null``. SQLite may need extended result codes to distinguish the kinds.
-The classification does not identify a specific constraint or imply that an
-operation is safe to retry.
+Constraint identity and retry eligibility depend on the statement and session
+that produced the failure.
+
+Native operational failures
+---------------------------
+
+``DBException::nativeFailureKind($driver)`` classifies native deadlocks,
+serialization failures, lock timeouts, cancellation, connection failures and
+unknown completion where structured metadata is available. The driver name
+uses the canonical names listed above. PostgreSQL uses the same SQLSTATE
+for query cancellation and statement timeout, reported as
+``cancelled_or_timeout``. Its ``lock_unavailable`` outcome also covers a
+lock requested with ``NOWAIT``. Unclassified failures return ``null``.
+
+Use the result for diagnostics. Retry eligibility depends on the operation,
+transaction ownership and whether execution could have reached the server.
+A connection failure during an in-flight write can leave its result unknown.
+
+Numeric bindings
+----------------
+
+PHP floats are sent with round-trip precision independently of the PHP
+``precision`` setting. For exact decimal values or integers larger than PHP
+can represent, pass strings and choose a suitable native SQL type. SQL
+expressions also control parameter inference. On MySQL, explicitly cast an
+unsigned value to a character string before casting it to ``UNSIGNED``
+when using this expression with a prepared placeholder. SQLite's numeric
+affinity can convert decimal text to an approximate value. Keep the text in
+a text column when exact decimal storage is required in SQLite.
 
 Custom Driver Contract
 ----------------------

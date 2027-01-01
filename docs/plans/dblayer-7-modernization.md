@@ -84,7 +84,7 @@ P0/P1/P2 in the inventory are priorities, distinct from phase IDs. Every phase i
 | P01 | Entire source and touched tests/config/docs PHPForge audit; review every production file/type/method and call path (STR01), use installed tools, classify actual findings and freeze scope | Inventory and triage recorded. Owning phases carry the named fixes and consolidation proofs. |
 | P02 | Remove independently proven redundant code. Assign deeper consolidation to the domain batch that owns the affected contracts. Track footprint and behavioral evidence for each change under STR01–STR10. | Two wrapper classes removed. Local checks passed. Hosted development checks pending. |
 | P03 | Hot/cold path and resource optimization using OPT01–30; establish A/A variance and A/B matched baseline, no regressions | Deferred until P14 is complete |
-| P04 | Native capability metadata, errors and binding/value contracts, one classification mechanism, DRV/TYP | Pending |
+| P04 | Native capability metadata, errors and binding/value contracts, one classification mechanism, DRV/TYP | Native operational diagnostics and numeric bindings verified locally. Session-dependent capability, attribution and bulk limits are tracked with their owners below. |
 | P05 | Query and mutation completeness: QB/MUT; one structured representation/compiler/executor, native flags and binding/provenance/dependency propagation | Pending |
 | P06 | Transaction/locking/concurrency and strict claims: TX/MUT15/REP11–12; ownership, fault and contention proofs | Pending |
 | P07 | Schema definitions, native assets, snapshots and semantic verification: SCH/INT; inherited SEM preserved, read-only planning and authorized DDL | Pending |
@@ -319,18 +319,18 @@ The original conversation described 201 candidates, but the enumerated IDs total
 
 | ID | Priority | Initial assessment | Candidate / acceptance scope | State |
 | --- | --- | --- | --- | --- |
-| DRV01 | P0 | Partial | Server-version-aware capabilities | Pending |
-| DRV02 | P1 | Partial | Operation-specific capabilities | Pending |
+| DRV01 | P0 | Partial | Server-version-aware capabilities | INSERT and UPSERT projection checks use the active writer version; P05 owns remaining query-operation coverage. |
+| DRV02 | P1 | Partial | Operation-specific capabilities | INSERT and UPSERT are distinguished. Mutation expansion belongs to P05. |
 | DRV03 | P1 | Missing | Extension-dependent capabilities | Pending |
-| DRV04 | P0 | Partial | Actual session capability verification | Pending |
-| DRV05 | P0 | Partial | Unified native SQLSTATE classification | Pending |
-| DRV06 | P0 | Partial | Typed unique violations | Pending |
-| DRV07 | P0 | Missing | Typed foreign-key, CHECK and NOT NULL violations | Pending |
-| DRV08 | P0 | Partial | Typed deadlock and serialization failures | Pending |
-| DRV09 | P1 | Partial | Typed timeout and cancellation outcomes | Pending |
-| DRV10 | P0 | Partial | Typed connection loss and unknown execution outcomes | Pending |
-| DRV11 | P1 | Partial | Native constraint identity extraction | Pending |
-| DRV12 | P1 | Partial | Accurate parameter, statement and payload limits | Pending |
+| DRV04 | P0 | Partial | Actual session capability verification | Projection checks use PDO metadata from the writer. Claim eligibility remains catalog- and session-dependent in P06. |
+| DRV05 | P0 | Partial | Unified native SQLSTATE classification | Structured constraint and operational diagnostics share the existing driver profile and DBException metadata. |
+| DRV06 | P0 | Partial | Typed unique violations | Verified across five native engines. |
+| DRV07 | P0 | Missing | Typed foreign-key, CHECK and NOT NULL violations | Verified across five native engines, including the shared SQL Server FK/CHECK classification. |
+| DRV08 | P0 | Partial | Typed deadlock and serialization failures | Structured classifications verified for the native metadata fixtures. P06 owns live contention and replay checks. |
+| DRV09 | P1 | Partial | Typed timeout and cancellation outcomes | Live PostgreSQL timeout verified as `cancelled_or_timeout`. SQL Server and MySQL-family metadata fixtures cover specific lock and client outcomes. |
+| DRV10 | P0 | Partial | Typed connection loss and unknown execution outcomes | Native diagnostic kinds verified with metadata fixtures. P06/P10 own execution-context and physical-session failure proofs. |
+| DRV11 | P1 | Partial | Native constraint identity extraction | P06 owns claim attribution. Generic PDO SQLSTATE and error numbers identify failure kinds, with target identity requiring additional evidence. |
+| DRV12 | P1 | Partial | Accurate parameter, statement and payload limits | Existing conservative parameter and SQL bounds reviewed. P11 owns actual session and bulk payload qualification. |
 
 ### Parameter and database value contracts (P04)
 
@@ -338,8 +338,8 @@ The original conversation described 201 candidates, but the enumerated IDs total
 | --- | --- | --- | --- | --- |
 | TYP01 | P1 | Partial | Explicit typed parameters | Pending |
 | TYP02 | P1 | Partial | Portable temporal parameter normalization | Pending |
-| TYP03 | P1 | Partial | Precision-safe decimal binding | Pending |
-| TYP04 | P0 | Audit | Large/unsigned integer normalization | Pending |
+| TYP03 | P1 | Partial | Precision-safe decimal binding | Float binding preserves binary64 precision on five engines. Native DECIMAL(38,18) string casts verified on four engines. SQLite exact decimal storage uses TEXT. |
+| TYP04 | P0 | Audit | Large/unsigned integer normalization | Signed BIGINT boundary verified on five engines. MySQL-family unsigned bounds verified with explicit SQL character-to-unsigned conversion. |
 | TYP05 | P1 | Partial | Binary and LOB contracts | Pending |
 | TYP06 | P2 | Partial | Streaming large binary reads/writes | Pending |
 | TYP07 | P1 | Partial | Native JSON encoding | Pending |
@@ -347,7 +347,7 @@ The original conversation described 201 candidates, but the enumerated IDs total
 | TYP09 | P2 | Partial | Native enum types | Pending |
 | TYP10 | P1 | Partial | Opt-in extensible type converters | Pending |
 | TYP11 | P1 | Partial | Configurable temporal result normalization | Pending |
-| TYP12 | P0 | Audit | Cross-driver numeric normalization | Pending |
+| TYP12 | P0 | Audit | Cross-driver numeric normalization | Native float, integer and decimal contracts verified under low PHP precision. Native numeric types, SQL affinity and PDO fetch semantics remain explicit. |
 
 ### Explicit repositories and relations (P09)
 
@@ -522,6 +522,7 @@ Use one commit for each phase. Collect its implementation, verification and trac
 | P04-01 | Native constraint kinds and transaction error classification (DRV05–08, TX13) | TYPE-01, DATA-01, STRUCT-11 | Graphify traced the exception-to-driver dependency. Five native engines reproduced the constraint codes. Reused the classifier for SQLite extended codes, preserved SQL Server ambiguity and shared the deadlock/retry dispatch. Focused native and retry suite passed (150 tests, 1,083 assertions). | Hosted qualification pending; timeout, unknown execution and constraint identity tracks remain open | — |
 | DEP08-01 | DBLayer package workflow | CONFIG-01/02, COMPAT-01, EXEC-03 | Build the actual Composer archive, verify its runtime file inventory and install it in DBLayer-owned fixtures with each optional dependency combination. | All four archive lanes passed locally on PHP 8.5.4. Hosted PHP 8.4/8.5/8.6 matrix pending. | — |
 | P02-02 | STR03-01 and STR06-01 | STRUCT-03/05/07/11, FLOW-02, EXEC-03 | Graphify and source search confirmed the ownership and callers. Cancellation and deadlines now run in `ConnectionInternals`. The `DB` facade owns the replacement guard for both entry points. The focused suite passed 250 tests and 3,488 assertions. SQLite probes passed both active-transaction guard paths and successful replacement. Source is 209 PHP files and 1,575,820 bytes, down two files and 1,121 bytes from P01. | Verified locally. Performance qualification deferred to P03/P15. | This phase commit |
+| P04-02 | DRV05–10, TYP03/04/12, native PDO binding and SQL Server plan literals | TYPE-01, DATA-01, STRUCT-11, EXEC-03 | Graphify confirmed DBException and DriverProfile ownership. Default PDO coercion rounded a binary64 value at PHP precision 14 before the fix. Five native engines passed the low-precision float and BIGINT regressions. Four verified exact decimal strings and two verified unsigned BIGINT. PostgreSQL generated SQLSTATE 57014 on a live query timeout. Focused tests passed 23 cases and 74 assertions. | Verified locally. Extension and advanced value contracts remain open. Performance qualification is deferred to P03/P15. | This phase commit |
 | P01-01 onward | Full audit batches | All applicable 13 families, EXEC-01–03 | File inventory, findings and justified dispositions, exact-head checks | Pending | — |
 
 ### P00 candidate evidence

@@ -384,6 +384,38 @@ it('classifies only proven native constraint kinds and preserves ambiguous error
     ['unknown', '23000', 1062, null],
 ]);
 
+it('preserves native operational classifications across transaction wrapping', function (
+    string $driver,
+    string $state,
+    int $code,
+    ?string $kind,
+): void {
+    $native = new PDOException('Unexpected diagnostic text.');
+    $native->errorInfo = [$state, $code, 'deadlock timeout'];
+    $failure = ConnectionException::queryFailed('select 1', 'native failure', $native);
+    $wrapped = \Infocyph\DBLayer\Exceptions\TransactionException::failed($failure);
+
+    expect($wrapped->nativeFailureKind($driver))->toBe($kind);
+})->with([
+    ['pgsql', '40P01', 7, 'deadlock'],
+    ['pgsql', '40001', 7, 'serialization_failure'],
+    ['pgsql', '57014', 7, 'cancelled_or_timeout'],
+    ['pgsql', '55P03', 7, 'lock_unavailable'],
+    ['pgsql', '57P01', 7, 'connection_failure'],
+    ['pgsql', '40003', 7, 'unknown_completion'],
+    ['mysql', 'HY000', 2013, 'connection_failure'],
+    ['mysql', '40001', 1213, 'deadlock'],
+    ['mariadb', 'HY000', 1205, 'lock_timeout'],
+    ['mssql', '40001', 1205, 'deadlock'],
+    ['mssql', '42000', 1222, 'lock_timeout'],
+    ['mssql', 'HYT00', 0, 'timeout'],
+    ['mssql', 'HY008', 0, 'cancelled'],
+    ['mssql', '08007', 0, 'unknown_completion'],
+    ['mssql', '08S01', 0, 'connection_failure'],
+    ['sqlite', 'HY000', 1205, null],
+    ['mysql', '23000', 1062, null],
+]);
+
 it('does not replay atomic claims through an opt-in query retry policy', function (): void {
     $connection = dblayerBatchBPopulatedConnection();
     $policyCalls = 0;

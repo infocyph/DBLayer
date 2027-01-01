@@ -316,6 +316,22 @@ trait ConnectionInternals
     }
 
     /**
+     * @param PDOStatement<mixed> $statement
+     */
+    private function bindScalarParameter(PDOStatement $statement, int|string $parameter, mixed $value): void
+    {
+        $type = match (true) {
+            is_int($value) => PDO::PARAM_INT,
+            is_bool($value) => PDO::PARAM_BOOL,
+            $value === null => PDO::PARAM_NULL,
+            default => PDO::PARAM_STR,
+        };
+
+        // PDO has no float parameter type. Preserve binary64 at its string boundary.
+        $statement->bindValue($parameter, is_float($value) ? sprintf('%.17H', $value) : $value, $type);
+    }
+
+    /**
      * Clear statement cache for all read/write buckets.
      */
     private function clearStatementCache(): void
@@ -630,7 +646,7 @@ trait ConnectionInternals
                 continue;
             }
 
-            $statement->bindValue($parameter, $value, $this->getParameterType($value));
+            $this->bindScalarParameter($statement, $parameter, $value);
         }
 
         try {
@@ -654,20 +670,6 @@ trait ConnectionInternals
         $this->executor ??= new Executor($this);
 
         return $this->executor;
-    }
-
-    /**
-     * Get PDO parameter type.
-     */
-    private function getParameterType(mixed $value): int
-    {
-        return match (true) {
-            is_int($value) => PDO::PARAM_INT,
-            is_bool($value) => PDO::PARAM_BOOL,
-            $value === null => PDO::PARAM_NULL,
-            is_resource($value) => PDO::PARAM_LOB,
-            default => PDO::PARAM_STR,
-        };
     }
 
     /**

@@ -88,6 +88,15 @@ class DBException extends RuntimeException
         return $this->nativeDriverCode;
     }
 
+    /**
+     * Classify a native operational failure for the given canonical driver.
+     * A connection failure may leave an in-flight statement's outcome unknown.
+     */
+    public function nativeFailureKind(string $driver): ?string
+    {
+        return DriverProfile::nativeFailureKind($driver, $this->nativeSqlState, $this->nativeDriverCode);
+    }
+
     /** Native SQLSTATE, if available; never inferred from an error message. */
     public function nativeSqlState(): ?string
     {

@@ -26,6 +26,12 @@ final class DriverProfile
     /** @var array<string,list<string>> */
     private const array DEADLOCK_SQLSTATES = ['mysql' => ['40001'], 'mariadb' => ['40001'], 'mssql' => ['40001'], 'pgsql' => ['40P01', '40001'], 'postgres' => ['40P01', '40001']];
 
+    private const array LOCK_FAILURE_CODES = [
+        'mysql' => [1205 => 'lock_timeout', 1213 => 'deadlock'],
+        'mariadb' => [1205 => 'lock_timeout', 1213 => 'deadlock'],
+        'mssql' => [1205 => 'deadlock', 1222 => 'lock_timeout'],
+    ];
+
     private const array MYSQL_INTEGRITY_CODES = [1048 => 'not_null', 1062 => 'unique', 1451 => 'foreign_key', 1452 => 'foreign_key'];
 
     private const array NATIVE_CONSTRAINT_CODES = [
@@ -173,6 +179,29 @@ final class DriverProfile
         }
 
         return self::NATIVE_CONSTRAINT_CODES[$driver][$state][$code] ?? null;
+    }
+
+    /**
+     * Classify a native operational failure. The caller owns execution context
+     * and determines whether the operation could have reached the server.
+     * @internal
+     */
+    public static function nativeFailureKind(string $driver, ?string $state, ?int $code): ?string
+    {
+        return match (true) {
+            in_array($state, ['08007', '40003'], true) => 'unknown_completion',
+            $state !== null && str_starts_with($state, '08') => 'connection_failure',
+            $driver === 'pgsql' && in_array($state, ['57P01', '57P02', '57P03'], true) => 'connection_failure',
+            in_array($driver, ['mysql', 'mariadb'], true) && in_array($code, [2002, 2006, 2013], true) => 'connection_failure',
+            $driver === 'pgsql' && $state === '40P01' => 'deadlock',
+            $driver === 'pgsql' && $state === '57014' => 'cancelled_or_timeout',
+            $driver === 'pgsql' && $state === '55P03' => 'lock_unavailable',
+            $driver === 'mssql' && $state === 'HY008' => 'cancelled',
+            $driver === 'mssql' && in_array($state, ['HYT00', 'HYT01'], true) => 'timeout',
+            $code !== null && isset(self::LOCK_FAILURE_CODES[$driver][$code]) => self::LOCK_FAILURE_CODES[$driver][$code],
+            $state === '40001' => 'serialization_failure',
+            default => null,
+        };
     }
 
     public static function releaseSavepointSql(string $driver, string $savepoint): ?string
