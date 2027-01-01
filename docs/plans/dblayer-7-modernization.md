@@ -82,10 +82,10 @@ P0/P1/P2 in the inventory are priorities, distinct from phase IDs. Every phase i
 | --- | --- | --- |
 | P00 | Pin the baseline, record the dependency and engine matrix, qualify development checks and define performance budgets and the evidence format. Schedule comparative measurements in P03/P15. | Development baseline complete. Performance gates deferred. |
 | P01 | Entire source and touched tests/config/docs PHPForge audit; review every production file/type/method and call path (STR01), use installed tools, classify actual findings and freeze scope | Inventory and triage recorded. Owning phases carry the named fixes and consolidation proofs. |
-| P02 | Remove independently proven redundant code. Assign deeper consolidation to the domain batch that owns the affected contracts. Track footprint and behavioral evidence for each change under STR01–STR10. | Two wrapper classes removed. Local checks passed. Hosted development checks pending. |
+| P02 | Remove independently proven redundant code. Assign deeper consolidation to the domain batch that owns the affected contracts. Track footprint and behavioral evidence for each change under STR01–STR10. | Two wrapper classes removed. Local and hosted development checks passed. |
 | P03 | Hot/cold path and resource optimization using OPT01–30; establish A/A variance and A/B matched baseline, no regressions | Deferred until P14 is complete |
-| P04 | Native capability metadata, errors and binding/value contracts, one classification mechanism, DRV/TYP | Native operational diagnostics and numeric bindings verified locally. Session-dependent capability, attribution and bulk limits are tracked with their owners below. |
-| P05 | Query and mutation completeness: QB/MUT; one structured representation/compiler/executor, native flags and binding/provenance/dependency propagation | Pending |
+| P04 | Native capability metadata, errors and binding/value contracts, one classification mechanism, DRV/TYP | Native operational diagnostics and numeric bindings verified. Hosted development checks passed. Session-dependent capability, attribution and bulk limits are tracked with their owners below. |
+| P05 | Query and mutation completeness: QB/MUT; one structured representation/compiler/executor, native flags and binding/provenance/dependency propagation | Child payload and mutation scope safety fixes implemented. Native-only additions still listed below. |
 | P06 | Transaction/locking/concurrency and strict claims: TX/MUT15/REP11–12; ownership, fault and contention proofs | Pending |
 | P07 | Schema definitions, native assets, snapshots and semantic verification: SCH/INT; inherited SEM preserved, read-only planning and authorized DDL | Pending |
 | P08 | Migration integrity, dependencies, checksums, baseline and explicit online/data operation lifecycle: MIG; failure/recovery qualification | Pending |
@@ -183,9 +183,9 @@ The original conversation described 201 candidates, but the enumerated IDs total
 
 | ID | Priority | Initial assessment | Candidate / acceptance scope | State |
 | --- | --- | --- | --- | --- |
-| QB01 | P1 | Partial | Scalar SELECT subqueries | Pending |
-| QB02 | P1 | Missing | Structured scalar subquery comparisons | Pending |
-| QB03 | P1 | Partial | IN and NOT IN subqueries | Pending |
+| QB01 | P1 | Partial | Scalar SELECT subqueries | Derived FROM sources verified. Scalar predicates share the same child payload. Scalar SELECT-list projections remain open. |
+| QB02 | P1 | Missing | Structured scalar subquery comparisons | A builder operand in `where()` compiles through the same child payload. Native single-row and single-column rules apply. Verified on five engines. |
+| QB03 | P1 | Partial | IN and NOT IN subqueries | `whereIn()` and `whereNotIn()` accept a builder operand. Verified on five engines. |
 | QB04 | P1 | Missing | Tuple and row-value comparisons | Pending |
 | QB05 | P1 | Missing | Structured CASE expressions | Pending |
 | QB06 | P1 | Missing | JSON path extraction and comparisons | Pending |
@@ -205,7 +205,7 @@ The original conversation described 201 candidates, but the enumerated IDs total
 | QB20 | P2 | Missing | Spatial predicates and distances | Pending |
 | QB21 | P2 | Missing | Vector similarity expressions and ordering | Pending |
 | QB22 | P1 | Partial | Parameterized dialect-aware function expressions | Pending |
-| QB23 | P2 | Partial | Structured query component replacement/removal | Pending |
+| QB23 | P2 | Partial | Structured query component replacement/removal | Verified projection and source replacement discard their superseded bindings. Attached child queries and join conditions now use read-only components. |
 
 ### Mutation and bulk persistence (P05/P06/P11)
 
@@ -219,8 +219,8 @@ The original conversation described 201 candidates, but the enumerated IDs total
 | MUT06 | P1 | Missing | Native DELETE RETURNING/OUTPUT | Pending |
 | MUT07 | P1 | Partial | Conditional upsert updates | Pending |
 | MUT08 | P1 | Missing | Bulk updates with distinct row values | Pending |
-| MUT09 | P1 | Partial | Joined UPDATE/DELETE | Pending |
-| MUT10 | P1 | Partial | CTE-backed mutations | Pending |
+| MUT09 | P1 | Partial | Joined UPDATE/DELETE | Structured mutations reject ignored join scopes before issuing SQL. Documented explicit SQL route for dialect-specific joined writes. |
+| MUT10 | P1 | Partial | CTE-backed mutations | Structured mutations reject ignored CTE scopes before issuing SQL. Documented explicit SQL route for dialect-specific CTE writes. |
 | MUT11 | P2 | Audit | DEFAULT VALUES and per-column DEFAULT | Pending |
 | MUT12 | P2 | Missing | Explicit identity override for imports | Pending |
 | MUT13 | P1 | Partial | Strict native-only mutation projections | Pending |
@@ -523,6 +523,8 @@ Use one commit for each phase. Collect its implementation, verification and trac
 | DEP08-01 | DBLayer package workflow | CONFIG-01/02, COMPAT-01, EXEC-03 | Build the actual Composer archive, verify its runtime file inventory and install it in DBLayer-owned fixtures with each optional dependency combination. | All four archive lanes passed locally on PHP 8.5.4. Hosted PHP 8.4/8.5/8.6 matrix pending. | — |
 | P02-02 | STR03-01 and STR06-01 | STRUCT-03/05/07/11, FLOW-02, EXEC-03 | Graphify and source search confirmed the ownership and callers. Cancellation and deadlines now run in `ConnectionInternals`. The `DB` facade owns the replacement guard for both entry points. The focused suite passed 250 tests and 3,488 assertions. SQLite probes passed both active-transaction guard paths and successful replacement. Source is 209 PHP files and 1,575,820 bytes, down two files and 1,121 bytes from P01. | Verified locally. Performance qualification deferred to P03/P15. | This phase commit |
 | P04-02 | DRV05–10, TYP03/04/12, native PDO binding and SQL Server plan literals | TYPE-01, DATA-01, STRUCT-11, EXEC-03 | Graphify confirmed DBException and DriverProfile ownership. Default PDO coercion rounded a binary64 value at PHP precision 14 before the fix. Five native engines passed the low-precision float and BIGINT regressions. Four verified exact decimal strings and two verified unsigned BIGINT. PostgreSQL generated SQLSTATE 57014 on a live query timeout. Focused tests passed 23 cases and 74 assertions. | Verified locally. Extension and advanced value contracts remain open. Performance qualification is deferred to P03/P15. | This phase commit |
+| P05-01 | QB01–03/23, MUT09–10, STR02, OPT03/04 | DATA-01, STRUCT-05/11, TYPE-01, EXEC-03 | Graphify traced eager binding capture and late child compilation. Child SELECT, JOIN, CTE, UNION, EXISTS and nested WHERE registrations now retain snapshots. Scalar and membership predicates reuse that path. Complex joins share the structured compiler. Unsupported structured UPDATE and DELETE scopes fail before SQL execution. Repository read ordering still works with single-table mutations. Production source fell by 391 bytes. | Focused native and query suite passed 377 tests and 5,982 assertions. Strict Sphinx passed. Hosted qualification pending. | This phase commit |
+| P02/P04 hosted | Exact-revision development checks | EXEC-03, FLOW-02 | Documentation, native transport, Security & Standards and package lanes completed on the pushed commits. Both performance runs were skipped as scheduled. | Verified. | [P02 QA](https://github.com/infocyph/DBLayer/actions/runs/53157287066), [P04 QA](https://github.com/infocyph/DBLayer/actions/runs/53158571572) |
 | P01-01 onward | Full audit batches | All applicable 13 families, EXEC-01–03 | File inventory, findings and justified dispositions, exact-head checks | Pending | — |
 
 ### P00 candidate evidence

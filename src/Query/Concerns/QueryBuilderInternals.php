@@ -115,16 +115,11 @@ trait QueryBuilderInternals
     ): self {
         $this->validateColumnIdentifier($name, false);
 
-        if (!is_string($query) && !$query instanceof self) {
-            $builder = $this->newQuery();
-            $query($builder);
-            $query = $builder;
-        }
-
         if (\is_string($query)) {
             $this->validateRawFragment($query, $bindings);
         } else {
-            $this->containsRawFragments = $this->containsRawFragments || $query->containsRawFragments;
+            $query = $this->resolveChildQuery($query);
+            $bindings = \array_merge($query->bindings, $bindings);
         }
 
         $this->ctes[] = [
@@ -132,10 +127,6 @@ trait QueryBuilderInternals
             'query' => $query,
             'recursive' => $recursive,
         ];
-
-        if ($query instanceof self) {
-            $this->cteBindings = \array_merge($this->cteBindings, $query->getBindings());
-        }
 
         if ($bindings !== []) {
             $this->cteBindings = \array_merge($this->cteBindings, $bindings);

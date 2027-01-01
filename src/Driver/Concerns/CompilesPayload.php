@@ -9,14 +9,20 @@ use Infocyph\DBLayer\Query\Core\CompiledQuery;
 use Infocyph\DBLayer\Query\Core\QueryPayload;
 use Infocyph\DBLayer\Query\Core\QueryType;
 use Infocyph\DBLayer\Query\Core\SqlOrigin;
+use LogicException;
 
 /** Preserve structured execution intent while composing native SQL. */
 trait CompilesPayload
 {
     private bool $lockingRead = false;
 
+    /** @throws LogicException */
     private function compileChildPayload(QueryPayload $payload): string
     {
+        if ($payload->type !== QueryType::SELECT) {
+            throw new LogicException('A structured child query must be a SELECT.');
+        }
+
         $logical = $this->logicalTables;
         $virtual = $this->virtualTables;
 

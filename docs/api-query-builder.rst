@@ -31,6 +31,11 @@ Filters
 - ``whereNull()``, ``whereNotNull()``
 - ``whereRaw()``, ``whereExists()``, ``whereNested()``
 
+Pass a builder that selects one column as the value in ``where()``,
+``whereIn()``, or ``whereNotIn()``. A scalar comparison also requires a
+single-row result. Membership predicates use the database's native NULL
+semantics.
+
 Join and Set Operations
 -----------------------
 
@@ -52,6 +57,11 @@ for structured composition. Nested WHERE callbacks must be closures or
 invokable objects; convert trusted callable descriptors with
 ``Closure::fromCallable()`` explicitly.
 
+Structured child queries capture SQL structure, bindings and provenance when
+attached to the parent. Complete child builders before attaching them. A
+subsequent edit to the original builder or to a retained JOIN callback object
+affects only the original object.
+
 Writes
 ------
 
@@ -63,6 +73,11 @@ Writes
 
 ``truncate()`` preserves identity state and never cascades. Cache invalidation
 is deferred until the outer transaction commits.
+
+Structured ``update()`` and ``delete()`` accept one unaliased target table
+with optional WHERE predicates. Read ordering does not affect these writes.
+Joined, CTE-based and limited mutations require the explicit SQL statement API
+and its raw SQL policy.
 
 Pagination/Streaming
 --------------------
@@ -96,3 +111,6 @@ Other
 - ``when()``, ``unless()``
 - ``toSql()``, ``toSelectSql()``, ``toPayload()``
 - ``getBindings()``, ``getComponents()``
+
+The read-only ``getComponents()`` snapshot exposes structured children as
+``QueryPayload`` values and complex joins as component arrays.

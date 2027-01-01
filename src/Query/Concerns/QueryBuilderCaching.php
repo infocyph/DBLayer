@@ -7,8 +7,8 @@ namespace Infocyph\DBLayer\Query\Concerns;
 use DateInterval;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
+use Infocyph\DBLayer\Query\Core\QueryPayload;
 use Infocyph\DBLayer\Query\Core\UncacheableQueryResult;
-use Infocyph\DBLayer\Query\JoinClause;
 use PDO;
 
 trait QueryBuilderCaching
@@ -114,7 +114,7 @@ trait QueryBuilderCaching
         }
 
         foreach ($this->joins as $join) {
-            $table = $join instanceof JoinClause ? $join->getTable() : ($join['table'] ?? null);
+            $table = $join['table'] ?? null;
 
             if (is_string($table) && preg_match('/^[a-zA-Z_][a-zA-Z0-9_.]*$/', $table) === 1) {
                 $tables[] = $table;
@@ -191,12 +191,12 @@ trait QueryBuilderCaching
         }
 
         foreach ($this->joins as $join) {
-            if (is_array($join) && ($join['subquery'] ?? false) === true) {
+            if (($join['subquery'] ?? false) === true) {
                 return true;
             }
         }
 
-        return $this->wheresContainChildQueries($this->wheres);
+        return array_any($this->wheres, static fn(array $where): bool => ($where['query'] ?? null) instanceof QueryPayload);
     }
 
     /**
@@ -272,11 +272,5 @@ trait QueryBuilderCaching
             ...$this->automaticTableTags(),
             ...$this->cacheTags,
         ]));
-    }
-
-    /** @param list<array<string,mixed>> $wheres */
-    private function wheresContainChildQueries(array $wheres): bool
-    {
-        return array_any($wheres, fn($where) => in_array($where['type'] ?? null, ['exists', 'nested'], true));
     }
 }

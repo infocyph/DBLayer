@@ -136,6 +136,28 @@ it('keeps explicit cache labels subordinate to SQL and binding identity', functi
         ->and($first->get()[0]['value'])->toBe('one');
 });
 
+it('rejects unsupported mutation clauses before changing rows', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $table = dblayerTable('scoped_mutation');
+    DB::statement("create table {$table} (id integer primary key, amount integer not null)");
+    DB::table($table)->insert([['id' => 1, 'amount' => 10], ['id' => 2, 'amount' => 20]]);
+
+    $queries = [
+        DB::table($table)->joinAs($table, 'matched', "{$table}.id", '=', 'matched.id'),
+        DB::table($table)->with('matched', DB::table($table)->where('id', 1)),
+        DB::table($table)->orderBy('id')->limit(1),
+        DB::table($table)->as('matched')->where('matched.id', 1),
+    ];
+    foreach ($queries as $query) {
+        expect(fn(): int => $query->update(['amount' => 0]))->toThrow(LogicException::class, 'single unaliased table')
+            ->and(fn(): int => $query->delete())->toThrow(LogicException::class, 'single unaliased table');
+    }
+
+    expect(DB::table($table)->orderBy('id')->pluck('amount'))->toBe([10, 20]);
+    expect(DB::table($table)->selectRaw('? as skipped', [99])->where('id', 2)->update(['amount' => 30]))->toBe(1)
+        ->and(DB::table($table)->orderBy('id')->pluck('amount'))->toBe([10, 30]);
+});
+
 it('bypasses automatic caching for every complex dependency graph unless explicitly tagged', function (): void {
     dblayerAddConnectionForDriver('sqlite');
     $table = dblayerTable('complex_dependencies');

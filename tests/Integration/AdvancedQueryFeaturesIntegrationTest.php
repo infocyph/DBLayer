@@ -433,6 +433,53 @@ it('keeps bound predicate values and public component snapshots separate from ex
         ->and($query->pluck('label'))->toBe([$value]);
 })->with('dblayer_drivers');
 
+it('captures child queries and join conditions with their bindings at attachment time', function (string $driver): void {
+    $name = 'child_snapshot_' . $driver;
+    dblayerAddConnectionForDriver($driver, $name);
+    $connection = DB::connection($name);
+    $table = dblayerTable('child_snapshot');
+    $connection->statement("create table {$table} (id integer primary key)");
+    $connection->table($table)->insert([['id' => 1], ['id' => 2], ['id' => 3]]);
+
+    try {
+        $child = $connection->table($table)->select('id')->where('id', 2);
+        $existsChild = $nestedChild = $joinClause = null;
+        $queries = [
+            [$connection->query()->with('chosen_rows', $child)->from('chosen_rows'), [2], [2]],
+            [$connection->query()->fromSub($child, 'chosen')->where('chosen.id', '>', 0), [2, 0], [2]],
+            [$connection->table($table)->joinSub($child, 'chosen', "{$table}.id", '=', 'chosen.id')->select("{$table}.id"), [2], [2]],
+            [$connection->table($table)->select('id')->where('id', 1)->unionAll($child), [1, 2], [1, 2]],
+            [$connection->table($table)->whereExists(static function (QueryBuilder $query) use ($table, &$existsChild): void {
+                $existsChild = $query->from($table)->where('id', 2);
+            })->where('id', 1), [2, 1], [1]],
+            [$connection->table($table)->whereNested(static function (QueryBuilder $query) use (&$nestedChild): void {
+                $nestedChild = $query->where('id', 2);
+            }), [2], [2]],
+            [$connection->table($table)->joinComplexAs($table, 'chosen', static function (JoinClause $join) use ($table, &$joinClause): void {
+                $joinClause = $join->on("{$table}.id", '=', 'chosen.id')->where('chosen.id', '=', 2);
+            })->select("{$table}.id"), [2], [2]],
+            [$connection->table($table)->where('id', '=', $child), [2], [2]],
+            [$connection->table($table)->whereIn('id', $child), [2], [2]],
+            [$connection->table($table)->whereNotIn('id', $child), [2], [1, 3]],
+        ];
+
+        $child->whereRaw('id <> ?', [2]);
+        $existsChild?->where('id', 3);
+        $nestedChild?->where('id', 3);
+        $joinClause?->where('chosen.id', '=', 3);
+
+        foreach ($queries as [$query, $bindings, $expected]) {
+            $ids = array_map(dblayerTestInt(...), array_column($query->get(), 'id'));
+            sort($ids);
+            expect($query->getBindings())->toBe($bindings)
+                ->and($query->toPayload()->containsRawFragments)->toBeFalse()
+                ->and($ids)->toBe($expected);
+        }
+    } finally {
+        $connection->statement("drop table {$table}");
+    }
+})->with('dblayer_drivers');
+
 it('replaces projection and source bindings without changing the original cloned query', function (string $driver): void {
     $connection = 'replacement_bindings_' . $driver;
     dblayerAddConnectionForDriver($driver, $connection);

@@ -22,29 +22,8 @@ trait CompilesJoins
         return implode(' ', $joins);
     }
 
-    /** @throws \LogicException */
-    private function compileJoinClause(JoinClause $join): string
-    {
-        $sql = strtoupper($join->getType()) . ' JOIN ' . $this->wrapTableIdentifier($join->getTable());
-        if ($join->getAlias() !== null) {
-            $sql .= ' AS ' . $this->wrapIdentifier($join->getAlias());
-        }
-        $conditions = $join->getConditions();
-        if ($conditions === []) {
-            return $sql;
-        }
-
-        $segments = [];
-        foreach ($conditions as $index => $condition) {
-            $boolean = $index === 0 ? '' : strtoupper($this->arrayString($condition, 'boolean', 'and')) . ' ';
-            $segments[] = $boolean . $this->compileJoinCondition($condition);
-        }
-
-        return $sql . ' ON ' . implode(' ', $segments);
-    }
-
     /**
-     * @param array<string,mixed> $condition
+     * @param array<array-key,mixed> $condition
      * @throws \LogicException
      */
     private function compileJoinCondition(array $condition): string
@@ -77,13 +56,31 @@ trait CompilesJoins
     }
 
     /**
+     * @param array<array-key,mixed> $conditions
+     * @throws \LogicException
+     */
+    private function compileJoinConditionList(array $conditions): string
+    {
+        $segments = [];
+        foreach ($conditions as $condition) {
+            if (!is_array($condition)) {
+                throw new LogicException('JOIN conditions require a structured payload.');
+            }
+            $boolean = $segments === [] ? '' : strtoupper($this->arrayString($condition, 'boolean', 'and')) . ' ';
+            $segments[] = $boolean . $this->compileJoinCondition($condition);
+        }
+
+        return $segments === [] ? '' : ' ON ' . implode(' ', $segments);
+    }
+
+    /**
      * @param array<string,mixed>|object $join
      * @throws \LogicException
      */
     private function compileJoinRepresentation(array|object $join): string
     {
         return match (true) {
-            $join instanceof JoinClause => $this->compileJoinClause($join),
+            $join instanceof JoinClause => $this->compileStructuredJoin($join->toArray()),
             is_array($join) => $this->compileStructuredJoin($join),
             $join instanceof Stringable => $join->__toString(),
             default => throw new LogicException('Unsupported JOIN representation in payload.'),
@@ -123,6 +120,10 @@ trait CompilesJoins
      */
     private function compileStructuredJoinCondition(array $join): string
     {
+        if (is_array($join['conditions'] ?? null)) {
+            return $this->compileJoinConditionList($join['conditions']);
+        }
+
         if (!isset($join['first'], $join['operator'], $join['second'])) {
             return '';
         }

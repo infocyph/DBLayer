@@ -92,7 +92,7 @@ class QueryBuilder
     /**
      * Common table expressions.
      *
-     * @var list<array{name:string,query:string|QueryBuilder,recursive:bool}>
+     * @var list<array{name:string,query:string|QueryPayload,recursive:bool}>
      */
     private array $ctes = [];
 
@@ -112,9 +112,9 @@ class QueryBuilder
     private ?string $fromAlias = null;
 
     /**
-     * Explicit raw SQL or a builder-backed derived source.
+     * Explicit raw SQL or a structured derived source.
      */
-    private QueryBuilder|string|null $fromSubquery = null;
+    private QueryPayload|string|null $fromSubquery = null;
 
     /**
      * GROUP BY columns.
@@ -133,7 +133,7 @@ class QueryBuilder
     /**
      * JOIN clauses.
      *
-     * @var list<array<string,mixed>|JoinClause>
+     * @var list<array<string,mixed>>
      */
     private array $joins = [];
 
@@ -170,7 +170,7 @@ class QueryBuilder
     /**
      * UNION queries.
      *
-     * @var list<array{query:QueryBuilder,all:bool}>
+     * @var list<array{query:QueryPayload,all:bool}>
      */
     private array $unions = [];
 
@@ -534,24 +534,13 @@ class QueryBuilder
     {
         $this->validateColumnIdentifier($as, false);
 
-        if (!is_string($query) && !$query instanceof self) {
-            $builder = $this->newQuery();
-            $query($builder);
-            $query = $builder;
+        if (is_string($query)) {
+            $this->validateRawFragment($query, $bindings);
+        } else {
+            $query = $this->resolveChildQuery($query);
+            $bindings = $query->bindings;
         }
 
-        if ($query instanceof self) {
-            $this->containsRawFragments = $this->containsRawFragments || $query->containsRawFragments;
-            $this->from = null;
-            $this->fromSubquery = $query;
-            $this->fromAlias = $as;
-            unset($this->bindingBuckets['from']);
-            $this->appendBindingBucket('from', $query->getBindings());
-
-            return $this;
-        }
-
-        $this->validateRawFragment($query, $bindings);
         $this->from = null;
         $this->fromSubquery = $query;
         $this->fromAlias = $as;
@@ -588,19 +577,19 @@ class QueryBuilder
      *
      * @return array{
      *   type:?string,
-     *   ctes:list<array{name:string,query:string|QueryBuilder,recursive:bool}>,
+     *   ctes:list<array{name:string,query:string|QueryPayload,recursive:bool}>,
      *   columns:list<string|Expression|WindowExpression>,
      *   distinct:bool,
      *   from:?string,
      *   fromAlias:?string,
-     *   joins:list<array<string,mixed>|JoinClause>,
+     *   joins:list<array<string,mixed>>,
      *   wheres:list<array<string,mixed>>,
      *   groups:list<string>,
      *   havings:list<array<string,mixed>>,
      *   orders:list<array{column:string,direction:string}>,
      *   limit:?int,
      *   offset:?int,
-     *   unions:list<array{query:QueryBuilder,all:bool}>,
+     *   unions:list<array{query:QueryPayload,all:bool}>,
      *   lock:?string,
      *   aggregate:array{function:string,column:string}|null
      * }
@@ -913,17 +902,7 @@ class QueryBuilder
      */
     public function joinComplex(string $table, callable $callback, string $type = 'inner'): self
     {
-        $type = $this->normalizeJoinType($type);
-        $this->validateTableIdentifier($table);
-
-        $join = new JoinClause($table, $type);
-        $callback($join);
-
-        $this->joins[] = $join;
-
-        $this->appendBindingBucket('join', $join->getBindings());
-
-        return $this;
+        return $this->joinComplexAs($table, null, $callback, $type);
     }
 
     /**
@@ -934,17 +913,19 @@ class QueryBuilder
      */
     public function joinComplexAs(
         string $table,
-        string $alias,
+        ?string $alias,
         callable $callback,
         string $type = 'inner',
     ): self {
         $type = $this->normalizeJoinType($type);
         $this->validateTableIdentifier($table);
-        $this->validateColumnIdentifier($alias, false);
+        if ($alias !== null) {
+            $this->validateColumnIdentifier($alias, false);
+        }
 
         $join = new JoinClause($table, $type, $alias);
         $callback($join);
-        $this->joins[] = $join;
+        $this->joins[] = $join->toArray();
 
         $this->appendBindingBucket('join', $join->getBindings());
 
@@ -973,35 +954,18 @@ class QueryBuilder
         $operator = $this->assertValidOperator($operator);
         $type = $this->normalizeJoinType($type, false);
 
-        if (!is_string($query) && !$query instanceof self) {
-            $builder = $this->newQuery();
-            $query($builder);
-            $query = $builder;
-        }
-
-        if ($query instanceof self) {
-            $this->containsRawFragments = $this->containsRawFragments || $query->containsRawFragments;
-            $bindings = $query->getBindings();
-            $this->joins[] = [
-                'type' => $type,
-                'query' => $query,
-                'alias' => $as,
-                'subquery' => true,
-                'first' => $first,
-                'operator' => $operator,
-                'second' => $second,
-            ];
-            $this->appendBindingBucket('join', $bindings);
-
-            return $this;
-        } else {
+        if (is_string($query)) {
             $this->validateRawFragment($query, $bindings);
-            $sql = $query;
+            $source = ['table' => '(' . $query . ')'];
+        } else {
+            $payload = $this->resolveChildQuery($query);
+            $bindings = $payload->bindings;
+            $source = ['query' => $payload];
         }
 
-        $this->joins[] = [
+        $this->joins[] = $source + [
             'type' => $type,
-            'table' => '(' . $sql . ') as ' . $as,
+            'alias' => $as,
             'subquery' => true,
             'first' => $first,
             'operator' => $operator,
@@ -1377,6 +1341,7 @@ class QueryBuilder
     {
         return $this->toPayload()->with([
             'type' => QueryType::DELETE,
+            'bindings' => $this->bindings,
         ]);
     }
 
@@ -1451,6 +1416,7 @@ class QueryBuilder
     {
         return $this->toPayload()->with([
             'type' => QueryType::UPDATE,
+            'bindings' => $this->bindings,
             'updateValues' => $this->normalizePayloadUpdateValues($values),
         ]);
     }
@@ -1502,23 +1468,17 @@ class QueryBuilder
      * Add a UNION query.
      *
      * @param QueryBuilder|callable(QueryBuilder):void $query
+     * @throws QueryException
      */
     public function union(QueryBuilder|callable $query, bool $all = false): self
     {
-        if (\is_callable($query)) {
-            $builder = $this->newQuery();
-            $query($builder);
-            $query = $builder;
-        }
-
-        $this->containsRawFragments = $this->containsRawFragments || $query->containsRawFragments;
-
+        $payload = $this->resolveChildQuery($query);
         $this->unions[] = [
-            'query' => $query,
+            'query' => $payload,
             'all' => $all,
         ];
 
-        $this->appendBindingBucket('union', $query->getBindings());
+        $this->appendBindingBucket('union', $payload->bindings);
 
         return $this;
     }
@@ -1527,6 +1487,7 @@ class QueryBuilder
      * Add a UNION ALL query.
      *
      * @param QueryBuilder|callable(QueryBuilder):void $query
+     * @throws QueryException
      */
     public function unionAll(QueryBuilder|callable $query): self
     {
@@ -1698,18 +1659,22 @@ class QueryBuilder
             throw QueryException::invalidOperator($this->stringifyScalar($operator));
         }
 
-        $operator = $this->assertValidOperator($operator);
-
         $where = [
             'type' => 'basic',
             'column' => $column,
-            'operator' => $operator,
+            'operator' => $this->assertValidOperator($operator),
             'value' => null,
             'boolean' => $boolean,
         ];
-        $where['value'] = $value;
+        if ($value instanceof self) {
+            $payload = $this->captureChildQuery($value);
+            $where['query'] = $payload;
+            $this->bindings = \array_merge($this->bindings, $payload->bindings);
+        } else {
+            $where['value'] = $value;
+            $this->bindings[] = $value;
+        }
         $this->wheres[] = $where;
-        $this->bindings[] = $value;
 
         return $this;
     }
@@ -1749,9 +1714,7 @@ class QueryBuilder
     public function whereExists(callable $callback, string $boolean = 'and', bool $not = false): self
     {
         $boolean = $this->normalizeBoolean($boolean);
-        $query = $this->newQuery();
-        $callback($query);
-        $this->containsRawFragments = $this->containsRawFragments || $query->containsRawFragments;
+        $query = $this->resolveChildQuery($callback);
 
         $this->wheres[] = [
             'type' => 'exists',
@@ -1759,9 +1722,8 @@ class QueryBuilder
             'boolean' => $boolean,
             'not' => $not,
         ];
-        $childBindings = $query->getBindings();
-        if ($childBindings !== []) {
-            $this->bindings = \array_merge($this->bindings, $childBindings);
+        if ($query->bindings !== []) {
+            $this->bindings = \array_merge($this->bindings, $query->bindings);
         }
 
         return $this;
@@ -1770,10 +1732,10 @@ class QueryBuilder
     /**
      * Add a WHERE IN clause.
      *
-     * @param list<mixed> $values
+     * @param list<mixed>|QueryBuilder $values
      * @throws QueryException
      */
-    public function whereIn(string $column, array $values, string $boolean = 'and', bool $not = false): self
+    public function whereIn(string $column, array|QueryBuilder $values, string $boolean = 'and', bool $not = false): self
     {
         $boolean = $this->normalizeBoolean($boolean);
         $this->validateColumnIdentifier($column, false);
@@ -1785,7 +1747,13 @@ class QueryBuilder
             'boolean' => $boolean,
             'not' => $not,
         ];
-        $where['values'] = $values;
+        if ($values instanceof self) {
+            $payload = $this->captureChildQuery($values);
+            $where['query'] = $payload;
+            $values = $payload->bindings;
+        } else {
+            $where['values'] = $values;
+        }
         $this->wheres[] = $where;
         if ($values !== []) {
             $this->bindings = \array_merge($this->bindings, $values);
@@ -1809,16 +1777,15 @@ class QueryBuilder
         $boolean = $this->normalizeBoolean($boolean);
         $query = $this->newQuery();
         $callback($query);
-        $this->containsRawFragments = $this->containsRawFragments || $query->containsRawFragments;
 
         if ($query->wheres !== []) {
             $this->wheres[] = [
                 'type' => 'nested',
-                'query' => $query,
+                'query' => $this->captureChildQuery($query),
                 'boolean' => $boolean,
             ];
 
-            $this->bindings = \array_merge($this->bindings, $query->getBindings());
+            $this->bindings = \array_merge($this->bindings, $query->bindings);
         }
 
         return $this;
@@ -1838,10 +1805,10 @@ class QueryBuilder
     /**
      * Add a WHERE NOT IN clause.
      *
-     * @param list<mixed> $values
+     * @param list<mixed>|QueryBuilder $values
      * @throws QueryException
      */
-    public function whereNotIn(string $column, array $values, string $boolean = 'and'): self
+    public function whereNotIn(string $column, array|QueryBuilder $values, string $boolean = 'and'): self
     {
         return $this->whereIn($column, $values, $boolean, true);
     }
