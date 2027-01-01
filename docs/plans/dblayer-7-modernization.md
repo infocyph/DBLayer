@@ -81,7 +81,7 @@ P0/P1/P2 in the inventory are priorities, distinct from phase IDs. Every phase i
 | Phase | Work and exit contract | State |
 | --- | --- | --- |
 | P00 | Pin the baseline, record the dependency and engine matrix, qualify development checks and define performance budgets and the evidence format. Schedule comparative measurements in P03/P15. | Development baseline complete. Performance gates deferred. |
-| P01 | Entire source and touched tests/config/docs PHPForge audit; review every production file/type/method and call path (STR01), use installed tools, classify actual findings and freeze scope | Pending |
+| P01 | Entire source and touched tests/config/docs PHPForge audit; review every production file/type/method and call path (STR01), use installed tools, classify actual findings and freeze scope | Inventory and triage recorded. Owning phases carry the named fixes and consolidation proofs. |
 | P02 | Remove independently proven redundant code. Assign deeper consolidation to the domain batch that owns the affected contracts. Track footprint and behavioral evidence for each change under STR01–STR10. | Pending |
 | P03 | Hot/cold path and resource optimization using OPT01–30; establish A/A variance and A/B matched baseline, no regressions | Deferred until P14 is complete |
 | P04 | Native capability metadata, errors and binding/value contracts, one classification mechanism, DRV/TYP | Pending |
@@ -531,6 +531,41 @@ Use one commit for each phase. Collect its implementation, verification and trac
 - DBLayer served cache hits, retained cached data through rollback and invalidated it after commit with the Array, File, APCu, SQLite PDO and standalone Redis CacheLayer providers. The host has phpredis 6.2.0. Redis Cluster needs a separate runner with the planned phpredis version.
 - The archive matched all 211 tracked runtime files. DBLayer-owned core, InterMix-only, Runwire-only and combined package fixtures passed on the hosted PHP 8.4, 8.5 and 8.6 lanes. [Security & Standards](https://github.com/infocyph/DBLayer/actions/runs/53128901797)
 - Native transport and documentation passed on the same candidate. [Native Transport](https://github.com/infocyph/DBLayer/actions/runs/53128901260) · [Documentation](https://github.com/infocyph/DBLayer/actions/runs/53128901306)
+- Before performance was deferred, the hosted A/B run measured a 4.67% median paired regression at four workers against the 2% budget. The one- and two-worker comparisons passed. The same-revision A/A run had a 0.31% signed median regression at four workers. Both runs used matching production packages. Rerun the comparison in P03/P15 before drawing a performance conclusion. [A/B job](https://github.com/infocyph/DBLayer/actions/runs/53128901236/job/164520708516) · [A/A job](https://github.com/infocyph/DBLayer/actions/runs/53129055982/job/164521158855)
+
+### P01 source audit
+
+The audit starts from `a6c610cb1989661dbf8b07634e151e22c476b87e`. PHPForge indexed all 211 tracked production files and 2,518 defined methods. Graphify traces relationships between runtime owners and their regression tests. Dynamic calls and inferred relations require confirmation in the source. Source counts below describe declarations. Public visibility alone does not establish a supported extension contract.
+
+`composer ic:kb:build -- src` provides the file, symbol and reference inventory. `graphify update .` refreshes the call graph used for owner review. The index accounts for 1,509 public, 135 protected and 874 private methods and 15,365 edges. The disposition for existing declarations is to retain their owner and behavior until a verified change in the owning phase supersedes it. The named exceptions are recorded below. Dynamic dispatch and extension paths require caller evidence before a removal. P14 reconciles actual changes against the inventory and the documented contracts.
+
+| Subsystem | PHP files | Raw bytes | Public methods | Protected | Private | Owners to review |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Concerns | 2 | 3,695 | 1 | 0 | 4 | Batch execution and query thresholds |
+| Connection | 24 | 255,024 | 211 | 0 | 162 | Native session, statement, cancellation and lease ownership |
+| DB.php | 1 | 53,538 | 93 | 2 | 19 | Facade entry points, shared wiring and query observers |
+| Driver | 25 | 162,388 | 89 | 102 | 64 | Native PDO adapters, dialect compilation and error metadata |
+| Events | 8 | 17,616 | 31 | 0 | 5 | Event contracts and dispatch |
+| Exceptions | 11 | 23,738 | 80 | 2 | 2 | Catchable error contracts and structured native metadata |
+| Migration | 13 | 58,193 | 51 | 0 | 35 | Durable ledger, writer ownership, migration and seed lifecycles |
+| Monitoring | 8 | 32,333 | 55 | 4 | 2 | Native provider monitoring and optional snapshots |
+| Pagination | 6 | 20,278 | 45 | 0 | 11 | Cursor validation, order state and bounded results |
+| Query | 22 | 265,598 | 239 | 8 | 150 | Builder state, structured payload, executor and result cache |
+| Repository | 26 | 277,898 | 189 | 13 | 172 | Explicit persistence, casts, relation loading and scopes |
+| Schema | 48 | 300,900 | 308 | 4 | 178 | Dialect definitions, catalogs, writer and semantic verification |
+| Security | 5 | 30,219 | 36 | 0 | 11 | Raw/structured trust boundaries, parameter limits and rate limits |
+| Support | 10 | 48,464 | 50 | 0 | 32 | Logging, observability, value normalization and connection guards |
+| Transaction | 2 | 27,059 | 31 | 0 | 27 | Managed frames, savepoints and commit outcome |
+
+| Finding | Verified behavior | Implementation phase |
+| --- | --- | --- |
+| QB01-01 | `QueryBuilder::fromSub()` retains the child builder while collecting its bindings immediately. Adding a predicate to that child before compiling the parent produced two placeholders and just one binding. Review the same ownership pattern in `joinSub()`, CTEs and unions. Keep SQL, binding order, cache dependencies and raw provenance in a single child snapshot. | P05, STR02, OPT03/04 |
+| MIG01-01 | `MigrationRunner::normalize()` keys its manifest by the trimmed ID. Apply and rollback use the raw ID again. An ID containing surrounding whitespace was applied, then reported as unapplied and entered `up()` again on the next run before failing on the duplicate ledger entry. Resolve IDs once and define how existing rows using the raw ID are handled. | P08, MIG01/02/12 |
+| REP11-01 | `Repository::firstOrCreate()` returned the supplied row when an `afterCreate` hook removed the inserted row and both read-backs were empty. The helper also catches a general `QueryException` for its conflict fallback. The strict contract needs writer-owned persisted results and native conflict attribution, with scope, casts and hooks covered. | P06/P09, REP11/12, MUT15 |
+| STR03-01 | `QueryRuntimePolicy` has one production caller, `ConnectionInternals`, and no documented extension use. The owning trait already has private cancellation and deadline methods. Consolidate the two checks into those methods and verify cancellation, deadline and exception behavior. | P02, STR03, OPT26 |
+| STR06-01 | `ConnectionReplacementGuard` is used by two methods on the `DB` facade. Both paths perform the same transaction guard and disconnect operation. Consider one private facade method while preserving replacement order and the current exceptions. | P02, STR06, OPT26 |
+
+The clone scan reported 47 groups across 245 scanned PHP files. Keep transaction, lease, catalog writer and native fetch boundaries where repeated syntax protects distinct lifetimes. Examine join construction and child binding registration in P05, migration transition plumbing in P08, and cast and relation lookup shapes in P09. Give each proposed consolidation behavioral evidence at its public and native entry points. The code review and reproductions above supplement the whole-source static checks and define the next implementation work.
 
 Maintain phase state, per-ID disposition (212 feature/audit + 30 OPT + 8 DEP + 10 STR; no duplicate implementation credit), source bytes/files/LOC/symbols/methods/call-hop and resource trend, affected APIs/engines, approved target dependency freeze and actual resolutions, approved breaks and open risk register as part of tracker. For each candidate record canonical implementation batch and native support/unsupported matrix; do not mark all merely because a related method exists. For each blocking rule record verified/failed/blocked/pending and exact proof; no green claim from an unexecuted check. Reconcile every inventory item before final readiness. Remove temporary planning artifacts only once implementation and qualification complete and explicitly authorized; historical evidence remains in Git.
 
