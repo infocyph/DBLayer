@@ -388,9 +388,8 @@ callback exception.
 Runwire Runtime Composition
 ---------------------------
 
-Runwire 4.1.1 or later in the 4.x series is optional for instance-oriented
-integration. The host lends its
-already active runtime/request/scope to an exclusively owned connection:
+Runwire 5 is optional for instance-oriented integration. The host lends its
+active runtime, request and scope to an exclusively owned connection:
 
 .. code-block:: php
 
@@ -405,6 +404,10 @@ DBLayer validates process and request/runtime identity, composes cancellation
 and the earliest deadline with existing query controls, and restores the prior
 binding in ``finally``. When a compatible coroutine scope is present, bounded
 retry/backoff sleeps cooperate with that scope.
+
+CacheLayer borrows the same runtime, request and scope during the callback.
+An existing CacheLayer binding to a different runtime is rejected before the
+callback runs.
 
 Lazy keyset and ArrayKit collection paths retain the exact binding for their
 iterator lifetime. A completed/cancelled request cannot resume database work.

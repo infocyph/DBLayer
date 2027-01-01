@@ -56,3 +56,25 @@ it('prepares a historical baseline without changing its production dependency co
         ->and($prepared['autoload'])->toBe($manifest['autoload'])
         ->and($prepared['config'])->toBe($manifest['config']);
 });
+
+it('enforces the approved DBLayer package dependency ranges and optional integrations', function (): void {
+    $manifest = dblayerReadReleaseEvidence(dirname(__DIR__, 2) . '/composer.json');
+    expect($manifest['require'] ?? null)->toBe([
+        'php' => '^8.4',
+        'ext-filter' => '*',
+        'ext-pdo' => '*',
+        'infocyph/arraykit' => '^5.5',
+        'infocyph/cachelayer' => '^4.3',
+        'psr/log' => '^3.0.2',
+    ])->and($manifest['require-dev'] ?? null)->toBe([
+        'infocyph/intermix' => '^12.0',
+        'infocyph/phpforge' => 'dev-main@dev',
+        'infocyph/runwire' => '^5.0',
+    ]);
+
+    $suggest = $manifest['suggest'] ?? null;
+    \PHPUnit\Framework\Assert::assertIsArray($suggest);
+    expect(array_keys($suggest))->toBe([
+        'ext-pcntl', 'ext-pdo_mysql', 'ext-pdo_pgsql', 'ext-pdo_sqlite', 'ext-pdo_sqlsrv', 'infocyph/intermix', 'infocyph/runwire',
+    ]);
+});

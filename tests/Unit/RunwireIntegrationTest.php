@@ -6,6 +6,7 @@ namespace Infocyph\DBLayer\Tests\Unit;
 
 use Fiber;
 use LogicException;
+use RuntimeException;
 use WeakMap;
 use Infocyph\CacheLayer\Integration\Runwire\RunwireIntegration as CacheRunwireIntegration;
 use Infocyph\DBLayer\Connection\Connection;
@@ -62,7 +63,9 @@ it('borrows and restores exact host Runwire context without globally binding it'
 
             expect($binding['runtime'] ?? null)->toBe($runtime)
                 ->and($binding['request'] ?? null)->toBe($request)
-                ->and($binding['scope'] ?? null)->toBeNull();
+                ->and($binding['scope'] ?? null)->toBeNull()
+                ->and(CacheRunwireIntegration::current()?->runtime)->toBe($runtime)
+                ->and(CacheRunwireIntegration::current()?->request)->toBe($request);
 
             return $connection->scalar('select 42');
         },
@@ -145,6 +148,31 @@ it('rejects mismatched completed cancelled expired and post-fork Runwire context
         $foreignPid,
         fn(): mixed => $connection->scalar('select 1'),
     ))->toThrow(ConnectionException::class, 'PID');
+});
+
+it('rejects a foreign CacheLayer runtime and restores a borrowed context on failure', function (): void {
+    $connection = dblayerRunwireConnection();
+    $runtime = RuntimeContext::standalone();
+    $foreign = RuntimeContext::standalone();
+    $request = RequestContext::create($runtime);
+    $borrow = static function () use ($connection, $runtime, $request): void {
+        $connection->withRunwire($runtime, static function (): void {
+            throw new RuntimeException('The operation failed.');
+        }, $request);
+    };
+
+    CacheRunwireIntegration::bind($foreign);
+    expect($borrow)
+        ->toThrow(ConnectionException::class, 'CacheLayer is bound to a different Runwire runtime')
+        ->and(CacheRunwireIntegration::runtime())->toBe($foreign)
+        ->and($connection->runwireBinding())->toBeNull();
+    CacheRunwireIntegration::release($foreign);
+
+    expect($borrow)
+        ->toThrow(RuntimeException::class, 'The operation failed.')
+        ->and(CacheRunwireIntegration::current())->toBeNull()
+        ->and(CacheRunwireIntegration::runtime())->toBeNull()
+        ->and($connection->runwireBinding())->toBeNull();
 });
 
 it('retains exact Runwire binding across lazy ArrayKit and database batch lifetimes', function (): void {

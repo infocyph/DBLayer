@@ -6,7 +6,6 @@ namespace Infocyph\DBLayer\Connection\Concerns;
 
 use Fiber;
 use Infocyph\CacheLayer\Integration\Runwire\RunwireExecutionContext;
-
 use Infocyph\CacheLayer\Integration\Runwire\RunwireIntegration as CacheRunwireIntegration;
 use Infocyph\DBLayer\Connection\RunwireBindingPolicy;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
@@ -176,6 +175,11 @@ trait ConnectionRunwire
         $effectiveRequest = $request ?? $previousRequest;
         $effectiveScope = $scope ?? $previousScope;
 
+        $cacheRuntime = CacheRunwireIntegration::runtime();
+        if ($cacheRuntime !== null && $cacheRuntime !== $runtime) {
+            throw ConnectionException::invalidConfiguration('CacheLayer is bound to a different Runwire runtime.');
+        }
+
         $this->runwireCarrier = Fiber::getCurrent();
         $this->runwireRuntime = $runtime;
         $this->runwireRequest = $effectiveRequest;
@@ -185,10 +189,10 @@ trait ConnectionRunwire
             || ($effectiveRequest?->cancelled() ?? false)
             || ($effectiveScope?->cancellation()->isCancelled() ?? false);
         $remainingSeconds = RunwireBindingPolicy::remainingSeconds($effectiveRequest, $effectiveScope);
-        $operation = function () use ($callback): mixed {
+        $operation = function () use ($runtime, $effectiveRequest, $effectiveScope, $callback): mixed {
             $this->assertQueryCheckpoint(microtime(true));
 
-            return $callback();
+            return CacheRunwireIntegration::share($effectiveRequest, $effectiveScope, $callback, $runtime);
         };
         $withCancellation = fn(): mixed => $this->withQueryCancellation($checker, $operation);
         $withBudget = $remainingSeconds === null
@@ -196,12 +200,7 @@ trait ConnectionRunwire
             : fn(): mixed => $this->withQueryDeadline($remainingSeconds, $withCancellation);
 
         try {
-            return $this->executeRunwireBinding(
-                $runtime,
-                $effectiveRequest,
-                $effectiveScope,
-                $withBudget,
-            );
+            return $withBudget();
         } finally {
             $this->runwireCarrier = $previousCarrier;
             $this->runwireRuntime = $previousRuntime;
@@ -218,23 +217,6 @@ trait ConnectionRunwire
         if ($this->runwireRuntime !== null && $this->runwireCarrier !== Fiber::getCurrent()) {
             throw ConnectionException::invalidConfiguration('DBLayer connection is already borrowed by another execution carrier.');
         }
-    }
-
-    /**
-     * @throws \LogicException
-     * @throws \Infocyph\Runwire\Exception\CancelledException
-     */
-    private function executeRunwireBinding(
-        RuntimeContext $runtime,
-        ?RequestContext $request,
-        ?CoroutineScope $scope,
-        callable $callback,
-    ): mixed {
-        if (CacheRunwireIntegration::runtime() === $runtime) {
-            return CacheRunwireIntegration::share($request, $scope, $callback);
-        }
-
-        return $callback();
     }
 
     /**
