@@ -25,7 +25,6 @@ use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Query\Repository;
 use Infocyph\DBLayer\Query\ResultProcessor;
 use Infocyph\DBLayer\Support\ArrayNormalizer;
-use Infocyph\DBLayer\Support\ConnectionReplacementGuard;
 use Infocyph\DBLayer\Support\Logger;
 use Infocyph\DBLayer\Support\Profiler;
 use Infocyph\DBLayer\Support\QueryBridgeSupport;
@@ -197,7 +196,7 @@ class DB
     {
         $configObject = static::normalizeConfig($config);
 
-        ConnectionReplacementGuard::disconnect(
+        self::disconnectReplacedConnection(
             static::$connections[$name] ?? null,
             "Cannot replace connection [{$name}] while it has an active transaction.",
         );
@@ -1545,7 +1544,7 @@ class DB
             $replaceConnection = $refreshExisting || !isset(static::$connections[$name]);
 
             if ($replaceConnection) {
-                ConnectionReplacementGuard::disconnect(
+                self::disconnectReplacedConnection(
                     static::$connections[$name] ?? null,
                     "Cannot refresh connection [{$name}] security while a transaction is active.",
                 );
@@ -1558,6 +1557,19 @@ class DB
                 static::$connections[$name] = new Connection($normalized, $name)->setQueryCache(static::$cache);
             }
         }
+    }
+
+    /** @throws \Infocyph\DBLayer\Exceptions\ConnectionException */
+    private static function disconnectReplacedConnection(?Connection $connection, string $activeTransactionMessage): void
+    {
+        if ($connection === null) {
+            return;
+        }
+        if ($connection->inTransaction()) {
+            throw ConnectionException::invalidConfiguration($activeTransactionMessage);
+        }
+
+        $connection->disconnect();
     }
 
     /**

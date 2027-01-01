@@ -9,7 +9,6 @@ use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\CacheLayer\Cache\CacheInterface;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Connection\PrivateQueryCacheLockProvider;
-use Infocyph\DBLayer\Connection\QueryRuntimePolicy;
 use Infocyph\DBLayer\Connection\ReadReplicaSessionPolicy;
 use Infocyph\DBLayer\Connection\SqlStatementInspector;
 use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
@@ -293,7 +292,10 @@ trait ConnectionInternals
      */
     private function assertNotCancelled(): void
     {
-        QueryRuntimePolicy::assertNotCancelled($this->queryCancellationChecker);
+        $checker = $this->queryCancellationChecker;
+        if ($checker !== null && $checker()) {
+            throw ConnectionException::queryCancelled();
+        }
     }
 
     /**
@@ -302,10 +304,15 @@ trait ConnectionInternals
      */
     private function assertWithinQueryBudget(float $startedAt): void
     {
-        QueryRuntimePolicy::assertWithinDeadline(
-            $this->resolveEffectiveDeadlineAt($startedAt),
-            $startedAt,
-        );
+        $deadline = $this->resolveEffectiveDeadlineAt($startedAt);
+        if ($deadline === null) {
+            return;
+        }
+
+        $now = microtime(true);
+        if ($now > $deadline) {
+            throw ConnectionException::queryTimeout($now - $startedAt);
+        }
     }
 
     /**
