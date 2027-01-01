@@ -30,6 +30,28 @@ jobs:
       service_db_user: "dblayer"
       service_password: "DBLayer_Strong!2026"
 
+  package:
+    name: "DBLayer package on PHP ${{ matrix.php }}"
+    if: github.event_name != 'push' || !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5', '8.6']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, mbstring
+          coverage: none
+          tools: composer:v2
+      - run: bash .automation/scripts/ci/qualify-package.sh
+
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     uses: infocyph/phpforge/.github/workflows/release.yml@main
