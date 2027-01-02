@@ -90,6 +90,56 @@ key, normalized ``lastInsertId()``, or submitted attributes. If read-back is
 not possible, it returns the cast, tenant-enriched submitted payload. Callers
 that require database defaults must ensure the row can be uniquely reloaded.
 
+``firstOrCreate()`` and ``updateOrCreate()`` use the writer in a managed
+transaction. Supply a non-empty identity with non-null scalar values. If
+creation is needed, the identity must match a unique key supported by the
+native atomic claim path. An active repository tenant is part of that key.
+Create and update values and hooks must preserve the identity.
+
+Both methods fetch the visible row from the writer and preserve repository
+scopes and read casts. A native failure or missing read-back raises a
+transaction error. A successful create runs its create hooks, and an update
+to an existing row runs its update hooks. The hooks run inside the managed
+transaction, including when the caller already owns an outer transaction.
+
+Table repositories share this claim path with the connection repository.
+Their creatable and updatable columns, defaults, timestamps, casts, and
+commit callbacks apply in the corresponding branch. Fluent constraints
+narrow claims and by-key updates, deletes, and restores. Repository
+predicates remain grouped so an additional OR stays within the repository
+scope. Inserts and upserts require a fluent query without extra constraints.
+
+Composite Primary Keys
+----------------------
+
+A table repository can declare a composite primary key in its database
+schema and in its metadata.
+
+.. code-block:: php
+
+   protected static array $primaryKeys = ['tenant_id', 'invoice_number'];
+
+   $key = ['tenant_id' => 7, 'invoice_number' => 41];
+   $invoice = Invoice::query()->find($key);
+   Invoice::query()->updateById($key, ['total' => '42.00']);
+
+Pass all key columns as an associative array to the by-key operations.
+Composite ``findMany()`` accepts a list of these keys and returns matching
+distinct rows in request order. It batches by the available binding budget.
+Instance persistence uses the original key to identify a loaded row.
+Scalar keyset traversal needs an explicitly unique cursor column on
+composite-key repositories. Pruning and one-of-many winner selection
+currently require a single primary key.
+
+Native Insert Projection
+------------------------
+
+``insertReturning($attributes, $column)`` returns the named column from
+the writer's native INSERT result. It applies create policies and schedules
+commit callbacks through the repository. Provide the projection column
+explicitly for composite keys. Capability limitations raise an error before
+the write.
+
 Pattern for scoped reads:
 
 .. code-block:: php
@@ -172,7 +222,7 @@ Feature Scopes
 - Hooks: ``beforeCreate()``, ``afterCreate()``, ``beforeUpdate()``, ``afterUpdate()``, ``beforeDelete()``, ``afterDelete()``
 
 Hook coverage is intentionally explicit: ``create()`` and each ``bulkInsert()``
-row run create hooks; ``updateById()``, ``updateOrCreate()``'s update branch,
+row run create hooks. ``updateById()``, ``updateOrCreate()``'s update branch,
 and optimistic updates run update hooks exactly once; ``deleteById()`` and
 ``forceDeleteById()`` run delete hooks. ``upsert()`` and ``restoreById()`` bypass
 these hooks because they are dedicated bulk/state-transition operations.

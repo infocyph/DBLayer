@@ -26,8 +26,11 @@ final readonly class RepositoryOneOfManySelector
 
     /**
      * @param list<mixed>|null $parentValues null means all visible parents
+     *
      * @return array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}>
+     *
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException|\Infocyph\DBLayer\Exceptions\QueryException|\LogicException|\Infocyph\DBLayer\Exceptions\SecurityException|\Throwable
      */
     public function select(RelationDefinition $definition, ?array $parentValues = null): array
     {
@@ -40,6 +43,9 @@ final readonly class RepositoryOneOfManySelector
             : $this->selectThrough($definition, $parentValues);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function applyCandidateScopes(RepositoryQuery $query, RelationDefinition $definition): void
     {
         if ($definition->scope !== null) {
@@ -54,6 +60,7 @@ final readonly class RepositoryOneOfManySelector
 
     /**
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function applyMorphConstraint(RepositoryQuery $query, RelationDefinition $definition): void
     {

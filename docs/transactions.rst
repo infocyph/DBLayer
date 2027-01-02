@@ -151,11 +151,13 @@ Read-Only Transactions
        return (int) $connection->scalar('select count(*) from reports');
    });
 
-Driver behavior:
+DBLayer sets and checks PostgreSQL's native read-only mode before the
+transaction-begin event and the callback. PostgreSQL applies its native
+read-only rules, including its handling of temporary tables.
 
-- PostgreSQL: best-effort ``SET TRANSACTION READ ONLY``.
-- MySQL/MariaDB: best-effort ``SET TRANSACTION READ ONLY``.
-- SQLite: safe no-op (no transaction-scoped read-only toggle).
+Read-only transactions require a top-level PostgreSQL transaction. Nesting
+this mode or selecting another driver raises a transaction exception before
+the callback runs.
 
 Execution Budgets
 -----------------

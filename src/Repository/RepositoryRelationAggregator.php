@@ -74,9 +74,18 @@ final readonly class RepositoryRelationAggregator
         };
     }
 
-    /** @param array<string,mixed> $parent */
+    /**
+     * @param array<string,mixed> $parent
+     *
+     * @throws InvalidArgumentException
+     */
     public function parentIdentity(array $parent, RelationDefinition $definition): string
     {
+        if ($definition->parentColumns !== []) {
+            $identity = RepositorySupport::tuple($parent, $definition->parentColumns);
+
+            return $identity === null ? 'null:' : RepositorySupport::tupleKey($identity);
+        }
         if ($definition->type !== RelationDefinition::MORPH_TO) {
             return RepositorySupport::key($parent[$definition->parentKey] ?? null);
         }
@@ -114,6 +123,24 @@ final readonly class RepositoryRelationAggregator
 
     /**
      * @param list<array<string,mixed>> $parents
+     * @param class-string<TableRepository> $related
+     * @param null|callable(QueryBuilder):void $constraint
+     * @return array<string,mixed>
+     * @throws \Throwable
+     */
+    private function aggregateComposite(array $parents, RelationDefinition $definition, string $related, Expression $expression, ?callable $constraint): array
+    {
+        $keys = $definition->relatedColumns;
+        $tuples = RepositorySupport::relatedTuples($parents, $definition->parentColumns, $keys);
+        $query = $related::query();
+        $definition->applyScopes($query, $constraint);
+        $builder = $query->raw()->select([...$keys, $expression])->groupBy(...$keys);
+
+        return RepositorySupport::aggregateTuples($related::connection(), $builder, $tuples, $keys, true, $this->batchSize);
+    }
+
+    /**
+     * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return array<string,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -133,6 +160,9 @@ final readonly class RepositoryRelationAggregator
     ): array {
         $related = $definition->related
             ?? throw new InvalidArgumentException('Direct relation requires a related repository.');
+        if ($definition->parentColumns !== []) {
+            return $this->aggregateComposite($parents, $definition, $related, $this->aggregateExpression($function, $column), $constraint);
+        }
         $relatedKey = RepositorySupport::column($definition->relatedKey);
         $values = RepositorySupport::uniqueValues(array_column($parents, $definition->parentKey));
         if ($values === []) {
@@ -154,7 +184,7 @@ final readonly class RepositoryRelationAggregator
                     $query->where(RepositorySupport::column($definition->morphTypeColumn), '=', $definition->morphAlias);
                 }
             });
-            $this->applyConstraints($query, $definition, $constraint);
+            $definition->applyScopes($query, $constraint);
 
             foreach (RepositorySupport::rows($query->raw()->select($relatedKey, $aggregateExpression)->groupBy($relatedKey)->get()) as $row) {
                 $aggregates[RepositorySupport::key($row[$relatedKey] ?? null)] = $row['aggregate'] ?? null;
@@ -201,7 +231,7 @@ final readonly class RepositoryRelationAggregator
             $query = $related::query()->apply(static function (QueryBuilder $builder) use ($relatedKey, $chunk): void {
                 $builder->whereIn($relatedKey, $chunk);
             });
-            $this->applyConstraints($query, $definition, $constraint);
+            $definition->applyScopes($query, $constraint);
             $columns = $function === 'count' ? [$relatedKey] : [$relatedKey, RepositorySupport::column($column)];
 
             foreach (RepositorySupport::rows($query->get($columns)) as $row) {
@@ -315,37 +345,6 @@ final readonly class RepositoryRelationAggregator
         return $this->reducePivot($pivotRows, $relatedValues, $definition, $function);
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
-    private function applyConstraints(RepositoryQuery $query, RelationDefinition $definition, ?callable $constraint): void
-    {
-        if ($definition->scope !== null) {
-            $scope = $definition->scope;
-            $query->apply($scope);
-        }
-        if ($constraint !== null) {
-            $query->apply($constraint);
-        }
-    }
-
-    /**
-     * @throws \Infocyph\DBLayer\Exceptions\QueryException
-     * @throws \InvalidArgumentException
-     */
-    private function applyPivotMorphConstraint(QueryBuilder $query, RelationDefinition $definition): void
-    {
-        if ($definition->type !== RelationDefinition::MORPH_TO_MANY) {
-            return;
-        }
-
-        $query->where(
-            RepositorySupport::column($definition->morphTypeColumn
-                ?? throw new InvalidArgumentException('Polymorphic pivot relation requires a type column.')),
-            '=',
-            $definition->morphAlias
-                ?? throw new InvalidArgumentException('Polymorphic pivot relation requires a morph alias.'),
-        );
-    }
-
     /**
      * @throws \InvalidArgumentException
      */
@@ -427,7 +426,7 @@ final readonly class RepositoryRelationAggregator
             $query = $related::query()->apply(static function (QueryBuilder $builder) use ($relatedKey, $chunk): void {
                 $builder->whereIn($relatedKey, $chunk);
             });
-            $this->applyConstraints($query, $definition, $constraint);
+            $definition->applyScopes($query, $constraint);
             $columns = $function === 'count' ? [$relatedKey] : [$relatedKey, RepositorySupport::column($column)];
 
             foreach (RepositorySupport::rows($query->get($columns)) as $row) {
@@ -451,8 +450,6 @@ final readonly class RepositoryRelationAggregator
      */
     private function pivotRows(array $parents, RelationDefinition $definition): array
     {
-        $pivotTable = $definition->pivotTable
-            ?? throw new InvalidArgumentException('Many-to-many relation requires a pivot table.');
         $parentKey = RepositorySupport::column($definition->pivotParentKey
             ?? throw new InvalidArgumentException('Many-to-many relation requires a pivot parent key.'));
         $relatedKey = RepositorySupport::column($definition->pivotRelatedKey
@@ -462,8 +459,7 @@ final readonly class RepositoryRelationAggregator
         $rows = [];
 
         foreach (array_chunk($parentValues, $batchSize) as $chunk) {
-            $query = $this->parentConnection->table($pivotTable)->select([$parentKey, $relatedKey])->whereIn($parentKey, $chunk);
-            $this->applyPivotMorphConstraint($query, $definition);
+            $query = $definition->pivotQuery($this->parentConnection)->select([$parentKey, $relatedKey])->whereIn($parentKey, $chunk);
 
             array_push($rows, ...RepositorySupport::rows($query->get()));
         }
@@ -474,7 +470,10 @@ final readonly class RepositoryRelationAggregator
     /**
      * @param list<array<string,mixed>> $pivotRows
      * @param array<string,mixed> $relatedValues
+     *
      * @return array<string,mixed>
+     *
+     * @throws InvalidArgumentException
      */
     private function reducePivot(
         array $pivotRows,

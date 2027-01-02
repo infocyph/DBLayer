@@ -32,6 +32,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
 
     abstract protected function wrapIdentifier(string $identifier): string;
 
+    /**
+     * @throws LogicException
+     */
     #[\Override]
     public function compile(QueryPayload $payload): CompiledQuery
     {
@@ -78,6 +81,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $recursive ? 'WITH RECURSIVE' : 'WITH';
     }
 
+    /**
+     * @throws LogicException
+     */
     protected function compileCtes(QueryPayload $payload): string
     {
         $recursive = false;
@@ -97,7 +103,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
      */
     protected function compileDelete(QueryPayload $payload): string
     {
-        $sql = 'DELETE FROM ' . $this->wrapTableIdentifier($this->requireTable($payload));
+        $sql = 'DELETE FROM ' . $this->wrapTableIdentifier($this->requireMutationTable($payload));
         $where = $this->compileWheres($payload);
 
         return $where === '' ? $sql : $sql . ' WHERE ' . $where;
@@ -299,7 +305,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
     protected function compileUpdate(QueryPayload $payload): array
     {
         [$sql, $bindings] = MutationCompiler::compileUpdate(
-            TablePrefixMapper::physicalTable($this->requireTable($payload), $this->tablePrefix),
+            TablePrefixMapper::physicalTable($this->requireMutationTable($payload), $this->tablePrefix),
             $payload->updateValues,
             $payload->bindings,
             fn(string $identifier): string => $this->wrapIdentifier($identifier),
@@ -366,7 +372,7 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
     }
 
     /**
-     * @param array<string,mixed> $data
+     * @param array<array-key,mixed> $data
      * @psalm-taint-specialize
      */
     private function arrayString(array $data, string $key, string $default = ''): string
@@ -416,6 +422,28 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
     private function prefixClause(string $keyword, string $clause): string
     {
         return $clause === '' ? '' : $keyword . ' ' . $clause;
+    }
+
+    /** @throws LogicException */
+    private function requireMutationTable(QueryPayload $payload): string
+    {
+        if (
+            $payload->joins !== []
+            || $payload->ctes !== []
+            || $payload->unions !== []
+            || $payload->groups !== []
+            || $payload->havings !== []
+            || $payload->limit !== null
+            || $payload->offset !== null
+            || $payload->tableAlias !== null
+            || $payload->sourceQuery !== null
+            || $payload->rawSource !== null
+            || $payload->lock !== null
+        ) {
+            throw new LogicException('Structured UPDATE and DELETE accept a single unaliased table with optional WHERE predicates.');
+        }
+
+        return $this->requireTable($payload);
     }
 
     /** @psalm-taint-specialize */

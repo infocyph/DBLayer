@@ -6,6 +6,7 @@ namespace Infocyph\DBLayer\Connection\Concerns;
 
 use Infocyph\DBLayer\Connection\AtomicClaimScope;
 use Infocyph\DBLayer\Connection\LockingReadScope;
+use Infocyph\DBLayer\Connection\ReadReplicaSessionPolicy;
 use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
 use Infocyph\DBLayer\Driver\SQLServer\SQLServerDriver;
 use Infocyph\DBLayer\Driver\Support\DriverProfile;
@@ -22,6 +23,19 @@ use Throwable;
 /** Normalize compiled execution results and vendor-specific result types. */
 trait ConnectionResultNormalization
 {
+    /**
+     * Capture the PostgreSQL primary's flushed WAL position after commit.
+     * @throws Throwable
+     */
+    public function replicaPosition(): string
+    {
+        if ($this->getDriverName() !== 'pgsql' || $this->inTransaction()) {
+            throw ConnectionException::invalidConfiguration('A replica position requires an idle PostgreSQL writer.');
+        }
+
+        return ReadReplicaSessionPolicy::postgresPosition($this->getPdo());
+    }
+
     /**
      * Run a compiled query (new pipeline: QueryPayload → CompiledQuery → DriverResult).
      *
@@ -48,13 +62,7 @@ trait ConnectionResultNormalization
         }
 
         if ($type === QueryType::SELECT) {
-            $rows = $this->fetchAllFromKnownTypeStatement(
-                $query->sql,
-                $query->bindings,
-                QueryType::SELECT,
-                $query->origin,
-                $query->lockingRead,
-            );
+            $rows = $this->compiledSelectRows($query);
 
             return new DriverResult(array_values($rows), count($rows));
         }
@@ -149,7 +157,32 @@ trait ConnectionResultNormalization
     }
 
     /**
+     * @return array<int,array<string,mixed>>
+     * @throws Throwable
+     */
+    private function compiledSelectRows(CompiledQuery $query): array
+    {
+        $position = $query->readPosition;
+        if (!$this->pretending && !$query->lockingRead && $position !== null && $position !== '') {
+            // The native barrier changes routing only. Preserve the ordinary fetch mode.
+            /** @var array<int,array<string,mixed>> $rows */
+            $rows = $this->fetchAllRows($this->statementAtPosition($query, $position), $this->fetchMode);
+
+            return $rows;
+        }
+
+        return $this->fetchAllFromKnownTypeStatement(
+            $query->sql,
+            $query->bindings,
+            QueryType::SELECT,
+            $query->origin,
+            $query->lockingRead || $position !== null,
+        );
+    }
+
+    /**
      * @param array<int|string,mixed> $bindings
+     * @return PDOStatement<mixed>
      * @throws Throwable
      */
     private function executeScopedLockingStatement(string $sql, string $finalSql, array $bindings, LockingReadScope $scope): PDOStatement
@@ -188,6 +221,7 @@ trait ConnectionResultNormalization
      * Execute statement using known read/write intent.
      *
      * @param array<int|string,mixed> $bindings
+     * @return PDOStatement<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
@@ -206,6 +240,9 @@ trait ConnectionResultNormalization
         }
 
         $finalSql = $this->prepareSqlForExecution($sql, $bindings, $origin);
+        if ($origin === SqlOrigin::RAW) {
+            $this->observeRawSessionChange($sql);
+        }
         if ($this->pretending) {
             $this->recordPretendExecution($finalSql, $bindings);
 
@@ -228,6 +265,7 @@ trait ConnectionResultNormalization
     }
 
     /**
+     * @param PDOStatement<mixed> $statement
      * @return array<array-key,mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
@@ -246,6 +284,7 @@ trait ConnectionResultNormalization
 
     /**
      * Consume the native claim outcome before observers can reuse the statement.
+     * @param PDOStatement<mixed> $statement
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Throwable
      */
@@ -443,7 +482,10 @@ trait ConnectionResultNormalization
         return $this->nativeClaimAffectedRows($statement);
     }
 
-    /** @return array<int,string> */
+    /**
+     * @param PDOStatement<mixed> $statement
+     * @return array<int,string>
+     */
     private function sqlServerBigIntColumns(PDOStatement $statement): array
     {
         $columns = [];
@@ -462,6 +504,7 @@ trait ConnectionResultNormalization
     }
 
     /**
+     * @param PDOStatement<mixed> $statement
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     private function sqlServerClaimAffectedRows(PDOStatement $statement): int
@@ -484,6 +527,39 @@ trait ConnectionResultNormalization
         $declaredType = $metadata['sqlsrv:decl_type'] ?? null;
 
         return is_string($declaredType) ? strtolower($declaredType) : '';
+    }
+
+    /**
+     * @return PDOStatement<mixed>
+     * @throws Throwable
+     */
+    private function statementAtPosition(CompiledQuery $query, string $position): PDOStatement
+    {
+        if ($this->getDriverName() !== 'pgsql') {
+            throw ConnectionException::invalidConfiguration('Native replica position barriers require PostgreSQL.');
+        }
+        $sql = $this->prepareSqlForExecution($query->sql, $query->bindings, $query->origin);
+
+        return $this->executeWithRetry($sql, $query->bindings, false, function (PDO $pdo) use ($sql, $query, $position): PDOStatement {
+            try {
+                $ready = ReadReplicaSessionPolicy::atPostgresPosition($pdo, $position);
+            } catch (\PDOException) {
+                $ready = false;
+            }
+
+            try {
+                if (!$ready) {
+                    $pdo = $this->getPdo();
+                    if (!ReadReplicaSessionPolicy::atPostgresPosition($pdo, $position)) {
+                        throw ConnectionException::invalidConfiguration('Neither endpoint can prove the requested PostgreSQL WAL position.');
+                    }
+                }
+
+                return $this->runStatement($pdo, $sql, $query->bindings, false, $query->sql);
+            } catch (\PDOException $failure) {
+                throw $this->nonReplayableQueryFailure($sql, $query->bindings, $failure);
+            }
+        });
     }
 
     /**

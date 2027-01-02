@@ -38,12 +38,13 @@ final class PoolManager
 
     /**
      * Checkout a pooled connection with an exclusive ownership token.
+     * @param (callable(int):void)|null $pause
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      */
-    public function checkout(string $name = 'default'): ConnectionLease
+    public function checkout(string $name = 'default', ?float $deadline = null, ?callable $pause = null): ConnectionLease
     {
-        $connection = $this->pool->getConnection($name, $this);
+        $connection = $deadline === null ? $this->pool->getConnection($name, $this) : $this->awaitConnection($name, $deadline, $pause);
         $id = spl_object_id($connection);
 
         if (isset($this->activeLeases[$id]) || isset($this->connectionNames[$id])) {
@@ -93,6 +94,7 @@ final class PoolManager
     /**
      * Release a legacy get() checkout.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function release(Connection $connection, ?string $name = null): void
     {
@@ -126,6 +128,7 @@ final class PoolManager
      *
      * @internal Called by ConnectionLease.
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function releaseLease(Connection $connection, string $name, int $token): void
     {
@@ -139,7 +142,7 @@ final class PoolManager
         }
 
         unset($this->activeLeases[$id]);
-        $this->pool->releaseConnection($name, $connection, $this);
+        $this->pool->releaseConnection($name, $connection, $this, renew: true);
     }
 
     /**
@@ -187,5 +190,39 @@ final class PoolManager
     public function warmUp(string $name = 'default', ?int $target = null): int
     {
         return $this->pool->warmUp($name, $target);
+    }
+
+    /**
+     * @param (callable(int):void)|null $pause
+     * @throws ConnectionException|\InvalidArgumentException
+     */
+    private function awaitConnection(string $name, float $deadline, ?callable $pause): Connection
+    {
+        if (!is_finite($deadline)) {
+            throw ConnectionException::invalidConfiguration('Pool deadline must be finite.');
+        }
+        $waited = false;
+        while ((float) (hrtime(true) / 1_000_000_000) < $deadline) {
+            $connection = $this->pool->tryAcquisition($name, $this);
+            if ($connection !== null) {
+                if (hrtime(true) / 1_000_000_000 < $deadline) {
+                    return $connection;
+                }
+
+                $this->pool->releaseConnection($name, $connection, $this);
+
+                break;
+            }
+            if (!$waited) {
+                $this->pool->recordAcquisition(timedOut: false);
+                $waited = true;
+            }
+            $remaining = $deadline - (float) (hrtime(true) / 1_000_000_000);
+            ($pause ?? usleep(...))(max(0, min(5_000, (int) ($remaining * 1_000_000.0))));
+        }
+
+        $this->pool->recordAcquisition(timedOut: true);
+
+        throw ConnectionException::invalidConfiguration('Connection pool acquisition deadline expired.');
     }
 }

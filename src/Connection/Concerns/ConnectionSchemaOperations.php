@@ -222,7 +222,7 @@ trait ConnectionSchemaOperations
         $frame = $writer === null ? null : $this->managedTransactionToken();
         $finalSql = $this->prepareSqlForExecution($sql, $bindings, SqlOrigin::RAW);
 
-        return $this->executeWithRetry(
+        $rows = $this->executeWithRetry(
             $finalSql,
             $bindings,
             false,
@@ -246,6 +246,13 @@ trait ConnectionSchemaOperations
             },
             forceWriter: true,
         );
+
+        if ($writer !== null) {
+            $this->assertSchemaReadWriter($writer);
+            $this->assertSchemaFrame($frame);
+        }
+
+        return $rows;
     }
 
     /** @throws ConnectionException */

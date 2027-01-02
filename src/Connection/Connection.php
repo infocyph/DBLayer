@@ -85,11 +85,6 @@ final class Connection
     private readonly DriverInterface $driver;
 
     /**
-     * Stateful read-replica strategy coordinator.
-     */
-    private readonly ReplicaSelector $replicaSelector;
-
-    /**
      * Query executor for this connection.
      */
     private ?Executor $executor = null;
@@ -194,6 +189,13 @@ final class Connection
     private bool $recordsModified = false;
 
     /**
+     * Stateful read-replica strategy coordinator.
+     */
+    private ReplicaSelector $replicaSelector;
+
+    private bool $retiredPoolConnection = false;
+
+    /**
      * Whether to run SQL security checks (heuristics, length, bindings).
      */
     private bool $securityChecks;
@@ -201,7 +203,7 @@ final class Connection
     /**
      * Prepared statement cache buckets in least-to-most-recently-used order.
      *
-     * @var array{write:array<string,PDOStatement>,read:array<string,PDOStatement>}
+     * @var array{write:array<string,PDOStatement<mixed>>,read:array<string,PDOStatement<mixed>>}
      */
     private array $statementCache = [
         'write' => [],
@@ -501,6 +503,7 @@ final class Connection
      * Execute a statement with automatic reconnection on connection loss.
      *
      * @param array<int|string,mixed> $bindings
+     * @return PDOStatement<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
@@ -579,6 +582,8 @@ final class Connection
 
     /**
      * Lazily create / get the HealthCheck monitor for this connection.
+     *
+     * @throws \InvalidArgumentException
      */
     public function getHealthCheck(): HealthCheck
     {
@@ -602,6 +607,7 @@ final class Connection
      */
     public function getPdo(): PDO
     {
+        $this->assertPoolConnection();
         if ($this->pdo === null) {
             $this->connect();
         }
@@ -876,7 +882,7 @@ final class Connection
     }
 
     /**
-     * Execute a callback inside a read-only transaction when supported.
+     * Execute a callback inside a verified PostgreSQL read-only transaction.
      *
      * @param callable(self):mixed $callback
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
@@ -892,14 +898,7 @@ final class Connection
             return $this->runWithRunwireBinding($binding, fn(): mixed => $this->readOnlyTransaction($callback, $attempts));
         }
 
-        return $this->transaction(
-            function (self $connection) use ($callback): mixed {
-                $connection->applyReadOnlyTransactionMode();
-
-                return $callback($connection);
-            },
-            $attempts,
-        );
+        return $this->getTransactionManager()->execute($this, $callback, $attempts, readOnly: true);
     }
 
     /**
@@ -944,6 +943,28 @@ final class Connection
     }
 
     /**
+     * Move a sanitized session to a new logical lease owner.
+     *
+     * @internal
+     * @throws ConnectionException
+     */
+    public function renewPoolConnection(): self
+    {
+        $next = new self($this->config, $this->name);
+        $next->poolManaged = true;
+        $next->poolSessionBaseline = $this->poolSessionBaseline;
+        $next->cacheMemoryIdentity = $this->cacheMemoryIdentity;
+        $next->pdo = $this->pdo;
+        $next->readPdo = $this->readPdo;
+        $next->effectiveWriterConfig = $this->effectiveWriterConfig;
+        $next->replicaSelector = clone $this->replicaSelector;
+        $this->pdo = $this->readPdo = null;
+        $this->retirePoolConnection();
+
+        return $next;
+    }
+
+    /**
      * Sanitize request-local state before a pool reuses this wrapper.
      */
     public function resetRuntimeStateForReuse(): bool
@@ -953,6 +974,7 @@ final class Connection
         try {
             $unsafe = $this->managedTransactionLevel() > 0
                 || ($this->pdo?->inTransaction() ?? false)
+                || $this->cacheSessionChanged
                 || $this->activeStreamIterators > 0
                 || $this->activeStatementCursors !== [];
         } catch (PDOException) {
@@ -983,6 +1005,16 @@ final class Connection
             'reads' => 0,
             'errors' => 0,
         ];
+    }
+
+    /** @internal */
+    public function retirePoolConnection(): void
+    {
+        $this->retiredPoolConnection = true;
+        $this->executor = null;
+        $this->healthCheck = null;
+        $this->runtimeReuseGeneration++;
+        $this->disconnect();
     }
 
     /**
@@ -1048,8 +1080,8 @@ final class Connection
             );
         }
 
-        $this->getTransactionManager()->forConnection($this)->invalidateCacheAfterCommit(static function () use ($cache, $tags): void {
-            $cache->invalidateTags($tags);
+        $this->getTransactionManager()->forConnection($this)->invalidateCacheAfterCommit(function () use ($cache, $tags): void {
+            $this->invalidateCache($cache, $tags);
         });
     }
 
@@ -1335,6 +1367,7 @@ final class Connection
         $finalSql = $this->applyQueryComment($sql);
 
         $isWrite = $this->isWriteQuery($sql);
+        $this->observeRawSessionChange($sql);
         if ($this->pretending) {
             $this->recordPretendExecution($finalSql, []);
 
@@ -1559,6 +1592,7 @@ final class Connection
      * Execute a query with explicit type, bypassing SQL write/read classification.
      *
      * @param array<int|string,mixed> $bindings
+     * @return PDOStatement<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable

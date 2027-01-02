@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Tests\Unit;
 
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Exceptions\RecordNotFoundException;
+use Infocyph\DBLayer\Exceptions\TransactionException;
 use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Tests\Fixtures\RepositoryAbstractDto;
 use Infocyph\DBLayer\Tests\Fixtures\RepositoryHydratedDto;
@@ -186,6 +188,35 @@ it('supports repository write helpers and convenience create-or-update operation
     $deleted = $repository->deleteById($newlyCreated['id']);
     expect($deleted)->toBe(1);
     expect($repository->count())->toBe(in_array($driver, ['mysql', 'mariadb'], true) ? 4 : 5);
+})->with('dblayer_drivers');
+
+it('rolls back a claim when a lifecycle hook removes the claimed row', function (string $driver): void {
+    $table = setupRepositoryFixture($driver);
+    $repository = DB::repository($table)->forTenant(20);
+    $attributes = ['email' => 'owned@example.test'];
+    $values = ['name' => 'Created', 'active' => 1];
+    $delete = static function () use ($table, $attributes): void {
+        DB::table($table)->where('email', $attributes['email'])->delete();
+    };
+
+    try {
+        (clone $repository)->afterCreate($delete)->firstOrCreate($attributes, $values);
+        \PHPUnit\Framework\Assert::fail('A removed row cannot satisfy the claim.');
+    } catch (TransactionException $failure) {
+        expect($failure->getPrevious())->toBeInstanceOf(RecordNotFoundException::class);
+    }
+    expect($repository->count())->toBe(0);
+
+    $repository->firstOrCreate($attributes, $values);
+    try {
+        (clone $repository)->afterUpdate($delete)->updateOrCreate($attributes, ['name' => 'Updated']);
+        \PHPUnit\Framework\Assert::fail('A removed row cannot satisfy the update.');
+    } catch (TransactionException $failure) {
+        expect($failure->getPrevious())->toBeInstanceOf(RecordNotFoundException::class);
+    }
+
+    expect($repository->first()['name'] ?? null)->toBe('Created')
+        ->and(DB::connection()->transactionLevel())->toBe(0);
 })->with('dblayer_drivers');
 
 it('runs beforeUpdate exactly once for updateOrCreate', function (string $driver): void {

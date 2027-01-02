@@ -6,7 +6,6 @@ namespace Infocyph\DBLayer\Repository;
 
 use Infocyph\DBLayer\Query\QueryBuilder;
 use InvalidArgumentException;
-use LogicException;
 
 /**
  * Explicit bounded pruning service for TableRepository classes.
@@ -70,43 +69,37 @@ final readonly class RepositoryPruner
 
         $class = $this->repositoryClass;
         $definition = $class::definition();
-        $repository = $class::repository($this->connection);
-
-        if (!$repository instanceof TableQueryRepository) {
-            throw new LogicException('Repository pruning requires TableQueryRepository.');
-        }
+        $primaryKey = RepositorySupport::singleKey($definition->keyColumns);
 
         $deleted = 0;
         $query = $this->query($scope);
-        $builder = $query->raw()->select($definition->primaryKey);
+        $builder = $query->raw()->select($primaryKey);
 
         $builder->chunkById(
             $chunkSize,
-            function (array $rows) use ($repository, $definition, $force, &$deleted): bool {
+            function (array $rows) use ($query, $primaryKey, $force, &$deleted): bool {
                 $ids = [];
 
                 foreach ($rows as $row) {
-                    if (!array_key_exists($definition->primaryKey, $row)) {
+                    if (!array_key_exists($primaryKey, $row)) {
                         continue;
                     }
-                    $ids[] = $row[$definition->primaryKey];
+                    $ids[] = $row[$primaryKey];
                 }
 
                 if ($ids === []) {
                     return true;
                 }
 
-                $scope = static function (QueryBuilder $query) use ($definition, $ids): void {
-                    $query->whereIn($definition->primaryKey, $ids);
-                };
-
-                $deleted += $force
-                    ? $repository->forceDeleteWhere($scope)
-                    : $repository->deleteWhere($scope);
+                $batch = clone $query;
+                $batch->apply(static function (QueryBuilder $builder) use ($primaryKey, $ids): void {
+                    $builder->whereIn($primaryKey, $ids);
+                });
+                $deleted += $force ? $batch->forceDelete() : $batch->delete();
 
                 return true;
             },
-            $definition->primaryKey,
+            $primaryKey,
         );
 
         return $deleted;

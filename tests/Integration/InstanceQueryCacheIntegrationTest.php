@@ -627,3 +627,111 @@ it('preserves the native claim outcome when a completed-query observer fails', f
         ->and($read->get())->toBe($inserted ? [['id' => 1], ['id' => 2]] : [['id' => 1]])
         ->and(dblayerClaimCacheItem($connection->table('cache_items'), $id, $anyUnique))->toBeFalse();
 })->with([false, true])->with([false, true]);
+
+it('invalidates structured CTE, derived query, and union dependencies', function (): void {
+    $connection = dblayerSeededQueryCacheConnection();
+    $connection->setQueryCache(Cache::memory('structured-cache-dependency'));
+    $connection->statement('CREATE TABLE cache_related (id INTEGER PRIMARY KEY)');
+    $connection->table('cache_related')->insert(['id' => 1]);
+
+    $derived = $connection->table('cache_items')
+        ->whereIn('id', $connection->table('cache_related')->select('id'));
+    $query = $connection->query()
+        ->with('matching', $derived)
+        ->fromSub($connection->table('matching')->select('id'), 'matches')
+        ->union($connection->table('cache_related')->select('id'))
+        ->cacheFor(60);
+    expect($query->get())->toHaveCount(1);
+    $queries = $connection->getStats()['queries'];
+    expect($query->get())->toHaveCount(1)
+        ->and($connection->getStats()['queries'])->toBe($queries);
+    $connection->table('cache_related')->delete();
+    expect($query->get())->toBe([]);
+});
+
+it('does not repopulate a tag invalidated while its native SELECT is in flight', function (): void {
+    $connection = dblayerInstanceCachedSqliteConnection();
+    $connection->setQueryCache(Cache::memory('cache-resolver-race'));
+    $connection->statement('CREATE TABLE race_items (id INTEGER PRIMARY KEY, value TEXT)');
+    $connection->table('race_items')->insert(['id' => 1, 'value' => 'before']);
+    $listener = static function (QueryExecuted $event) use ($connection): void {
+        if ($event->connection === $connection && str_contains(strtolower($event->sql), 'select') && str_contains($event->sql, 'race_items')) {
+            $connection->table('race_items')->where('id', 1)->update(['value' => 'after']);
+        }
+    };
+
+    Events::listen('db.query.executed', $listener);
+    try {
+        expect($connection->table('race_items')->cacheFor(60)->first()['value'] ?? null)->toBe('before');
+    } finally {
+        Events::forget('db.query.executed', $listener);
+    }
+    expect($connection->table('race_items')->cacheFor(60)->first()['value'] ?? null)->toBe('after');
+});
+
+it('shares explicit deployment dependencies across connections and guarded native writes', function (): void {
+    $file = tempnam(sys_get_temp_dir(), 'dblayer-shared-deps-');
+    \PHPUnit\Framework\Assert::assertIsString($file);
+    $config = ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => $file, 'cache_dependency_scope' => 'shared-test']);
+    $reader = new Connection($config, 'read-alias');
+    $writer = new Connection($config, 'write-alias');
+    $cache = Cache::memory('cross-connection-cache');
+    $reader->setQueryCache($cache);
+    $writer->setQueryCache($cache);
+    try {
+        $writer->statement('CREATE TABLE shared_items (id INTEGER PRIMARY KEY, value TEXT)');
+        $writer->table('shared_items')->insert(['id' => 1, 'value' => 'before']);
+        $query = $reader->table('shared_items')->cacheFor(60);
+        expect($query->first()['value'] ?? null)->toBe('before');
+        $writer->statementWithDependencies('UPDATE shared_items SET value = ? WHERE id = ?', ['after', 1], ['shared_items']);
+        expect($query->first()['value'] ?? null)->toBe('after')
+            ->and($reader->cacheTableTag('shared_items'))->toBe($writer->cacheTableTag('shared_items'))
+            ->and($reader->cacheScopeFingerprint())->not->toBe($writer->cacheScopeFingerprint());
+    } finally {
+        $reader->disconnect();
+        $writer->disconnect();
+        unlink($file);
+    }
+});
+
+it('bypasses result cache after a native session changes table visibility', function (): void {
+    $connection = dblayerInstanceCachedSqliteConnection();
+    $connection->setQueryCache(Cache::memory('session-cache-visibility'));
+    $connection->statement('CREATE TABLE visible_items (value TEXT)');
+    $connection->table('visible_items')->insert(['value' => 'main']);
+    $query = $connection->table('visible_items')->cacheFor(60);
+    expect($query->first()['value'] ?? null)->toBe('main');
+    $connection->unprepared('CREATE TEMP TABLE visible_items (value TEXT)');
+    $connection->statement("INSERT INTO visible_items VALUES ('temporary')");
+    expect($query->first()['value'] ?? null)->toBe('temporary');
+});
+
+it('serves fresh rows while a failed invalidation awaits retry', function (): void {
+    $connection = dblayerInstanceCachedSqliteConnection();
+    $connection->statement('CREATE TABLE recovery_items (value TEXT)');
+    $connection->table('recovery_items')->insert(['value' => 'old']);
+
+    $backing = Cache::memory('invalidation-recovery');
+    $cache = $this->createMock(CacheInterface::class);
+    $state = new class {
+        public bool $available = false;
+    };
+    $cache->method('remember')->willReturnCallback($backing->remember(...));
+    $cache->method('invalidateTags')->willReturnCallback(static function (array $tags) use ($state, $backing): bool {
+        /** @var list<string> $tags */
+        return $state->available && $backing->invalidateTags($tags);
+    });
+    $connection->setQueryCache($cache);
+    $query = $connection->table('recovery_items')->cacheFor(60);
+    expect($query->first()['value'] ?? null)->toBe('old');
+
+    expect(fn() => $connection->table('recovery_items')->update(['value' => 'new']))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\CacheException::class, 'invalidation failed')
+        ->and($query->first()['value'] ?? null)->toBe('new');
+
+    $state->available = true;
+    expect($query->first()['value'] ?? null)->toBe('new');
+    $queries = $connection->getStats()['queries'];
+    expect($query->first()['value'] ?? null)->toBe('new')
+        ->and($connection->getStats()['queries'])->toBe($queries);
+});

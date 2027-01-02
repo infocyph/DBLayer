@@ -32,6 +32,35 @@ final readonly class MigrationNamespace
     }
 
     /** @throws Throwable */
+    public function assertAutocommit(Connection $connection, PDO $writer): void
+    {
+        $this->assertCurrent($connection, $writer);
+        if ($connection->managedTransactionLevel() > 0 || $connection->hasActiveNativeTransaction()) {
+            throw new MigrationException('Nontransactional migrations require an autocommit connection.');
+        }
+        $sql = match ($connection->getDriverName()) {
+            'mysql', 'mariadb' => 'SELECT @@SESSION.autocommit',
+            'mssql' => 'SELECT CASE WHEN (@@OPTIONS & 2) = 0 AND @@TRANCOUNT = 0 THEN 1 ELSE 0 END',
+            default => null,
+        };
+        if ($sql !== null) {
+            $flag = $writer->query($sql);
+            if ($flag === false) {
+                throw new MigrationException('Cannot read native migration autocommit.');
+            }
+
+            try {
+                $enabled = $flag->fetchColumn();
+            } finally {
+                $flag->closeCursor();
+            }
+            if (!in_array($enabled, [1, '1'], true)) {
+                throw new MigrationException('Nontransactional migrations require verified native autocommit.');
+            }
+        }
+    }
+
+    /** @throws Throwable */
     public function assertCurrent(Connection $connection, PDO $writer): void
     {
         if (self::read($connection, $writer, $this->sql) !== $this->identity) {

@@ -57,25 +57,24 @@ it('prepares a historical baseline without changing its production dependency co
         ->and($prepared['config'])->toBe($manifest['config']);
 });
 
-it('injects the ReqShield candidate while respecting released dependency constraints', function (): void {
-    $manifest = [
-        'require' => ['infocyph/cachelayer' => '^4.0'],
-        'require-dev' => ['infocyph/dblayer' => '^6.0'],
-        'conflict' => ['infocyph/dblayer' => '<6.0'],
-        'repositories' => [['type' => 'composer', 'url' => 'https://packages.example.test']],
-        'minimum-stability' => 'stable',
-    ];
-    $prepared = dblayerRunWorkflowManifestSetup('downstream-smoke.yml', 'reqshield', 'Inject DBLayer candidate', $manifest);
-    /** @var array{require:array<string,string>,'require-dev':array<string,string>,conflict:array<string,string>,repositories:list<array{type:string,url:string,options?:array{versions:array<string,string>}}>,'minimum-stability':string} $prepared */
-    $repository = $prepared['repositories'][0];
-    $version = $repository['options']['versions']['infocyph/dblayer'] ?? null;
-    \PHPUnit\Framework\Assert::assertIsString($version);
+it('enforces the approved DBLayer package dependency ranges and optional integrations', function (): void {
+    $manifest = dblayerReadReleaseEvidence(dirname(__DIR__, 2) . '/composer.json');
+    expect($manifest['require'] ?? null)->toBe([
+        'php' => '^8.4',
+        'ext-filter' => '*',
+        'ext-pdo' => '*',
+        'infocyph/arraykit' => '^5.5',
+        'infocyph/cachelayer' => '^4.3',
+        'psr/log' => '^3.0.2',
+    ])->and($manifest['require-dev'] ?? null)->toBe([
+        'infocyph/intermix' => '^12.0',
+        'infocyph/phpforge' => 'dev-main@dev',
+        'infocyph/runwire' => '^5.0',
+    ]);
 
-    expect($prepared['require-dev']['infocyph/dblayer'])->toBe('^6.0')
-        ->and($prepared['require'])->not->toHaveKey('infocyph/dblayer')
-        ->and($prepared['conflict'])->toBe($manifest['conflict'])
-        ->and($prepared['minimum-stability'])->toBe('stable')
-        ->and($repository['type'])->toBe('path')->and($repository['url'])->toBe('../dblayer')
-        ->and($version)->toBe('6.41.1')
-        ->and(end($prepared['repositories']))->toBe($manifest['repositories'][0]);
+    $suggest = $manifest['suggest'] ?? null;
+    \PHPUnit\Framework\Assert::assertIsArray($suggest);
+    expect(array_keys($suggest))->toBe([
+        'ext-pcntl', 'ext-pdo_mysql', 'ext-pdo_pgsql', 'ext-pdo_sqlite', 'ext-pdo_sqlsrv', 'infocyph/intermix', 'infocyph/runwire',
+    ]);
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Repository;
 
+use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Query\QueryBuilder;
 use InvalidArgumentException;
 
@@ -36,6 +37,10 @@ final readonly class RelationDefinition
      * @param class-string<TableRepository>|null $through
      * @param null|callable(QueryBuilder):void $oneOfManyScope
      * @param array<string,'max'|'min'> $oneOfManyOrders
+     * @param array<string,int|float|string|bool> $pivotFilters
+     * @param array<string,'asc'|'desc'> $pivotOrder
+     * @param list<string> $parentColumns
+     * @param list<string> $relatedColumns
      * @throws \InvalidArgumentException
      */
     public function __construct(
@@ -61,11 +66,30 @@ final readonly class RelationDefinition
         public ?string $oneOfManyAggregate = null,
         public mixed $oneOfManyScope = null,
         public array $oneOfManyOrders = [],
+        public array $pivotFilters = [],
+        public array $pivotOrder = [],
+        public array $parentColumns = [],
+        public array $relatedColumns = [],
     ) {
         foreach (array_keys($oneOfManyOrders) as $column) {
             if (trim($column) === '') {
                 throw new InvalidArgumentException('Advanced one-of-many orders require non-empty columns mapped to max or min.');
             }
+        }
+    }
+
+    /**
+     * @internal
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Throwable
+     */
+    public function applyScopes(RepositoryQuery $query, ?callable $constraint = null): void
+    {
+        if ($this->scope !== null) {
+            $query->apply($this->scope);
+        }
+        if ($constraint !== null) {
+            $query->apply($constraint);
         }
     }
 
@@ -134,12 +158,90 @@ final readonly class RelationDefinition
     }
 
     /**
+     * @param non-empty-list<string> $parent
+     * @param non-empty-list<string> $related
+     * @throws InvalidArgumentException
+     */
+    public function onKeys(array $parent, array $related): self
+    {
+        if (!in_array($this->type, [self::BELONGS_TO, self::HAS_MANY, self::HAS_ONE], true)
+            || $this->through !== null || $this->oneOfManyAggregate !== null
+            || count($parent) !== count($related)) {
+            throw new InvalidArgumentException('Composite relation keys require matching columns on a direct relation.');
+        }
+
+        return $this->copy(parentColumns: $parent, relatedColumns: $related);
+    }
+
+    /** @throws InvalidArgumentException */
+    public function orderByPivot(string $column, string $direction = 'asc'): self
+    {
+        $direction = strtolower($direction);
+        if ($this->pivotTable === null || !in_array($direction, ['asc', 'desc'], true)) {
+            throw new InvalidArgumentException('Pivot ordering requires a pivot relation and asc or desc.');
+        }
+
+        return $this->copy(pivotOrder: array_replace($this->pivotOrder, [RepositorySupport::column($column) => $direction]));
+    }
+
+    /**
+     * @internal
+     * @return array<string,int|float|string|bool>
+     * @throws InvalidArgumentException
+     */
+    public function pivotIdentity(): array
+    {
+        if ($this->type !== self::MORPH_TO_MANY) {
+            return $this->pivotFilters;
+        }
+
+        $type = $this->morphTypeColumn ?? throw new InvalidArgumentException('Polymorphic pivot relation requires a type column.');
+        $alias = $this->morphAlias ?? throw new InvalidArgumentException('Polymorphic pivot relation requires a morph alias.');
+
+        return [$type => $alias] + $this->pivotFilters;
+    }
+
+    /**
+     * @internal
+     * @throws \Throwable
+     */
+    public function pivotQuery(Connection $connection, bool $ordered = false): QueryBuilder
+    {
+        $table = $this->pivotTable ?? throw new InvalidArgumentException('Many-to-many relation requires a pivot table.');
+        $query = $connection->table($table);
+        foreach ($this->pivotIdentity() as $column => $value) {
+            $query->where(RepositorySupport::column($column), '=', $value);
+        }
+        if ($ordered) {
+            foreach ($this->pivotOrder as $column => $direction) {
+                $query->orderBy($column, $direction);
+            }
+        }
+
+        return $query;
+    }
+
+    /**
      * @param list<string> $columns
      * @throws \InvalidArgumentException
      */
     public function select(array $columns): self
     {
         return $this->copy(columns: $columns);
+    }
+
+    /**
+     * Fix a pivot column to an equality value for reads and mutations.
+     *
+     * @throws InvalidArgumentException
+     */
+    public function wherePivot(string $column, int|float|string|bool $value): self
+    {
+        if ($this->pivotTable === null) {
+            throw new InvalidArgumentException('Pivot filters require a pivot relation.');
+        }
+
+        return $this->copy(pivotFilters: array_replace($this->pivotFilters, [RepositorySupport::column($column) => $value]));
     }
 
     /**
@@ -194,6 +296,10 @@ final readonly class RelationDefinition
      * @param list<string>|null $columns
      * @param null|callable(QueryBuilder):void $scope
      * @param list<string>|null $pivotColumns
+     * @param array<string,int|float|string|bool>|null $pivotFilters
+     * @param array<string,'asc'|'desc'>|null $pivotOrder
+     * @param list<string>|null $parentColumns
+     * @param list<string>|null $relatedColumns
      * @throws \InvalidArgumentException
      */
     private function copy(
@@ -202,6 +308,10 @@ final readonly class RelationDefinition
         mixed $scope = null,
         ?array $pivotColumns = null,
         ?string $pivotAccessor = null,
+        ?array $pivotFilters = null,
+        ?array $pivotOrder = null,
+        ?array $parentColumns = null,
+        ?array $relatedColumns = null,
     ): self {
         return new self(
             $type ?? $this->type,
@@ -226,6 +336,10 @@ final readonly class RelationDefinition
             $this->oneOfManyAggregate,
             $this->oneOfManyScope,
             $this->oneOfManyOrders,
+            $pivotFilters ?? $this->pivotFilters,
+            $pivotOrder ?? $this->pivotOrder,
+            $parentColumns ?? $this->parentColumns,
+            $relatedColumns ?? $this->relatedColumns,
         );
     }
 
@@ -283,6 +397,9 @@ final readonly class RelationDefinition
         );
     }
 
+    /**
+     * @throws InvalidArgumentException
+     */
     private function toOneType(): string
     {
         return match ($this->type) {
@@ -331,6 +448,10 @@ final readonly class RelationDefinition
             $aggregate,
             $scope,
             $orders,
+            $this->pivotFilters,
+            $this->pivotOrder,
+            $this->parentColumns,
+            $this->relatedColumns,
         );
     }
 }

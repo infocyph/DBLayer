@@ -32,7 +32,7 @@ abstract class AbstractMySqlFamilyDriver extends AbstractPdoDriver
 
     protected const array NETWORK_REQUIRED_ANY = ['host', 'unix_socket'];
 
-    protected const ?string TLS_REQUIREMENT_MESSAGE = 'Driver [{driver}] requires TLS in this environment. Configure ssl_ca/ssl_cert/ssl_key or a Pdo\\Mysql ATTR_SSL_* option.';
+    protected const ?string TLS_REQUIREMENT_MESSAGE = 'Driver [{driver}] requires TLS in this environment. Configure ssl_ca/ssl_cert/ssl_key or a ' . \Pdo\Mysql::class . ' ATTR_SSL_* option.';
 
     #[\Override]
     public function applyReadOnlyTransaction(PDO $pdo): void

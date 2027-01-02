@@ -193,6 +193,9 @@ trait QueryBuilderKeysetPagination
         return $query;
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function cursorBindingFingerprint(mixed $binding): string
     {
         return match (true) {
@@ -221,6 +224,7 @@ trait QueryBuilderKeysetPagination
 
     /**
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function cursorFingerprint(QueryBuilder $query): string
     {

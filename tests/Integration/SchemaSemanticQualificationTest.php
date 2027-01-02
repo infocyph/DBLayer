@@ -8,6 +8,56 @@ use Infocyph\DBLayer\Schema\Blueprint;
 use Infocyph\DBLayer\Schema\CheckPredicate;
 use Infocyph\DBLayer\Schema\SchemaManager;
 
+it('captures deterministic native table descriptors on a single writer', function (string $driver): void {
+    $prefix = dblayerTable('snapshot') . '_';
+    dblayerAddConnectionForDriver($driver, 'native_snapshot', ['prefix' => $prefix]);
+    $connection = DB::connection('native_snapshot');
+    $schema = new SchemaManager($connection);
+    $parent = 'parent_rows';
+    $child = 'child_rows';
+    $schema->create($parent, static fn(Blueprint $table) => $table->integer('id')->primary());
+
+    try {
+        $schema->create($child, static function (Blueprint $table) use ($parent): void {
+            $table->integer('id')->primary();
+            $table->integer('parent_id');
+            $table->index('parent_id', 'snapshot_parent_idx');
+            $table->foreign('parent_id', 'snapshot_parent_fk')->references('id')->on($parent);
+            $table->check('snapshot_positive_id', CheckPredicate::compare('id', '>', 0));
+        });
+
+        $connection->setFetchMode(PDO::FETCH_NUM);
+        $snapshot = $schema->snapshot([$parent, $child]);
+        $namespace = $schema->inspectColumns($child)[0]['namespace'];
+        $captured = $snapshot['tables'][$namespace . '.' . $prefix . $child];
+        expect($snapshot['driver'])->toBe($driver)
+            ->and(array_keys($snapshot['tables']))->toBe([$namespace . '.' . $prefix . $child, $namespace . '.' . $prefix . $parent])
+            ->and(json_encode($snapshot, JSON_THROW_ON_ERROR))->toBe(json_encode($schema->snapshot([$child, $parent]), JSON_THROW_ON_ERROR))
+            ->and(array_column($captured['columns'], 'name'))->toBe(['id', 'parent_id'])
+            ->and($captured['primaryKey']['columns'])->toBe(['id'])
+            ->and(array_column($captured['indexes'], 'index'))->toContain('snapshot_parent_idx')
+            ->and(array_column($captured['foreignKeys'], 'referencedTable'))->toBe([$prefix . $parent])
+            ->and(array_column($captured['checks'], 'name'))->toBe(['snapshot_positive_id'])
+            ->and($connection->getFetchMode())->toBe(PDO::FETCH_NUM);
+    } finally {
+        $schema->dropIfExists($child);
+        $schema->dropIfExists($parent);
+    }
+})->with('dblayer_drivers');
+
+it('enumerates physical SQLite main tables without following a temporary name shadow', function (): void {
+    dblayerAddConnectionForDriver('sqlite', 'main_snapshot', ['prefix' => 'physical_']);
+    $connection = DB::connection('main_snapshot');
+    $schema = new SchemaManager($connection);
+    $schema->create('items', static fn(Blueprint $table) => $table->integer('id')->primary());
+    $connection->getPdo()->exec('CREATE TEMP TABLE physical_items (shadow integer)');
+
+    $snapshot = $schema->snapshot();
+    expect(array_keys($snapshot['tables']))->toBe(['main.physical_items'])
+        ->and(array_column($snapshot['tables']['main.physical_items']['columns'], 'name'))->toBe(['id'])
+        ->and($schema->inspectColumns('items')[0]['name'])->toBe('shadow');
+});
+
 it('qualifies native key and CHECK ownership through logical prefixes and exact physical names', function (string $driver): void {
     $prefix = dblayerTable('sem') . '_';
     dblayerAddConnectionForDriver($driver, 'semantic_owner', ['prefix' => $prefix]);

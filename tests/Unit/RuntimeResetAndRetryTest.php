@@ -120,6 +120,11 @@ it('enforces retry max-attempt bounds even when custom policy always retries', f
 
     expect((bool) $shouldRetry->invoke($connection, $invalidSql, 1, 'insert into t values (1)', []))->toBeTrue();
     expect((bool) $shouldRetry->invoke($connection, $invalidSql, 5, 'insert into t values (1)', []))->toBeFalse();
+
+    $connectionError = new PDOException('transport was closed');
+    $connectionError->errorInfo = ['08006', null, 'transport was closed'];
+    expect((bool) $shouldRetry->invoke($connection, $connectionError, 1, 'select 1', []))->toBeTrue()
+        ->and((bool) $shouldRetry->invoke($connection, $connectionError, 1, 'insert into t values (1)', [], true))->toBeFalse();
 });
 
 it('uses wrapped native metadata before transaction message hints', function (): void {

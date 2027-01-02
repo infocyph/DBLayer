@@ -19,7 +19,9 @@ SQL Execution
 -------------
 
 - ``select()``, ``selectResultSets()``, ``scalar()``
-- ``insert()``, ``update()``, ``delete()``, ``statement()``, ``unprepared()``
+- ``insert()``, ``update()``, ``delete()``, ``statement()``, ``statementWithDependencies()``, ``unprepared()``
+- ``replicaPosition()`` for a PostgreSQL read barrier after commit
+- ``markSessionChanged()`` for external PDO session changes
 - ``table()``, ``query()``, ``raw()``
 - ``stream()``, ``unbufferedStream()``, ``yieldRows()``
 

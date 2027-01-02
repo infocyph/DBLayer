@@ -74,13 +74,25 @@ final class PostgreSQLDriver extends AbstractPdoDriver
         }
     }
 
+    /** @throws PDOException */
     #[\Override]
     public function applyReadOnlyTransaction(PDO $pdo): void
     {
+        if ($pdo->exec('SET TRANSACTION READ ONLY') === false) {
+            throw new PDOException('Unable to set the PostgreSQL transaction to read-only.');
+        }
+
+        $statement = $pdo->query('SHOW transaction_read_only');
+        if ($statement === false) {
+            throw new PDOException('Unable to verify the PostgreSQL transaction access mode.');
+        }
+
         try {
-            $pdo->exec('set transaction read only');
-        } catch (PDOException) {
-            // Native enforcement is best effort.
+            if ($statement->fetchColumn() !== 'on') {
+                throw new PDOException('The PostgreSQL transaction is not read-only.');
+            }
+        } finally {
+            $statement->closeCursor();
         }
     }
 
@@ -260,7 +272,10 @@ final class PostgreSQLDriver extends AbstractPdoDriver
         self::restoreConstraintEnforcement($pdo);
     }
 
-    /** @throws PDOException */
+    /**
+     * @param PDOStatement<mixed>|false $statement
+     * @throws PDOException
+     */
     private static function originTriggersActive(PDOStatement|false $statement): bool
     {
         if ($statement === false) {

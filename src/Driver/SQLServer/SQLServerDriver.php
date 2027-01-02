@@ -351,7 +351,10 @@ final class SQLServerDriver extends AbstractPdoDriver
         return is_int($count) || (is_string($count) && ctype_digit($count)) ? (int) $count : null;
     }
 
-    /** @return list<array<string,mixed>> */
+    /**
+     * @param PDOStatement<mixed> $statement
+     * @return list<array<string,mixed>>
+     */
     private function collectExplainRows(PDOStatement $statement): array
     {
         $planRows = [];

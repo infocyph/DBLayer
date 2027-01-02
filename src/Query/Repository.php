@@ -13,6 +13,7 @@ use Infocyph\DBLayer\Pagination\LengthAwarePaginator;
 use Infocyph\DBLayer\Pagination\SimplePaginator;
 use Infocyph\DBLayer\Query\Concerns\RepositoryInternals;
 use Infocyph\DBLayer\Repository\Casts\AttributeCast;
+use Infocyph\DBLayer\Repository\RepositorySupport;
 use Infocyph\DBLayer\Support\ArrayNormalizer;
 use InvalidArgumentException;
 
@@ -275,14 +276,7 @@ abstract class Repository
             return true;
         }
 
-        $payload = array_map(
-            function (array $row): array {
-                $prepared = $this->applyWriteCastsToAttributes($this->applyTenantAttributes($row));
-
-                return $this->applyTenantAttributes($this->runPayloadHooks('beforeCreate', $prepared));
-            },
-            $rows,
-        );
+        $payload = array_map($this->prepareCreatePayload(...), $rows);
 
         $inserted = $this->query()->insert($payload);
 
@@ -366,7 +360,7 @@ abstract class Repository
         return $query->chunkById(
             $count,
             fn(array $rows, int $page): bool => $callback($this->applyReadCastsToRows($rows), $page),
-            $this->normalizeColumnName($column ?? $this->primaryKey(), 'id'),
+            $this->streamKey($column),
             $fromId,
             $this->normalizeDirection($direction),
         );
@@ -418,8 +412,7 @@ abstract class Repository
      */
     public function create(array $attributes): array
     {
-        $payload = $this->applyWriteCastsToAttributes($this->applyTenantAttributes($attributes));
-        $payload = $this->applyTenantAttributes($this->runPayloadHooks('beforeCreate', $payload));
+        $payload = $this->prepareCreatePayload($this->prepareCreateAttributes($attributes));
 
         $this->query()->insert($payload);
 
@@ -428,6 +421,7 @@ abstract class Repository
         $final = $created ?? $payload;
 
         $this->runVoidHooks('afterCreate', ['payload' => $payload, 'row' => $final]);
+        $this->scheduleAfterCommit('create', ['row' => $final]);
 
         return $final;
     }
@@ -477,7 +471,7 @@ abstract class Repository
         return $query->cursorPaginate(
             $this->resolvePerPage($perPage),
             $cursor,
-            $this->normalizeColumnName($uniqueColumn ?? $this->primaryKey(), 'id'),
+            $this->streamKey($uniqueColumn),
             $direction === null ? null : $this->normalizeDirection($direction),
         );
     }
@@ -492,23 +486,15 @@ abstract class Repository
      */
     public function deleteById(mixed $id): int
     {
-        $this->runVoidHooks('beforeDelete', ['id' => $id, 'soft' => $this->softDeletes]);
+        $context = ['id' => $id, 'soft' => $this->softDeletes];
+        $this->runVoidHooks('beforeDelete', $context);
+        $query = $this->byKey($this->queryWithoutSoftDeletes(), $id);
+        $affected = $this->softDeletes
+            ? $query->update([$this->normalizeColumnName($this->softDeleteColumn, 'deleted_at') => $this->freshTimestamp()])
+            : $query->delete();
 
-        if ($this->softDeletes) {
-            $affected = $this->queryWithoutSoftDeletes()
-              ->where($this->normalizeColumnName($this->primaryKey(), 'id'), '=', $id)
-              ->update([$this->normalizeColumnName($this->softDeleteColumn, 'deleted_at') => $this->freshTimestamp()]);
-
-            $this->runVoidHooks('afterDelete', ['id' => $id, 'affected' => $affected, 'soft' => true]);
-
-            return $affected;
-        }
-
-        $affected = $this->queryWithoutSoftDeletes()
-          ->where($this->normalizeColumnName($this->primaryKey(), 'id'), '=', $id)
-          ->delete();
-
-        $this->runVoidHooks('afterDelete', ['id' => $id, 'affected' => $affected, 'soft' => false]);
+        $context['affected'] = $affected;
+        $this->finishRowWrite('afterDelete', 'delete', $affected, $context);
 
         return $affected;
     }
@@ -581,10 +567,7 @@ abstract class Repository
     public function find(mixed $id, array $columns = ['*']): ?array
     {
         $key = $this->normalizeColumnName($this->primaryKey(), 'id');
-        $query = $this->applySelectedColumns(
-            $this->query(),
-            $columns,
-        )->where($key, '=', $id);
+        $query = $this->byKey($this->applySelectedColumns($this->query(), $columns), $id);
 
         if ($this->cacheEnabled && (is_int($id) || is_string($id))) {
             $query->cacheTags($this->connection->cacheTableTag(
@@ -615,6 +598,11 @@ abstract class Repository
             return $this->results->process([]);
         }
 
+        if (count($this->keyColumns()) > 1) {
+            $rows = RepositorySupport::findTuples($this->connection, $this->query(), $this->keyColumns(), $ids, $columns);
+
+            return $this->results->process($this->applyReadCastsToRows($rows));
+        }
         $key = $this->normalizeColumnName($this->primaryKey(), 'id');
         $uniqueIds = $this->uniqueFindManyIds($ids);
         $rows = [];
@@ -722,33 +710,7 @@ abstract class Repository
      */
     public function firstOrCreate(array $attributes, array $values = []): array
     {
-        $existing = $this->firstByAttributes($attributes);
-
-        if ($existing !== null) {
-            return $existing;
-        }
-
-        $payload = array_merge($attributes, $values);
-
-        try {
-            $this->create($payload);
-        } catch (\Infocyph\DBLayer\Exceptions\QueryException $error) {
-            $raced = $this->firstByAttributes($attributes);
-            if ($raced !== null) {
-                return $raced;
-            }
-
-            throw $error;
-        }
-
-        $created = $this->firstByAttributes($attributes);
-        if ($created !== null) {
-            return $created;
-        }
-
-        $fallback = $this->firstByAttributes($payload);
-
-        return $fallback ?? $this->applyTenantAttributes($payload);
+        return $this->claimOrUpdate($attributes, $values, false);
     }
 
     /**
@@ -763,8 +725,7 @@ abstract class Repository
     {
         $this->runVoidHooks('beforeDelete', ['id' => $id, 'force' => true]);
 
-        $affected = $this->queryWithoutSoftDeletes()
-          ->where($this->normalizeColumnName($this->primaryKey(), 'id'), '=', $id)
+        $affected = $this->byKey($this->queryWithoutSoftDeletes(), $id)
           ->delete();
 
         $this->runVoidHooks('afterDelete', ['id' => $id, 'affected' => $affected, 'force' => true]);
@@ -829,6 +790,32 @@ abstract class Repository
     }
 
     /**
+     * Return one native INSERT projection with repository write policy.
+     *
+     * @param array<string,mixed> $attributes
+     * @return array<string,mixed>
+     * @throws \Throwable
+     */
+    public function insertReturning(array $attributes, ?string $column = null): array
+    {
+        if (!$this->connection->capabilities()->supportsReturning) {
+            throw new InvalidArgumentException('Repository INSERT projection requires native returning support.');
+        }
+        $column = RepositorySupport::singleKey($this->keyColumns(), $column);
+        $inserted = $this->connection->transaction(function () use ($attributes, $column): array {
+            $payload = $this->prepareCreatePayload($this->prepareCreateAttributes($attributes));
+            $row = $this->applyReadCastsToRow($this->query()->insertReturning($payload, $column))
+                ?? throw \Infocyph\DBLayer\Exceptions\RecordNotFoundException::forRepository(static::class);
+            $this->runVoidHooks('afterCreate', ['payload' => $payload, 'row' => $row]);
+            $this->scheduleAfterCommit('create', ['row' => $row]);
+
+            return $row;
+        });
+
+        return ArrayNormalizer::stringKeyArray($inserted) ?: throw \Infocyph\DBLayer\Exceptions\RecordNotFoundException::forRepository(static::class);
+    }
+
+    /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
@@ -874,7 +861,7 @@ abstract class Repository
 
         foreach ($query->lazyById(
             $chunkSize,
-            $this->normalizeColumnName($column ?? $this->primaryKey(), 'id'),
+            $this->streamKey($column),
             $fromId,
             $this->normalizeDirection($direction),
         ) as $row) {
@@ -1032,8 +1019,7 @@ abstract class Repository
             return 0;
         }
 
-        return $this->queryWithoutSoftDeletes()
-          ->where($this->normalizeColumnName($this->primaryKey(), 'id'), '=', $id)
+        return $this->byKey($this->queryWithoutSoftDeletes(), $id)
           ->whereNotNull($this->normalizeColumnName($this->softDeleteColumn, 'deleted_at'))
           ->update([$this->normalizeColumnName($this->softDeleteColumn, 'deleted_at') => null]);
     }
@@ -1109,6 +1095,15 @@ abstract class Repository
     }
 
     /**
+     * @internal
+     * @return array<string,int|string>
+     */
+    public function tenantConstraint(): array
+    {
+        return $this->tenantId === null ? [] : [$this->tenantColumn => $this->tenantId];
+    }
+
+    /**
      * @param callable(QueryBuilder):void|null $scope
      * @return Generator<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
@@ -1145,10 +1140,7 @@ abstract class Repository
             return 0;
         }
 
-        $payload = $this->assertTenantAttributes($this->applyWriteCastsToAttributes($values));
-        $payload = $this->assertTenantAttributes($this->runPayloadHooks('beforeUpdate', $payload));
-
-        return $this->updatePreparedById($id, $payload);
+        return $this->updatePreparedById($id, $this->prepareUpdatePayload($values));
     }
 
     /**
@@ -1169,22 +1161,22 @@ abstract class Repository
     ): bool {
         $column = $versionColumn ?? $this->optimisticLockColumn ?? 'version';
 
-        $payload = $this->assertTenantAttributes($this->applyWriteCastsToAttributes($values));
+        $payload = $this->assertTenantAttributes($this->applyWriteCastsToAttributes($this->prepareUpdateAttributes($values)));
         $payload[$column] = (int) $expectedVersion + 1;
         $payload = $this->assertTenantAttributes($this->runPayloadHooks('beforeUpdate', $payload));
 
-        $affected = $this->queryWithoutSoftDeletes()
-          ->where($this->normalizeColumnName($this->primaryKey(), 'id'), '=', $id)
+        $affected = $this->byKey($this->queryWithoutSoftDeletes(), $id)
           ->where($this->normalizeColumnName($column, 'version'), '=', $expectedVersion)
           ->update($payload);
 
-        $this->runVoidHooks('afterUpdate', [
+        $context = [
             'id' => $id,
             'payload' => $payload,
             'affected' => $affected,
             'optimistic' => true,
             'version_column' => $column,
-        ]);
+        ];
+        $this->finishRowWrite('afterUpdate', 'update', $affected, $context);
 
         return $affected > 0;
     }
@@ -1203,35 +1195,7 @@ abstract class Repository
      */
     public function updateOrCreate(array $attributes, array $values = []): array
     {
-        $existing = $this->firstByAttributes($attributes);
-
-        if ($existing === null) {
-            return $this->firstOrCreate($attributes, $values);
-        }
-
-        if ($values === []) {
-            return $existing;
-        }
-
-        $payload = $this->assertTenantAttributes($this->applyWriteCastsToAttributes($values));
-        $payload = $this->assertTenantAttributes($this->runPayloadHooks('beforeUpdate', $payload));
-
-        $primaryKey = $this->primaryKey();
-        if (array_key_exists($primaryKey, $existing)) {
-            $this->updatePreparedById($existing[$primaryKey], $payload);
-
-            $updated = $this->find($existing[$primaryKey]);
-
-            return $updated ?? $existing;
-        }
-
-        $query = $this->applyAttributes($this->query(), $attributes);
-        $affected = $query->update($payload);
-        $this->runVoidHooks('afterUpdate', ['payload' => $payload, 'affected' => $affected]);
-
-        $updated = $this->firstByAttributes($attributes);
-
-        return $updated ?? $existing;
+        return $this->claimOrUpdate($attributes, $values, true);
     }
 
     /**
@@ -1358,7 +1322,7 @@ abstract class Repository
     protected function applyRepositoryConstraints(QueryBuilder $query): QueryBuilder
     {
         foreach ($this->globalScopes as $scope) {
-            $scope($query);
+            $query->constrain($scope);
         }
 
         if ($this->tenantId !== null) {
@@ -1380,11 +1344,14 @@ abstract class Repository
         return $query;
     }
 
-    /** @param callable(QueryBuilder):void|null $scope */
+    /**
+     * @param callable(QueryBuilder):void|null $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     protected function applyScope(QueryBuilder $query, ?callable $scope): QueryBuilder
     {
         if ($scope !== null) {
-            $scope($query);
+            $query->constrain($scope);
         }
 
         return $query;
@@ -1395,9 +1362,33 @@ abstract class Repository
         return 15;
     }
 
+    /** @return non-empty-list<string> */
+    protected function keyColumns(): array
+    {
+        return [$this->normalizeColumnName($this->primaryKey(), 'id')];
+    }
+
     protected function newQuery(): QueryBuilder
     {
         return new QueryBuilder($this->connection, $this->executor);
+    }
+
+    /**
+     * @param array<string,mixed> $attributes
+     * @return array<string,mixed>
+     */
+    protected function prepareCreateAttributes(array $attributes): array
+    {
+        return $attributes;
+    }
+
+    /**
+     * @param array<string,mixed> $attributes
+     * @return array<string,mixed>
+     */
+    protected function prepareUpdateAttributes(array $attributes): array
+    {
+        return $attributes;
     }
 
     protected function primaryKey(): string
@@ -1433,6 +1424,15 @@ abstract class Repository
           ->cacheTags($tags);
     }
 
+    /** @param array<string,mixed> $context */
+    protected function scheduleAfterCommit(string $operation, array $context): void {}
+
+    /** @throws \Throwable */
+    private function byKey(QueryBuilder $query, mixed $id): QueryBuilder
+    {
+        return $this->applyAttributes($query, RepositorySupport::identity($this->keyColumns(), $id));
+    }
+
     /** @param list<Expression|string> $columns */
     private function canOrderFindManyRows(array $columns, string $key): bool
     {
@@ -1465,7 +1465,9 @@ abstract class Repository
     private function ensurePaginationOrder(QueryBuilder $query): QueryBuilder
     {
         if ($query->getComponents()['orders'] === []) {
-            $query->orderBy($this->normalizeColumnName($this->primaryKey(), 'id'));
+            foreach ($this->keyColumns() as $key) {
+                $query->orderBy($key);
+            }
         }
 
         return $query;
@@ -1533,6 +1535,12 @@ abstract class Repository
         return $perPage;
     }
 
+    /** @throws InvalidArgumentException */
+    private function streamKey(?string $column): string
+    {
+        return $this->normalizeColumnName(RepositorySupport::singleKey($this->keyColumns(), $column), 'id');
+    }
+
     private function typedCacheKey(int|string $value): string
     {
         return (is_int($value) ? 'i.' : 's.') . hash('xxh3', (string) $value);
@@ -1557,25 +1565,5 @@ abstract class Repository
         }
 
         return $unique;
-    }
-
-    /**
-     * @param array<string,mixed> $payload
-     * @throws \Infocyph\DBLayer\Exceptions\QueryException
-     * @throws \LogicException
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
-     * @throws \Infocyph\Runwire\Exception\CancelledException
-     * @throws \Throwable
-     */
-    private function updatePreparedById(mixed $id, array $payload): int
-    {
-        $affected = $this->queryWithoutSoftDeletes()
-          ->where($this->normalizeColumnName($this->primaryKey(), 'id'), '=', $id)
-          ->update($payload);
-
-        $this->runVoidHooks('afterUpdate', ['id' => $id, 'payload' => $payload, 'affected' => $affected]);
-
-        return $affected;
     }
 }

@@ -227,14 +227,15 @@ it('rejects bypassing a manager checkout through the low-level pool and duplicat
         ->and($pool->getStats()['active_connections'])->toBe(1);
     $lease->release();
 
-    expect(fn() => $pool->releaseConnection('main', $connection))->toThrow(ConnectionException::class, 'already idle');
+    expect(fn() => $pool->releaseConnection('main', $connection))->toThrow(ConnectionException::class, 'foreign connection');
     $legacy = $manager->get('main');
-    expect($legacy)->toBe($connection)
+    expect($legacy)->not->toBe($connection)
         ->and(fn() => $pool->releaseConnection('main', $legacy))->toThrow(ConnectionException::class, 'another checkout API');
     $manager->release($legacy);
+    expect(fn() => $pool->releaseConnection('main', $legacy))->toThrow(ConnectionException::class, 'already idle');
 
     $direct = $pool->getConnection('main');
-    expect($direct)->toBe($connection);
+    expect($direct)->toBe($legacy);
     $pool->releaseConnection('main', $direct);
     expect($pool->getStats()['idle_connections'])->toBe(1);
 });
@@ -261,13 +262,12 @@ it('invalidates a failed lease release and retains the primary scoped callback e
     $next->release();
 });
 
-it('reserves an idle connection during an interleaved health probe', function (): void {
+it('reserves an idle connection during an interleaved health probe', function (bool $drain): void {
     $pool = new Pool(['min_connections' => 0, 'max_connections' => 1]);
     $pool->addConfig('main', ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']));
     $manager = new PoolManager($pool);
-    $lease = $manager->checkout('main');
-    $connection = $lease->connection();
-    $lease->release();
+    $connection = $manager->get('main');
+    $manager->release($connection);
 
     $pdo = new class('sqlite::memory:') extends PDO {
         /** @throws LogicException */
@@ -289,15 +289,23 @@ it('reserves an idle connection during an interleaved health probe', function ()
     expect($probe->start())->toBe('health-probe')
         ->and($probe->isSuspended())->toBeTrue()
         ->and(fn() => $manager->checkout('main'))->toThrow(ConnectionException::class);
+    if ($drain) {
+        $pool->drain('main');
+    }
     $probe->resume('resume-probe');
     expect($probe->isTerminated())->toBeTrue()
-        ->and($pool->getStats()['idle_connections'])->toBe(1);
+        ->and($pool->getStats()['idle_connections'])->toBe($drain ? 0 : 1);
+    if ($drain) {
+        expect(fn() => $manager->checkout('main'))->toThrow(ConnectionException::class, 'draining');
+
+        return;
+    }
 
     $next = $manager->checkout('main');
     expect($next->connection())->toBe($connection);
     $connection->disconnect();
     $next->release();
-});
+})->with([false, true]);
 
 it('keeps nontransactional reads free of transaction manager allocation', function (): void {
     $connection = dblayerBatchBConnection(['statement_cache_enabled' => true]);
@@ -341,11 +349,11 @@ it('preserves structured native failure metadata through connection and builder 
 });
 
 
-it('classifies only proven native uniqueness codes and keeps generic integrity errors ambiguous', function (
+it('classifies only proven native constraint kinds and preserves ambiguous errors', function (
     string $driver,
     string $state,
     int $code,
-    bool $unique,
+    ?string $kind,
 ): void {
     $native = new PDOException('Diagnostic text is not the classifier.');
     $native->errorInfo = [$state, $code, 'untrusted diagnostic'];
@@ -354,23 +362,66 @@ it('classifies only proven native uniqueness codes and keeps generic integrity e
 
     expect($wrapped->nativeSqlState())->toBe($state)
         ->and($wrapped->nativeDriverCode())->toBe($code)
-        ->and($wrapped->isNativeUniqueViolation($driver))->toBe($unique)
+        ->and($wrapped->nativeConstraintKind($driver))->toBe($kind)
+        ->and($wrapped->isNativeUniqueViolation($driver))->toBe($kind === 'unique')
         ->and($wrapped->getMessage())->not->toContain('untrusted diagnostic');
 })->with([
-    ['pgsql', '23505', 7, true],
-    ['pgsql', '23503', 7, false],
-    ['mysql', '23000', 1062, true],
-    ['mysql', '23000', 1452, false],
-    ['mariadb', '23000', 1062, true],
-    ['mariadb', '22001', 1406, false],
-    ['sqlite', '23000', 1555, true],
-    ['sqlite', '23000', 2067, true],
-    ['sqlite', '23000', 19, false],
-    ['sqlite', '23000', 787, false],
-    ['mssql', '23000', 2601, true],
-    ['mssql', '23000', 2627, true],
-    ['mssql', '23000', 547, false],
-    ['unknown', '23000', 1062, false],
+    ['pgsql', '23505', 7, 'unique'],
+    ['pgsql', '23503', 7, 'foreign_key'],
+    ['pgsql', '23514', 7, 'check'],
+    ['pgsql', '23502', 7, 'not_null'],
+    ['mysql', '23000', 1062, 'unique'],
+    ['mysql', '23000', 1452, 'foreign_key'],
+    ['mysql', 'HY000', 3819, 'check'],
+    ['mysql', '23000', 1048, 'not_null'],
+    ['mariadb', '23000', 1062, 'unique'],
+    ['mariadb', '23000', 4025, 'check'],
+    ['mariadb', '22001', 1406, null],
+    ['sqlite', '23000', 1555, 'unique'],
+    ['sqlite', 'HY000', 1555, 'unique'],
+    ['sqlite', 'HY000', 2067, 'unique'],
+    ['sqlite', 'HY000', 19, null],
+    ['sqlite', 'HY000', 787, 'foreign_key'],
+    ['sqlite', 'HY000', 275, 'check'],
+    ['sqlite', 'HY000', 1299, 'not_null'],
+    ['sqlite', '22000', 1555, null],
+    ['mssql', '23000', 2601, 'unique'],
+    ['mssql', '23000', 2627, 'unique'],
+    ['mssql', '23000', 547, 'foreign_key_or_check'],
+    ['mssql', '23000', 515, 'not_null'],
+    ['unknown', '23000', 1062, null],
+]);
+
+it('preserves native operational classifications across transaction wrapping', function (
+    string $driver,
+    string $state,
+    int $code,
+    ?string $kind,
+): void {
+    $native = new PDOException('Unexpected diagnostic text.');
+    $native->errorInfo = [$state, $code, 'deadlock timeout'];
+    $failure = ConnectionException::queryFailed('select 1', 'native failure', $native);
+    $wrapped = \Infocyph\DBLayer\Exceptions\TransactionException::failed($failure);
+
+    expect($wrapped->nativeFailureKind($driver))->toBe($kind);
+})->with([
+    ['pgsql', '40P01', 7, 'deadlock'],
+    ['pgsql', '40001', 7, 'serialization_failure'],
+    ['pgsql', '57014', 7, 'cancelled_or_timeout'],
+    ['pgsql', '55P03', 7, 'lock_unavailable'],
+    ['pgsql', '57P01', 7, 'connection_failure'],
+    ['pgsql', '40003', 7, 'unknown_completion'],
+    ['mysql', 'HY000', 2013, 'connection_failure'],
+    ['mysql', '40001', 1213, 'deadlock'],
+    ['mariadb', 'HY000', 1205, 'lock_timeout'],
+    ['mssql', '40001', 1205, 'deadlock'],
+    ['mssql', '42000', 1222, 'lock_timeout'],
+    ['mssql', 'HYT00', 0, 'timeout'],
+    ['mssql', 'HY008', 0, 'cancelled'],
+    ['mssql', '08007', 0, 'unknown_completion'],
+    ['mssql', '08S01', 0, 'connection_failure'],
+    ['sqlite', 'HY000', 1205, null],
+    ['mysql', '23000', 1062, null],
 ]);
 
 it('does not replay atomic claims through an opt-in query retry policy', function (): void {

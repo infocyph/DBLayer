@@ -89,13 +89,18 @@ final class RepositoryQuery
                 'Only fluent QueryBuilder operations can be forwarded. Use raw() or builder() for an explicit policy bypass.',
             );
         }
-        $this->builder->$fluent(...$arguments);
+        $this->builder->{$fluent}(...$arguments);
         $this->operations[] = [
             'method' => $fluent,
             'arguments' => $arguments,
         ];
 
         return $this;
+    }
+
+    public function __clone()
+    {
+        $this->builder = clone $this->builder;
     }
 
     /**
@@ -113,10 +118,13 @@ final class RepositoryQuery
         return $this->get($columns);
     }
 
-    /** @param callable(QueryBuilder):void $scope */
+    /**
+     * @param callable(QueryBuilder):void $scope
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     public function apply(callable $scope): self
     {
-        $scope($this->builder);
+        $this->builder->constrain($scope);
         $this->queryScopes[] = $scope;
 
         return $this;
@@ -161,7 +169,7 @@ final class RepositoryQuery
         return $this->repository->chunkById(
             $count,
             fn(array $rows, int $page): bool => $callback($this->projectRows($rows), $page),
-            $column ?? $this->definition->primaryKey,
+            $column,
             $fromId,
             $direction,
             $this->scope(),
@@ -255,10 +263,12 @@ final class RepositoryQuery
      */
     public function find(mixed $id, array $columns = ['*']): ?array
     {
-        $primaryKey = RepositorySupport::column($this->definition->primaryKey);
+        $identity = RepositorySupport::identity($this->definition->keyColumns, $id);
         $row = $this->repository->first(
-            $this->scoped(static function (QueryBuilder $query) use ($id, $primaryKey): void {
-                $query->where($primaryKey, '=', $id);
+            $this->scoped(static function (QueryBuilder $query) use ($identity): void {
+                foreach ($identity as $column => $value) {
+                    $query->where(RepositorySupport::column($column), '=', $value);
+                }
             }),
             $this->projectionColumns($columns),
         );
@@ -279,6 +289,12 @@ final class RepositoryQuery
      */
     public function findMany(array $ids, array $columns = ['*']): Collection
     {
+        if (count($this->definition->keyColumns) > 1) {
+            $repository = (clone $this->repository)->addGlobalScope($this->scope());
+            $rows = $repository->findMany($ids, $this->projectionColumns($columns));
+
+            return new Collection($this->projectRows($this->normalizeRows($rows->toArray())));
+        }
         $ids = RepositorySupport::uniqueValues($ids);
         if ($ids === []) {
             return new Collection([]);
@@ -422,7 +438,7 @@ final class RepositoryQuery
         return $this->projectStream($this->repository->lazy(
             $chunkSize,
             $this->scope(),
-            $column ?? $this->definition->primaryKey,
+            $column,
             $fromId,
             $direction,
         ));
@@ -447,7 +463,7 @@ final class RepositoryQuery
         return $this->projectStream($this->repository->lazyById(
             $chunkSize,
             $this->scope(),
-            $column ?? $this->definition->primaryKey,
+            $column,
             $fromId,
             $direction,
         ));
@@ -631,6 +647,7 @@ final class RepositoryQuery
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws BadMethodCallException
      */
     public function withoutGlobalScope(string $name): self
     {
@@ -646,8 +663,10 @@ final class RepositoryQuery
 
     /**
      * @param list<string>|null $names
+     *
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws BadMethodCallException
      */
     public function withoutGlobalScopes(?array $names = null): self
     {
@@ -695,6 +714,8 @@ final class RepositoryQuery
             'lockforupdate' => 'lockForUpdate',
             'offset' => 'offset',
             'oldest' => 'oldest',
+            'onwriter' => 'onWriter',
+            'afterreplicaposition' => 'afterReplicaPosition',
             'orderby' => 'orderBy',
             'orderbydesc' => 'orderByDesc',
             'orwhere' => 'orWhere',
@@ -769,7 +790,7 @@ final class RepositoryQuery
         }
 
         foreach ($this->requestedAggregates as $request) {
-            foreach ($this->relationParentColumns($this->directRelationDefinition($request['relation'])) as $column) {
+            foreach ($this->relationParentColumns($this->aggregatePath($request['relation'])[0]) as $column) {
                 $required[$column] = true;
             }
         }
@@ -838,6 +859,7 @@ final class RepositoryQuery
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws BadMethodCallException
      */
     private function rebuildBuilder(): void
     {
@@ -845,11 +867,11 @@ final class RepositoryQuery
 
         foreach ($this->operations as $operation) {
             $method = self::fluentBuilderMethod($operation['method']) ?? throw new BadMethodCallException('Invalid stored fluent operation.');
-            $this->builder->$method(...$operation['arguments']);
+            $this->builder->{$method}(...$operation['arguments']);
         }
 
         foreach ($this->queryScopes as $scope) {
-            $scope($this->builder);
+            $this->builder->constrain($scope);
         }
     }
 
@@ -876,11 +898,11 @@ final class RepositoryQuery
         return static function (QueryBuilder $query) use ($operations, $scopes): void {
             foreach ($operations as $operation) {
                 $method = self::fluentBuilderMethod($operation['method']) ?? throw new BadMethodCallException('Invalid stored fluent operation.');
-                $query->$method(...$operation['arguments']);
+                $query->{$method}(...$operation['arguments']);
             }
 
             foreach ($scopes as $scope) {
-                $scope($query);
+                $query->constrain($scope);
             }
         };
     }
@@ -891,7 +913,7 @@ final class RepositoryQuery
         $scope = $this->scope();
 
         return static function (QueryBuilder $query) use ($additional, $scope): void {
-            $scope($query);
+            $query->constrain($scope);
             $additional($query);
         };
     }

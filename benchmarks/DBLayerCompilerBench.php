@@ -33,6 +33,7 @@ final class DBLayerCompilerBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function benchBuildSelectSql(): void
     {
@@ -49,6 +50,7 @@ final class DBLayerCompilerBench
     /**
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function benchBulkInsertCompileHundredRows(): void
     {
@@ -61,6 +63,7 @@ final class DBLayerCompilerBench
     /**
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
     public function benchBulkInsertCompileThousandRows(): void
     {
@@ -105,6 +108,9 @@ final class DBLayerCompilerBench
         self::$bulkRows100 = array_slice(self::$bulkRows1000, 0, 100);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException|\InvalidArgumentException
+     */
     private static function connection(): Connection
     {
         return self::$connection ??= new Connection(

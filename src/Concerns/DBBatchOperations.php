@@ -12,8 +12,11 @@ trait DBBatchOperations
      * Execute explicitly typed raw operations in order.
      *
      * @param list<array<string,mixed>> $queries
+     *
      * @return list<mixed>
+     *
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException|\Infocyph\DBLayer\Exceptions\ConnectionException|\Throwable|\Infocyph\DBLayer\Exceptions\QueryException
      */
     public static function batch(array $queries, ?string $connection = null): array
     {
@@ -58,7 +61,11 @@ trait DBBatchOperations
         ];
     }
 
-    /** @param list<mixed> $bindings */
+    /**
+     * @param list<mixed> $bindings
+     *
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException|\Infocyph\DBLayer\Exceptions\ConnectionException|\Throwable|\Infocyph\DBLayer\Exceptions\QueryException|\InvalidArgumentException
+     */
     private static function executeBatchOperation(
         string $operation,
         string $sql,

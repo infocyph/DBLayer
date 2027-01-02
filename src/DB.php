@@ -25,11 +25,9 @@ use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Query\Repository;
 use Infocyph\DBLayer\Query\ResultProcessor;
 use Infocyph\DBLayer\Support\ArrayNormalizer;
-use Infocyph\DBLayer\Support\ConnectionReplacementGuard;
 use Infocyph\DBLayer\Support\Logger;
 use Infocyph\DBLayer\Support\Profiler;
-use Infocyph\DBLayer\Support\QueryExecutedBridge;
-use Infocyph\DBLayer\Support\QueryFailureBridge;
+use Infocyph\DBLayer\Support\QueryBridgeSupport;
 use Infocyph\DBLayer\Support\TableNameNormalizer;
 use Infocyph\DBLayer\Support\Telemetry;
 use PDO;
@@ -174,9 +172,7 @@ class DB
      */
     protected static ?array $securityDefaults = null;
 
-    private static ?Closure $queryExecutedEventBridge = null;
-
-    private static ?Closure $queryFailedEventBridge = null;
+    private static ?Closure $queryEventBridge = null;
 
     /**
      * Dynamically pass methods to the default connection.
@@ -186,7 +182,7 @@ class DB
      */
     public static function __callStatic(string $method, array $parameters): mixed
     {
-        return static::connection()->$method(...$parameters);
+        return static::connection()->{$method}(...$parameters);
     }
 
     /**
@@ -200,7 +196,7 @@ class DB
     {
         $configObject = static::normalizeConfig($config);
 
-        ConnectionReplacementGuard::disconnect(
+        self::disconnectReplacedConnection(
             static::$connections[$name] ?? null,
             "Cannot replace connection [{$name}] while it has an active transaction.",
         );
@@ -244,6 +240,8 @@ class DB
 
     /**
      * Get shared cache manager instance.
+     *
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException|\LogicException
      */
     public static function cache(): CacheInterface
     {
@@ -590,6 +588,7 @@ class DB
      * @return array<string,mixed>
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function health(?string $connection = null): array
     {
@@ -728,6 +727,8 @@ class DB
      * Get shared pool manager.
      *
      * @param array<string,int> $poolConfig
+     *
+     * @throws ConnectionException|\InvalidArgumentException
      */
     public static function poolManager(array $poolConfig = []): PoolManager
     {
@@ -953,7 +954,9 @@ class DB
 
     /**
      * Create an opt-in schema manager for the selected connection.
+     *
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws Exceptions\SchemaException
      */
     public static function schema(?string $connection = null): \Infocyph\DBLayer\Schema\SchemaManager
     {
@@ -1297,10 +1300,12 @@ class DB
      * Stream rows using the driver's explicit bounded-memory strategy.
      *
      * @param array<int|string,mixed> $bindings
+     *
      * @return Generator<mixed>
      *
      * @throws ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\Runwire\Exception\CancelledException|\LogicException|Exceptions\SecurityException|Throwable
      */
     public static function unbufferedStream(
         string $query,
@@ -1548,7 +1553,7 @@ class DB
             $replaceConnection = $refreshExisting || !isset(static::$connections[$name]);
 
             if ($replaceConnection) {
-                ConnectionReplacementGuard::disconnect(
+                self::disconnectReplacedConnection(
                     static::$connections[$name] ?? null,
                     "Cannot refresh connection [{$name}] security while a transaction is active.",
                 );
@@ -1561,6 +1566,19 @@ class DB
                 static::$connections[$name] = new Connection($normalized, $name)->setQueryCache(static::$cache);
             }
         }
+    }
+
+    /** @throws \Infocyph\DBLayer\Exceptions\ConnectionException */
+    private static function disconnectReplacedConnection(?Connection $connection, string $activeTransactionMessage): void
+    {
+        if ($connection === null) {
+            return;
+        }
+        if ($connection->inTransaction()) {
+            throw ConnectionException::invalidConfiguration($activeTransactionMessage);
+        }
+
+        $connection->disconnect();
     }
 
     /**
@@ -1610,12 +1628,12 @@ class DB
     }
 
     /**
-     * Handle post-execution query event.
+     * Handle facade observability for completed and failed queries.
      * @throws \Psr\Log\InvalidArgumentException
      */
-    private static function handleQueryExecuted(QueryExecuted $event): void
+    private static function handleQueryEvent(QueryExecuted|QueryFailed $event): void
     {
-        QueryExecutedBridge::handle(
+        QueryBridgeSupport::handle(
             $event,
             static::$connections,
             static::$profiler,
@@ -1625,7 +1643,9 @@ class DB
             self::appendQueryLogEntry(...),
         );
 
-        self::evaluateQueryTimeMonitors($event);
+        if ($event instanceof QueryExecuted) {
+            self::evaluateQueryTimeMonitors($event);
+        }
     }
 
     /**
@@ -1633,19 +1653,16 @@ class DB
      */
     private static function hasQueryLifecycleEventListeners(): bool
     {
-        if (
-            self::$queryExecutedEventBridge === null
-            || self::$queryFailedEventBridge === null
-        ) {
+        if (self::$queryEventBridge === null) {
             return false;
         }
 
         return \in_array(
-            self::$queryExecutedEventBridge,
+            self::$queryEventBridge,
             Events::getListeners('db.query.executed'),
             true,
         ) && \in_array(
-            self::$queryFailedEventBridge,
+            self::$queryEventBridge,
             Events::getListeners('db.query.failed'),
             true,
         );
@@ -1783,31 +1800,16 @@ class DB
     }
 
     /**
-     * Register facade bridges for query lifecycle events.
+     * Register the facade bridge for query lifecycle events.
      */
     private static function registerEventBridges(): void
     {
-        self::$queryExecutedEventBridge ??= static function (QueryExecuted $event): void {
-            self::handleQueryExecuted($event);
-        };
-        self::$queryFailedEventBridge ??= static function (QueryFailed $event): void {
-            QueryFailureBridge::handle(
-                $event,
-                static::$connections,
-                static::$profiler,
-                static::$logger,
-                static::$loggingQueries,
-                static::$listeners,
-                self::appendQueryLogEntry(...),
-            );
-        };
+        self::$queryEventBridge ??= self::handleQueryEvent(...);
 
-        if (!\in_array(self::$queryExecutedEventBridge, Events::getListeners('db.query.executed'), true)) {
-            Events::listen('db.query.executed', self::$queryExecutedEventBridge);
-        }
-
-        if (!\in_array(self::$queryFailedEventBridge, Events::getListeners('db.query.failed'), true)) {
-            Events::listen('db.query.failed', self::$queryFailedEventBridge);
+        foreach (['db.query.executed', 'db.query.failed'] as $name) {
+            if (!\in_array(self::$queryEventBridge, Events::getListeners($name), true)) {
+                Events::listen($name, self::$queryEventBridge);
+            }
         }
     }
 

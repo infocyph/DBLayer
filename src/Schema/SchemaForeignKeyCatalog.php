@@ -7,6 +7,7 @@ namespace Infocyph\DBLayer\Schema;
 use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Exceptions\SchemaException;
 use Infocyph\DBLayer\Schema\Dialect\SchemaDialectRegistry;
+use PDO;
 
 /**
  * Native foreign-key members, preserving order and observable constraint state.
@@ -21,15 +22,15 @@ final class SchemaForeignKeyCatalog
      * @return list<ForeignMember>
      * @throws \Throwable
      */
-    public static function read(Connection $connection, string $namespace, string $table): array
+    public static function read(Connection $connection, string $namespace, string $table, ?PDO $writer = null): array
     {
         $driver = $connection->getDriverName();
         $identity = SchemaDialectRegistry::resolve($driver)->wrap($namespace . '.' . $table);
         [$sql, $bindings] = self::query($driver, $namespace, $table, $identity);
 
-        $members = array_map(self::normalize(...), $connection->selectSchemaRows($sql, $bindings));
+        $members = array_map(self::normalize(...), $connection->selectSchemaRows($sql, $bindings, $writer));
         if ($driver === 'sqlite' && $members !== []) {
-            $definition = SQLiteStoredTable::definition($connection, $namespace, $table);
+            $definition = SQLiteStoredTable::definition($connection, $namespace, $table, $writer);
 
             return SQLiteForeignKeyDeclarations::correlate($members, SQLiteForeignKeyDeclarations::read($definition));
         }

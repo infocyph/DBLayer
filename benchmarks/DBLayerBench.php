@@ -402,6 +402,7 @@ final class DBLayerBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\Runwire\Exception\CancelledException|\LogicException|\Infocyph\DBLayer\Exceptions\SecurityException|\Throwable
      */
     public function benchUnbufferedStreamRows(): void
     {

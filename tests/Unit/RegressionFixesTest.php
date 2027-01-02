@@ -242,7 +242,7 @@ it('recursively redacts sensitive values in safe config export', function (): vo
         ],
         'security' => [
             'rate_limit_key' => 'safe-visible',
-            'cursor_signing_key' => str_repeat('cursor-secret-', 3),
+            'cursor_signing_key' => random_bytes(32),
         ],
     ]);
 

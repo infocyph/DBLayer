@@ -57,6 +57,11 @@ final class RepositoryMatrixPost extends TableRepository
     protected static function relations(): array
     {
         return [
+            'labels' => Relation::belongsToMany(RepositoryMatrixLabel::class, 'repository_matrix_pivot', 'post_id', 'label_id', 'post_key')
+                ->wherePivot('enabled', 1)
+                ->wherePivot('tenant_id', 7)
+                ->withPivot('rank_score')
+                ->orderByPivot('rank_score'),
             'comments' => Relation::hasMany(
                 RepositoryMatrixComment::class,
                 foreignKey: 'post_id',
@@ -75,6 +80,77 @@ final class RepositoryMatrixComment extends TableRepository
     protected static string $table = 'repository_matrix_comments';
 
     protected static array $updatable = ['score'];
+
+    /** @throws InvalidArgumentException */
+    #[\Override]
+    protected static function relations(): array
+    {
+        return ['votes' => Relation::hasMany(RepositoryMatrixVote::class, 'comment_id')];
+    }
+}
+
+final class RepositoryMatrixInvoice extends TableRepository
+{
+    protected static ?string $connection = 'repository_evolution_matrix';
+
+    protected static array $primaryKeys = ['tenant_id', 'invoice_number'];
+
+    protected static string $table = 'repository_matrix_invoices';
+
+    #[\Override]
+    protected static function casts(): array
+    {
+        return ['tenant_id' => 'int', 'invoice_number' => 'int'];
+    }
+
+    /** @throws InvalidArgumentException */
+    #[\Override]
+    protected static function relations(): array
+    {
+        return [
+            'items' => Relation::hasMany(RepositoryMatrixInvoiceItem::class, 'invoice_number', 'invoice_number')
+                ->onKeys(['tenant_id', 'invoice_number'], ['tenant_id', 'invoice_number']),
+        ];
+    }
+}
+
+final class RepositoryMatrixInvoiceItem extends TableRepository
+{
+    protected static ?string $connection = 'repository_evolution_matrix';
+
+    protected static string $table = 'repository_matrix_invoice_items';
+}
+
+final class RepositoryMatrixLabel extends TableRepository
+{
+    protected static ?string $connection = 'repository_evolution_matrix';
+
+    protected static string $table = 'repository_matrix_labels';
+
+    /** @return array<string,callable(QueryBuilder):void> */
+    #[\Override]
+    protected static function globalScopes(): array
+    {
+        return ['visible' => static function (QueryBuilder $query): void {
+            $query->where('visible', 1);
+        }];
+    }
+}
+
+final class RepositoryMatrixVote extends TableRepository
+{
+    protected static ?string $connection = 'repository_evolution_matrix';
+
+    protected static string $table = 'repository_matrix_votes';
+
+    /** @return array<string,callable(QueryBuilder):void> */
+    #[\Override]
+    protected static function globalScopes(): array
+    {
+        return ['visible' => static function (QueryBuilder $query): void {
+            $query->where('visible', 1);
+        }];
+    }
 }
 
 final readonly class RepositoryMatrixPostData
@@ -113,6 +189,7 @@ function setupRepositoryEvolutionMatrix(string $driver): void
                 %s,
                 title %s not null unique,
                 active %s not null,
+                tenant_id INTEGER NOT NULL DEFAULT 7,
                 created_on %s not null,
                 updated_on %s not null
             )',
@@ -233,4 +310,145 @@ it('keeps repository query semantics and relation features portable across drive
     $connection->rollBack();
 
     expect(RepositoryMatrixPost::query()->where('title', '=', 'Rolled back')->exists())->toBeFalse();
+})->with('dblayer_drivers');
+
+it('shares strict claims with table metadata and prevents fluent OR from bypassing write scope', function (string $driver): void {
+    setupRepositoryEvolutionMatrix($driver);
+    $hidden = RepositoryMatrixPost::withoutGlobalScope('active')->create(['title' => 'Hidden', 'active' => false]);
+    $created = RepositoryMatrixPost::query()->firstOrCreate(['title' => 'Visible']);
+    $id = dblayerTestInt($created['post_key']);
+    $hiddenId = dblayerTestInt($hidden['post_key']);
+    expect($created['active'])->toBeTrue()
+        ->and($created['created_on'])->not->toBeNull()
+        ->and(fn() => RepositoryMatrixPost::query()->firstOrCreate(['title' => 'Forbidden'], ['updated_on' => '2026-01-02']))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\TransactionException::class, 'not creatable')
+        ->and(RepositoryMatrixPost::query()->apply(static function (QueryBuilder $query) use ($hiddenId): void {
+            $query->where('title', 'missing')->orWhere('post_key', '=', $hiddenId);
+        })->delete())->toBe(0)
+        ->and(RepositoryMatrixPost::query()->where('title', 'different')->updateById($id, ['title' => 'Wrong']))->toBe(0)
+        ->and(fn() => RepositoryMatrixPost::query()->where('title', 'different')->updateOrCreate(['title' => 'Visible'], ['active' => true]))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\TransactionException::class, 'No visible record')
+        ->and(RepositoryMatrixPost::query()->find($id)['title'] ?? null)->toBe('Visible')
+        ->and(RepositoryMatrixPost::withoutGlobalScope('active')->find($hiddenId)['title'] ?? null)->toBe('Hidden');
+})->with('dblayer_drivers');
+
+it('matches complete composite keys in lookup persistence deletion and relation loading', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'repository_evolution_matrix');
+    $connection = RepositoryMatrixInvoice::connection();
+    $invoices = RepositoryMatrixInvoice::table();
+    $items = RepositoryMatrixInvoiceItem::table();
+    dblayerDropTable($items, 'repository_evolution_matrix');
+    dblayerDropTable($invoices, 'repository_evolution_matrix');
+    $connection->statement("CREATE TABLE $invoices (tenant_id INTEGER NOT NULL, invoice_number INTEGER NOT NULL, total INTEGER NOT NULL, PRIMARY KEY (tenant_id, invoice_number))");
+    $connection->statement("CREATE TABLE $items (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, invoice_number INTEGER NOT NULL, amount INTEGER NOT NULL)");
+
+    $native = ['tenant_id' => 4, 'invoice_number' => 12];
+    $other = ['tenant_id' => 7, 'invoice_number' => 12];
+    $connection->table($invoices)->insert([$native + ['total' => 20], $other + ['total' => 70]]);
+    $connection->table($items)->insert([
+        $native + ['id' => 21, 'amount' => 20],
+        $other + ['id' => 22, 'amount' => 70],
+    ]);
+    $repo = RepositoryMatrixInvoice::query();
+    expect(fn() => $repo->find(['invoice_number' => 12]))->toThrow(InvalidArgumentException::class, 'composite key')
+        ->and(dblayerTestInt($repo->find(array_reverse($native))['total'] ?? null))->toBe(20)
+        ->and(array_column($repo->findMany([$other, $native], ['total'])->toArray(), 'total'))
+        ->toEqual([70, 20])
+        ->and($repo->where('tenant_id', 7)->updateById($native, ['total' => 200]))->toBe(0)
+        ->and(RepositoryMatrixInvoice::query()->updateOrCreate($native, ['total' => 21])['total'])->toEqual(21)
+        ->and(RepositoryMatrixInvoice::query()->whereHas('items', static function (QueryBuilder $query): void {
+            $query->where('amount', 70);
+        })->pluck('tenant_id'))
+        ->toEqual([7]);
+
+    $row = RepositoryMatrixInvoice::query()->with('items')->withCount('items')->find($native, ['total']);
+    $items = $row['items'] ?? null;
+    \PHPUnit\Framework\Assert::assertIsArray($items);
+    expect($row['items_count'] ?? null)->toBe(1)
+        ->and(array_column($items, 'id'))->toEqual([21])
+        ->and(RepositoryMatrixInvoice::query()->deleteById($native))->toBe(1)
+        ->and(RepositoryMatrixInvoice::query()->find($native))->toBeNull()
+        ->and(RepositoryMatrixInvoice::query()->find($other)['total'] ?? null)->toEqual(70);
+})->with('dblayer_drivers');
+
+it('synchronizes an explicitly filtered pivot atomically and preserves endpoint policy', function (string $driver): void {
+    setupRepositoryEvolutionMatrix($driver);
+    $connection = RepositoryMatrixPost::connection();
+    $labels = RepositoryMatrixLabel::table();
+    $pivot = 'repository_matrix_pivot';
+    dblayerDropTable($pivot, 'repository_evolution_matrix');
+    dblayerDropTable($labels, 'repository_evolution_matrix');
+    $connection->statement("CREATE TABLE $labels (id INTEGER PRIMARY KEY, visible INTEGER NOT NULL, tenant_id INTEGER NOT NULL DEFAULT 7)");
+    $connection->statement("CREATE TABLE $pivot (
+        post_id INTEGER NOT NULL, label_id INTEGER NOT NULL, enabled INTEGER NOT NULL, rank_score INTEGER NOT NULL,
+        tenant_id INTEGER NOT NULL DEFAULT 7,
+        PRIMARY KEY (post_id, label_id, enabled, tenant_id), CHECK (rank_score >= 0)
+    )");
+    $parent = dblayerTestInt(RepositoryMatrixPost::create(['title' => 'Pivot owner'])['post_key']);
+    $connection->table($labels)->insert([['id' => 1, 'visible' => 1], ['id' => 2, 'visible' => 1], ['id' => 3, 'visible' => 0]]);
+    $connection->table($labels)->insert(['id' => 4, 'visible' => 1, 'tenant_id' => 8]);
+    $connection->table($pivot)->insert(['post_id' => $parent, 'label_id' => 1, 'enabled' => 0, 'rank_score' => 99]);
+
+    $query = RepositoryMatrixPost::query();
+    $query->repository()->forTenant(7);
+    expect($query->attach('labels', $parent, 1, ['rank_score' => 2]))->toBeTrue()
+        ->and($query->attach('labels', $parent, 1, ['rank_score' => 3]))->toBeFalse()
+        ->and($query->attach('labels', $parent, 2, ['rank_score' => 1]))->toBeTrue()
+        ->and(fn() => $query->attach('labels', $parent, 3, ['rank_score' => 1]))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\TransactionException::class, 'No visible record')
+        ->and(fn() => $query->attach('labels', $parent, 4, ['rank_score' => 1]))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\TransactionException::class, 'No visible record')
+        ->and(fn() => $query->updatePivot('labels', $parent, 1, ['enabled' => 0]))->toThrow(InvalidArgumentException::class)
+        ->and(RepositoryMatrixPost::query()->withCount('labels')->with('labels')->first()['labels_count'] ?? null)->toBe(2);
+    expect($query->sync('labels', $parent, [2 => ['rank_score' => 8]]))->toBe(['attached' => 0, 'detached' => 1, 'updated' => 1])
+        ->and($connection->table($pivot)->count())->toBe(2);
+    expect(fn() => $query->sync('labels', $parent, [2 => ['rank_score' => 9], 1 => ['rank_score' => -4]]))
+        ->toThrow(\Infocyph\DBLayer\Exceptions\TransactionException::class)
+        ->and(dblayerTestInt($connection->table($pivot)->where('enabled', 1)->value('rank_score')))->toBe(8)
+        ->and(RepositoryMatrixPost::query()->whereHas('labels')->count())->toBe(1)
+        ->and($query->detach('labels', $parent, 2))->toBe(1)
+        ->and($connection->table($pivot)->count())->toBe(1);
+})->with('dblayer_drivers');
+
+it('filters and aggregates nested descendants through the same native scopes', function (string $driver): void {
+    setupRepositoryEvolutionMatrix($driver);
+    $connection = RepositoryMatrixPost::connection();
+    $votes = RepositoryMatrixVote::table();
+    dblayerDropTable($votes, 'repository_evolution_matrix');
+    $connection->statement("CREATE TABLE $votes (id INTEGER PRIMARY KEY, comment_id INTEGER NOT NULL, points INTEGER NOT NULL, visible INTEGER NOT NULL)");
+    $post = RepositoryMatrixPost::create(['title' => 'With descendants']);
+    RepositoryMatrixPost::create(['title' => 'Without descendants']);
+    $comment = RepositoryMatrixComment::create(['post_id' => $post['post_key'], 'score' => 4]);
+    $connection->table($votes)->insert([
+        ['id' => 1, 'comment_id' => $comment['id'], 'points' => 12, 'visible' => 1],
+        ['id' => 2, 'comment_id' => $comment['id'], 'points' => 40, 'visible' => 0],
+        ['id' => 3, 'comment_id' => $comment['id'], 'points' => 23, 'visible' => 1],
+    ]);
+    $query = RepositoryMatrixPost::query()
+        ->whereHas('comments.votes', static function (QueryBuilder $builder): void {
+            $builder->where('points', '>', 15);
+        })
+        ->withCount('comments.votes')
+        ->withSum('comments.votes', 'points');
+    $found = $query->first(['title']);
+    expect($found['title'] ?? null)->toBe('With descendants')
+        ->and($found['comments_votes_count'] ?? null)->toBe(2)
+        ->and(dblayerTestInt($found['comments_votes_sum_points'] ?? null))->toBe(35)
+        ->and(RepositoryMatrixPost::query()->whereDoesntHave('comments.votes')->pluck('title'))->toBe(['Without descendants'])
+        ->and(RepositoryMatrixPost::query()->whereRelation('comments.votes', 'points', 40)->count())->toBe(0);
+})->with('dblayer_drivers');
+
+it('returns a native repository insert projection only on capable writers', function (string $driver): void {
+    setupRepositoryEvolutionMatrix($driver);
+    $query = RepositoryMatrixPost::query();
+    if (!RepositoryMatrixPost::connection()->capabilities()->supportsReturning) {
+        expect(fn() => $query->insertReturning(['title' => 'Native projection'], 'title'))
+            ->toThrow(InvalidArgumentException::class, 'requires native returning')
+            ->and($query->exists())->toBeFalse();
+
+        return;
+    }
+
+    expect($query->insertReturning(['title' => 'Native projection'], 'title'))->toBe(['title' => 'Native projection'])
+        ->and($query->first()['active'] ?? null)->toBeTrue();
 })->with('dblayer_drivers');

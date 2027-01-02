@@ -15,6 +15,63 @@ use Infocyph\DBLayer\Support\Numeric;
 
 trait QueryBuilderInternals
 {
+    private ?string $readPosition = null;
+
+    /**
+     * Use a PostgreSQL replica only after it has replayed this WAL position.
+     * @throws QueryException
+     */
+    public function afterReplicaPosition(string $position): self
+    {
+        if (preg_match('/^[0-9]{1,20}:[0-9A-Fa-f]{8}:[0-9A-Fa-f]{1,8}\/[0-9A-Fa-f]{1,8}$/D', $position) !== 1) {
+            throw QueryException::invalidParameter('position', 'Expected a PostgreSQL WAL position.');
+        }
+        if ($this->readPosition !== '') {
+            $this->readPosition = $position;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Isolate a scope's appended predicates while preserving its projection and ordering.
+     *
+     * @internal
+     * @param callable(self):void $scope
+     * @throws QueryException
+     */
+    public function constrain(callable $scope): self
+    {
+        $whereStart = count($this->wheres);
+        $bindingStart = count($this->bindings);
+        $scope($this);
+        if (count($this->wheres) === $whereStart) {
+            return $this;
+        }
+
+        $nested = $this->newQuery();
+        $nested->wheres = array_splice($this->wheres, $whereStart);
+        $nested->bindings = array_slice($this->bindings, $bindingStart);
+        foreach ($this->rawWheres as $index => $raw) {
+            if ($index >= $whereStart) {
+                $nested->rawWheres[$index - $whereStart] = $raw;
+                unset($this->rawWheres[$index]);
+            }
+        }
+        $nested->containsRawFragments = $this->containsRawFragments;
+        $this->wheres[] = ['type' => 'nested', 'query' => $this->captureChildQuery($nested), 'boolean' => 'and'];
+
+        return $this;
+    }
+
+    /** Use the primary writer for this structured SELECT. */
+    public function onWriter(): self
+    {
+        $this->readPosition = '';
+
+        return $this;
+    }
+
     /**
      * Compare two columns with an OR boolean.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
@@ -115,16 +172,11 @@ trait QueryBuilderInternals
     ): self {
         $this->validateColumnIdentifier($name, false);
 
-        if (!is_string($query) && !$query instanceof self) {
-            $builder = $this->newQuery();
-            $query($builder);
-            $query = $builder;
-        }
-
         if (\is_string($query)) {
             $this->validateRawFragment($query, $bindings);
         } else {
-            $this->containsRawFragments = $this->containsRawFragments || $query->containsRawFragments;
+            $query = $this->resolveChildQuery($query);
+            $bindings = \array_merge($query->bindings, $bindings);
         }
 
         $this->ctes[] = [
@@ -132,10 +184,6 @@ trait QueryBuilderInternals
             'query' => $query,
             'recursive' => $recursive,
         ];
-
-        if ($query instanceof self) {
-            $this->cteBindings = \array_merge($this->cteBindings, $query->getBindings());
-        }
 
         if ($bindings !== []) {
             $this->cteBindings = \array_merge($this->cteBindings, $bindings);

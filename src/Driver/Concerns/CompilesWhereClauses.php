@@ -20,10 +20,13 @@ trait CompilesWhereClauses
             return '';
         }
 
+        $query = $where['query'] ?? null;
+
         return sprintf(
-            '%s %s ?',
+            '%s %s %s',
             $this->wrapPredicateIdentifier($column),
             $this->compileComparisonOperator($this->stringValue($where['operator'] ?? '=', '=')),
+            $query instanceof QueryPayload ? '(' . $this->compileChildPayload($query) . ')' : '?',
         );
     }
 
@@ -73,12 +76,17 @@ trait CompilesWhereClauses
     protected function compileWhereIn(array $where): string
     {
         $column = $this->stringValue($where['column'] ?? null);
+        $query = $where['query'] ?? null;
+        $not = ($where['not'] ?? false) === true;
+        if ($column !== '' && $query instanceof QueryPayload) {
+            return $this->wrapPredicateIdentifier($column) . ($not ? ' NOT IN (' : ' IN (') . $this->compileChildPayload($query) . ')';
+        }
+
         $values = $where['values'] ?? null;
         if ($column === '' || !is_array($values)) {
             return '';
         }
 
-        $not = ($where['not'] ?? false) === true;
         if ($values === []) {
             return $not ? '1 = 1' : '0 = 1';
         }

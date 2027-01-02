@@ -67,25 +67,27 @@ it('reuses pooled connections via pool manager helpers', function (string $drive
         'health_check_interval' => 1,
     ]);
 
-    $firstId = DB::withPooledConnection(
-        static function (Connection $connection): int {
+    $firstPdo = null;
+    DB::withPooledConnection(
+        static function (Connection $connection) use (&$firstPdo): void {
             $rows = $connection->select('select 1 as ok');
 
             expect($rows[0]['ok'])->toBe(1);
 
-            return spl_object_id($connection);
+            $firstPdo = $connection->getPdo();
         },
         'pooled',
     );
 
-    $secondId = DB::withPooledConnection(
-        static fn(Connection $connection): int => spl_object_id($connection),
+    DB::withPooledConnection(
+        static function (Connection $connection) use ($firstPdo): void {
+            expect($connection->getPdo())->toBe($firstPdo);
+        },
         'pooled',
     );
 
     $stats = $poolManager->getPool()->getStats();
 
-    expect($firstId)->toBe($secondId);
     expect($stats['created'])->toBeGreaterThanOrEqual(1);
     expect($stats['reused'])->toBeGreaterThanOrEqual(1);
 })->with('dblayer_drivers');

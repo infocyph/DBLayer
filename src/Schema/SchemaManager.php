@@ -5,18 +5,32 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Schema;
 
 use Infocyph\DBLayer\Connection\Connection;
+use Infocyph\DBLayer\Connection\SqlStatementInspector;
 use Infocyph\DBLayer\Driver\Support\TablePrefixMapper;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Exceptions\SchemaException;
 use PDO;
 use Throwable;
 
+/**
+ * @phpstan-import-type ColumnRow from SchemaColumnCatalog
+ * @psalm-import-type ColumnRow from SchemaColumnCatalog
+ * @phpstan-import-type CheckRow from SchemaCheckCatalog
+ * @psalm-import-type CheckRow from SchemaCheckCatalog
+ * @phpstan-import-type ForeignMember from SchemaForeignKeyCatalog
+ * @psalm-import-type ForeignMember from SchemaForeignKeyCatalog
+ * @phpstan-import-type IndexMember from SchemaIndexCatalog
+ * @psalm-import-type IndexMember from SchemaIndexCatalog
+ * @phpstan-import-type SemanticMember from SchemaIndexCatalog
+ * @psalm-import-type SemanticMember from SchemaIndexCatalog
+ */
 final readonly class SchemaManager
 {
     private SchemaGrammar $grammar;
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws SchemaException
      */
     public function __construct(private Connection $connection)
     {
@@ -55,7 +69,7 @@ final readonly class SchemaManager
         $writer = $this->connection->getPdo();
 
         try {
-            $columns = $this->semanticColumns($table, $writer);
+            $columns = $this->readColumns($table, $writer, semantic: true);
             $actual = SQLiteTableDefinitionScanner::checks(SQLiteStoredTable::definition(
                 $this->connection,
                 $columns[0]['namespace'],
@@ -205,12 +219,12 @@ final readonly class SchemaManager
             throw SchemaException::invalid('Bulk schema reset requires an unprefixed dedicated connection; use explicit migrations for prefixed tables.');
         }
         $session = SchemaResetSession::capture($this->connection);
-        $namespace = $this->bulkResetNamespace($session->writer());
+        $namespace = $this->defaultTableNamespace($session->writer());
         $tables = $this->readTables($session->writer(), $namespace);
         if ($tables === []) {
             return;
         }
-        $targets = $this->bulkDropTargets($tables, $namespace);
+        $targets = $this->qualifiedTables($tables, $namespace);
         $statements = $this->grammar->compileBulkDrop($targets);
         $dependencies = SchemaResetDependencies::prepare($this->connection, $targets, $session->writer());
         $preparation = $this->grammar->driver() === 'mssql' ? $dependencies : $this->grammar->beforeDropAllStatements();
@@ -235,6 +249,24 @@ final readonly class SchemaManager
     }
 
     /**
+     * @internal
+     * @param non-empty-list<string> $tables
+     * @param (\Closure():void)|null $assertNamespace
+     * @throws Throwable
+     */
+    public function executeMigrationDdl(string $sql, array $tables, ?PDO $writer = null, ?\Closure $assertNamespace = null): void
+    {
+        if ($writer === null && !$this->connection->isPretending()) {
+            throw SchemaException::invalid('Native migration DDL requires an owned writer.');
+        }
+        if (!in_array(SqlStatementInspector::leadingStatementKeyword($sql), ['CREATE', 'ALTER', 'DROP'], true)) {
+            throw SchemaException::invalid('Native migration DDL requires a CREATE, ALTER, or DROP statement.');
+        }
+        $this->execute([$sql], $tables, $writer, $assertNamespace);
+    }
+
+    /**
+     * @param (\Closure():void)|null $assertNamespace
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
@@ -242,13 +274,13 @@ final readonly class SchemaManager
      * @throws \LogicException
      * @throws \Throwable
      */
-    public function hasColumn(string $table, string $column): bool
+    public function hasColumn(string $table, string $column, ?PDO $writer = null, ?\Closure $assertNamespace = null): bool
     {
         Blueprint::assertIdentifier($table);
         Blueprint::assertUnqualifiedIdentifier($column);
         [$namespace, $table] = $this->splitQualifiedTable($this->physicalTable($table));
         $query = $this->grammar->columnExistsQuery($namespace, $table, $column, $this->connection->getDatabaseName());
-        $rows = $this->connection->selectSchemaRows($query['sql'], $query['bindings']);
+        $rows = $this->connection->selectSchemaRows($query['sql'], $query['bindings'], $writer, $assertNamespace);
         if ($query['key'] === null) {
             return $rows !== [];
         }
@@ -281,69 +313,60 @@ final readonly class SchemaManager
     /**
      * Inspect native CHECK definitions, including explicit SQLite declarations.
      *
-     * @return list<array{name:?string,expression:string,enabled:?bool,validated:?bool}>
+     * @return list<CheckRow>
      * @throws \Throwable
      */
     public function inspectChecks(string $table): array
     {
-        $columns = $this->inspectColumns($table);
-
-        return SchemaCheckCatalog::read($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+        return $this->readTableCatalog($table, SchemaCheckCatalog::read(...));
     }
 
     /**
      * Inspect native column metadata for an ordinary table. SQLite resolves
      * unqualified names in native search order; qualify for exact identity.
      *
-     * @return non-empty-list<array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,sqliteAutoincrement:?bool,generated:?bool,generatedExpression:?string,characterMaximumLength:?int,characterOctetLength:?int,numericPrecision:?int,numericScale:?int}>
+     * @return non-empty-list<ColumnRow>
      * @throws \Throwable
      */
     public function inspectColumns(string $table): array
     {
-        Blueprint::assertIdentifier($table);
-        [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
-
-        return SchemaColumnCatalog::read($this->connection, $namespace, $physical);
+        return $this->readColumns($table, $this->connection->getPdo());
     }
 
     /**
      * Inspect ordered foreign key members and native constraint state.
      *
-     * @return list<array{id:string,name:?string,ordinal:int,column:string,referencedNamespace:string,referencedTable:string,referencedColumn:?string,onUpdate:string,onDelete:string,enabled:?bool,validated:?bool}>
+     * @return list<ForeignMember>
      * @throws \Throwable
      */
     public function inspectForeignKeyColumns(string $table): array
     {
-        $columns = $this->inspectColumns($table);
-
-        return SchemaForeignKeyCatalog::read($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+        return $this->readTableCatalog($table, SchemaForeignKeyCatalog::read(...));
     }
 
     /**
      * Inspect physical index members (not a full uniqueness certificate).
      *
-     * @return list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int}>
+     * @return list<IndexMember>
      * @throws \Throwable
      */
     public function inspectIndexColumns(string $table): array
     {
-        $columns = $this->inspectColumns($table);
-
-        return SchemaIndexCatalog::read($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+        return $this->readTableCatalog($table, SchemaIndexCatalog::read(...));
     }
 
     /**
      * Inspect native physical index semantics. Null attributes are not proof of equivalence.
      * Supports all five native engines; implicit SQLite rowid keys are not physical indexes.
      *
-     * @return list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool,collationMatchesColumn:?bool,operatorClassMatchesColumnType:?bool,storageEngine:?string,uniqueChecks:?bool,columnNotNull:?bool}>
+     * @return list<SemanticMember>
      * @throws \Throwable
      */
     public function inspectIndexSemantics(string $table): array
     {
         $writer = $this->connection->getPdo();
 
-        return SchemaIndexCatalog::readSemantics($this->connection, $this->semanticColumns($table, $writer), $writer);
+        return SchemaIndexCatalog::readSemantics($this->connection, $this->readColumns($table, $writer, semantic: true), $writer);
     }
 
     /**
@@ -354,22 +377,20 @@ final readonly class SchemaManager
      */
     public function inspectPrimaryKeyColumns(string $table): array
     {
-        $columns = $this->inspectColumns($table);
-
-        return SchemaIndexCatalog::primaryColumns($this->connection, $columns[0]['namespace'], $columns[0]['table']);
+        return $this->readTableCatalog($table, SchemaIndexCatalog::primaryColumns(...));
     }
 
     /**
      * Inspect the logical primary key with physical member evidence or a proven SQLite rowid alias.
      *
-     * @return array{columns:list<string>,implicitRowid:bool,members:list<array{index:string,ordinal:int,column:?string,unique:bool,primary:bool,included:bool,partial:bool,usable:?bool,prefixLength:?int,collation:?string,collationNamespace:?string,columnCollation:?string,columnCollationNamespace:?string,descending:?bool,nullsFirst:?bool,origin:?string,method:?string,operatorClass:?string,operatorClassNamespace:?string,defaultOperatorClass:?bool,nullsNotDistinct:?bool,visible:?bool,ignoreDuplicateKey:?bool,immediate:?bool,exclusion:?bool,collationMatchesColumn:?bool,operatorClassMatchesColumnType:?bool,storageEngine:?string,uniqueChecks:?bool,columnNotNull:?bool}>}
+     * @return array{columns:list<string>,implicitRowid:bool,members:list<SemanticMember>}
      * @throws \Throwable
      */
     public function inspectPrimaryKeySemantics(string $table): array
     {
         $writer = $this->connection->getPdo();
 
-        return SchemaIndexCatalog::primarySemantics($this->connection, $this->semanticColumns($table, $writer), $writer);
+        return SchemaIndexCatalog::primarySemantics($this->connection, $this->readColumns($table, $writer, semantic: true), $writer);
     }
 
     /**
@@ -394,6 +415,35 @@ final readonly class SchemaManager
     public function rename(string $from, string $to): void
     {
         $this->execute([$this->grammar->compileRename($from, $to)], [$from, $to]);
+    }
+
+    /**
+     * Capture native table metadata on one writer while the schema is quiescent.
+     *
+     * @param list<string>|null $tables Null selects the visible base tables in the current schema or catalog.
+     * @return array{driver:string,tables:array<string,array{columns:non-empty-list<ColumnRow>,primaryKey:array{columns:list<string>,implicitRowid:bool,members:list<SemanticMember>},indexes:list<SemanticMember>,foreignKeys:list<ForeignMember>,checks:list<CheckRow>}>}
+     * @throws Throwable
+     */
+    public function snapshot(?array $tables = null): array
+    {
+        $writer = $this->connection->getPdo();
+        $inventory = [];
+        foreach ($tables ?? $this->snapshotTables($writer) as $table) {
+            $columns = $this->readColumns($table, $writer, semantic: true);
+            $namespace = $columns[0]['namespace'];
+            $physical = $columns[0]['table'];
+            $indexes = SchemaIndexCatalog::readSemantics($this->connection, $columns, $writer);
+            $inventory[$namespace . '.' . $physical] = [
+                'columns' => $columns,
+                'primaryKey' => SchemaIndexCatalog::primarySemantics($this->connection, $columns, $writer, $indexes),
+                'indexes' => $indexes,
+                'foreignKeys' => SchemaForeignKeyCatalog::read($this->connection, $namespace, $physical, $writer),
+                'checks' => SchemaCheckCatalog::read($this->connection, $namespace, $physical, $writer),
+            ];
+        }
+        ksort($inventory, SORT_STRING);
+
+        return ['driver' => $this->grammar->driver(), 'tables' => $inventory];
     }
 
     public function supportsTransactionalDdl(): bool
@@ -463,44 +513,6 @@ final readonly class SchemaManager
     }
 
     /**
-     * @param list<string> $tables
-     * @return list<string>
-     * @throws Throwable
-     */
-    private function bulkDropTargets(array $tables, ?string $namespace): array
-    {
-        if ($namespace === null) {
-            return $tables;
-        }
-        foreach ($tables as $table) {
-            Blueprint::assertUnqualifiedIdentifier($table);
-        }
-
-        return array_map(static fn(string $table): string => $namespace . '.' . $table, $tables);
-    }
-
-    /** @throws Throwable */
-    private function bulkResetNamespace(PDO $writer): ?string
-    {
-        $namespace = match ($this->grammar->driver()) {
-            'sqlite' => 'main',
-            'pgsql' => $this->connection->selectSchemaRows('SELECT current_schema() AS namespace_name', [], $writer)[0]['namespace_name'] ?? null,
-            'mysql', 'mariadb' => $this->connection->getDatabaseName(),
-            'mssql' => null,
-            default => throw SchemaException::invalid('Unknown bulk schema reset scope.'),
-        };
-        if ($this->grammar->driver() === 'mssql') {
-            return null;
-        }
-        if (!is_string($namespace) || $namespace === '') {
-            throw SchemaException::invalid('Cannot resolve bulk schema reset namespace.');
-        }
-        Blueprint::assertUnqualifiedIdentifier($namespace);
-
-        return $namespace;
-    }
-
-    /**
      * @return array{status:'equivalent'|'mismatch'|'unsupported',differences:list<array{attribute:string,name:?string,reason:'mismatch'|'unsupported',expected:string|bool|null,actual:string|bool|null}>}
      * @throws Throwable
      */
@@ -510,7 +522,7 @@ final readonly class SchemaManager
         $writer = $this->connection->getPdo();
 
         try {
-            $columns = $this->semanticColumns($blueprint->table, $writer);
+            $columns = $this->readColumns($blueprint->table, $writer, semantic: true);
             $actual = SchemaCheckCatalog::readSemantics($this->connection, $columns[0]['namespace'], $columns[0]['table'], $writer);
         } catch (SchemaException $failure) {
             return SQLiteCheckInventoryComparison::unsupported('catalog', 'readable native CHECK inventory', $failure->getMessage());
@@ -531,6 +543,27 @@ final readonly class SchemaManager
     private function containsSchemaValue(array $rows, string $key, mixed $value): bool
     {
         return array_any($rows, fn($row) => ($row[$key] ?? null) === $value);
+    }
+
+    /** @throws Throwable */
+    private function defaultTableNamespace(PDO $writer): ?string
+    {
+        $namespace = match ($this->grammar->driver()) {
+            'sqlite' => 'main',
+            'pgsql' => $this->connection->selectSchemaRows('SELECT current_schema() AS namespace_name', [], $writer)[0]['namespace_name'] ?? null,
+            'mysql', 'mariadb' => $this->connection->getDatabaseName(),
+            'mssql' => null,
+            default => throw SchemaException::invalid('Unknown native table namespace.'),
+        };
+        if ($this->grammar->driver() === 'mssql') {
+            return null;
+        }
+        if (!is_string($namespace) || $namespace === '') {
+            throw SchemaException::invalid('Cannot resolve the native table namespace.');
+        }
+        Blueprint::assertUnqualifiedIdentifier($namespace);
+
+        return $namespace;
     }
 
     /**
@@ -684,14 +717,70 @@ final readonly class SchemaManager
     }
 
     /**
+     * @param list<string> $tables
      * @return list<string>
      * @throws Throwable
      */
-    private function readTables(?PDO $writer = null, ?string $namespace = null): array
+    private function qualifiedTables(array $tables, ?string $namespace): array
+    {
+        if ($namespace === null) {
+            return $tables;
+        }
+        foreach ($tables as $table) {
+            Blueprint::assertUnqualifiedIdentifier($table);
+        }
+
+        return array_map(static fn(string $table): string => $namespace . '.' . $table, $tables);
+    }
+
+    /**
+     * @return non-empty-list<ColumnRow>
+     * @throws Throwable
+     */
+    private function readColumns(string $table, PDO $writer, bool $semantic = false): array
+    {
+        Blueprint::assertIdentifier($table);
+        [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
+        $columns = SchemaColumnCatalog::read($this->connection, $namespace, $physical, $writer, $semantic);
+        if (!$semantic) {
+            return $columns;
+        }
+        $identity = [$columns[0]['namespace'], $columns[0]['table']];
+        SchemaSemanticVisibility::assertComplete($this->connection, [$namespace, $physical], $identity, $writer);
+        $names = [];
+        foreach ($columns as $column) {
+            if ([$column['namespace'], $column['table']] !== $identity || isset($names[$column['name']])) {
+                throw SchemaException::invalid('Ambiguous native table column metadata.');
+            }
+            $names[$column['name']] = true;
+        }
+
+        return $columns;
+    }
+
+    /**
+     * @template T
+     * @param callable(Connection,string,string,PDO):T $read
+     * @return T
+     * @throws Throwable
+     */
+    private function readTableCatalog(string $table, callable $read): mixed
+    {
+        $writer = $this->connection->getPdo();
+        $column = $this->readColumns($table, $writer)[0];
+
+        return $read($this->connection, $column['namespace'], $column['table'], $writer);
+    }
+
+    /**
+     * @return list<string>
+     * @throws Throwable
+     */
+    private function readTables(?PDO $writer = null, ?string $namespace = null, ?string $database = null): array
     {
         $query = $namespace !== null && $this->grammar->driver() === 'pgsql'
             ? ['sql' => 'SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = ?', 'bindings' => [$namespace], 'key' => 'tablename']
-            : $this->grammar->tablesQuery($this->connection->getDatabaseName());
+            : $this->grammar->tablesQuery($database ?? $namespace ?? $this->connection->getDatabaseName());
         $key = $query['key'];
         $tables = [];
         foreach ($this->connection->selectSchemaRows($query['sql'], $query['bindings'], $writer) as $row) {
@@ -706,25 +795,26 @@ final readonly class SchemaManager
     }
 
     /**
-     * @return non-empty-list<array{namespace:string,table:string,name:string,ordinal:int,nativeType:string,declaredNotNull:bool,nativeDefault:?string,collation:?string,nativeIdentity:?bool,sqliteAutoincrement:?bool,generated:?bool,generatedExpression:?string,characterMaximumLength:?int,characterOctetLength:?int,numericPrecision:?int,numericScale:?int}>
+     * @return list<string>
      * @throws Throwable
      */
-    private function semanticColumns(string $table, PDO $writer): array
+    private function snapshotTables(PDO $writer): array
     {
-        Blueprint::assertIdentifier($table);
-        [$namespace, $physical] = $this->splitQualifiedTable($this->physicalTable($table));
-        $columns = SchemaColumnCatalog::read($this->connection, $namespace, $physical, $writer, true);
-        $identity = [$columns[0]['namespace'], $columns[0]['table']];
-        SchemaSemanticVisibility::assertComplete($this->connection, [$namespace, $physical], $identity, $writer);
-        $names = [];
-        foreach ($columns as $column) {
-            if ([$column['namespace'], $column['table']] !== $identity || isset($names[$column['name']])) {
-                throw SchemaException::invalid('Ambiguous native table column metadata.');
+        $driver = $this->grammar->driver();
+        if ($driver === 'mssql') {
+            $database = $this->connection->selectSchemaRows('SELECT DB_NAME() AS catalog_name', [], $writer)[0]['catalog_name'] ?? null;
+            if (!is_string($database) || $database === '') {
+                throw SchemaException::invalid('Cannot resolve the SQL Server snapshot catalog.');
             }
-            $names[$column['name']] = true;
+
+            return $this->readTables($writer, database: $database);
         }
 
-        return $columns;
+        $namespace = in_array($driver, ['mysql', 'mariadb'], true)
+            ? $this->connection->mysqlSchemaNamespace($writer)
+            : $this->defaultTableNamespace($writer);
+
+        return $this->qualifiedTables($this->readTables($writer, $namespace), $namespace);
     }
 
     /** @return array{0:string|null,1:string} */

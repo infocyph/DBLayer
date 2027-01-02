@@ -502,6 +502,32 @@ semantics, and the default representation is not normalized across engines.
 The initial column inspection API is not a full schema comparison or
 constraint-enforcement certificate.
 
+Native Table Snapshots
+----------------------
+
+``SchemaManager::snapshot()`` captures visible base tables in the current
+schema or catalog. SQLite enumerates ``main``. PostgreSQL and the MySQL family
+enumerate their current namespaces. SQL Server enumerates visible user
+schemas in the selected database. Pass table names to inspect a smaller
+scope or to choose explicit namespaces. Logical names apply the connection
+prefix, and qualified names select physical tables.
+
+Each table is keyed by its qualified physical name. The descriptor contains
+columns, the logical primary key, physical index semantics, foreign keys and
+CHECK definitions. Table keys are sorted and members retain their native
+order, so repeated captures in the same schema and session can be serialized
+and compared as ordinary PHP arrays.
+
+.. code-block:: php
+
+   $snapshot = $schema->snapshot(['orders', 'order_items']);
+   $json = json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+
+The capture uses catalog reads on one writer. Keep DDL and session settings
+quiescent during capture. Unknown attributes remain null. Use the explicit
+semantic comparison methods when native behavior matters, and use
+``toSql()`` to compile an explicitly supplied change for review.
+
 Native Index Member Inspection
 ------------------------------
 
@@ -990,6 +1016,7 @@ Runner Lifecycle
 
    $applied = $runner->run();
    $stepped = $runner->run(step: true);
+   $targeted = $runner->run(target: 'add_accounts_search_index');
    $status = $runner->status();
    $sql = $runner->pretend();
    $rolledBack = $runner->rollback(batches: 1);
@@ -1005,16 +1032,128 @@ the manifest. ``reset``, ``refresh``, and ``fresh`` require an explicit ``true``
 value or an authorization callback. A framework must add its own production
 environment confirmation before passing that approval.
 
-The manifest is normalized once in lexical ID order. Empty or duplicate IDs are
-rejected. ``status()`` returns ``id``, ``applied``, and nullable ``batch`` for
-every registered migration. ``pretend()`` returns statements and bindings
-grouped by pending migration ID; it executes no SQL. During a preview,
+The runner reads each manifest ID once, trims surrounding whitespace, and sorts
+the normalized IDs lexically within its dependency traversal. Empty or
+duplicate IDs fail before execution.
+New ledger rows store the normalized ID. Legacy rows with surrounding whitespace
+match by their normalized ID and keep their stored key through rollback and
+recovery. Ledgers with ambiguous normalized IDs require operator review.
+
+``status()`` returns ``id``, ``applied``, and nullable ``batch`` for every
+registered migration. ``pretend()`` returns statements and bindings grouped by
+pending migration ID without executing the statements. During a preview,
 ``$context->pretending`` is ``true`` so data migrations can avoid non-database
 side effects while still declaring their SQL.
 
 Rollback requires every selected applied migration to remain present in the
 explicit manifest. This prevents DBLayer from guessing how to reverse unknown
 ledger entries.
+
+Dependencies and Operation Contracts
+------------------------------------
+
+Supply an optional ``options`` map keyed by the same migration IDs used for
+checksums. The runner validates unknown prerequisites and dependency cycles
+when loading the manifest.
+
+.. code-block:: php
+
+   $runner = new MigrationRunner(
+       connection: $connection,
+       migrations: $compiledMigrations,
+       checksums: $deploymentDigests,
+       options: [
+           'add_accounts_search_index' => [
+               'dependsOn' => ['create_accounts'],
+               'apply' => [
+                   'verify' => static fn(SchemaManager $schema): bool =>
+                       $schema->compareIndexColumns(
+                           'accounts', 'accounts_display_name_index', ['display_name'], requireUsable: true,
+                       ) === [],
+               ],
+               'rollback' => ['destructive' => true],
+           ],
+           'archive_expired_accounts' => ['irreversible' => true],
+       ],
+   );
+
+``run(target: $id)`` selects the target and its transitive prerequisites.
+Conditions are evaluated in execution order. A skipped prerequisite blocks
+its dependents. A blocked explicit target raises an error, and any earlier
+successful prerequisites retain their ledger entries. An ordinary run
+continues with independent migrations. Preview invokes the same conditions
+against the current database.
+
+Rollback orders selected dependents before their prerequisites. A selection
+fails before any rollback callback if it contains an irreversible migration
+or would leave an applied dependent without its prerequisite. Use
+``run(step: true, target: $id)`` when you need independent batches for a
+target and its prerequisites.
+
+Declare ``destructive: true`` under ``apply`` or ``rollback`` when that
+direction can discard application data or schema. The corresponding runner
+call requires explicit authorization. A callback receives ``apply:<id>`` or
+``rollback:<id>`` for each declared destructive operation, in addition to
+any authorization needed for the enclosing reset, refresh, or fresh call.
+The declarations describe trusted application callbacks, whose SQL and PHP
+behavior the runner cannot infer.
+
+An optional ``verify`` closure runs after the migration callback and before
+its ledger transition finalizes. It receives the original writer's schema
+manager. Return ``true`` after verifying the intended final state with
+read-only checks. If it fails, a transactional operation rolls back and
+a nontransactional operation retains its recovery marker.
+
+Migration Checksums
+-------------------
+
+Pass the deployment manifest's ``checksums`` map to ``MigrationRunner``.
+Values are lowercase hexadecimal SHA3-256 digests supplied by the caller.
+DBLayer records the configured digest with the migration or its interruption
+marker and checks it before running, previewing, rolling back, or resolving
+an existing marked migration. A different or omitted recorded digest blocks
+the operation before a migration callback runs.
+
+When a manifest or ledger supplies a digest, ``status()`` includes
+``checksumState`` as ``pending``, ``unverified``, ``verified``, or ``mismatch``.
+An applied legacy row that has no historical digest is unverified. To adopt
+it, supply the digest in the manifest and use
+``adoptChecksum($id, $verify, authorized: true)`` after operator approval.
+The verifier receives the schema manager and must return true after checking
+the migration's effects. Adoption adds the nullable ledger column if needed
+and records the first digest under the original writer and row identity.
+Once recorded, the digest remains fixed. Unverified interruption markers
+require ordinary direction-specific recovery before an applied row can be adopted.
+
+Adopting an Existing Schema
+---------------------------
+
+Use snapshot baseline adoption when a pre-existing installation has an
+empty or missing ledger. Save an expected ``SchemaManager::snapshot()``
+from a known-good deployment, with the exact logical table names and native
+namespace expected at the destination. Independently verify any data and
+database objects that the table snapshot does not cover. Use a shared
+deployment lock or otherwise serialize schema changes and baseline adoption
+for the target database.
+
+.. code-block:: php
+
+   $runner->adoptBaseline(
+       migrations: ['create_accounts', 'add_accounts_search_index'],
+       tables: ['accounts'],
+       snapshot: $deploymentSnapshot,
+       authorized: true,
+   );
+
+List the complete set of migrations already represented in the database,
+including their prerequisites. DBLayer requires an exact match of the
+selected tables' snapshot and records the baseline in one transaction.
+MySQL and MariaDB require an InnoDB ledger for this operation. Baseline
+adoption records any supplied checksums without invoking migration callbacks.
+``status()`` includes ``baseline: true`` on these rows. A rollback that
+includes a baseline row is refused before any migration callback. An
+explicitly authorized ``fresh()`` still drops all user tables and builds
+the schema from the migration manifest.
 
 Locking and Long Operations
 ---------------------------
@@ -1030,12 +1169,49 @@ before the next chunk. Set the lease longer than the maximum time between
 checkpoints. Do not use a process-local file lock when deployment nodes do not
 share the same filesystem.
 
+Checkpointed DML
+----------------
+
+For bounded, resumable backfills, configure the direction with
+``transactional: false`` and call ``runChunks`` once from that migration
+callback.
+
+.. code-block:: php
+
+   $context->runChunks($savedCursor, 20, $backfillNextBatch, $saveCursor);
+
+Read the saved integer cursor from the migration writer before calling
+``runChunks``. The advance closure runs one limited keyset batch and returns
+a strictly greater cursor, or ``null`` when no work remains. The save
+closure persists the new cursor on the same connection and in the same
+transaction as the batch's DML. Use transactional tables and keep statements
+within that writer and transaction. Use read-only work when returning
+``null`` and budget a final call to check for exhaustion. Preview skips
+the chunk closures.
+
+The limit bounds transaction attempts per invocation. A failure or an
+exhausted budget leaves an interruption marker, with previously committed
+chunks intact. Verify the saved cursor and its corresponding data before
+resolving the marker as incomplete and running again. The migration
+callback must safely resume from that cursor, including any work outside
+``runChunks``.
+
 Atomicity and Failure Recovery
 ------------------------------
 
-PostgreSQL and SQLite execute each migration and its ledger write in one
-transaction. MySQL/MariaDB DDL may implicitly commit, so DBLayer executes the
-migration without claiming atomic rollback. A nontransactional apply writes
+PostgreSQL, SQLite, and SQL Server use a transaction per migration and
+ledger write by default. MySQL and MariaDB default to nontransactional
+operations because DDL may implicitly commit. Set ``transactional: false``
+separately for ``apply`` and ``rollback`` when using commands that require
+autocommit, such as PostgreSQL ``CREATE INDEX CONCURRENTLY`` and
+``DROP INDEX CONCURRENTLY``. Issue the supported native DDL from the
+migration callback with ``$context->executeDdl($sql, $tables)``. Supply a
+trusted statement and the affected logical tables for cache invalidation.
+DBLayer pins execution to the migration writer and treats failed execution
+as uncertain. For a concurrent PostgreSQL index, verify the catalog entry
+is valid and ready before finalizing.
+Explicitly requesting transactional DDL on MySQL or MariaDB fails
+before migration callbacks. A nontransactional apply writes
 a durable ledger marker (negative intended batch) before invoking up(), and
 changes it to a positive applied batch only after success. An interrupted
 marker blocks ordinary status, run, preview and rollback; inspect it with
@@ -1067,15 +1243,18 @@ ownership and the lease are rechecked before finalization.
    );
 
 Use the same fourth argument for rollback resolution. The example checks
-only one structural attribute; a real proof must cover all affected
-objects and data. The original three-argument operator-attestation API
-remains available. Neither path synchronizes arbitrary concurrent DDL;
-keep deployment schema changes quiescent.
+only one structural attribute. Include all affected objects and data in
+the deployment's proof. Recovery requires the verification closure on
+drivers that default to transactional DDL and for operations with an
+explicit contract. The three-argument operator-attestation API remains
+available for legacy MySQL and MariaDB operations. Serialize deployment
+schema changes while recovering a marker.
 
 Nontransactional mutation requires an autocommit connection. MySQL and
 MariaDB native session autocommit must be enabled, not merely outside an
-active transaction; DBLayer checks the setting before execution and apply
-finalization. Nontransactional down() also records a durable marker before execution.
+active transaction. SQL Server also requires ``IMPLICIT_TRANSACTIONS OFF``.
+DBLayer checks these settings before execution and finalization.
+Nontransactional ``down()`` records a durable marker before execution.
 The marker uses a separate negative range to distinguish rollback from apply
 without changing the existing signed INTEGER ledger schema. The supported
 batch range for new nontransactional markers is 1 through 1073741823.

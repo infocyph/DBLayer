@@ -4,12 +4,40 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Repository;
 
+use Infocyph\DBLayer\Connection\Connection;
+use Infocyph\DBLayer\Query\Expression;
+use Infocyph\DBLayer\Query\QueryBuilder;
 use InvalidArgumentException;
 
 /** Internal typed helpers shared by repository relation infrastructure. */
 final class RepositorySupport
 {
     private function __construct() {}
+
+    /**
+     * @param list<array<string,int|float|string|bool>> $tuples
+     * @param list<string> $keys
+     * @return array<string,mixed>
+     * @throws \Throwable
+     */
+    public static function aggregateTuples(Connection $connection, QueryBuilder $builder, array $tuples, array $keys, bool $composite, int $batchSize): array
+    {
+        $size = $connection->safeBatchSize(count($keys), count($builder->getBindings()), min($batchSize, 250));
+        $aggregates = [];
+        foreach (array_chunk($tuples, $size) as $batch) {
+            $chunk = clone $builder;
+            self::whereTuples($chunk, $batch);
+            foreach (self::rows($chunk->get()) as $row) {
+                $key = self::tuple($row, $keys);
+                if ($key !== null) {
+                    $identity = $composite ? self::tupleKey($key) : self::key(reset($key));
+                    $aggregates[$identity] = $row['aggregate'] ?? null;
+                }
+            }
+        }
+
+        return $aggregates;
+    }
 
     /**
      * @return non-empty-string
@@ -42,6 +70,60 @@ final class RepositorySupport
         return 0;
     }
 
+    /**
+     * @param non-empty-list<string> $keys
+     * @param list<mixed> $ids
+     * @param list<Expression|string> $columns
+     * @return list<array<string,mixed>>
+     * @throws \Throwable
+     */
+    public static function findTuples(Connection $connection, QueryBuilder $base, array $keys, array $ids, array $columns): array
+    {
+        $tuples = [];
+        foreach ($ids as $id) {
+            $tuple = self::identity($keys, $id);
+            $tuples[self::tupleKey($tuple)] = $tuple;
+        }
+        $columns = $columns === [] ? ['*'] : $columns;
+        $internal = in_array('*', $columns, true) ? [] : array_diff($keys, $columns);
+        $base->select([...$columns, ...$internal]);
+        $internal = array_fill_keys($internal, true);
+        $rows = [];
+        $size = $connection->safeBatchSize(count($keys), count($base->getBindings()), 250);
+        foreach (array_chunk($tuples, $size) as $batch) {
+            $query = clone $base;
+            self::whereTuples($query, $batch);
+            foreach ($query->get() as $row) {
+                $tuple = self::tuple($row, $keys);
+                if ($tuple !== null) {
+                    $rows[self::tupleKey($tuple)] = array_diff_key($row, $internal);
+                }
+            }
+        }
+
+        return array_values(array_intersect_key(array_replace($tuples, $rows), $rows));
+    }
+
+    /**
+     * @param non-empty-list<string> $columns
+     * @return array<string,mixed>
+     * @throws InvalidArgumentException
+     */
+    public static function identity(array $columns, mixed $id): array
+    {
+        if (count($columns) === 1) {
+            return [$columns[0] => $id];
+        }
+        if (!is_array($id) || count($id) !== count($columns) || ($identity = self::tuple($id, $columns)) === null) {
+            throw new InvalidArgumentException('A composite key requires one non-null scalar for every declared column.');
+        }
+
+        return $identity;
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
     public static function key(mixed $value): string
     {
         return match (true) {
@@ -57,15 +139,36 @@ final class RepositorySupport
      * Retain a mapping key for relation matching and identify it for later removal.
      *
      * @param list<string> $requested
+     * @param string|list<string> $key
      * @return array{0:list<string>,1:list<string>}
      */
-    public static function projection(array $requested, string $key): array
+    public static function projection(array $requested, string|array $key): array
     {
-        if (in_array('*', $requested, true) || in_array($key, $requested, true)) {
-            return [$requested, []];
+        $extra = in_array('*', $requested, true)
+            ? []
+            : array_values(array_diff((array) $key, $requested));
+
+        return [[...$requested, ...$extra], $extra];
+    }
+
+    /**
+     * @param list<array<string,mixed>> $parents
+     * @param list<string> $parentKeys
+     * @param list<string> $relatedKeys
+     * @return list<array<string,int|float|string|bool>>
+     * @throws InvalidArgumentException
+     */
+    public static function relatedTuples(array $parents, array $parentKeys, array $relatedKeys): array
+    {
+        $tuples = [];
+        foreach ($parents as $parent) {
+            $tuple = self::tuple($parent, $parentKeys);
+            if ($tuple !== null) {
+                $tuples[self::tupleKey($tuple)] = array_combine($relatedKeys, array_values($tuple));
+            }
         }
 
-        return [[...$requested, $key], [$key]];
+        return array_values($tuples);
     }
 
     /**
@@ -130,6 +233,51 @@ final class RepositorySupport
     }
 
     /**
+     * @param non-empty-list<string> $columns
+     * @throws InvalidArgumentException
+     */
+    public static function singleKey(array $columns, ?string $override = null): string
+    {
+        if ($override !== null) {
+            return $override;
+        }
+        if (count($columns) > 1) {
+            throw new InvalidArgumentException('Composite repositories require an explicit single-column key for this operation.');
+        }
+
+        return $columns[0];
+    }
+
+    /**
+     * @param list<string> $columns
+     * @param array<array-key,mixed> $row
+     * @return array<string,int|float|string|bool>|null
+     * @throws InvalidArgumentException
+     */
+    public static function tuple(array $row, array $columns): ?array
+    {
+        $tuple = [];
+        foreach ($columns as $column) {
+            $value = self::value($row[$column] ?? null);
+            if ($value === null) {
+                return null;
+            }
+            $tuple[$column] = $value;
+        }
+
+        return $tuple;
+    }
+
+    /**
+     * @param array<string,mixed> $tuple
+     * @throws InvalidArgumentException
+     */
+    public static function tupleKey(array $tuple): string
+    {
+        return serialize(array_map(self::key(...), array_values($tuple)));
+    }
+
+    /**
      * @param list<string> $columns
      * @return list<non-empty-string>
      * @throws \InvalidArgumentException
@@ -173,6 +321,23 @@ final class RepositorySupport
         }
 
         throw new InvalidArgumentException('Relation keys must be scalar or null.');
+    }
+
+    /**
+     * @param non-empty-list<array<string,mixed>> $tuples
+     * @throws \Throwable
+     */
+    public static function whereTuples(QueryBuilder $query, array $tuples): void
+    {
+        $query->whereNested(static function (QueryBuilder $group) use ($tuples): void {
+            foreach ($tuples as $tuple) {
+                $group->whereNested(static function (QueryBuilder $row) use ($tuple): void {
+                    foreach ($tuple as $column => $value) {
+                        $row->where(self::column($column), '=', $value);
+                    }
+                }, 'or');
+            }
+        });
     }
 
     /**

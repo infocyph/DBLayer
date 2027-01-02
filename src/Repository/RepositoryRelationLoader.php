@@ -51,6 +51,10 @@ final readonly class RepositoryRelationLoader
             return $parents;
         }
 
+        if ($definition->parentColumns !== []) {
+            return $this->loadComposite($parents, $as, $definition, $constraint);
+        }
+
         if ($definition->through !== null) {
             return new RepositoryThroughRelation($this->batchSize)
                 ->load($parents, $as, $definition, $constraint);
@@ -274,6 +278,49 @@ final readonly class RepositoryRelationLoader
      * @param list<array<string,mixed>> $parents
      * @param null|callable(QueryBuilder):void $constraint
      * @return list<array<string,mixed>>
+     * @throws \Throwable
+     */
+    private function loadComposite(array $parents, string $as, RelationDefinition $definition, ?callable $constraint): array
+    {
+        $related = $definition->related ?? throw new InvalidArgumentException('Composite relation requires a related repository.');
+        $tuples = RepositorySupport::relatedTuples($parents, $definition->parentColumns, $definition->relatedColumns);
+        [$columns, $extra] = RepositorySupport::projection($definition->columns, $definition->relatedColumns);
+        $extra = array_fill_keys($extra, true);
+        $query = $related::query();
+        $definition->applyScopes($query, $constraint);
+        $size = $related::connection()->safeBatchSize(
+            count($definition->relatedColumns),
+            count($query->raw()->getBindings()),
+            min($this->batchSize, 250),
+        );
+        $matches = [];
+
+        foreach (array_chunk($tuples, $size) as $chunk) {
+            $slice = clone $query;
+            $slice->apply(static fn(QueryBuilder $builder) => RepositorySupport::whereTuples($builder, $chunk));
+            $scoped = $slice->get($columns);
+            foreach (RepositorySupport::rows($scoped->toArray()) as $row) {
+                $tuple = RepositorySupport::tuple($row, $definition->relatedColumns);
+                if ($tuple !== null) {
+                    $matches[RepositorySupport::tupleKey($tuple)][] = array_diff_key($row, $extra);
+                }
+            }
+        }
+
+        $many = $definition->type === RelationDefinition::HAS_MANY;
+        foreach ($parents as &$parent) {
+            $tuple = RepositorySupport::tuple($parent, $definition->parentColumns);
+            $found = $tuple === null ? [] : ($matches[RepositorySupport::tupleKey($tuple)] ?? []);
+            $parent[$as] = $many ? $found : ($found[0] ?? null);
+        }
+
+        return $parents;
+    }
+
+    /**
+     * @param list<array<string,mixed>> $parents
+     * @param null|callable(QueryBuilder):void $constraint
+     * @return list<array<string,mixed>>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \InvalidArgumentException
@@ -321,8 +368,6 @@ final readonly class RepositoryRelationLoader
         RelationDefinition $definition,
         ?callable $constraint,
     ): array {
-        $pivotTable = $definition->pivotTable
-            ?? throw new InvalidArgumentException('Many-to-many relation requires a pivot table.');
         $pivotParentKey = RepositorySupport::column($definition->pivotParentKey
             ?? throw new InvalidArgumentException('Many-to-many relation requires a pivot parent key.'));
         $pivotRelatedKey = RepositorySupport::column($definition->pivotRelatedKey
@@ -334,18 +379,9 @@ final readonly class RepositoryRelationLoader
         $pivotColumns = $this->pivotProjection($definition, $pivotParentKey, $pivotRelatedKey);
 
         foreach (array_chunk($parentValues, $batchSize) as $chunk) {
-            $query = $this->parentConnection
-                ->table($pivotTable)
+            $query = $definition->pivotQuery($this->parentConnection, ordered: true)
                 ->select($pivotColumns)
                 ->whereIn($pivotParentKey, $chunk);
-
-            if ($definition->type === RelationDefinition::MORPH_TO_MANY) {
-                $typeColumn = RepositorySupport::column($definition->morphTypeColumn
-                    ?? throw new InvalidArgumentException('Polymorphic pivot relation requires a type column.'));
-                $morphAlias = $definition->morphAlias
-                    ?? throw new InvalidArgumentException('Polymorphic pivot relation requires a morph alias.');
-                $query->where($typeColumn, '=', $morphAlias);
-            }
 
             array_push($pivotRows, ...RepositorySupport::rows($query->get()));
         }

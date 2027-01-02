@@ -241,6 +241,66 @@ and the primary-key tie breaker internally when required. Those internal columns
 are removed from the final explicitly narrowed relation payload unless the
 caller selected them.
 
+Composite and Nested Relations
+------------------------------
+
+Declare the paired columns of a direct relation in matching order.
+
+.. code-block:: php
+
+   'items' => Relation::hasMany(Item::class, 'invoice_number', 'invoice_number')
+       ->onKeys(
+           ['tenant_id', 'invoice_number'],
+           ['tenant_id', 'invoice_number'],
+       );
+
+Every pair participates in eager loading, aggregate grouping, and
+same-connection existence checks. A missing component has no match.
+
+Dotted paths work in ``whereHas()``, ``whereDoesntHave()``, and
+``whereRelation()`` through direct same-connection relations. The constraint
+applies at the leaf. Nested aggregates over direct same-connection paths
+group the leaf rows by the starting parent's relationship key.
+
+.. code-block:: php
+
+   $invoices = Invoice::query()
+       ->whereHas('items.adjustments')
+       ->withCount('items.adjustments')
+       ->withSum('items.adjustments', 'amount')
+       ->get();
+
+Filtered Pivots
+---------------
+
+``wherePivot()`` fixes a pivot column to a bound equality value for relation
+reads and writes. ``orderByPivot()`` orders each parent's eager-loaded
+matches. Define the exposed pivot columns with ``withPivot()``.
+
+.. code-block:: php
+
+   'labels' => Relation::belongsToMany(Label::class, 'invoice_labels', 'invoice_id', 'label_id')
+       ->wherePivot('tenant_id', $configuredTenant)
+       ->withPivot('rank_score')
+       ->orderByPivot('rank_score');
+
+   Invoice::query()->attach('labels', $invoiceId, $labelId, ['rank_score' => 1]);
+   Invoice::query()->updatePivot('labels', $invoiceId, $labelId, ['rank_score' => 2]);
+   Invoice::query()->sync('labels', $invoiceId, [$labelId => ['rank_score' => 3]]);
+   Invoice::query()->detach('labels', $invoiceId, $labelId);
+
+Pivot writes require both repositories on the same connection, single
+primary keys for both endpoints, and a native unique key covering both
+endpoints and any fixed pivot columns. The writer checks both endpoints'
+visibility within the transaction. A repository tenant also requires a
+matching fixed pivot value and related tenant. Pivot key and filter columns
+are reserved. Only columns declared by ``withPivot()`` accept caller
+attributes.
+
+``sync()`` returns counts for attached, detached, and updated links. It
+reconciles at most 500 current and 500 requested links within the declared
+pivot scope. Any failure rolls back the whole synchronization.
+
 Performance Boundary
 --------------------
 
@@ -249,8 +309,8 @@ Repository relations are designed to remain bounded and predictable:
 - no lazy N+1 relation access
 - repository policies remain active on intermediate/final repositories
 - large key sets are processed using connection-safe batch sizes
-- direct same-connection existence checks use correlated ``EXISTS`` when the
-  relation semantics permit it
+- direct and pivot existence checks use correlated ``EXISTS`` on the same
+  connection when the relation semantics permit it
 - through, cross-connection, polymorphic, and one-of-many fallbacks use bounded
   key projection rather than pretending to be a cross-database ORM join
 - arbitrary nested aggregate/filter dot paths are intentionally not expanded;

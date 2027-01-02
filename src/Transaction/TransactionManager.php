@@ -105,11 +105,11 @@ final class TransactionManager
      * @throws \Infocyph\DBLayer\Exceptions\TransactionException
      * @throws \Throwable
      */
-    public function execute(Connection $connection, callable $callback, int $attempts = 1): mixed
+    public function execute(Connection $connection, callable $callback, int $attempts = 1, bool $readOnly = false): mixed
     {
         $transaction = $this->forConnection($connection);
 
-        return $transaction->execute($callback, $attempts);
+        return $transaction->execute($callback, $attempts, $readOnly);
     }
 
     /**

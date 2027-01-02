@@ -11,6 +11,8 @@ use Infocyph\DBLayer\Query\Expression;
 
 trait QueryBuilderCompilation
 {
+    private bool $foreignCacheDependency = false;
+
     /**
      * Alias the current FROM source after identifier validation.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
@@ -93,72 +95,62 @@ trait QueryBuilderCompilation
      */
     public function toPayload(): QueryPayload
     {
-        $wherePayloads = $this->wheres;
-        foreach ($wherePayloads as $index => $where) {
-            $query = $where['query'] ?? null;
-            if ($query instanceof self) {
-                $wherePayloads[$index]['query'] = $query->toPayload();
-            }
-        }
-
-        $joinPayloads = $this->joins;
-        foreach ($joinPayloads as $index => $join) {
-            if (is_array($join) && ($join['query'] ?? null) instanceof self) {
-                $join['query'] = $join['query']->toPayload();
-                $joinPayloads[$index] = $join;
-            }
-        }
-
-        $unionPayloads = [];
-        foreach ($this->unions as $union) {
-            $unionPayloads[] = [
-                'query' => $union['query']->toPayload(),
-                'all' => $union['all'],
-            ];
-        }
-
         return new QueryPayload(
             type: $this->mapTypeToEnum($this->type),
             table: $this->from,
             columns: $this->columns,
             wheres: [],
-            joins: $joinPayloads,
+            joins: $this->joins,
             groups: $this->groups,
             havings: $this->havings,
             orders: $this->orders,
             limit: $this->limit,
             offset: $this->offset,
-            unions: $unionPayloads,
+            unions: $this->unions,
             lock: $this->lock,
             aggregate: $this->aggregate,
             bindings: $this->getBindings(),
             containsRawFragments: $this->containsRawFragments,
             distinct: $this->distinct,
-            ctes: $this->compileCtePayloads(),
+            ctes: $this->ctes,
             tableAlias: $this->fromAlias,
-            sourceQuery: $this->fromSubquery instanceof self ? $this->fromSubquery->toPayload() : null,
-            preparedWheres: $wherePayloads,
+            sourceQuery: $this->fromSubquery instanceof QueryPayload ? $this->fromSubquery : null,
+            preparedWheres: $this->wheres,
             rawWheres: $this->rawWheres,
             rawSource: is_string($this->fromSubquery) ? $this->fromSubquery : null,
+            readPosition: $this->readPosition,
         );
     }
 
-    /**
-     * @return list<array{name:string,query:string|QueryPayload,recursive:bool}>
-     * @throws \LogicException
-     */
-    private function compileCtePayloads(): array
+    /** @throws QueryException */
+    private function captureChildQuery(self $query): QueryPayload
     {
-        $ctePayloads = [];
-        foreach ($this->ctes as $cte) {
-            $query = $cte['query'];
-            $ctePayloads[] = [
-                'name' => $cte['name'],
-                'query' => $query instanceof self ? $query->toPayload() : $query,
-                'recursive' => $cte['recursive'],
-            ];
+        try {
+            $payload = $query->toPayload();
+        } catch (\LogicException $failure) {
+            throw QueryException::fromThrowable($failure);
+        }
+        $this->containsRawFragments = $this->containsRawFragments || $payload->containsRawFragments;
+        $this->foreignCacheDependency = $this->foreignCacheDependency || $query->foreignCacheDependency || $this->connection !== $query->connection;
+        if ($payload->readPosition !== null) {
+            $this->readPosition = '';
         }
 
-        return $ctePayloads;
+        return $payload;
+    }
+
+    /**
+     * @param self|callable(self):void $query
+     * @throws QueryException
+     */
+    private function resolveChildQuery(self|callable $query): QueryPayload
+    {
+        if (!$query instanceof self) {
+            $builder = $this->newQuery();
+            $query($builder);
+            $query = $builder;
+        }
+
+        return $this->captureChildQuery($query);
     }
 }

@@ -17,6 +17,7 @@ use Throwable;
  */
 final class LockingReadScope
 {
+    /** @var PDOStatement<mixed>|null */
     private ?PDOStatement $statement = null;
 
     public function __construct(
@@ -67,6 +68,7 @@ final class LockingReadScope
         $this->statement = null;
     }
 
+    /** @param PDOStatement<mixed> $statement */
     public function retainStatement(PDOStatement $statement): void
     {
         $this->statement = $statement;

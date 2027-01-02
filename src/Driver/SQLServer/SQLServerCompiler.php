@@ -134,6 +134,9 @@ final class SQLServerCompiler extends AbstractSqlCompiler
         return $sql;
     }
 
+    /**
+     * @throws LogicException
+     */
     #[\Override]
     protected function compileLock(string $lock): string
     {

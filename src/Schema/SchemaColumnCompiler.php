@@ -18,6 +18,9 @@ final readonly class SchemaColumnCompiler
 
     private SchemaColumnStorage $storage;
 
+    /**
+     * @throws SchemaException
+     */
     public function __construct(string|SchemaDialect $dialect)
     {
         $this->dialect = is_string($dialect) ? SchemaDialectRegistry::resolve($dialect) : $dialect;
@@ -118,6 +121,9 @@ final readonly class SchemaColumnCompiler
         return ' ON UPDATE CURRENT_TIMESTAMP';
     }
 
+    /**
+     * @throws SchemaException
+     */
     private function defaultValue(ColumnDefinition $column): string
     {
         $default = $this->resolvedDefault($column);
@@ -196,6 +202,9 @@ final readonly class SchemaColumnCompiler
         return $types[(int) ($column->type !== 'ipAddress')];
     }
 
+    /**
+     * @throws SchemaException
+     */
     private function numericType(ColumnDefinition $column): string
     {
         if ($column->type === 'decimal') {
@@ -216,6 +225,9 @@ final readonly class SchemaColumnCompiler
         return implode(', ', array_map(static fn(string $value): string => "'" . str_replace("'", "''", $value) . "'", $column->allowedValues));
     }
 
+    /**
+     * @throws SchemaException
+     */
     private function quoteDefault(mixed $value): string
     {
         return match (true) {
@@ -223,6 +235,9 @@ final readonly class SchemaColumnCompiler
         };
     }
 
+    /**
+     * @throws SchemaException
+     */
     private function resolvedDefault(ColumnDefinition $column): ?string
     {
         if ($column->useCurrent) {
@@ -259,6 +274,9 @@ final readonly class SchemaColumnCompiler
         return sprintf('%s(%s, %d)', $geography ? 'GEOGRAPHY' : 'GEOMETRY', $type, $srid);
     }
 
+    /**
+     * @throws SchemaException
+     */
     private function stringType(ColumnDefinition $column): string
     {
         if ($this->dialect->isSqlite()) {
@@ -279,6 +297,9 @@ final readonly class SchemaColumnCompiler
         return $this->dialect->isMySqlFamily() ? ($textTypes[$column->type] ?? 'TEXT') : 'TEXT';
     }
 
+    /**
+     * @throws SchemaException
+     */
     private function temporalColumnType(ColumnDefinition $column): string
     {
         [$mysql, $pgsql] = match ($column->type) {
@@ -288,6 +309,9 @@ final readonly class SchemaColumnCompiler
         return $this->temporalType($mysql, $pgsql, $column);
     }
 
+    /**
+     * @throws SchemaException
+     */
     private function temporalType(string $mysql, string $pgsql, ColumnDefinition $column): string
     {
         if ($this->dialect->isSqlite()) {

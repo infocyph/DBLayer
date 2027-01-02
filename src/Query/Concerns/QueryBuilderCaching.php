@@ -7,8 +7,8 @@ namespace Infocyph\DBLayer\Query\Concerns;
 use DateInterval;
 use Infocyph\DBLayer\Exceptions\QueryException;
 use Infocyph\DBLayer\Query\Core\CompiledQuery;
+use Infocyph\DBLayer\Query\Core\QueryPayload;
 use Infocyph\DBLayer\Query\Core\UncacheableQueryResult;
-use Infocyph\DBLayer\Query\JoinClause;
 use PDO;
 
 trait QueryBuilderCaching
@@ -72,6 +72,7 @@ trait QueryBuilderCaching
         }
 
         $this->cacheTags = array_values(array_unique($this->cacheTags));
+        sort($this->cacheTags, SORT_STRING);
         $this->hasExplicitCacheTags = $this->cacheTags !== [];
 
         return $this;
@@ -104,26 +105,16 @@ trait QueryBuilderCaching
         return $tag;
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     *
+     * @throws \LogicException
+     */
     private function automaticTableTags(): array
     {
-        $tables = [];
-
-        if ($this->from !== null && preg_match('/^[a-zA-Z_][a-zA-Z0-9_.]*$/', $this->from) === 1) {
-            $tables[] = $this->from;
-        }
-
-        foreach ($this->joins as $join) {
-            $table = $join instanceof JoinClause ? $join->getTable() : ($join['table'] ?? null);
-
-            if (is_string($table) && preg_match('/^[a-zA-Z_][a-zA-Z0-9_.]*$/', $table) === 1) {
-                $tables[] = $table;
-            }
-        }
-
         return array_map(
             fn(string $table): string => $this->connection->cacheTableTag($table),
-            array_values(array_unique($tables)),
+            $this->dependencyTables($this->toPayload()),
         );
     }
 
@@ -156,6 +147,9 @@ trait QueryBuilderCaching
         return hash('sha3-256', implode("\0", $encoded), true);
     }
 
+    /**
+     * @throws \Throwable
+     */
     private function canUseResultCache(CompiledQuery $compiled): bool
     {
         if (
@@ -173,30 +167,31 @@ trait QueryBuilderCaching
             return false;
         }
 
-        if (($this->containsRawFragments || $this->hasComplexDependencyGraph()) && !$this->hasExplicitCacheTags) {
+        if (($this->containsRawFragments || $this->foreignCacheDependency) && !$this->hasExplicitCacheTags) {
             return false;
         }
 
-        return true;
+        return $this->connection->allowsResultCache($compiled->readPosition);
     }
 
-    private function hasComplexDependencyGraph(): bool
+    /**
+     * @param array<string,true> $visibleCtes
+     * @return list<string>
+     */
+    private function dependencyTables(QueryPayload $payload, array $visibleCtes = []): array
     {
-        if ($this->ctes !== [] || $this->unions !== [] || $this->fromSubquery !== null) {
-            return true;
-        }
-
-        if ($this->from !== null && str_starts_with(ltrim($this->from), '(')) {
-            return true;
-        }
-
-        foreach ($this->joins as $join) {
-            if (is_array($join) && ($join['subquery'] ?? false) === true) {
-                return true;
+        $tables = [];
+        foreach ($payload->ctes as $cte) {
+            if ($cte['recursive']) {
+                $visibleCtes[$cte['name']] = true;
             }
+            if ($cte['query'] instanceof QueryPayload) {
+                array_push($tables, ...$this->dependencyTables($cte['query'], $visibleCtes));
+            }
+            $visibleCtes[$cte['name']] = true;
         }
 
-        return $this->wheresContainChildQueries($this->wheres);
+        return array_values(array_unique([...$tables, ...$this->sourceDependencies($payload, $visibleCtes)]));
     }
 
     /**
@@ -227,12 +222,17 @@ trait QueryBuilderCaching
      */
     private function rememberQueryRows(CompiledQuery $query, string $bindingFingerprint): array
     {
+        $scope = $this->connection->cacheScopeFingerprint();
+        $cache = $this->connection->queryCache();
+
         try {
-            $result = $this->connection->queryCache()->remember(
-                $this->resultCacheKey($query->sql, $bindingFingerprint),
-                function () use ($query): array {
+            $result = $cache->remember(
+                $this->resultCacheKey($query->sql, $bindingFingerprint, $scope),
+                function () use ($query, $scope, $cache): array {
                     $rows = $this->executor->selectCompiled($query);
-                    if ($this->connection->getFetchMode() !== PDO::FETCH_ASSOC) {
+                    if ($this->connection->getFetchMode() !== PDO::FETCH_ASSOC || !$this->connection->hasQueryCache()
+                        || $this->connection->queryCache() !== $cache || !$this->connection->allowsResultCache($query->readPosition)
+                        || !hash_equals($scope, $this->connection->cacheScopeFingerprint())) {
                         // An execution observer can change the mode on a cache miss.
                         throw new UncacheableQueryResult($rows);
                     }
@@ -254,18 +254,22 @@ trait QueryBuilderCaching
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      */
-    private function resultCacheKey(string $sql, string $bindingFingerprint): string
+    private function resultCacheKey(string $sql, string $bindingFingerprint, string $scope): string
     {
-        $query = hash('sha3-256', 'select-assoc-v3:'
-            . $this->connection->cacheScopeFingerprint()
+        $query = hash('sha3-256', 'select-assoc-v5:'
+            . $scope
             . $bindingFingerprint
             . strlen($sql) . ':' . $sql
+            . count($this->cacheTags) . ':' . implode("\0", $this->cacheTags) . "\0"
             . ($this->cacheKey ?? ''));
 
         return 'dblayer.query.' . substr($query, 0, 48);
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     * @throws \LogicException
+     */
     private function resultCacheTags(): array
     {
         return array_values(array_unique([
@@ -274,9 +278,38 @@ trait QueryBuilderCaching
         ]));
     }
 
-    /** @param list<array<string,mixed>> $wheres */
-    private function wheresContainChildQueries(array $wheres): bool
+    /**
+     * @param array<string,true> $visibleCtes
+     * @return list<string>
+     */
+    private function sourceDependencies(QueryPayload $payload, array $visibleCtes): array
     {
-        return array_any($wheres, fn($where) => in_array($where['type'] ?? null, ['exists', 'nested'], true));
+        $tables = $this->tableDependency($payload->table, $visibleCtes);
+        if ($payload->sourceQuery !== null) {
+            array_push($tables, ...$this->dependencyTables($payload->sourceQuery, $visibleCtes));
+        }
+        foreach ($payload->joins as $join) {
+            $table = is_array($join) ? ($join['table'] ?? null) : null;
+            array_push($tables, ...$this->tableDependency($table, $visibleCtes));
+        }
+        foreach ([...$payload->joins, ...$payload->unions, ...$payload->wheres, ...$payload->havings] as $entry) {
+            $query = is_array($entry) ? ($entry['query'] ?? null) : null;
+            if ($query instanceof QueryPayload) {
+                array_push($tables, ...$this->dependencyTables($query, $visibleCtes));
+            }
+        }
+
+        return $tables;
+    }
+
+    /**
+     * @param array<string,true> $ctes
+     * @return list<string>
+     */
+    private function tableDependency(mixed $table, array $ctes): array
+    {
+        return is_string($table) && !isset($ctes[$table]) && preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/D', $table) === 1
+            ? [$table]
+            : [];
     }
 }

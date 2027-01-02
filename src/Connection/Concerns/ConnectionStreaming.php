@@ -26,7 +26,7 @@ trait ConnectionStreaming
     /**
      * Active streaming cursor statements keyed by object id.
      *
-     * @var array<int,PDOStatement>
+     * @var array<int,PDOStatement<mixed>>
      */
     private array $activeStatementCursors = [];
 
@@ -92,6 +92,9 @@ trait ConnectionStreaming
      */
     public function streamCompiled(CompiledQuery $query, ?int $fetchMode = null, ?int $fetchSize = null): Generator
     {
+        if ($query->readPosition !== null) {
+            throw ConnectionException::invalidConfiguration('Explicit replica positions and writer preferences require a materialized SELECT.');
+        }
         if ($query->type !== QueryType::SELECT) {
             throw ConnectionException::invalidConfiguration('Compiled streams require a SELECT query.');
         }
@@ -122,9 +125,12 @@ trait ConnectionStreaming
      * fetches rows incrementally without a client-side result buffer.
      *
      * @param array<int|string,mixed> $bindings
+     *
      * @return Generator<mixed>
+     *
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException|\LogicException|\Infocyph\DBLayer\Exceptions\SecurityException|\Throwable
      */
     public function unbufferedStream(
         string $sql,
@@ -244,6 +250,7 @@ trait ConnectionStreaming
      *   request:?\Infocyph\Runwire\RequestContext,
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
+     * @param PDOStatement<mixed> $statement
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \LogicException
@@ -340,6 +347,7 @@ trait ConnectionStreaming
      *   request:?\Infocyph\Runwire\RequestContext,
      *   scope:?\Infocyph\Runwire\Coroutine\CoroutineScope
      * }|null $runwireBinding
+     * @return PDOStatement<mixed>
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Infocyph\Runwire\Exception\CancelledException
@@ -484,6 +492,7 @@ trait ConnectionStreaming
         }
     }
 
+    /** @param PDOStatement<mixed>|null $statement */
     private function releaseStreamStatement(?PDOStatement $statement, ?int $statementId): void
     {
         if ($statementId !== null) {
@@ -629,9 +638,12 @@ trait ConnectionStreaming
 
     /**
      * @param array<int|string,mixed> $bindings
+     *
      * @return Generator<mixed>
+     *
      * @throws QueryException
      * @throws ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException|\LogicException|\Infocyph\DBLayer\Exceptions\SecurityException|\Throwable
      */
     private function unbufferedStreamWithIntent(
         string $sql,

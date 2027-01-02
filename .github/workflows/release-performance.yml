@@ -4,6 +4,11 @@ on:
   pull_request:
     branches: [ "main", "master" ]
   workflow_dispatch:
+    inputs:
+      baseline_revision:
+        description: "DBLayer baseline commit SHA. Use the candidate SHA for an A/A run."
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -15,6 +20,7 @@ concurrency:
 jobs:
   release-performance:
     name: "Matched host workload and Runwire soak"
+    if: github.event_name == 'workflow_dispatch' || github.head_ref != 'feature/dblayer-7'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -41,12 +47,13 @@ jobs:
       - name: Checkout DBLayer candidate
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: candidate
 
       - name: Checkout matched baseline
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.base.sha || 'main' }}
+          ref: ${{ inputs.baseline_revision || ((github.head_ref == 'feature/dblayer-7' || github.ref_name == 'feature/dblayer-7') && '01a1038e558d1c6469c8d71b3f966af710619ac0') || github.event.pull_request.base.sha || 'main' }}
           path: baseline
 
       - name: Set up PHP 8.6
@@ -104,6 +111,30 @@ jobs:
         run: |
           composer install --no-dev --no-plugins --no-scripts --no-interaction --prefer-dist --no-progress
           composer show --no-dev --format=json > ../release-evidence/candidate-packages.json
+
+      - name: Record production dependency identities
+        env:
+          REQUESTED_BASELINE: ${{ inputs.baseline_revision }}
+        run: |
+          baseline_sha="$(git -C baseline rev-parse HEAD)"
+          candidate_sha="$(git -C candidate rev-parse HEAD)"
+          if [[ -n "$REQUESTED_BASELINE" && "$REQUESTED_BASELINE" != "$baseline_sha" ]]; then
+            echo 'The baseline input must be the exact commit SHA.' >&2
+            exit 1
+          fi
+          for target in baseline candidate; do
+            jq -S '[.packages[] | {name, version, source: .source.reference, dist: .dist.reference}] | sort_by(.name)' \
+              "$target/composer.lock" > "release-evidence/$target-dependency-identities.json"
+          done
+          if cmp -s release-evidence/{baseline,candidate}-dependency-identities.json; then
+            echo 'Production dependencies match.' | tee release-evidence/dependency-comparison.txt
+          else
+            echo 'Production dependencies differ. The benchmark measures the combined stack.' | tee release-evidence/dependency-comparison.txt
+            if [[ "$baseline_sha" == "$candidate_sha" ]]; then
+              echo 'A/A calibration requires identical dependency identities.' >&2
+              exit 1
+            fi
+          fi
 
       - name: Record matched production autoload footprint
         run: |

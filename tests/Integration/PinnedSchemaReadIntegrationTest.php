@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Tests\Integration;
 
 use Infocyph\DBLayer\DB;
+use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuted;
+use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use PDO;
 use PHPUnit\Framework\Assert;
@@ -17,6 +19,25 @@ it('rejects a foreign PDO for pinned schema catalog reads', function (): void {
     $other = new PDO('sqlite::memory:');
     expect($connection->selectSchemaRows('SELECT 1 AS value', [], $writer))->toBe([['value' => 1]])
         ->and(fn(): array => $connection->selectSchemaRows('SELECT 1 AS value', [], $other))->toThrow(ConnectionException::class);
+});
+
+it('rejects a writer replaced by a pinned schema read observer after execution', function (): void {
+    dblayerAddConnectionForDriver('sqlite');
+    $connection = DB::connection();
+    $writer = $connection->getPdo();
+    Events::listen('db.query.executed', static function (QueryExecuted $event) use ($connection): void {
+        if ($event->connection === $connection) {
+            $connection->disconnect();
+        }
+    });
+
+    try {
+        expect(fn(): array => $connection->selectSchemaRows('SELECT 1 AS value', [], $writer))
+            ->toThrow(ConnectionException::class, 'original real writer')
+            ->and($connection->isConnected())->toBeFalse();
+    } finally {
+        Events::forgetAll();
+    }
 });
 
 it('executes a bound ledger mutation only on its original physical writer', function (): void {

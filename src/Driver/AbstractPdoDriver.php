@@ -235,7 +235,10 @@ abstract class AbstractPdoDriver implements DriverInterface
      * Default: ensure "driver" is set to this driver's canonical name.
      *
      * @param array<string,mixed> $config
+     *
      * @return array<string,mixed>
+     *
+     * @throws LogicException
      */
     #[\Override]
     public function mergeDefaults(#[\SensitiveParameter] array $config): array

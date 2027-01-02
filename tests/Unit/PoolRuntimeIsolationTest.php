@@ -81,7 +81,8 @@ it('clears sticky routing and query deadlines before reusing a pooled wrapper', 
     $second = $manager->checkout();
     $reused = $second->connection();
 
-    expect(spl_object_id($reused))->toBe($firstId)
+    expect(spl_object_id($reused))->not->toBe($firstId)
+        ->and(fn(): mixed => $connection->scalar('select 1'))->toThrow(\Infocyph\DBLayer\Exceptions\ConnectionException::class, 'no longer active')
         ->and($reused->hasStickyWrite())->toBeFalse()
         ->and(dblayerTestInt($reused->scalar('select 1')))->toBe(1);
 
@@ -190,7 +191,7 @@ it('reconciles expired idle handles before reporting warm readiness', function (
     /** @var array<string,array<int,array{connection:\Infocyph\DBLayer\Connection\Connection,idle_since:float}>> $idle */
     $idle = $idleProperty->getValue($pool);
     foreach ($idle['main'] as &$data) {
-        $data['idle_since'] = microtime(true) - 2.0;
+        $data['idle_since'] = (float) (hrtime(true) / 1_000_000_000) - 2.0;
     }
     unset($data);
     $idleProperty->setValue($pool, $idle);
@@ -210,4 +211,54 @@ it('bounds explicit pool warmup by configured capacity', function (): void {
 
     expect(fn(): int => $manager->warmUp(target: 3))
         ->toThrow(\Infocyph\DBLayer\Exceptions\ConnectionException::class, 'warmup target');
+});
+
+it('honors a host-owned deadline and pause while an exclusive slot is busy', function (): void {
+    $manager = dblayerRuntimeIsolationPoolManager(1);
+    $first = $manager->checkout();
+    $pdo = $first->connection()->getPdo();
+    $fiber = new Fiber(static function () use ($manager): \Infocyph\DBLayer\Connection\ConnectionLease {
+        return $manager->checkout(deadline: (float) (hrtime(true) / 1_000_000_000) + 2.0, pause: static function (int $microseconds): void {
+            Fiber::suspend($microseconds);
+        });
+    });
+
+    expect($fiber->start())->toBeGreaterThan(0);
+    $first->release();
+    $fiber->resume();
+    $next = $fiber->getReturn();
+    \PHPUnit\Framework\Assert::assertInstanceOf(\Infocyph\DBLayer\Connection\ConnectionLease::class, $next);
+    expect($next->connection()->getPdo())->toBe($pdo)
+        ->and(fn() => $manager->checkout(deadline: (float) (hrtime(true) / 1_000_000_000) - 1.0))->toThrow(
+            \Infocyph\DBLayer\Exceptions\ConnectionException::class,
+            'deadline expired',
+        )
+        ->and($manager->getPool()->getStats()['waited'])->toBe(1)
+        ->and($manager->getPool()->getStats()['timeouts'])->toBe(1);
+    $next->release();
+});
+
+it('drains idle capacity and rotates future leases without replacing existing owners', function (): void {
+    $manager = dblayerRuntimeIsolationPoolManager(2);
+    $pool = $manager->getPool();
+    $old = $manager->checkout();
+    $connection = $old->connection();
+    $pdo = $connection->getPdo();
+    $connection->statement('CREATE TABLE old_generation (id INTEGER)');
+    $pool->drain();
+
+    expect(fn() => $manager->checkout())->toThrow(\Infocyph\DBLayer\Exceptions\ConnectionException::class, 'draining')
+        ->and($connection->getPdo())->toBe($pdo);
+
+    $pool->rotateConfig('default', $connection->getConfig());
+    $new = $manager->checkout();
+    try {
+        expect($new->connection()->getPdo())->not->toBe($pdo)
+            ->and($connection->getPdo())->toBe($pdo);
+        $old->release();
+        expect(fn() => $connection->getPdo())->toThrow(\Infocyph\DBLayer\Exceptions\ConnectionException::class, 'no longer active')
+            ->and($pool->getStats()['closed'])->toBe(1);
+    } finally {
+        $new->release();
+    }
 });

@@ -9,7 +9,6 @@ use Infocyph\CacheLayer\Cache\Cache;
 use Infocyph\CacheLayer\Cache\CacheInterface;
 use Infocyph\DBLayer\Connection\ConnectionConfig;
 use Infocyph\DBLayer\Connection\PrivateQueryCacheLockProvider;
-use Infocyph\DBLayer\Connection\QueryRuntimePolicy;
 use Infocyph\DBLayer\Connection\ReadReplicaSessionPolicy;
 use Infocyph\DBLayer\Connection\SqlStatementInspector;
 use Infocyph\DBLayer\Driver\MySQLFamily\AbstractMySqlFamilyDriver;
@@ -54,6 +53,7 @@ trait ConnectionInternals
      */
     public function assertQueryCheckpoint(float $startedAt): void
     {
+        $this->assertPoolConnection();
         $binding = $this->runwireOperationBinding();
         if ($binding !== null) {
             $this->runWithRunwireBinding($binding, fn() => $this->assertQueryCheckpoint($startedAt));
@@ -103,6 +103,9 @@ trait ConnectionInternals
             }
         }
         $this->replicaSelector->reset();
+        $this->cacheSessionChanged = false;
+        $this->cacheMemoryIdentity = null;
+        $this->resetCacheIdentityFingerprints();
         $this->recordsModified = false;
         $this->transactionManager = null;
         $this->resetRequestRuntimeState();
@@ -120,6 +123,7 @@ trait ConnectionInternals
      */
     public function getReadPdo(): PDO
     {
+        $this->assertPoolConnection();
         if ($this->shouldUseWritePdoForRead()) {
             return $this->getPdo();
         }
@@ -130,6 +134,14 @@ trait ConnectionInternals
 
         if ($this->readPdo === null) {
             $this->connectRead();
+        } else {
+            try {
+                $this->verifyReadEndpoint($this->readPdo);
+            } catch (PDOException|ConnectionException $failure) {
+                $this->dispatchConnectionFailure(false, 1, $failure);
+                $this->clearStatementCacheBucket(false);
+                $this->readPdo = null;
+            }
         }
 
         return $this->readPdo ?? $this->getPdo();
@@ -266,16 +278,6 @@ trait ConnectionInternals
     }
 
     /**
-     * Apply best-effort read-only transaction mode for current transaction.
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \InvalidArgumentException
-     */
-    private function applyReadOnlyTransactionMode(): void
-    {
-        $this->driver->applyReadOnlyTransaction($this->getPdo());
-    }
-
-    /**
      * Apply best-effort driver-native statement timeout for one PDO handle.
      */
     private function applyServerSideTimeoutToPdo(?PDO $pdo): void
@@ -293,7 +295,21 @@ trait ConnectionInternals
      */
     private function assertNotCancelled(): void
     {
-        QueryRuntimePolicy::assertNotCancelled($this->queryCancellationChecker);
+        $checker = $this->queryCancellationChecker;
+        if ($checker !== null && $checker()) {
+            throw ConnectionException::queryCancelled();
+        }
+    }
+
+    /**
+     * Clear statement cache for all read/write buckets.
+     */
+    /** @throws ConnectionException */
+    private function assertPoolConnection(): void
+    {
+        if ($this->retiredPoolConnection) {
+            throw ConnectionException::invalidConfiguration('This pooled connection lease is no longer active.');
+        }
     }
 
     /**
@@ -302,15 +318,33 @@ trait ConnectionInternals
      */
     private function assertWithinQueryBudget(float $startedAt): void
     {
-        QueryRuntimePolicy::assertWithinDeadline(
-            $this->resolveEffectiveDeadlineAt($startedAt),
-            $startedAt,
-        );
+        $deadline = $this->resolveEffectiveDeadlineAt($startedAt);
+        if ($deadline === null) {
+            return;
+        }
+
+        $now = microtime(true);
+        if ($now > $deadline) {
+            throw ConnectionException::queryTimeout($now - $startedAt);
+        }
     }
 
     /**
-     * Clear statement cache for all read/write buckets.
+     * @param PDOStatement<mixed> $statement
      */
+    private function bindScalarParameter(PDOStatement $statement, int|string $parameter, mixed $value): void
+    {
+        $type = match (true) {
+            is_int($value) => PDO::PARAM_INT,
+            is_bool($value) => PDO::PARAM_BOOL,
+            $value === null => PDO::PARAM_NULL,
+            default => PDO::PARAM_STR,
+        };
+
+        // PDO has no float parameter type. Preserve binary64 at its string boundary.
+        $statement->bindValue($parameter, is_float($value) ? sprintf('%.17H', $value) : $value, $type);
+    }
+
     private function clearStatementCache(): void
     {
         $this->clearStatementCacheBucket(true);
@@ -333,6 +367,7 @@ trait ConnectionInternals
         $this->statementCachePdoIds['read'] = null;
     }
 
+    /** @param PDOStatement<mixed> $statement */
     private function closeFailedStatement(PDOStatement $statement): void
     {
         try {
@@ -349,14 +384,17 @@ trait ConnectionInternals
      */
     private function connect(): void
     {
+        $this->assertPoolConnection();
         $this->dispatchBeforeConnect(true);
 
         try {
-            $config = $this->resolveWriteConnectionConfig();
-            $pdo = $this->driver->createPdo($config, false);
+            [$pdo, $config] = $this->openWriter();
             $this->poolSessionBaseline?->remember($pdo, $this->config->getDriver());
             $this->pdo = $pdo;
             $this->effectiveWriterConfig = $config;
+            if ($config !== $this->config) {
+                $this->resetCacheIdentityFingerprints();
+            }
             $this->applyServerSideTimeoutToPdo($pdo);
             $this->syncStatementCachePdoBucket(true, $pdo);
             $this->dispatchAfterConnect(true);
@@ -377,6 +415,7 @@ trait ConnectionInternals
      */
     private function connectRead(): void
     {
+        $this->assertPoolConnection();
         $readConfigs = $this->config->getReadConfigs();
 
         if ($readConfigs === []) {
@@ -397,11 +436,7 @@ trait ConnectionInternals
             $this->readPdo = $pdo;
             $this->applyServerSideTimeoutToPdo($pdo);
             $this->syncStatementCachePdoBucket(false, $pdo);
-            ReadReplicaSessionPolicy::apply(
-                $this->config->getDriver(),
-                $this->readPdo,
-                $this->config->shouldEnforceReadSessionReadOnly(),
-            );
+
             $this->poolSessionBaseline?->remember($pdo, $this->config->getDriver());
             $this->dispatchAfterConnect(false);
         } catch (PDOException|ConnectionException $e) {
@@ -414,6 +449,7 @@ trait ConnectionInternals
 
     /**
      * Create an inert statement handle used in pretend mode.
+     * @return PDOStatement<mixed>
      */
     private function createPretendStatement(bool $isWrite): PDOStatement
     {
@@ -428,16 +464,19 @@ trait ConnectionInternals
      * Build one read-replica PDO from an override config fragment.
      *
      * @param array<string,mixed> $readConfig
+     *
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \PDOException
      */
     private function createReadReplicaPdo(array $readConfig): PDO
     {
-        $merged = array_merge($this->config->toArray(), $readConfig);
-        unset($merged['read'], $merged['write']);
-        $config = ConnectionConfig::fromArray($merged);
+        $config = $this->endpointConfig($readConfig);
+        $pdo = $this->driver->createPdo($config, true);
+        ReadReplicaSessionPolicy::apply($config->getDriver(), $pdo, $config->shouldEnforceReadSessionReadOnly());
+        $this->verifyReadEndpoint($pdo);
 
-        return $this->driver->createPdo($config, true);
+        return $pdo;
     }
 
     /**
@@ -508,6 +547,21 @@ trait ConnectionInternals
                 Events::reportDiagnostic('db.connection.failure_hook', $hookError);
             }
         }
+    }
+
+    /**
+     * @param array<string,mixed> $override
+     * @throws ConnectionException|\InvalidArgumentException
+     */
+    private function endpointConfig(array $override): ConnectionConfig
+    {
+        if ($override === []) {
+            return $this->config;
+        }
+        $merged = array_replace($this->config->toArray(), $override);
+        unset($merged['read'], $merged['write']);
+
+        return ConnectionConfig::fromArray($merged);
     }
 
     /**
@@ -592,6 +646,8 @@ trait ConnectionInternals
      * Bind values and execute an already-prepared statement.
      *
      * @param array<int|string,mixed> $bindings
+     * @param PDOStatement<mixed> $statement
+     * @return PDOStatement<mixed>
      * @throws \Throwable
      */
     private function executePreparedStatement(PDOStatement $statement, array $bindings): PDOStatement
@@ -619,7 +675,7 @@ trait ConnectionInternals
                 continue;
             }
 
-            $statement->bindValue($parameter, $value, $this->getParameterType($value));
+            $this->bindScalarParameter($statement, $parameter, $value);
         }
 
         try {
@@ -643,20 +699,6 @@ trait ConnectionInternals
         $this->executor ??= new Executor($this);
 
         return $this->executor;
-    }
-
-    /**
-     * Get PDO parameter type.
-     */
-    private function getParameterType(mixed $value): int
-    {
-        return match (true) {
-            is_int($value) => PDO::PARAM_INT,
-            is_bool($value) => PDO::PARAM_BOOL,
-            $value === null => PDO::PARAM_NULL,
-            is_resource($value) => PDO::PARAM_LOB,
-            default => PDO::PARAM_STR,
-        };
     }
 
     /**
@@ -753,6 +795,14 @@ trait ConnectionInternals
                 'VACUUM',
                 'PRAGMA',
                 'SET',
+                'RESET',
+                'USE',
+                'ATTACH',
+                'DETACH',
+                'DISCARD',
+                'EXEC',
+                'EXECUTE',
+                'REVERT',
                 'LOCK',
                 'UNLOCK',
             ],
@@ -811,6 +861,55 @@ trait ConnectionInternals
         return is_string($clean) ? $clean : '';
     }
 
+    private function observeRawSessionChange(string $sql): void
+    {
+        if ($this->pretending || (!$this->poolManaged && !$this->hasQueryCache())) {
+            return;
+        }
+        $keyword = SqlStatementInspector::leadingStatementKeyword($sql);
+        if (in_array($keyword, ['SET', 'RESET', 'USE', 'ATTACH', 'DETACH', 'DISCARD', 'EXEC', 'EXECUTE', 'REVERT', 'CALL', 'LISTEN', 'LOCK', 'PREPARE'], true)
+            || ($keyword === 'CREATE' && preg_match('/\bTEMP(?:ORARY)?\b|#/i', $sql) === 1)
+            || ($keyword === 'PRAGMA' && str_contains($sql, '='))
+            || preg_match('/\b(?:GET_LOCK|PG_(?:TRY_)?ADVISORY_LOCK(?:_SHARED)?|SET_CONFIG)\s*\(/i', $sql) === 1) {
+            $this->markSessionChanged();
+        }
+    }
+
+    /**
+     * @return array{PDO,ConnectionConfig}
+     * @throws ConnectionException|PDOException|\InvalidArgumentException
+     */
+    private function openWriter(): array
+    {
+        $strategy = $this->config->get('write_strategy', 'random');
+        $overrides = $this->config->getWriteConfigs() ?: [[]];
+        $candidates = match ($strategy) {
+            'random' => [$overrides[array_rand($overrides)]],
+            'primary_only' => [$overrides[0]],
+            default => $overrides,
+        };
+        $strictRole = $strategy === 'ordered' || $this->config->get('validate_endpoint_roles') === true;
+
+        foreach ($candidates as $override) {
+            $config = $this->endpointConfig($override);
+
+            try {
+                $pdo = $this->driver->createPdo($config, false);
+                if ($strictRole) {
+                    ReadReplicaSessionPolicy::assertRole($pdo, $config->getDriver(), writer: true);
+                }
+
+                return [$pdo, $config];
+            } catch (PDOException|ConnectionException $failure) {
+                if ($strategy !== 'ordered') {
+                    throw $failure;
+                }
+            }
+        }
+
+        throw ConnectionException::invalidConfiguration('No configured endpoint passed native writer validation.');
+    }
+
     /**
      * Validate policy controls and apply the configured query comment.
      *
@@ -842,6 +941,7 @@ trait ConnectionInternals
      * Prepare statement with optional statement cache lookup.
      *
      * @param array<int|string,mixed> $bindings
+     * @return PDOStatement<mixed>
      */
     private function prepareStatementForExecution(
         PDO $pdo,
@@ -1033,26 +1133,6 @@ trait ConnectionInternals
     }
 
     /**
-     * Resolve effective write connection config with optional write overrides.
-     * @throws \InvalidArgumentException
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     */
-    private function resolveWriteConnectionConfig(): ConnectionConfig
-    {
-        $writeConfigs = $this->config->getWriteConfigs();
-
-        if ($writeConfigs === []) {
-            return $this->config;
-        }
-
-        $selected = $writeConfigs[random_int(0, \count($writeConfigs) - 1)];
-        $merged = array_merge($this->config->toArray(), $selected);
-        unset($merged['read'], $merged['write']);
-
-        return ConnectionConfig::fromArray($merged);
-    }
-
-    /**
      * @template TResult
      * @param array<int|string,mixed> $bindings
      * @param callable(PDO):TResult $operation
@@ -1120,6 +1200,7 @@ trait ConnectionInternals
      * Execute a prepared statement on a given PDO instance.
      *
      * @param array<int|string,mixed> $bindings
+     * @return PDOStatement<mixed>
      * @throws \Throwable
      */
     private function runStatement(
@@ -1184,7 +1265,7 @@ trait ConnectionInternals
         array $bindings,
         bool $isWrite = false,
     ): bool {
-        if ($attempt >= self::MAX_QUERY_RETRY_ATTEMPTS) {
+        if ($attempt >= self::MAX_QUERY_RETRY_ATTEMPTS || ($isWrite && $this->isConnectionError($e))) {
             return false;
         }
 
@@ -1268,5 +1349,18 @@ trait ConnectionInternals
 
         $this->clearStatementCacheBucket($isWrite);
         $this->statementCachePdoIds[$bucket] = $id;
+    }
+
+    /** @throws ConnectionException|PDOException */
+    private function verifyReadEndpoint(PDO $pdo): void
+    {
+        $driver = $this->config->getDriver();
+        if ($this->config->get('validate_endpoint_roles') === true) {
+            ReadReplicaSessionPolicy::assertRole($pdo, $driver, writer: false);
+        }
+        $lag = $this->config->get('read_max_lag_seconds');
+        if (is_int($lag) || is_float($lag)) {
+            ReadReplicaSessionPolicy::assertLag($pdo, $driver, (float) $lag);
+        }
     }
 }

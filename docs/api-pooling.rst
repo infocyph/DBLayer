@@ -13,7 +13,7 @@ generation; it is not a cross-worker connection pool.
 Pool
 ----
 
-- ``addConfig()``
+- ``addConfig()``, ``rotateConfig()``, ``drain()``
 - ``getConnection()``, ``releaseConnection()``, ``removeConnection()``
 - ``warmUp()``
 - ``healthCheck()``, ``getStats()``, ``resetStats()``
@@ -35,6 +35,8 @@ PoolManager
 
 ``checkout()`` is the preferred API for persistent, interleaved, Fiber-based,
 or DI-owned runtimes because it returns an explicit ownership token.
+Optional ``deadline`` uses monotonic seconds and ``pause`` receives
+microseconds. ``getStats()`` includes exhaustion, wait, and timeout counts.
 
 ``using()`` is callback-scoped. It releases the lease when the callback
 returns and rejects a ``Traversable`` result that would escape after release.
@@ -55,8 +57,9 @@ A lease represents exactly one checkout generation. Access after release,
 double release, stale release, and release through a bare connection while an
 active tokenized checkout exists are rejected. The low-level pool also rejects
 manager-owned releases and duplicate idle releases. A failed release consumes
-the lease: do not continue using its connection. Direct low-level checkouts
-remain available for strictly scoped callers, not generation-safe ownership.
+the lease. A new tokenized checkout has a distinct logical connection even
+when it reuses the same sanitized PDO. Direct low-level checkouts are for
+strictly scoped callers.
 
 Worker Lifecycle
 ----------------
@@ -69,8 +72,10 @@ Before an eligible connection returns to idle reuse, the pool invokes
 ``Connection::resetRuntimeStateForReuse()``. If sanitation fails, an active
 iterator remains, the connection is unhealthy, or lifetime limits are exceeded,
 the wrapper is discarded instead of reused. Configuration replacement is
-rejected while any wrapper is checked out or reserved for health inspection;
-a rejected replacement leaves the existing idle wrappers intact. Health checks
+rejected by ``addConfig()`` while a wrapper is checked out or reserved for
+health inspection. Use ``rotateConfig()`` to admit future checkouts with
+new credentials while current leases finish. ``drain()`` closes idle
+capacity for a name and retires active handles on release. Health checks
 probe idle connections only, reserving each during the probe.
 
 Native session integrity

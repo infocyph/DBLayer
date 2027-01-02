@@ -150,6 +150,7 @@ final readonly class QueryPayload
         ?array $preparedWheres = null,
         array $rawWheres = [],
         public ?string $rawSource = null,
+        public ?string $readPosition = null,
     ) {
         $this->columns = self::normalizeColumns($columns);
         $this->wheres = $preparedWheres ?? $wheres;
@@ -268,6 +269,7 @@ final readonly class QueryPayload
      *   returning?:list<string>,
      *   rawSource?:?string
      * } $overrides
+     * @psalm-taint-specialize
      * @throws LogicException
      */
     public function with(array $overrides): self
@@ -301,6 +303,7 @@ final readonly class QueryPayload
             isset($overrides['wheres']) ? null : $this->wheres,
             $this->rawWheres,
             array_key_exists('rawSource', $overrides) ? $overrides['rawSource'] : $this->rawSource,
+            $this->readPosition,
         );
     }
 

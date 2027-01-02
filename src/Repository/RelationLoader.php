@@ -296,7 +296,10 @@ final class RelationLoader
 
     /**
      * @param list<array<string,mixed>> $rows
+     *
      * @return list<mixed>
+     *
+     * @throws InvalidArgumentException
      */
     private function uniqueValues(array $rows, string $key): array
     {

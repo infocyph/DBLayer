@@ -22,16 +22,16 @@ final class SchemaCheckCatalog
      * @return list<CheckRow>
      * @throws \Throwable
      */
-    public static function read(Connection $connection, string $namespace, string $table): array
+    public static function read(Connection $connection, string $namespace, string $table, ?PDO $writer = null): array
     {
         $driver = $connection->getDriverName();
         if ($driver === 'sqlite') {
-            return self::readSqlite($connection, $namespace, $table);
+            return self::readSqlite($connection, $namespace, $table, $writer);
         }
         $identity = SchemaDialectRegistry::resolve($driver)->wrap($namespace . '.' . $table);
         [$sql, $bindings] = self::query($driver, $namespace, $table, $identity);
 
-        return array_map(self::normalize(...), $connection->selectSchemaRows($sql, $bindings));
+        return array_map(self::normalize(...), $connection->selectSchemaRows($sql, $bindings, $writer));
     }
 
     /**
@@ -131,11 +131,11 @@ final class SchemaCheckCatalog
      * @return list<CheckRow>
      * @throws \Throwable
      */
-    private static function readSqlite(Connection $connection, string $namespace, string $table): array
+    private static function readSqlite(Connection $connection, string $namespace, string $table, ?PDO $writer): array
     {
         return array_map(
             static fn(array $check): array => $check + ['enabled' => null, 'validated' => null],
-            SQLiteTableDefinitionScanner::checks(SQLiteStoredTable::definition($connection, $namespace, $table)),
+            SQLiteTableDefinitionScanner::checks(SQLiteStoredTable::definition($connection, $namespace, $table, $writer)),
         );
     }
 

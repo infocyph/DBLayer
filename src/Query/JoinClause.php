@@ -161,6 +161,12 @@ final class JoinClause
         return $this->where($column, $operator, $value, 'or');
     }
 
+    /** @return array{type:string,table:string,alias:?string,conditions:list<array<string,mixed>>} */
+    public function toArray(): array
+    {
+        return ['type' => $this->type, 'table' => $this->table, 'alias' => $this->alias, 'conditions' => $this->conditions];
+    }
+
     /**
      * Add a WHERE clause to the join.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException

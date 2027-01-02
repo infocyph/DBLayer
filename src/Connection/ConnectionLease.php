@@ -9,9 +9,7 @@ use Infocyph\DBLayer\Exceptions\ConnectionException;
 /**
  * Exclusive ownership token for one PoolManager checkout.
  *
- * A lease prevents a stale reference to a previously checked-out Connection
- * from releasing the same pooled object after it has been handed to another
- * execution.
+ * A lease owns one logical Connection for the lifetime of its checkout.
  */
 final class ConnectionLease
 {
@@ -49,6 +47,7 @@ final class ConnectionLease
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
      */
     public function release(): void
     {

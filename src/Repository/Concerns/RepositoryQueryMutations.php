@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Repository\Concerns;
 
+use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Repository\TableQueryRepository;
 use InvalidArgumentException;
 use LogicException;
@@ -28,7 +29,7 @@ trait RepositoryQueryMutations
      */
     public function bulkInsert(array $rows): bool
     {
-        return $this->tableRepository()->bulkInsert($rows);
+        return $this->insertRepository()->bulkInsert($rows);
     }
 
     /**
@@ -43,18 +44,20 @@ trait RepositoryQueryMutations
      */
     public function create(array $attributes): array
     {
-        return $this->tableRepository()->create($attributes);
+        return $this->insertRepository()->create($attributes);
     }
 
     /**
      * Delete rows matching the current repository-aware fluent query.
+     *
      * @throws \LogicException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException|\Infocyph\Runwire\Exception\CancelledException|\Throwable
      */
     public function delete(): int
     {
-        return $this->tableRepository()->deleteWhere($this->scope());
+        return $this->tableRepository()->deleteWhere($this->writeScope());
     }
 
     /**
@@ -68,7 +71,7 @@ trait RepositoryQueryMutations
      */
     public function deleteById(mixed $id): int
     {
-        return $this->tableRepository()->deleteById($id);
+        return $this->scopedMutationRepository()->deleteById($id);
     }
 
     /**
@@ -84,7 +87,7 @@ trait RepositoryQueryMutations
      */
     public function firstOrCreate(array $attributes, array $values = []): array
     {
-        return $this->tableRepository()->firstOrCreate($attributes, $values);
+        return $this->scopedMutationRepository()->firstOrCreate($attributes, $values);
     }
 
     /**
@@ -98,7 +101,7 @@ trait RepositoryQueryMutations
      */
     public function forceDelete(): int
     {
-        return $this->tableRepository()->forceDeleteWhere($this->scope());
+        return $this->tableRepository()->forceDeleteWhere($this->writeScope());
     }
 
     /**
@@ -112,7 +115,7 @@ trait RepositoryQueryMutations
      */
     public function forceDeleteById(mixed $id): int
     {
-        return $this->tableRepository()->forceDeleteById($id);
+        return $this->scopedMutationRepository()->forceDeleteById($id);
     }
 
     /**
@@ -141,11 +144,11 @@ trait RepositoryQueryMutations
             }
 
             /** @var list<array<string,mixed>> $values */
-            return $this->tableRepository()->bulkInsert($values);
+            return $this->insertRepository()->bulkInsert($values);
         }
 
         /** @var array<string,mixed> $values */
-        $this->tableRepository()->create($values);
+        $this->insertRepository()->create($values);
 
         return true;
     }
@@ -169,7 +172,7 @@ trait RepositoryQueryMutations
             throw new InvalidArgumentException('Repository insertGetId requires one associative row.');
         }
 
-        $row = $this->tableRepository()->create($values);
+        $row = $this->insertRepository()->create($values);
         $column = $sequence ?? $this->definition->primaryKey;
         $id = $row[$column] ?? null;
 
@@ -181,6 +184,16 @@ trait RepositoryQueryMutations
         }
 
         return (string) $id;
+    }
+
+    /**
+     * @param array<string,mixed> $values
+     * @return array<string,mixed>
+     * @throws \Throwable
+     */
+    public function insertReturning(array $values, ?string $column = null): array
+    {
+        return $this->insertRepository()->insertReturning($values, $column);
     }
 
     /**
@@ -208,7 +221,7 @@ trait RepositoryQueryMutations
      */
     public function restore(): int
     {
-        return $this->tableRepository()->restoreWhere($this->scope());
+        return $this->tableRepository()->restoreWhere($this->writeScope());
     }
 
     /**
@@ -222,7 +235,7 @@ trait RepositoryQueryMutations
      */
     public function restoreById(mixed $id): int
     {
-        return $this->tableRepository()->restoreById($id);
+        return $this->scopedMutationRepository()->restoreById($id);
     }
 
     /**
@@ -238,7 +251,7 @@ trait RepositoryQueryMutations
      */
     public function update(array $values): int
     {
-        return $this->tableRepository()->updateWhere($values, $this->scope());
+        return $this->tableRepository()->updateWhere($values, $this->writeScope());
     }
 
     /**
@@ -254,7 +267,7 @@ trait RepositoryQueryMutations
      */
     public function updateById(mixed $id, array $values): int
     {
-        return $this->tableRepository()->updateById($id, $values);
+        return $this->scopedMutationRepository()->updateById($id, $values);
     }
 
     /**
@@ -276,7 +289,7 @@ trait RepositoryQueryMutations
         int|float|string $expectedVersion,
         ?string $versionColumn = null,
     ): bool {
-        return $this->tableRepository()->updateByIdWithVersion($id, $values, $expectedVersion, $versionColumn);
+        return $this->scopedMutationRepository()->updateByIdWithVersion($id, $values, $expectedVersion, $versionColumn);
     }
 
     /**
@@ -293,7 +306,7 @@ trait RepositoryQueryMutations
      */
     public function updateOrCreate(array $attributes, array $values = []): array
     {
-        return $this->tableRepository()->updateOrCreate($attributes, $values);
+        return $this->scopedMutationRepository()->updateOrCreate($attributes, $values);
     }
 
     /**
@@ -312,7 +325,7 @@ trait RepositoryQueryMutations
      */
     public function upsert(array $values, array $uniqueBy, ?array $update = null): bool
     {
-        return $this->tableRepository()->upsert($values, $uniqueBy, $update);
+        return $this->insertRepository()->upsert($values, $uniqueBy, $update);
     }
 
     /**
@@ -343,15 +356,35 @@ trait RepositoryQueryMutations
         return $this;
     }
 
+    /** @throws LogicException */
+    private function insertRepository(): TableQueryRepository
+    {
+        if ($this->operations !== [] || $this->queryScopes !== []) {
+            throw new LogicException('Repository inserts and upserts cannot apply fluent constraints.');
+        }
+
+        return $this->tableRepository();
+    }
+
     private function isBlockedBuilderMutation(string $method): bool
     {
         return in_array(strtolower($method), [
             'insertifabsent',
             'insertignore',
-            'insertreturning',
             'truncate',
             'upsertreturning',
         ], true);
+    }
+
+    /** @throws \LogicException */
+    private function scopedMutationRepository(): TableQueryRepository
+    {
+        $repository = $this->tableRepository();
+        if ($this->operations === [] && $this->queryScopes === []) {
+            return $repository;
+        }
+
+        return (clone $repository)->addGlobalScope($this->writeScope());
     }
 
     /**
@@ -364,5 +397,22 @@ trait RepositoryQueryMutations
         }
 
         return $this->repository;
+    }
+
+    /**
+     * @return callable(QueryBuilder):void
+     */
+    private function writeScope(): callable
+    {
+        $scope = $this->scope();
+
+        return static function (QueryBuilder $query) use ($scope): void {
+            $before = $query->getComponents();
+            $scope($query);
+            $after = $query->getComponents();
+            if ($after['from'] !== $before['from'] || $after['fromAlias'] !== $before['fromAlias']) {
+                throw new LogicException('Repository write scopes cannot change the mutation source.');
+            }
+        };
     }
 }
