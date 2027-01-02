@@ -42,6 +42,9 @@ final class RepositorySupport
         return 0;
     }
 
+    /**
+     * @throws InvalidArgumentException
+     */
     public static function key(mixed $value): string
     {
         return match (true) {

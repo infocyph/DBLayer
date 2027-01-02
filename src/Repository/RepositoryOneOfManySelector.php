@@ -26,8 +26,11 @@ final readonly class RepositoryOneOfManySelector
 
     /**
      * @param list<mixed>|null $parentValues null means all visible parents
+     *
      * @return array<string,array{parent:mixed,id:mixed,row:array<string,mixed>}>
+     *
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException|\Infocyph\DBLayer\Exceptions\QueryException|\LogicException|\Infocyph\DBLayer\Exceptions\SecurityException|\Throwable
      */
     public function select(RelationDefinition $definition, ?array $parentValues = null): array
     {

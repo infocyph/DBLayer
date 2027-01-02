@@ -43,4 +43,23 @@ final class MySQLLedgerTarget
             throw new MigrationException('MySQL-family migration ledger must be a permanent ordinary table without temporary shadowing.');
         }
     }
+
+    /** @throws \Throwable */
+    public static function assertTransactional(PDO $writer, string $table): void
+    {
+        $parts = explode('.', $table, 2);
+        $name = array_pop($parts);
+        $statement = $writer->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = COALESCE(?, DATABASE()) AND TABLE_NAME = ?');
+        if ($statement === false || !$statement->execute([$parts[0] ?? null, $name])) {
+            throw new MigrationException('Cannot verify the migration ledger storage engine.');
+        }
+
+        try {
+            if ($statement->fetchColumn() !== 'InnoDB') {
+                throw new MigrationException('Baseline adoption requires an InnoDB migration ledger.');
+            }
+        } finally {
+            $statement->closeCursor();
+        }
+    }
 }

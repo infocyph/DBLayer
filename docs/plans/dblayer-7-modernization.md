@@ -88,7 +88,7 @@ P0/P1/P2 in the inventory are priorities, distinct from phase IDs. Every phase i
 | P05 | Query and mutation completeness: QB/MUT; one structured representation/compiler/executor, native flags and binding/provenance/dependency propagation | Child payload and mutation scope safety fixes implemented. Native-only additions still listed below. |
 | P06 | Transaction/locking/concurrency and strict claims: TX/MUT15/REP11–12; ownership, fault and contention proofs | Writer-owned claims and verified PostgreSQL read-only mode implemented. Advanced lock modes and isolation coverage remain in the inventory below. |
 | P07 | Schema definitions, native assets, snapshots and semantic verification: SCH/INT; inherited SEM preserved, read-only planning and authorized DDL | Deterministic base-table snapshots and pinned catalog reads implemented. Inherited semantic checks requalified locally. Advanced native definitions remain listed below. |
-| P08 | Migration integrity, dependencies, checksums, baseline and explicit online/data operation lifecycle: MIG; failure/recovery qualification | Pending |
+| P08 | Migration integrity, dependencies, checksums, baseline and explicit online/data operation lifecycle: MIG; failure/recovery qualification | MIG01–MIG13 implemented. Local migration and native-engine evidence is recorded below. Exact-revision hosted qualification follows the phase push. |
 | P09 | Explicit repository and relation completeness: REP; composite keys, atomic persistence, policy-safe pivot operations, no ORM | Pending |
 | P10 | Pooling, replica and cache correctness and efficiency: CON/CAC; bounded state, no stale scope, no unsafe failover | Pending |
 | P11 | Pagination, streaming and bulk I/O: PAG/MUT14; bounded memory, parameter/packet limits and cursor lifecycle | Pending |
@@ -281,19 +281,19 @@ The original conversation described 201 candidates, but the enumerated IDs total
 
 | ID | Priority | Initial assessment | Candidate / acceptance scope | State |
 | --- | --- | --- | --- | --- |
-| MIG01 | P0 | Missing | Explicit immutable migration checksums | Pending |
-| MIG02 | P0 | Missing | Detect modified applied migrations | Pending |
-| MIG03 | P1 | Missing | Explicit migration dependencies | Pending |
-| MIG04 | P1 | Missing | Dependency cycle detection | Pending |
-| MIG05 | P1 | Partial | Targeted execution by identifier | Pending |
-| MIG06 | P1 | Partial | Per-operation transaction policy | Pending |
-| MIG07 | P1 | Missing | Explicit irreversible migration contracts | Pending |
-| MIG08 | P1 | Missing | Authorized migration baseline adoption | Pending |
-| MIG09 | P1 | Missing | Schema snapshot bootstrapping | Pending |
-| MIG10 | P1 | Partial | Impact/destructive-operation classification | Pending |
-| MIG11 | P1 | Missing | Bounded checkpointed data migration contract | Pending |
-| MIG12 | P0 | Partial | Post-migration semantic verification | Pending |
-| MIG13 | P1 | Partial | Nontransactional online DDL lifecycle | Pending |
+| MIG01 | P0 | Missing | Explicit immutable migration checksums | Implemented. A deployment-supplied SHA3-256 digest is stored with every checksum-enabled applied row and durable apply marker. Canonical IDs preserve the original physical key for legacy ledgers. |
+| MIG02 | P0 | Missing | Detect modified applied migrations | Implemented. Mismatched and omitted recorded digests fail before migration callbacks. Status distinguishes pending, verified, mismatched, and unverified checksum-enabled history. Legacy adoption takes explicit authorization and proof. |
+| MIG03 | P1 | Missing | Explicit migration dependencies | Implemented. The manifest orders registered prerequisites before dependents. Apply skips branches behind unmet conditions. Rollback validates the selected dependency closure and reverses its order. |
+| MIG04 | P1 | Missing | Dependency cycle detection | Implemented. Manifest compilation rejects missing prerequisites, duplicates, self-dependencies, and cycles before the runner opens a ledger. |
+| MIG05 | P1 | Partial | Targeted execution by identifier | Implemented. `run(target: $id)` selects the target and its transitive prerequisites. Stepped mode keeps their rollback batches distinct. |
+| MIG06 | P1 | Partial | Per-operation transaction policy | Implemented. Apply and rollback accept independent transaction requirements. Unsupported transactional DDL fails in preflight. Nontransactional paths require verified writer autocommit. |
+| MIG07 | P1 | Missing | Explicit irreversible migration contracts | Implemented. A rollback selection containing an irreversible migration or an adopted baseline fails before invoking any rollback callback. |
+| MIG08 | P1 | Missing | Authorized migration baseline adoption | Implemented. Authorized adoption records a dependency-closed baseline into an empty ledger in one DML transaction. MySQL-family adoption verifies an InnoDB ledger. Legacy applied checksum adoption also remains supported. |
+| MIG09 | P1 | Missing | Schema snapshot bootstrapping | Implemented. Adoption compares a supplied native snapshot for explicit logical tables on the pinned writer. A mismatch creates no history. The contract covers the snapshot’s table metadata and requires operator verification of other effects. |
+| MIG10 | P1 | Partial | Impact/destructive-operation classification | Implemented. Direction-specific destructive declarations require explicit authorization for the selected set before schema changes. Existing reset, refresh, and fresh authorization is preserved. |
+| MIG11 | P1 | Missing | Bounded checkpointed data migration contract | Implemented. `MigrationContext::runChunks()` limits attempts and commits each DML batch with its cursor. Interrupted work requires operator recovery. The application owns the cursor table and resumable callback. |
+| MIG12 | P0 | Partial | Post-migration semantic verification | Implemented. Apply and rollback can verify their postconditions on the original writer before ledger finalization. A false proof rolls back transactional work or retains the durable marker. |
+| MIG13 | P1 | Partial | Nontransactional online DDL lifecycle | Implemented. Native DDL runs on a pinned autocommit writer through the existing schema execution and cache invalidation path. PostgreSQL concurrent index create/drop, writer loss at dispatch, and direction-specific recovery are covered. |
 
 ### Transactions, locks and concurrency (P06)
 
@@ -529,7 +529,17 @@ Use one commit for each phase. Collect its implementation, verification and trac
 | P05 hosted | Exact-revision development checks | EXEC-03, FLOW-02 | Documentation, native transport and Security & Standards passed. Performance skipped as scheduled. | Verified. | [P05 QA](https://github.com/infocyph/DBLayer/actions/runs/53160060198) |
 | P07-01 | INT01–12, pinned catalog ownership and passive schema snapshots | DATA-01/02/06, STRUCT-11, EXEC-03 | Graphify traced native catalog reads and comparison owners. Snapshot reuses column visibility and ordered native metadata. The same index rows supply primary-key evidence without a repeat index query. Pinned reads verify writer and frame again after observers. SQLite default enumeration resolves each physical main table even in the presence of a temporary shadow. | Local schema and semantic suite passed 390 tests and 2,976 assertions across five engines. Hosted qualification pending. | This phase commit |
 | P06 hosted | Exact-revision development checks | EXEC-03, FLOW-02 | Documentation, native transport and Security & Standards passed. Performance skipped as scheduled. | Verified. | [P06 QA](https://github.com/infocyph/DBLayer/actions/runs/53161814407) |
+| P08-01 | MIG01/02 and MIG01-01 | DATA-01/03/06, STRUCT-11, EXEC-03 | Graphify traced ledger and transition ownership. New rows use one normalized ID. Legacy rows retain their stored key through both recovery directions. Ambiguous canonical rows fail before execution. Explicit checksums survive native markers and are immutable after authorized, verified adoption. | Focused migration and schema suite passed 229 tests and 2,724 assertions. Hosted qualification pending. | This phase commit |
+| P07 hosted | Exact-revision development checks | EXEC-03, FLOW-02 | Documentation, native transport, package and six QA lanes passed. All three Analysis lanes reported existing exception PHPDoc omissions under newly resolved Psalm 7.63.0. P07's local hook used 7.62.0. Performance skipped as scheduled. | Analysis remediation tracked in P08. | [P07 QA](https://github.com/infocyph/DBLayer/actions/runs/53233996083) |
+| P08-02 | Hosted analysis compatibility | FLOW-02, COMPAT-04, EXEC-03 | Aligned the installed development Psalm to hosted 7.63.0 through Composer. Reviewed the required exception annotations and compared PHP tokens to confirm that 32 PHP files outside the migration implementation and its tests changed only in PHPDoc. The exact hosted Psalm command finished with zero errors locally. | Verified locally. Hosted confirmation pending. | This phase commit |
+| P08-03 | MIG03–MIG13 | DATA-01/02/03/06, CORE-01, STRUCT-08/11, EXEC-03 | Graphify traced runner, ledger, native schema, and cache invalidation ownership. One internal manifest class owns both dependency traversals and operation contracts. The existing writer, transaction, and ledger code serves ordinary and online DDL, snapshot adoption, and checkpointed DML. Native tests verify failed proof, missing dependencies, unsafe rollback, legacy baseline upgrade, failed baseline writes, checkpoint rollback, and PostgreSQL concurrent DDL after writer replacement. | 252 focused tests and 3,116 assertions passed across five native engines. Strict Sphinx and Psalm 7.63.0 security analysis passed locally. Hosted qualification is tracked on the phase revision. Performance remains deferred. | This phase commit |
 | P01-01 onward | Full audit batches | All applicable 13 families, EXEC-01–03 | File inventory, findings and justified dispositions, exact-head checks | Pending | — |
+
+### P08 footprint
+
+- Against the P07 parent, P08 adds one internal class and 30 declared methods across the existing owners and the manifest. The tree has 210 production PHP files and 1,614,362 source bytes, up 32,211 bytes. The phase includes the exception PHPDoc required by hosted Psalm 7.63.0. It reuses the existing schema snapshot, cache invalidation, writer guard, transaction manager, and durable ledger markers for the new lifecycle contracts.
+- The initial checksum revision passed hosted documentation, native transport, and Security & Standards. Its remaining migration items are included in the replacement P08 commit. [Initial P08 QA](https://github.com/infocyph/DBLayer/actions/runs/53235922569)
+- The full P08 candidate passed the package, documentation, native transport, analysis and prefer-stable QA jobs. All three prefer-lowest jobs used Pest 5.3.7 and rejected the rollback test's exception interface argument even though the expected database error occurred. The regression now asserts the concrete transaction exception, the error message and the empty ledger after rollback. [P08 compatibility evidence](https://github.com/infocyph/DBLayer/actions/runs/53287553514)
 
 ### P00 candidate evidence
 

@@ -322,7 +322,11 @@ trait RepositoryQueryRelations
         return $groups;
     }
 
-    /** @return list<string> */
+    /**
+     * @return list<string>
+     *
+     * @throws \InvalidArgumentException
+     */
     private function relationParentColumns(RelationDefinition $definition): array
     {
         if ($definition->type !== RelationDefinition::MORPH_TO) {

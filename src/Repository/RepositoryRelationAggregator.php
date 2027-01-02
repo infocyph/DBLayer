@@ -74,7 +74,11 @@ final readonly class RepositoryRelationAggregator
         };
     }
 
-    /** @param array<string,mixed> $parent */
+    /**
+     * @param array<string,mixed> $parent
+     *
+     * @throws InvalidArgumentException
+     */
     public function parentIdentity(array $parent, RelationDefinition $definition): string
     {
         if ($definition->type !== RelationDefinition::MORPH_TO) {
@@ -474,7 +478,10 @@ final readonly class RepositoryRelationAggregator
     /**
      * @param list<array<string,mixed>> $pivotRows
      * @param array<string,mixed> $relatedValues
+     *
      * @return array<string,mixed>
+     *
+     * @throws InvalidArgumentException
      */
     private function reducePivot(
         array $pivotRows,

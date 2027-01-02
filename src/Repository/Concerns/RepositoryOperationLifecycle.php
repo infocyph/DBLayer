@@ -69,6 +69,8 @@ trait RepositoryOperationLifecycle
      * immediately after the successful operation.
      *
      * @param callable(string,array<string,mixed>,TableQueryRepository):void $callback
+     *
+     * @throws \InvalidArgumentException
      */
     public function afterCommit(callable $callback, ?string $operation = null): static
     {

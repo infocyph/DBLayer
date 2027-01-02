@@ -17,6 +17,9 @@ final readonly class SchemaGrammar
 
     private SchemaDialect $dialect;
 
+    /**
+     * @throws SchemaException
+     */
     public function __construct(string $driver, private string $tablePrefix = '')
     {
         $this->dialect = SchemaDialectRegistry::resolve($driver);

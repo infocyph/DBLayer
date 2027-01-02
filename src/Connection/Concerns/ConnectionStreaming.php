@@ -122,9 +122,12 @@ trait ConnectionStreaming
      * fetches rows incrementally without a client-side result buffer.
      *
      * @param array<int|string,mixed> $bindings
+     *
      * @return Generator<mixed>
+     *
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException|\LogicException|\Infocyph\DBLayer\Exceptions\SecurityException|\Throwable
      */
     public function unbufferedStream(
         string $sql,
@@ -632,9 +635,12 @@ trait ConnectionStreaming
 
     /**
      * @param array<int|string,mixed> $bindings
+     *
      * @return Generator<mixed>
+     *
      * @throws QueryException
      * @throws ConnectionException
+     * @throws \Infocyph\Runwire\Exception\CancelledException|\LogicException|\Infocyph\DBLayer\Exceptions\SecurityException|\Throwable
      */
     private function unbufferedStreamWithIntent(
         string $sql,

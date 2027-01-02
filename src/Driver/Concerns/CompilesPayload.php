@@ -37,6 +37,9 @@ trait CompilesPayload
         }
     }
 
+    /**
+     * @throws \LogicException
+     */
     private function compilePayload(QueryPayload $payload): CompiledQuery
     {
         $previous = $this->lockingRead;

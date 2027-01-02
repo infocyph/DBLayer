@@ -151,7 +151,10 @@ final readonly class RepositoryThroughRelation
     /**
      * @param list<array<string,mixed>> $parents
      * @param array<string,mixed> $matches
+     *
      * @return list<array<string,mixed>>
+     *
+     * @throws InvalidArgumentException
      */
     private function attachMatches(array $parents, string $as, string $parentKey, array $matches, bool $many): array
     {
@@ -198,7 +201,10 @@ final readonly class RepositoryThroughRelation
      * @param list<array<string,mixed>> $rows
      * @param array<string,string> $parentByThrough
      * @param list<string> $internalColumns
+     *
      * @return array<string,mixed>
+     *
+     * @throws InvalidArgumentException
      */
     private function matchesByParent(
         array $rows,
@@ -228,7 +234,10 @@ final readonly class RepositoryThroughRelation
 
     /**
      * @param list<array<string,mixed>> $rows
+     *
      * @return array<string,string>
+     *
+     * @throws InvalidArgumentException
      */
     private function parentByThrough(array $rows, string $parentKey, string $throughKey): array
     {
@@ -280,26 +289,40 @@ final readonly class RepositoryThroughRelation
         return [$rows, $internalColumns];
     }
 
-    /** @return class-string<TableRepository> */
+    /**
+     * @return class-string<TableRepository>
+     *
+     * @throws InvalidArgumentException
+     */
     private function requireRelated(RelationDefinition $definition): string
     {
         return $definition->related
             ?? throw new InvalidArgumentException('Through relation requires a related repository.');
     }
 
-    /** @return class-string<TableRepository> */
+    /**
+     * @return class-string<TableRepository>
+     *
+     * @throws InvalidArgumentException
+     */
     private function requireThrough(RelationDefinition $definition): string
     {
         return $definition->through
             ?? throw new InvalidArgumentException('Through relation requires an intermediate repository.');
     }
 
+    /**
+     * @throws InvalidArgumentException
+     */
     private function requireThroughKey(RelationDefinition $definition): string
     {
         return $definition->throughKey
             ?? throw new InvalidArgumentException('Through relation requires an intermediate local key.');
     }
 
+    /**
+     * @throws InvalidArgumentException
+     */
     private function requireThroughParentKey(RelationDefinition $definition): string
     {
         return $definition->throughParentKey

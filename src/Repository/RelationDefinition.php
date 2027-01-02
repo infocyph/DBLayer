@@ -283,6 +283,9 @@ final readonly class RelationDefinition
         );
     }
 
+    /**
+     * @throws InvalidArgumentException
+     */
     private function toOneType(): string
     {
         return match ($this->type) {

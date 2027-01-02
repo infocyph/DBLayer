@@ -93,7 +93,11 @@ abstract class TableRepository implements JsonSerializable
         $this->fill($attributes);
     }
 
-    /** @param array<int|string,mixed> $arguments */
+    /**
+     * @param array<int|string,mixed> $arguments
+     *
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException|\Infocyph\DBLayer\Exceptions\ConnectionException|InvalidArgumentException|LogicException|\Infocyph\DBLayer\Exceptions\SecurityException|\Infocyph\Runwire\Exception\CancelledException|\Throwable|BadMethodCallException
+     */
     public function __call(string $method, array $arguments): mixed
     {
         return match ($method) {
@@ -542,6 +546,7 @@ abstract class TableRepository implements JsonSerializable
 
     /**
      * @throws \InvalidArgumentException
+     * @throws LogicException
      */
     private function originalKey(): mixed
     {

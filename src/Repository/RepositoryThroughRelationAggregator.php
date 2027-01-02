@@ -217,6 +217,8 @@ final readonly class RepositoryThroughRelationAggregator
     /**
      * @param array<string,mixed> $row
      * @param array<string,string> $parentByThrough
+     *
+     * @throws InvalidArgumentException
      */
     private function parentIdentity(array $row, RelationDefinition $definition, array $parentByThrough): ?string
     {

@@ -62,6 +62,7 @@ final class RuntimeLifecycleBench
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \LogicException
      */
     public function benchConstructConnection(): void
     {
@@ -134,6 +135,7 @@ final class RuntimeLifecycleBench
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
+     * @throws \LogicException
      */
     public function benchPoolCheckoutRelease(): void
     {
@@ -265,21 +267,33 @@ final class RuntimeLifecycleBench
         self::$initialized = true;
     }
 
+    /**
+     * @throws \LogicException
+     */
     private static function cachedConnection(): Connection
     {
         return self::$cachedConnection ?? throw new \LogicException('Benchmark cache connection is not initialized.');
     }
 
+    /**
+     * @throws \LogicException
+     */
     private static function config(): ConnectionConfig
     {
         return self::$config ?? throw new \LogicException('Benchmark configuration is not initialized.');
     }
 
+    /**
+     * @throws \LogicException
+     */
     private static function dedicatedConnection(): Connection
     {
         return self::$dedicatedConnection ?? throw new \LogicException('Benchmark connection is not initialized.');
     }
 
+    /**
+     * @throws \LogicException
+     */
     private static function poolManager(): PoolManager
     {
         return self::$poolManager ?? throw new \LogicException('Benchmark pool manager is not initialized.');

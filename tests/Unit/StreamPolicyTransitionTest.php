@@ -15,8 +15,10 @@ use PHPUnit\Framework\Assert;
 
 /**
  * @return array{Connection,Generator<mixed>}
+ *
  * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
  * @throws \InvalidArgumentException
+ * @throws \Infocyph\DBLayer\Exceptions\QueryException|\Infocyph\DBLayer\Exceptions\SecurityException|\Throwable
  */
 function dblayerTransitionStream(bool $pooled, bool $unbuffered): array
 {

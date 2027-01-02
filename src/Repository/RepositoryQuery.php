@@ -631,6 +631,7 @@ final class RepositoryQuery
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws BadMethodCallException
      */
     public function withoutGlobalScope(string $name): self
     {
@@ -646,8 +647,10 @@ final class RepositoryQuery
 
     /**
      * @param list<string>|null $names
+     *
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws BadMethodCallException
      */
     public function withoutGlobalScopes(?array $names = null): self
     {
@@ -838,6 +841,7 @@ final class RepositoryQuery
     /**
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws BadMethodCallException
      */
     private function rebuildBuilder(): void
     {

@@ -10,6 +10,7 @@ use Infocyph\DBLayer\Events\DatabaseEvents\QueryExecuting;
 use Infocyph\DBLayer\Events\Events;
 use Infocyph\DBLayer\Exceptions\ConnectionException;
 use Infocyph\DBLayer\Exceptions\MigrationException;
+use Infocyph\DBLayer\Exceptions\TransactionException;
 use Infocyph\DBLayer\Migration\ConditionalMigration;
 use Infocyph\DBLayer\Migration\Migration;
 use Infocyph\DBLayer\Migration\MigrationContext;
@@ -35,7 +36,7 @@ function migrationEdgeDefinition(
     Closure $up,
     ?Closure $down = null,
 ): Migration {
-    return new class($id, $up, $down ?? static fn() => null) implements Migration {
+    return new class ($id, $up, $down ?? static fn() => null) implements Migration {
         public function __construct(
             private readonly string $migrationId,
             private readonly Closure $apply,
@@ -73,6 +74,121 @@ function migrationEdgeCreateTable(string $id, string $table): Migration
         static fn(SchemaManager $schema) => $schema->dropIfExists($table),
     );
 }
+
+it('uses one canonical manifest identifier and preserves a legacy ledger key until rollback', function (): void {
+    $connection = migrationEdgeConnection();
+    $repository = new MigrationRepository($connection);
+    $legacy = migrationEdgeCreateTable(' legacy_item ', 'legacy_items');
+    $current = migrationEdgeCreateTable(' 7 ', 'current_items');
+    $runner = new MigrationRunner($connection, [$legacy, $current]);
+    $repository->ensureExists();
+    $connection->statement('create table legacy_items (id integer primary key)');
+    $repository->log(' legacy_item ', 1);
+
+    expect($runner->status())->toBe([
+        ['id' => '7', 'applied' => false, 'batch' => null],
+        ['id' => 'legacy_item', 'applied' => true, 'batch' => 1],
+    ])->and($runner->run())->toBe(['7'])
+        ->and($runner->run())->toBe([])
+        ->and(array_column($repository->all(), 'migration'))->toBe([' legacy_item ', '7'])
+        ->and($runner->rollback(2))->toBe(['7', 'legacy_item'])
+        ->and($repository->all())->toBe([]);
+});
+
+it('rejects ambiguous canonical ledger keys before running a migration callback', function (): void {
+    $connection = migrationEdgeConnection();
+    $repository = new MigrationRepository($connection);
+    $repository->ensureExists();
+    $repository->log('legacy_item', 1);
+    $repository->log(' legacy_item ', 2);
+    $runner = new MigrationRunner($connection, [migrationEdgeCreateTable('pending', 'pending_items')]);
+
+    expect(fn(): array => $runner->run())->toThrow(MigrationException::class, 'ambiguous manifest identity')
+        ->and(new SchemaManager($connection)->hasTable('pending_items'))->toBeFalse();
+});
+
+it('preserves legacy physical marker keys through direction-specific recovery', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver);
+    $connection = DB::connection();
+    $ledger = dblayerTable('legacy_marker');
+    $table = dblayerTable('legacy_marker_items');
+    $migration = migrationEdgeCreateTable('legacy_marker', $table);
+    $repository = new MigrationRepository($connection, $ledger);
+    $runner = new MigrationRunner($connection, [$migration], table: $ledger);
+    $schema = new SchemaManager($connection);
+    $repository->ensureExists();
+    $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->id());
+
+    try {
+        $repository->beginApply(' legacy_marker ', 1);
+        $runner->resolveInterruptedApply('legacy_marker', true, true, static fn(SchemaManager $schema): bool => $schema->hasTable($table));
+        expect($repository->all()[0]['migration'])->toBe(' legacy_marker ');
+
+        $repository->beginRollback(' legacy_marker ', 1);
+        $runner->resolveInterruptedRollback('legacy_marker', false, true, static fn(SchemaManager $schema): bool => $schema->hasTable($table));
+        expect($runner->rollback())->toBe(['legacy_marker'])
+            ->and($schema->hasTable($table))->toBeFalse()
+            ->and($repository->all())->toBe([]);
+    } finally {
+        $schema->dropIfExists($table);
+        $schema->dropIfExists($ledger);
+    }
+})->with(['mysql', 'mariadb']);
+
+it('checks explicit immutable migration digests before applying or rolling back', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver);
+    $connection = DB::connection();
+    $schema = new SchemaManager($connection);
+    $ledger = dblayerTable('checksum_ledger');
+    $table = dblayerTable('checksum_items');
+    $migration = migrationEdgeCreateTable('create_checksum_items', $table);
+    $id = $migration->id();
+    $digest = hash('sha3-256', 'original migration');
+    $runner = new MigrationRunner($connection, [$migration], table: $ledger, checksums: [$id => $digest]);
+
+    try {
+        expect($runner->status()[0]['checksumState'] ?? null)->toBe('pending')
+            ->and($runner->run())->toBe([$id])
+            ->and($runner->status()[0]['checksumState'] ?? null)->toBe('verified')
+            ->and(new MigrationRepository($connection, $ledger)->all()[0]['checksum'] ?? null)->toBe($digest);
+
+        $changed = new MigrationRunner($connection, [$migration], table: $ledger, checksums: [$id => hash('sha3-256', 'changed migration')]);
+        expect($changed->status()[0]['checksumState'] ?? null)->toBe('mismatch')
+            ->and(fn(): array => $changed->run())->toThrow(MigrationException::class, 'differs from the manifest')
+            ->and(fn(): array => $changed->rollback())->toThrow(MigrationException::class, 'differs from the manifest')
+            ->and($schema->hasTable($table))->toBeTrue()
+            ->and($runner->rollback())->toBe([$id]);
+    } finally {
+        $schema->dropIfExists($table);
+        $schema->dropIfExists($ledger);
+    }
+})->with('dblayer_drivers');
+
+it('adopts a digest on an old ledger only after authorization and verification', function (): void {
+    $connection = migrationEdgeConnection();
+    $schema = new SchemaManager($connection);
+    $connection->statement('create table migrations (migration varchar(255) primary key, batch integer not null, applied_at timestamp not null)');
+    $connection->statement('create table legacy_items (id integer primary key)');
+    new MigrationRepository($connection)->log(' legacy_item ', 1);
+    $runner = new MigrationRunner(
+        $connection,
+        [migrationEdgeCreateTable('legacy_item', 'legacy_items')],
+        checksums: ['legacy_item' => hash('sha3-256', 'verified legacy change')],
+    );
+    $verify = static fn(SchemaManager $schema): bool => $schema->hasTable('legacy_items');
+
+    expect($runner->status()[0]['checksumState'] ?? null)->toBe('unverified')
+        ->and(fn(): array => $runner->run())->toThrow(MigrationException::class, 'requires checksum adoption')
+        ->and(fn() => $runner->adoptChecksum('legacy_item', $verify))->toThrow(MigrationException::class)
+        ->and(fn() => $runner->adoptChecksum('legacy_item', static fn(): bool => false, true))->toThrow(MigrationException::class, 'verification failed')
+        ->and($schema->hasColumn('migrations', 'checksum'))->toBeFalse();
+
+    $runner->adoptChecksum('legacy_item', $verify, true);
+    expect($runner->status()[0]['checksumState'] ?? null)->toBe('verified')
+        ->and($runner->run())->toBe([])
+        ->and($runner->rollback())->toBe(['legacy_item'])
+        ->and($schema->hasTable('legacy_items'))->toBeFalse();
+});
 
 it('reads migration ledger state from the writer independent of reader and fetch mode', function (): void {
     DB::purge();
@@ -360,6 +476,7 @@ it('restricts PostgreSQL bulk reset to its explicit group of tables', function (
 
     $pdo->exec("CREATE SCHEMA $local");
     $pdo->exec("CREATE SCHEMA $external");
+
     try {
         $pdo->exec("CREATE TABLE $local.parent (id INTEGER PRIMARY KEY)");
         $pdo->exec("CREATE TABLE $local.child (id INTEGER REFERENCES $local.parent(id))");
@@ -562,6 +679,7 @@ it('does not finalize a nontransactional ledger marker on an observer-replaced w
         }
     };
     Events::listen('db.query.executing', $listener);
+
     try {
         expect(fn(): array => $runner->run())->toThrow(MigrationException::class)
             ->and($replaced)->toBeTrue()
@@ -583,6 +701,7 @@ it('rejects replacement of a managed migration transaction at the same depth on 
         $connection->begin();
     });
     $runner = new MigrationRunner($connection, [$migration]);
+
     try {
         expect(fn(): array => $runner->run())->toThrow(MigrationException::class, 'owned transaction boundary')
             ->and($schema->hasTable('replacement_frame_items'))->toBeTrue()
@@ -606,6 +725,7 @@ it('retains a nontransactional apply marker when a callback replaces the writer'
         $connection->reconnect(true);
     });
     $runner = new MigrationRunner($connection, [$migration], table: $ledger);
+
     try {
         expect(fn(): array => $runner->run())->toThrow(MigrationException::class, 'original physical writer')
             ->and($schema->hasTable($table))->toBeTrue()
@@ -635,6 +755,7 @@ it('retains a nontransactional rollback marker when a callback replaces the writ
         },
     );
     $runner = new MigrationRunner($connection, [$migration], table: $ledger);
+
     try {
         expect($runner->run())->toBe([$id])
             ->and(fn(): array => $runner->rollback())->toThrow(MigrationException::class, 'original physical writer')
@@ -660,6 +781,7 @@ it('persists interrupted MySQL apply markers until explicitly resolved', functio
         '20260729000000_' . $table,
         static function (SchemaManager $schema) use ($table): void {
             $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->id());
+
             throw new RuntimeException('mysql ddl failure');
         },
         static fn(SchemaManager $schema) => $schema->dropIfExists($table),
@@ -719,10 +841,12 @@ it('persists interrupted nontransactional rollback and requires direction-specif
         static fn(SchemaManager $schema) => $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->id()),
         static function (SchemaManager $schema) use ($table): void {
             $schema->drop($table);
+
             throw new RuntimeException('interrupted down');
         },
     );
     $runner = new MigrationRunner($connection, [$migration], table: $ledger);
+
     try {
         expect($runner->run())->toBe([$id])
             ->and(fn(): array => $runner->rollback())->toThrow(MigrationException::class, 'interrupted down')
@@ -861,6 +985,7 @@ it('rejects ledger mutations when a PostgreSQL execution observer changes search
             }
         };
         Events::listen('db.query.executing', $listener);
+
         try {
             expect(fn() => $repository->log('observer_migration', 1))
                 ->toThrow(MigrationException::class, 'original session namespace');
@@ -908,6 +1033,7 @@ it('fences PostgreSQL ledger reads and creation against executing observer names
             }
         };
         Events::listen('db.query.executing', $readListener);
+
         try {
             expect(fn(): int => $repository->nextBatch())->toThrow(MigrationException::class, 'original session namespace');
         } finally {
@@ -923,6 +1049,7 @@ it('fences PostgreSQL ledger reads and creation against executing observer names
             }
         };
         Events::listen('db.query.executing', $createListener);
+
         try {
             expect(fn() => new MigrationRepository($connection, $newLedger)->ensureExists())
                 ->toThrow(MigrationException::class, 'original session namespace');
@@ -946,6 +1073,7 @@ it('rejects SQLite temporary migration ledger shadows before reading or mutating
     $permanent->ensureExists();
     $permanent->log('original', 1);
     $pdo->exec('CREATE TEMP TABLE ledger_shadow (migration TEXT PRIMARY KEY, batch INTEGER, applied_at TEXT)');
+
     try {
         expect(fn(): array => $repository->all())->toThrow(MigrationException::class, 'shadowed')
             ->and(fn() => $repository->log('unexpected', 2))->toThrow(MigrationException::class, 'shadowed')
@@ -962,6 +1090,7 @@ it('rejects SQLite temporary migration ledger shadows before reading or mutating
         }
     };
     Events::listen('db.query.executing', $listener);
+
     try {
         expect(fn() => $repository->log('observer', 2))->toThrow(MigrationException::class, 'shadowed');
     } finally {
@@ -1003,6 +1132,7 @@ it('rejects PostgreSQL temporary ledger targets and same-namespace relation repl
         $permanent->ensureExists();
         $permanent->log('original', 1);
         $pdo->exec("CREATE TEMP TABLE $name (migration TEXT PRIMARY KEY, batch INTEGER, applied_at TEXT)");
+
         try {
             expect(fn(): array => $repository->all())->toThrow(MigrationException::class, 'permanent logged table')
                 ->and(fn() => $repository->log('shadow', 2))->toThrow(MigrationException::class, 'permanent logged table')
@@ -1018,6 +1148,7 @@ it('rejects PostgreSQL temporary ledger targets and same-namespace relation repl
             }
         };
         Events::listen('db.query.executing', $listener);
+
         try {
             expect(fn() => $repository->log('replacement', 2))->toThrow(MigrationException::class, 'original relation identity');
         } finally {
@@ -1048,6 +1179,7 @@ it('rejects MySQL-family temporary migration ledgers including qualified shadows
         $repository->ensureExists();
         $repository->log('original', 1);
         $pdo->exec("CREATE TEMPORARY TABLE $name (migration VARCHAR(255) PRIMARY KEY, batch INTEGER, applied_at TIMESTAMP)");
+
         try {
             expect(fn(): array => $repository->all())->toThrow(MigrationException::class, 'permanent ordinary table')
                 ->and(fn() => $qualified->log('shadow', 2))->toThrow(MigrationException::class, 'permanent ordinary table')
@@ -1063,6 +1195,7 @@ it('rejects MySQL-family temporary migration ledgers including qualified shadows
             }
         };
         Events::listen('db.query.executing', $listener);
+
         try {
             expect(fn() => $repository->log('observer', 2))->toThrow(MigrationException::class, 'permanent ordinary table');
         } finally {
@@ -1072,6 +1205,7 @@ it('rejects MySQL-family temporary migration ledgers including qualified shadows
         expect($qualified->applied())->toBe(['original' => 1]);
 
         $pdo->exec("CREATE TEMPORARY TABLE $absent (migration VARCHAR(255) PRIMARY KEY, batch INTEGER, applied_at TIMESTAMP)");
+
         try {
             expect(fn() => new MigrationRepository($connection, $absent)->ensureExists())->toThrow(MigrationException::class, 'permanent ordinary table');
         } finally {
@@ -1100,6 +1234,7 @@ it('rejects SQL Server views and same-namespace migration ledger replacement', f
         $repository->ensureExists();
         $repository->log('original', 1);
         $pdo->exec("CREATE VIEW dbo.$view AS SELECT migration, batch, applied_at FROM dbo.$name");
+
         try {
             $viewRepository = new MigrationRepository($connection, 'dbo.' . $view);
             expect(fn(): array => $viewRepository->all())->toThrow(MigrationException::class, 'permanent ordinary table')
@@ -1114,6 +1249,7 @@ it('rejects SQL Server views and same-namespace migration ledger replacement', f
             }
         };
         Events::listen('db.query.executing', $listener);
+
         try {
             expect(fn() => $repository->log('replacement', 2))->toThrow(MigrationException::class, 'original relation identity');
         } finally {
@@ -1178,6 +1314,7 @@ it('rejects changed SQLite database attachment mappings during ledger execution'
         }
     };
     Events::listen('db.query.executing', $listener);
+
     try {
         expect(fn() => $repository->log('unexpected', 2))->toThrow(MigrationException::class, 'original session namespace');
     } finally {
@@ -1199,6 +1336,7 @@ it('rejects an SQLite attached ledger redirected to a different database file', 
     $attach = $pdo->prepare('ATTACH DATABASE ? AS auxiliary');
     \PHPUnit\Framework\Assert::assertInstanceOf(PDOStatement::class, $attach);
     $repository = new MigrationRepository($connection, 'auxiliary.ledger_file');
+
     try {
         $attach->execute([$first]);
         $attach->closeCursor();
@@ -1220,6 +1358,7 @@ it('rejects an SQLite attached ledger redirected to a different database file', 
             }
         };
         Events::listen('db.query.executing', $listener);
+
         try {
             expect(fn() => $repository->log('redirected', 2))->toThrow(MigrationException::class, 'original session namespace');
         } finally {
@@ -1255,3 +1394,386 @@ it('rejects migration ledger batch overflow before applying another migration', 
     expect(fn() => $runner->run())->toThrow(MigrationException::class)
         ->and(new SchemaManager($connection)->hasTable('overflow_items'))->toBeFalse();
 });
+
+it('applies a target with its prerequisites and restores dependencies in reverse order', function (): void {
+    $connection = migrationEdgeConnection();
+    $dependent = migrationEdgeCreateTable('10', 'dependent_items');
+    $prerequisite = migrationEdgeCreateTable('20', 'prerequisite_items');
+    $unrelated = migrationEdgeCreateTable('30', 'unrelated_items');
+    $schema = new SchemaManager($connection);
+    $runner = new MigrationRunner($connection, [$unrelated, $dependent, $prerequisite], options: [
+        10 => ['dependsOn' => [' 20 ']],
+    ]);
+
+    expect(fn() => $runner->run(target: 'missing'))->toThrow(MigrationException::class, 'not present')
+        ->and($schema->hasTable('migrations'))->toBeFalse()
+        ->and($runner->run(step: true, target: ' 10 '))->toBe(['20', '10'])
+        ->and($schema->hasTable('unrelated_items'))->toBeFalse()
+        ->and(fn() => $runner->rollbackBatch(1))->toThrow(MigrationException::class, 'dependent "10"')
+        ->and($runner->rollback(2))->toBe(['10', '20'])
+        ->and($runner->run())->toBe(['20', '10', '30'])
+        ->and($runner->rollback())->toBe(['30', '10', '20']);
+});
+
+it('rejects invalid dependency graphs without opening a ledger', function (): void {
+    $connection = migrationEdgeConnection();
+    $first = migrationEdgeCreateTable('first', 'first_items');
+    $second = migrationEdgeCreateTable('second', 'second_items');
+
+    expect(fn() => new MigrationRunner($connection, [$first, $second], options: ['first' => ['dependsOn' => ['absent']]]))
+        ->toThrow(MigrationException::class, 'unregistered migration')
+        ->and(fn() => new MigrationRunner($connection, [$first], options: ['first' => ['dependsOn' => ['first']]]))
+        ->toThrow(MigrationException::class, 'dependency cycle')
+        ->and(fn() => new MigrationRunner($connection, [$first, $second], options: [
+            'first' => ['dependsOn' => ['second']],
+            'second' => ['dependsOn' => ['first']],
+        ]))->toThrow(MigrationException::class, 'dependency cycle')
+        ->and(new SchemaManager($connection)->hasTable('migrations'))->toBeFalse();
+});
+
+it('blocks a target when a conditional prerequisite cannot run', function (): void {
+    $connection = migrationEdgeConnection();
+    $schema = new SchemaManager($connection);
+    $conditional = new class ($schema) implements ConditionalMigration {
+        public function __construct(private readonly SchemaManager $schema) {}
+
+        #[\Override]
+        public function id(): string
+        {
+            return 'z-conditional';
+        }
+
+        /** @throws Throwable */
+        #[\Override]
+        public function shouldRun(): bool
+        {
+            return $this->schema->hasTable('gate_items');
+        }
+
+        /** @throws Throwable */
+        #[\Override]
+        public function up(SchemaManager $schema, MigrationContext $context): void
+        {
+            $context->checkpoint();
+            $schema->create('conditional_items', static fn(Blueprint $blueprint) => $blueprint->id());
+        }
+
+        #[\Override]
+        public function down(SchemaManager $schema, MigrationContext $context): void {}
+    };
+    $target = migrationEdgeCreateTable('a-target', 'target_items');
+    $shared = migrationEdgeCreateTable('b-prerequisite', 'shared_items');
+    $runner = new MigrationRunner($connection, [$target, $shared, $conditional], options: [
+        'a-target' => ['dependsOn' => ['b-prerequisite', 'z-conditional']],
+    ]);
+
+    expect(fn() => $runner->run(target: 'a-target'))->toThrow(MigrationException::class, 'conditions or dependencies')
+        ->and($schema->hasTable('shared_items'))->toBeTrue()
+        ->and($runner->pretend())->toBe([])
+        ->and($runner->run())->toBe([])
+        ->and($schema->hasTable('conditional_items'))->toBeFalse()
+        ->and($schema->hasTable('target_items'))->toBeFalse();
+
+    $gate = migrationEdgeCreateTable('gate', 'gate_items');
+    $runner = new MigrationRunner($connection, [$target, $shared, $conditional, $gate], options: [
+        'a-target' => ['dependsOn' => ['b-prerequisite', 'z-conditional']],
+        'z-conditional' => ['dependsOn' => ['gate']],
+    ]);
+    expect($runner->run(target: 'a-target'))->toBe(['gate', 'z-conditional', 'a-target']);
+});
+
+it('preflights destructive and irreversible operations across the whole selection', function (): void {
+    $connection = migrationEdgeConnection();
+    $schema = new SchemaManager($connection);
+    $first = migrationEdgeCreateTable('a', 'first_items');
+    $second = migrationEdgeCreateTable('b', 'second_items');
+    $runner = new MigrationRunner($connection, [$first, $second], options: [
+        'a' => ['irreversible' => true],
+        'b' => ['apply' => ['destructive' => true], 'rollback' => ['destructive' => true]],
+    ]);
+
+    expect(fn() => $runner->run())->toThrow(MigrationException::class, 'apply:b')
+        ->and($schema->hasTable('first_items'))->toBeFalse()
+        ->and($runner->run(step: true, authorized: static fn(string $operation): bool => $operation === 'apply:b'))->toBe(['a', 'b'])
+        ->and(fn() => $runner->rollback(2, authorized: true))->toThrow(MigrationException::class, 'irreversible')
+        ->and($schema->hasTable('second_items'))->toBeTrue()
+        ->and(fn() => $runner->rollbackBatch(2))->toThrow(MigrationException::class, 'rollback:b')
+        ->and($runner->rollbackBatch(2, authorized: true))->toBe(['b']);
+});
+
+it('adopts a matching dependency-closed snapshot baseline on the native writer', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'migration_baseline');
+    $connection = DB::connection('migration_baseline');
+    $schema = new SchemaManager($connection);
+    $existing = dblayerTable('baseline_existing');
+    $dependent = dblayerTable('baseline_dependent');
+    $next = dblayerTable('baseline_next');
+    $ledger = dblayerTable('baseline_ledger');
+    $migrations = [
+        migrationEdgeDefinition('existing', static fn() => throw new LogicException('Baseline must not call up.')),
+        migrationEdgeDefinition('dependent', static fn() => throw new LogicException('Baseline must not call up.')),
+        migrationEdgeCreateTable('next', $next),
+    ];
+    $checksums = ['existing' => hash('sha3-256', 'existing'), 'dependent' => hash('sha3-256', 'dependent')];
+    $options = ['dependent' => ['dependsOn' => ['existing']], 'next' => ['dependsOn' => ['dependent']]];
+    $runner = new MigrationRunner($connection, $migrations, table: $ledger, checksums: $checksums, options: $options);
+
+    try {
+        foreach ([$existing, $dependent] as $table) {
+            $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->id());
+        }
+        $tables = [$existing, $dependent];
+        $snapshot = $schema->snapshot($tables);
+        expect(fn() => $runner->adoptBaseline(['existing'], $tables, $snapshot))
+            ->toThrow(MigrationException::class, 'explicit authorization')
+            ->and(fn() => $runner->adoptBaseline(['dependent'], $tables, $snapshot, true))
+            ->toThrow(MigrationException::class, 'unapplied dependency')
+            ->and(fn() => $runner->adoptBaseline(['existing'], $tables, ['driver' => $driver, 'tables' => []], true))
+            ->toThrow(MigrationException::class, 'expected baseline snapshot')
+            ->and($schema->hasTable($ledger))->toBeFalse();
+        $runner->adoptBaseline(['dependent', 'existing'], $tables, $snapshot, true);
+
+        $reopened = new MigrationRunner($connection, $migrations, table: $ledger, checksums: $checksums, options: $options);
+        expect($reopened->status()[0])->toMatchArray(['id' => 'existing', 'baseline' => true, 'checksumState' => 'verified'])
+            ->and(fn() => $reopened->adoptBaseline(['existing'], $tables, $snapshot, true))->toThrow(MigrationException::class, 'empty migration ledger')
+            ->and($reopened->run())->toBe(['next'])
+            ->and(fn() => $reopened->rollback(2))->toThrow(MigrationException::class, 'adopted baseline')
+            ->and($schema->hasTable($next))->toBeTrue()
+            ->and($reopened->rollback())->toBe(['next']);
+    } finally {
+        foreach ([$next, $dependent, $existing, $ledger] as $table) {
+            $schema->dropIfExists($table);
+        }
+    }
+})->with(static fn(): array => dblayerAvailableDrivers());
+
+it('rolls back all adopted rows when a baseline ledger insert fails', function (): void {
+    $connection = migrationEdgeConnection();
+    $schema = new SchemaManager($connection);
+    $repository = new MigrationRepository($connection);
+    $schema->create('migrations', static function (Blueprint $blueprint): void {
+        $blueprint->string('migration')->primary();
+        $blueprint->integer('batch');
+        $blueprint->timestamp('applied_at');
+    });
+    $schema->create('existing_items', static fn(Blueprint $blueprint) => $blueprint->id());
+    $connection->statement("CREATE TRIGGER deny_baseline BEFORE INSERT ON migrations WHEN NEW.migration = 'b' BEGIN SELECT RAISE(ABORT, 'baseline write failed'); END");
+    $runner = new MigrationRunner($connection, [
+        migrationEdgeCreateTable('a', 'existing_items'),
+        migrationEdgeCreateTable('b', 'existing_items'),
+    ]);
+    $snapshot = $schema->snapshot(['existing_items']);
+
+    expect(fn() => $runner->adoptBaseline(['a', 'b'], ['existing_items'], $snapshot, true))
+        ->toThrow(TransactionException::class, 'baseline write failed')
+        ->and($repository->all())->toBe([]);
+    $connection->statement('DROP TRIGGER deny_baseline');
+    $runner->adoptBaseline(['a', 'b'], ['existing_items'], $snapshot, true);
+    expect(array_column($runner->status(), 'baseline'))->toBe([true, true]);
+});
+
+it('refuses a nontransactional MySQL-family baseline ledger', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'migration_baseline_engine');
+    $connection = DB::connection('migration_baseline_engine');
+    $schema = new SchemaManager($connection);
+    $table = dblayerTable('baseline_engine_items');
+    $ledger = dblayerTable('baseline_engine_ledger');
+    $repository = new MigrationRepository($connection, $ledger);
+    $runner = new MigrationRunner($connection, [migrationEdgeCreateTable('baseline', $table)], table: $ledger);
+
+    try {
+        $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->id());
+        $connection->getPdo()->exec(sprintf(
+            'CREATE TABLE `%s` (migration VARCHAR(64) PRIMARY KEY, batch INT NOT NULL, applied_at TIMESTAMP NOT NULL) ENGINE=MyISAM',
+            $ledger,
+        ));
+        $snapshot = $schema->snapshot([$table]);
+
+        expect(fn() => $runner->adoptBaseline(['baseline'], [$table], $snapshot, true))
+            ->toThrow(MigrationException::class, 'InnoDB migration ledger')
+            ->and($repository->all())->toBe([]);
+    } finally {
+        $schema->dropIfExists($table);
+        $schema->dropIfExists($ledger);
+    }
+})->with(['mysql', 'mariadb']);
+
+it('requires a postcondition before recording a native apply or rollback', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'migration_postcondition');
+    $connection = DB::connection('migration_postcondition');
+    $table = dblayerTable('postcondition_items');
+    $ledger = dblayerTable('postcondition_ledger');
+    $schema = new SchemaManager($connection);
+    $id = 'verified';
+    $migration = migrationEdgeCreateTable($id, $table);
+    $runner = new MigrationRunner($connection, [$migration], table: $ledger, options: [
+        $id => ['apply' => ['verify' => static fn(): bool => false]],
+    ]);
+
+    try {
+        expect(fn() => $runner->run())->toThrow(MigrationException::class, 'structural verification failed');
+        if ($schema->supportsTransactionalDdl()) {
+            expect($runner->interrupted())->toBe([])
+                ->and($schema->hasTable($table))->toBeFalse();
+        } else {
+            expect($runner->interrupted()[0])->toMatchArray(['operation' => 'apply'])
+                ->and($schema->hasTable($table))->toBeTrue();
+            $runner->resolveInterruptedApply($id, true, true, static fn(SchemaManager $schema): bool => $schema->hasTable($table));
+        }
+
+        $runner = new MigrationRunner($connection, [$migration], table: $ledger, options: [
+            $id => [
+                'apply' => ['verify' => static fn(SchemaManager $schema): bool => $schema->hasTable($table)],
+                'rollback' => ['verify' => static fn(): bool => false],
+            ],
+        ]);
+        $runner->run();
+        expect(fn() => $runner->rollback())->toThrow(MigrationException::class, 'structural verification failed');
+        if ($schema->supportsTransactionalDdl()) {
+            expect($runner->status()[0]['applied'])->toBeTrue()
+                ->and($schema->hasTable($table))->toBeTrue();
+        } else {
+            expect($runner->interrupted()[0])->toMatchArray(['operation' => 'rollback'])
+                ->and($schema->hasTable($table))->toBeFalse();
+        }
+    } finally {
+        $schema->dropIfExists($table);
+        $schema->dropIfExists($ledger);
+    }
+})->with(static fn(): array => dblayerAvailableDrivers());
+
+it('runs PostgreSQL concurrent DDL with direction-specific durable recovery markers', function (): void {
+    dblayerAddConnectionForDriver('pgsql', 'migration_concurrent_ddl');
+    $connection = DB::connection('migration_concurrent_ddl');
+    $schema = new SchemaManager($connection);
+    $table = dblayerTable('concurrent_items');
+    $index = dblayerTable('concurrent_index');
+    $ledger = dblayerTable('concurrent_ledger');
+    $id = 'online-index';
+    $online = static fn(string $sql): Closure => static function (SchemaManager $schema, MigrationContext $context) use ($sql, $table): void {
+        if (!$context->pretending && !$schema->hasTable($table)) {
+            throw new LogicException('The concurrent index table is missing from the migration writer.');
+        }
+        $context->executeDdl($sql, [$table]);
+    };
+    $migration = migrationEdgeDefinition(
+        $id,
+        $online(sprintf('CREATE INDEX CONCURRENTLY "%s" ON "%s" (value)', $index, $table)),
+        $online(sprintf('DROP INDEX CONCURRENTLY "%s"', $index)),
+    );
+    $runner = new MigrationRunner($connection, [$migration], table: $ledger, options: [
+        $id => [
+            'apply' => ['transactional' => false, 'verify' => static fn(): bool => false],
+            'rollback' => ['transactional' => false, 'verify' => static fn(): bool => false],
+        ],
+    ]);
+
+    $hasValidIndex = static fn(): bool => $schema->compareIndexColumns($table, $index, ['value'], requireUsable: true) === [];
+    $listener = static function (QueryExecuting $event) use ($connection): void {
+        if ($event->connection === $connection && str_contains($event->sql, 'CREATE INDEX CONCURRENTLY')) {
+            $connection->reconnect(true);
+        }
+    };
+
+    try {
+        $schema->create($table, static fn(Blueprint $blueprint) => $blueprint->integer('value'));
+        $connection->transaction(function () use ($runner, $schema, $ledger): void {
+            expect(fn() => $runner->run())->toThrow(MigrationException::class, 'autocommit')
+                ->and($schema->hasTable($ledger))->toBeFalse();
+        });
+        expect($runner->pretend()[$id][0]['sql'])->toContain('CREATE INDEX CONCURRENTLY')
+            ->and($hasValidIndex())->toBeFalse();
+
+        Events::listen('db.query.executing', $listener);
+        try {
+            expect(fn() => $runner->run())->toThrow(MigrationException::class, 'original real writer')
+                ->and($hasValidIndex())->toBeFalse()
+                ->and($runner->interrupted()[0])->toMatchArray(['operation' => 'apply']);
+        } finally {
+            Events::forget('db.query.executing', $listener);
+        }
+        $runner->resolveInterruptedApply($id, false, true, static fn(): bool => !$hasValidIndex());
+
+        expect(fn() => $runner->run())->toThrow(MigrationException::class, 'structural verification failed')
+            ->and($runner->interrupted()[0])->toMatchArray(['operation' => 'apply', 'intendedBatch' => 1])
+            ->and(fn() => $runner->resolveInterruptedApply($id, true, true))->toThrow(MigrationException::class, 'requires structural verification');
+        $runner->resolveInterruptedApply($id, true, true, $hasValidIndex);
+        expect(fn() => $runner->rollback())->toThrow(MigrationException::class, 'structural verification failed')
+            ->and($runner->interrupted()[0])->toMatchArray(['operation' => 'rollback', 'intendedBatch' => 1]);
+        $runner->resolveInterruptedRollback($id, true, true, static fn(): bool => !$hasValidIndex());
+        expect($runner->interrupted())->toBe([])
+            ->and($runner->status()[0]['applied'])->toBeFalse();
+    } finally {
+        $schema->dropIfExists($table);
+        $schema->dropIfExists($ledger);
+    }
+});
+
+it('commits checkpointed DML with its cursor and resumes only after verified recovery', function (string $driver): void {
+    dblayerAddConnectionForDriver($driver, 'migration_chunks');
+    $connection = DB::connection('migration_chunks');
+    $schema = new SchemaManager($connection);
+    $state = dblayerTable('chunks_state');
+    $items = dblayerTable('chunks_items');
+    $ledger = dblayerTable('chunks_ledger');
+    $id = 'backfill';
+    $control = new class {
+        public int $limit = 1;
+        public bool $failSave = false;
+    };
+    $migration = migrationEdgeDefinition($id, static function (SchemaManager $schema, MigrationContext $context) use ($connection, $state, $items, $control): void {
+        if ($context->pretending) {
+            return;
+        }
+        if (!$schema->hasTable($state)) {
+            throw new LogicException('The checkpoint table is missing from the migration writer.');
+        }
+        $cursor = $connection->table($state)->value('saved_cursor');
+        $context->runChunks(is_numeric($cursor) ? (int) $cursor : 0, $control->limit, static function (int $cursor) use ($connection, $items): ?int {
+            if ($cursor >= 2) {
+                return null;
+            }
+            $next = $cursor + 1;
+            $connection->table($items)->insert(['item_id' => $next]);
+
+            return $next;
+        }, static function (int $cursor) use ($connection, $state, $control): void {
+            $connection->table($state)->where('state_id', 1)->update(['saved_cursor' => $cursor]);
+            if ($control->failSave) {
+                throw new RuntimeException('checkpoint write failed');
+            }
+        });
+    });
+    $runner = new MigrationRunner($connection, [$migration], table: $ledger, options: [$id => ['apply' => ['transactional' => false]]]);
+
+    try {
+        $schema->create($state, static function (Blueprint $blueprint): void {
+            $blueprint->integer('state_id')->primary();
+            $blueprint->integer('saved_cursor');
+        });
+        $schema->create($items, static fn(Blueprint $blueprint) => $blueprint->integer('item_id')->primary());
+        $connection->table($state)->insert(['state_id' => 1, 'saved_cursor' => 0]);
+
+        expect(fn() => $runner->run())->toThrow(MigrationException::class, 'batch budget exhausted')
+            ->and($runner->interrupted()[0])->toMatchArray(['operation' => 'apply'])
+            ->and(fn() => $runner->run())->toThrow(MigrationException::class, 'explicit recovery');
+        $firstChunkOnly = static fn(): bool => in_array($connection->table($state)->value('saved_cursor'), [1, '1'], true)
+            && $connection->table($items)->count() === 1;
+        $runner->resolveInterruptedApply($id, false, true, $firstChunkOnly);
+
+        $control->limit = 3;
+        $control->failSave = true;
+        expect(fn() => $runner->run())->toThrow(MigrationException::class, 'checkpoint write failed')
+            ->and($firstChunkOnly())->toBeTrue();
+        $runner->resolveInterruptedApply($id, false, true, $firstChunkOnly);
+
+        $control->failSave = false;
+        expect($runner->run())->toBe([$id])
+            ->and($runner->interrupted())->toBe([])
+            ->and($connection->table($items)->count())->toBe(2);
+    } finally {
+        foreach ([$items, $state, $ledger] as $table) {
+            $schema->dropIfExists($table);
+        }
+    }
+})->with(static fn(): array => dblayerAvailableDrivers());

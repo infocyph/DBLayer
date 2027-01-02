@@ -282,6 +282,9 @@ final readonly class RepositoryRelationFilter
         });
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     */
     private function canUseCorrelatedExists(RelationDefinition $definition): bool
     {
         if (in_array($definition->type, [

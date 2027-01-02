@@ -32,6 +32,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
 
     abstract protected function wrapIdentifier(string $identifier): string;
 
+    /**
+     * @throws LogicException
+     */
     #[\Override]
     public function compile(QueryPayload $payload): CompiledQuery
     {
@@ -78,6 +81,9 @@ abstract class AbstractSqlCompiler implements QueryCompilerInterface
         return $recursive ? 'WITH RECURSIVE' : 'WITH';
     }
 
+    /**
+     * @throws LogicException
+     */
     protected function compileCtes(QueryPayload $payload): string
     {
         $recursive = false;

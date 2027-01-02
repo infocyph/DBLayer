@@ -204,6 +204,9 @@ it('keeps the DBLayer 4.0 custom driver interface backward compatible', function
             return $this->driver->maxBindParameters();
         }
 
+        /**
+         * @throws LogicException
+         */
         #[\Override]
         public function mergeDefaults(array $config): array
         {

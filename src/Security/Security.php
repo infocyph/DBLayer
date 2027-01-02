@@ -149,6 +149,8 @@ final class Security
 
     /**
      * Clear all rate limits.
+     *
+     * @throws SecurityException
      */
     public static function clearAllRateLimits(): void
     {
@@ -215,6 +217,8 @@ final class Security
      *   limit_per_minute:int,
      *   limit_per_second:int
      * }
+     *
+     * @throws SecurityException
      */
     public static function getRateLimitStatus(string $identifier): array
     {
@@ -311,6 +315,8 @@ final class Security
 
     /**
      * Reset rate limits for identifier.
+     *
+     * @throws SecurityException
      */
     public static function resetRateLimit(string $identifier): void
     {
@@ -571,6 +577,8 @@ final class Security
 
     /**
      * Shared RateLimiter instance.
+     *
+     * @throws SecurityException
      */
     private static function limiter(): RateLimiter
     {

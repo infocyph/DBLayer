@@ -15,6 +15,8 @@ use Throwable;
 
 /**
  * Persistent migration ledger for one connection.
+ * @phpstan-type MigrationRow array{migration:string,batch:int,applied_at:string,checksum?:string,baseline?:true}
+ * @psalm-type MigrationRow = array{migration:string,batch:int,applied_at:string,checksum?:string,baseline?:true}
  */
 final readonly class MigrationRepository
 {
@@ -32,7 +34,59 @@ final readonly class MigrationRepository
     }
 
     /**
-     * @return list<array{migration:string,batch:int,applied_at:string}>
+     * @internal @throws MigrationException
+     *
+     * @throws MigrationException
+     */
+    public static function assertChecksum(string $migration, ?string $recorded, ?string $expected): void
+    {
+        if ($recorded !== $expected) {
+            throw new MigrationException(sprintf(
+                'Migration "%s" %s.',
+                $migration,
+                $recorded === null ? 'requires checksum adoption' : 'has a checksum that differs from the manifest',
+            ));
+        }
+    }
+
+    /**
+     * @internal @throws MigrationException
+     *
+     * @throws MigrationException
+     */
+    public static function validatedChecksum(string $checksum): string
+    {
+        if (preg_match('/\A[0-9a-f]{64}\z/D', $checksum) !== 1) {
+            throw new MigrationException('Migration checksums must be lowercase SHA3-256 hexadecimal digests.');
+        }
+
+        return $checksum;
+    }
+
+    /**
+     * @internal
+     * @param \Closure():void $verify
+     * @throws Throwable
+     */
+    public function adoptChecksum(string $migration, string $checksum, PDO $writer, \Closure $verify): void
+    {
+        $row = $this->appliedRows($writer)[$migration] ?? throw new MigrationException('Checksum adoption requires an applied migration.');
+        if (isset($row['checksum'])) {
+            self::assertChecksum($migration, $row['checksum'], $checksum);
+
+            return;
+        }
+
+        $verify();
+        $this->prepareChecksumColumn($writer);
+        $query = $this->connection->table($this->table)->where('migration', $row['migration'])->where('batch', $row['batch'])->whereNull('checksum');
+        if ($this->mutate($query->toUpdatePayload(['checksum' => self::validatedChecksum($checksum)]), $writer) !== 1) {
+            throw new MigrationException('The unverified migration ledger row is absent or changed.');
+        }
+    }
+
+    /**
+     * @return list<MigrationRow>
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
@@ -55,7 +109,8 @@ final readonly class MigrationRepository
     }
 
     /**
-     * @return array<string,int> migration => batch
+     * @param array<array-key,string|null>|null $manifest
+     * @return array<array-key,int> migration => batch
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
@@ -65,21 +120,25 @@ final readonly class MigrationRepository
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
      * @throws \Throwable
      */
-    public function applied(?PDO $writer = null): array
+    public function applied(?PDO $writer = null, ?array $manifest = null): array
     {
         $applied = [];
 
         foreach ($this->all($writer) as $row) {
-            $applied[$row['migration']] = $row['batch'];
+            $id = trim($row['migration']);
+            if ($manifest !== null && array_key_exists($id, $manifest)) {
+                self::assertChecksum($id, $row['checksum'] ?? null, $manifest[$id]);
+            }
+            $applied[$id] = $row['batch'];
         }
 
         return $applied;
     }
 
     /** @throws \Throwable */
-    public function beginApply(string $migration, int $batch, ?PDO $writer = null): void
+    public function beginApply(string $migration, int $batch, ?PDO $writer = null, ?string $checksum = null): void
     {
-        $this->insertRecord($migration, MigrationMarker::encode($batch), $writer);
+        $this->insertRecord($migration, MigrationMarker::encode($batch), $writer, $checksum);
     }
 
     /** @throws \Throwable */
@@ -154,6 +213,8 @@ final readonly class MigrationRepository
             $table->string('migration', 255)->primary();
             $table->integer('batch');
             $table->timestamp('applied_at')->useCurrent();
+            $table->string('checksum', 64)->nullable();
+            $table->integer('baseline')->nullable();
             $table->index(['batch', 'migration']);
         }, $writer, $assertNamespace);
         $assertNamespace();
@@ -177,7 +238,7 @@ final readonly class MigrationRepository
     /**
      * Nonpositive ledger entries are uncertain, not applied migrations.
      *
-     * @return list<array{migration:string,batch:int,applied_at:string,operation:'apply'|'rollback'|null,intendedBatch:?int}>
+     * @return list<array{migration:string,batch:int,applied_at:string,checksum?:string,baseline?:true,operation:'apply'|'rollback'|null,intendedBatch:?int}>
      * @throws \Throwable
      */
     public function interrupted(?PDO $writer = null): array
@@ -190,9 +251,20 @@ final readonly class MigrationRepository
     /** @throws \Throwable */
     public function interruptedBatch(string $migration, string $operation, ?PDO $writer = null): int
     {
+        return $this->interruptedEntry($migration, $operation, $writer)['intendedBatch'];
+    }
+
+    /**
+     * Read a recovery marker by its manifest identity and retain its physical key.
+     * @internal
+     * @return array{migration:string,batch:int,applied_at:string,checksum?:string,baseline?:true,operation:'apply'|'rollback'|null,intendedBatch:int}
+     * @throws Throwable
+     */
+    public function interruptedEntry(string $migration, string $operation, ?PDO $writer = null): array
+    {
         foreach ($this->interrupted($writer) as $entry) {
-            if ($entry['migration'] === $migration && $entry['operation'] === $operation && $entry['intendedBatch'] !== null) {
-                return $entry['intendedBatch'];
+            if (trim($entry['migration']) === trim($migration) && $entry['operation'] === $operation && $entry['intendedBatch'] !== null) {
+                return $entry;
             }
         }
 
@@ -207,12 +279,12 @@ final readonly class MigrationRepository
      * @throws \Infocyph\Runwire\Exception\CancelledException
      * @throws \Throwable
      */
-    public function log(string $migration, int $batch, ?PDO $writer = null): void
+    public function log(string $migration, int $batch, ?PDO $writer = null, ?string $checksum = null, bool $baseline = false): void
     {
         if ($batch < 1) {
             throw new MigrationException('Migration batch must be positive.');
         }
-        $this->insertRecord($migration, $batch, $writer);
+        $this->insertRecord($migration, $batch, $writer, $checksum, $baseline);
     }
 
     /**
@@ -243,6 +315,30 @@ final readonly class MigrationRepository
         return $maximum + 1;
     }
 
+    /**
+     * @internal
+     * @throws Throwable
+     */
+    public function prepareBaselineColumns(PDO $writer): void
+    {
+        if (in_array($this->connection->getDriverName(), ['mysql', 'mariadb'], true)) {
+            $this->namespaceGuard($writer);
+            MySQLLedgerTarget::assertTransactional($writer, TablePrefixMapper::physicalTable($this->table, $this->connection->getTablePrefix()));
+        }
+
+        $this->prepareChecksumColumn($writer);
+        $this->prepareLedgerColumn($writer, 'baseline', static fn(Blueprint $table) => $table->integer('baseline')->nullable());
+    }
+
+    /**
+     * @internal
+     * @throws Throwable
+     */
+    public function prepareChecksumColumn(PDO $writer): void
+    {
+        $this->prepareLedgerColumn($writer, 'checksum', static fn(Blueprint $table) => $table->string('checksum', 64)->nullable());
+    }
+
     /** @throws \Throwable */
     public function restoreInterruptedRollback(string $migration, int $batch, ?PDO $writer = null): void
     {
@@ -251,6 +347,40 @@ final readonly class MigrationRepository
             ->toUpdatePayload(['batch' => $batch]), $writer) !== 1) {
             throw new MigrationException('Migration rollback marker is absent or changed.');
         }
+    }
+
+    /**
+     * @internal
+     * @param array<array-key,string|null> $manifest
+     * @return list<array{id:string,applied:bool,batch:int|null,checksumState?:string,baseline?:true}>
+     * @throws Throwable
+     */
+    public function status(array $manifest): array
+    {
+        $applied = $this->appliedRows();
+        $status = [];
+        foreach ($manifest as $id => $expected) {
+            $row = [
+                'id' => (string) $id,
+                'applied' => isset($applied[$id]),
+                'batch' => $applied[$id]['batch'] ?? null,
+            ];
+            if ($applied[$id]['baseline'] ?? false) {
+                $row['baseline'] = true;
+            }
+            $recorded = $applied[$id]['checksum'] ?? null;
+            if ($recorded !== null || $expected !== null) {
+                $row['checksumState'] = match (true) {
+                    !isset($applied[$id]) => 'pending',
+                    $recorded === null => 'unverified',
+                    $recorded === $expected => 'verified',
+                    default => 'mismatch',
+                };
+            }
+            $status[] = $row;
+        }
+
+        return $status;
     }
 
     public function table(): string
@@ -271,14 +401,45 @@ final readonly class MigrationRepository
         return new self($this->connection, $this->table, $namespace, $writer, $this->newNetworkRelation());
     }
 
-    /** @throws \Throwable */
-    private function insertRecord(string $migration, int $batch, ?PDO $writer = null): void
+    /**
+     * @return array<array-key,MigrationRow>
+     * @throws Throwable
+     */
+    private function appliedRows(?PDO $writer = null): array
     {
-        if ($this->mutate($this->connection->table($this->table)->toInsertPayload([
+        $rows = [];
+        foreach ($this->all($writer) as $row) {
+            $rows[trim($row['migration'])] = $row;
+        }
+
+        return $rows;
+    }
+
+    /** @throws MigrationException */
+    private function baselineFlag(mixed $value, int $batch): true
+    {
+        if ($this->intValue($value, 'baseline') !== 1 || $batch <= 0) {
+            throw new MigrationException('Invalid migration baseline ledger entry.');
+        }
+
+        return true;
+    }
+
+    /** @throws \Throwable */
+    private function insertRecord(string $migration, int $batch, ?PDO $writer, ?string $checksum, bool $baseline = false): void
+    {
+        $row = [
             'migration' => $migration,
             'batch' => $batch,
             'applied_at' => gmdate('Y-m-d H:i:s'),
-        ]), $writer) !== 1) {
+        ];
+        if ($checksum !== null) {
+            $row['checksum'] = self::validatedChecksum($checksum);
+        }
+        if ($baseline) {
+            $row['baseline'] = 1;
+        }
+        if ($this->mutate($this->connection->table($this->table)->toInsertPayload($row), $writer) !== 1) {
             throw new MigrationException('Migration ledger insert failed.');
         }
     }
@@ -386,7 +547,26 @@ final readonly class MigrationRepository
     }
 
     /**
-     * @return list<array{migration:string,batch:int,applied_at:string}>
+     * @param \Closure(Blueprint):mixed $define
+     * @throws Throwable
+     */
+    private function prepareLedgerColumn(PDO $writer, string $column, \Closure $define): void
+    {
+        $schema = new SchemaManager($this->connection);
+        $guard = $this->namespaceGuard($writer);
+        if ($schema->hasColumn($this->table, $column, $writer, $guard)) {
+            return;
+        }
+
+        foreach ($schema->toSql($this->table, false, $define) as $statement) {
+            $this->connection->executePinnedSchemaStatement($statement, $writer, $guard);
+        }
+        $guard();
+        $this->invalidateLedgerCache();
+    }
+
+    /**
+     * @return list<MigrationRow>
      * @throws \Throwable
      */
     private function records(?PDO $writer = null): array
@@ -399,20 +579,35 @@ final readonly class MigrationRepository
 
         $query = $this->connection
             ->table($this->table)
-            ->select(['migration', 'batch', 'applied_at'])
             ->orderBy('batch')
             ->orderBy('migration');
         $rows = $this->connection->selectSchemaRows($query->toSql(), $query->getBindings(), $writer, $assertNamespace);
         $assertNamespace();
 
-        return array_map(
-            fn(array $row): array => [
-                'migration' => $this->stringValue($row['migration'] ?? null, 'migration'),
+        $records = [];
+        $seen = [];
+        foreach ($rows as $row) {
+            $migration = $this->stringValue($row['migration'] ?? null, 'migration');
+            $id = trim($migration);
+            if ($id === '' || isset($seen[$id])) {
+                throw new MigrationException('The migration ledger contains an empty or ambiguous manifest identity.');
+            }
+            $seen[$id] = true;
+            $record = [
+                'migration' => $migration,
                 'batch' => $this->intValue($row['batch'] ?? null, 'batch'),
                 'applied_at' => $this->stringValue($row['applied_at'] ?? null, 'applied_at'),
-            ],
-            $rows,
-        );
+            ];
+            if (($row['checksum'] ?? null) !== null) {
+                $record['checksum'] = self::validatedChecksum($this->stringValue($row['checksum'], 'checksum'));
+            }
+            if (($row['baseline'] ?? null) !== null) {
+                $record['baseline'] = $this->baselineFlag($row['baseline'], $record['batch']);
+            }
+            $records[] = $record;
+        }
+
+        return $records;
     }
 
     /**

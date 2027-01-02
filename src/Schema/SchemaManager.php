@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Schema;
 
 use Infocyph\DBLayer\Connection\Connection;
+use Infocyph\DBLayer\Connection\SqlStatementInspector;
 use Infocyph\DBLayer\Driver\Support\TablePrefixMapper;
 use Infocyph\DBLayer\Exceptions\MigrationException;
 use Infocyph\DBLayer\Exceptions\SchemaException;
@@ -29,6 +30,7 @@ final readonly class SchemaManager
 
     /**
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws SchemaException
      */
     public function __construct(private Connection $connection)
     {
@@ -247,6 +249,24 @@ final readonly class SchemaManager
     }
 
     /**
+     * @internal
+     * @param non-empty-list<string> $tables
+     * @param (\Closure():void)|null $assertNamespace
+     * @throws Throwable
+     */
+    public function executeMigrationDdl(string $sql, array $tables, ?PDO $writer = null, ?\Closure $assertNamespace = null): void
+    {
+        if ($writer === null && !$this->connection->isPretending()) {
+            throw SchemaException::invalid('Native migration DDL requires an owned writer.');
+        }
+        if (!in_array(SqlStatementInspector::leadingStatementKeyword($sql), ['CREATE', 'ALTER', 'DROP'], true)) {
+            throw SchemaException::invalid('Native migration DDL requires a CREATE, ALTER, or DROP statement.');
+        }
+        $this->execute([$sql], $tables, $writer, $assertNamespace);
+    }
+
+    /**
+     * @param (\Closure():void)|null $assertNamespace
      * @throws \Infocyph\DBLayer\Exceptions\SchemaException
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\SecurityException
@@ -254,13 +274,13 @@ final readonly class SchemaManager
      * @throws \LogicException
      * @throws \Throwable
      */
-    public function hasColumn(string $table, string $column): bool
+    public function hasColumn(string $table, string $column, ?PDO $writer = null, ?\Closure $assertNamespace = null): bool
     {
         Blueprint::assertIdentifier($table);
         Blueprint::assertUnqualifiedIdentifier($column);
         [$namespace, $table] = $this->splitQualifiedTable($this->physicalTable($table));
         $query = $this->grammar->columnExistsQuery($namespace, $table, $column, $this->connection->getDatabaseName());
-        $rows = $this->connection->selectSchemaRows($query['sql'], $query['bindings']);
+        $rows = $this->connection->selectSchemaRows($query['sql'], $query['bindings'], $writer, $assertNamespace);
         if ($query['key'] === null) {
             return $rows !== [];
         }

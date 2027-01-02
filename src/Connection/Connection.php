@@ -580,6 +580,8 @@ final class Connection
 
     /**
      * Lazily create / get the HealthCheck monitor for this connection.
+     *
+     * @throws \InvalidArgumentException
      */
     public function getHealthCheck(): HealthCheck
     {

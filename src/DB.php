@@ -240,6 +240,8 @@ class DB
 
     /**
      * Get shared cache manager instance.
+     *
+     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException|\LogicException
      */
     public static function cache(): CacheInterface
     {
@@ -586,6 +588,7 @@ class DB
      * @return array<string,mixed>
      *
      * @throws ConnectionException
+     * @throws \InvalidArgumentException
      */
     public static function health(?string $connection = null): array
     {
@@ -724,6 +727,8 @@ class DB
      * Get shared pool manager.
      *
      * @param array<string,int> $poolConfig
+     *
+     * @throws ConnectionException|\InvalidArgumentException
      */
     public static function poolManager(array $poolConfig = []): PoolManager
     {
@@ -949,7 +954,9 @@ class DB
 
     /**
      * Create an opt-in schema manager for the selected connection.
+     *
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws Exceptions\SchemaException
      */
     public static function schema(?string $connection = null): \Infocyph\DBLayer\Schema\SchemaManager
     {
@@ -1293,10 +1300,12 @@ class DB
      * Stream rows using the driver's explicit bounded-memory strategy.
      *
      * @param array<int|string,mixed> $bindings
+     *
      * @return Generator<mixed>
      *
      * @throws ConnectionException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Infocyph\Runwire\Exception\CancelledException|\LogicException|Exceptions\SecurityException|Throwable
      */
     public static function unbufferedStream(
         string $query,

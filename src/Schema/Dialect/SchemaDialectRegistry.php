@@ -10,6 +10,9 @@ final class SchemaDialectRegistry
 {
     private function __construct() {}
 
+    /**
+     * @throws SchemaException
+     */
     public static function resolve(string $driver): SchemaDialect
     {
         return match (strtolower($driver)) {
