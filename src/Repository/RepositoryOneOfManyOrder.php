@@ -35,11 +35,15 @@ final class RepositoryOneOfManyOrder
         return 0;
     }
 
-    /** @return array<string,'asc'|'desc'> */
+    /**
+     * @return array<string,'asc'|'desc'>
+     * @throws \InvalidArgumentException
+     */
     public static function resolve(
         RelationDefinition $definition,
         RepositoryDefinition $related,
     ): array {
+        $primaryKey = RepositorySupport::singleKey($related->keyColumns);
         $orders = [];
 
         if ($definition->oneOfManyOrders !== []) {
@@ -47,13 +51,13 @@ final class RepositoryOneOfManyOrder
                 $orders[$column] = $aggregate === 'min' ? 'asc' : 'desc';
             }
         } else {
-            $column = $definition->oneOfManyColumn ?? $related->primaryKey;
+            $column = $definition->oneOfManyColumn ?? $primaryKey;
             $orders[$column] = $definition->oneOfManyAggregate === 'min' ? 'asc' : 'desc';
         }
 
-        if (!array_key_exists($related->primaryKey, $orders)) {
+        if (!array_key_exists($primaryKey, $orders)) {
             $lastDirection = end($orders);
-            $orders[$related->primaryKey] = $lastDirection === 'asc' ? 'asc' : 'desc';
+            $orders[$primaryKey] = $lastDirection === 'asc' ? 'asc' : 'desc';
         }
 
         return $orders;

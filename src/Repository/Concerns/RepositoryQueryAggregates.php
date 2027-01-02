@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Infocyph\DBLayer\Repository\Concerns;
 
 use Infocyph\DBLayer\Query\QueryBuilder;
+use Infocyph\DBLayer\Repository\RelationDefinition;
 use Infocyph\DBLayer\Repository\RepositoryRelationAggregator;
 use Infocyph\DBLayer\Repository\RepositorySupport;
+use Infocyph\DBLayer\Repository\RepositoryThroughRelationAggregator;
 use InvalidArgumentException;
 
 trait RepositoryQueryAggregates
@@ -99,6 +101,7 @@ trait RepositoryQueryAggregates
 
     private function aggregateAlias(string $relation, string $function, string $column, bool $exists): string
     {
+        $relation = str_replace('.', '_', $relation);
         if ($exists) {
             return $relation . '_exists';
         }
@@ -109,6 +112,27 @@ trait RepositoryQueryAggregates
         $column = preg_replace('/[^A-Za-z0-9_]+/', '_', $column) ?? $column;
 
         return sprintf('%s_%s_%s', $relation, $function, trim($column, '_'));
+    }
+
+    /**
+     * @return non-empty-list<RelationDefinition>
+     * @throws InvalidArgumentException
+     */
+    private function aggregatePath(string $relation): array
+    {
+        $segments = $this->relationPath($relation);
+        $parent = $this->definition;
+        $definitions = [];
+        foreach ($segments as $index => $segment) {
+            $definition = $parent->relations[$segment] ?? throw new InvalidArgumentException(sprintf('Unknown relation [%s].', $segment));
+            $definitions[] = $definition;
+            if ($index < count($segments) - 1) {
+                $related = $definition->related ?? throw new InvalidArgumentException('Nested aggregates require an explicit related repository.');
+                $parent = $related::definition();
+            }
+        }
+
+        return $definitions;
     }
 
     private function aggregateProjectionValue(bool $exists, string $function, mixed $value): mixed
@@ -150,14 +174,11 @@ trait RepositoryQueryAggregates
         $aggregator = new RepositoryRelationAggregator($this->connection);
 
         foreach ($this->requestedAggregates as $alias => $request) {
-            $definition = $this->directRelationDefinition($request['relation']);
-            $values = $aggregator->aggregate(
-                $rows,
-                $definition,
-                $request['function'],
-                $request['column'],
-                $request['constraint'],
-            );
+            $path = $this->aggregatePath($request['relation']);
+            $definition = $path[0];
+            $values = count($path) === 1
+                ? $aggregator->aggregate($rows, $definition, $request['function'], $request['column'], $request['constraint'])
+                : new RepositoryThroughRelationAggregator()->aggregateNested($this->connection, $rows, $path, $request['function'], $request['column'], $request['constraint']);
 
             foreach ($rows as &$row) {
                 $value = $values[$aggregator->parentIdentity($row, $definition)] ?? null;
@@ -204,7 +225,7 @@ trait RepositoryQueryAggregates
         bool $exists,
     ): void {
         [$relation, $inlineAlias] = $this->parseAggregateAlias($expression);
-        $this->directRelationDefinition($relation);
+        $this->aggregatePath($relation);
         $alias ??= $inlineAlias ?? $this->aggregateAlias($relation, $function, $column, $exists);
         $this->assertAggregateAlias($alias);
 

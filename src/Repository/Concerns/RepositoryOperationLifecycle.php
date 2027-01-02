@@ -189,6 +189,35 @@ trait RepositoryOperationLifecycle
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      */
+    #[\Override]
+    protected function scheduleAfterCommit(string $operation, array $context): void
+    {
+        if ($this->afterCommitHooks === []) {
+            return;
+        }
+
+        $operation = $this->normalizeOperationName($operation);
+        $callbacks = array_values(array_filter(
+            $this->afterCommitHooks,
+            static fn(array $hook): bool => $hook['operation'] === null || $hook['operation'] === $operation,
+        ));
+
+        if ($callbacks === []) {
+            return;
+        }
+
+        $this->connection->afterCommit(function () use ($callbacks, $operation, $context): void {
+            foreach ($callbacks as $hook) {
+                $hook['callback']($operation, $context, $this);
+            }
+        });
+    }
+
+    /**
+     * @param array<string,mixed> $context
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \InvalidArgumentException
+     */
     private function completeMutation(int $affected, string $event, string $operation, array $context): int
     {
         $context['affected'] = $affected;
@@ -221,33 +250,5 @@ trait RepositoryOperationLifecycle
         }
 
         return $operation;
-    }
-
-    /**
-     * @param array<string,mixed> $context
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \InvalidArgumentException
-     */
-    private function scheduleAfterCommit(string $operation, array $context): void
-    {
-        if ($this->afterCommitHooks === []) {
-            return;
-        }
-
-        $operation = $this->normalizeOperationName($operation);
-        $callbacks = array_values(array_filter(
-            $this->afterCommitHooks,
-            static fn(array $hook): bool => $hook['operation'] === null || $hook['operation'] === $operation,
-        ));
-
-        if ($callbacks === []) {
-            return;
-        }
-
-        $this->connection->afterCommit(function () use ($callbacks, $operation, $context): void {
-            foreach ($callbacks as $hook) {
-                $hook['callback']($operation, $context, $this);
-            }
-        });
     }
 }

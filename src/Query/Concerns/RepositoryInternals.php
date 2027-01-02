@@ -9,6 +9,7 @@ use Infocyph\DBLayer\Exceptions\RecordNotFoundException;
 use Infocyph\DBLayer\Query\Expression;
 use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Repository\Casts\AttributeCast;
+use Infocyph\DBLayer\Repository\RepositorySupport;
 use Infocyph\DBLayer\Support\ArrayNormalizer;
 use InvalidArgumentException;
 use ReflectionClass;
@@ -16,6 +17,68 @@ use ReflectionParameter;
 
 trait RepositoryInternals
 {
+    /**
+     * Apply write casts to one payload.
+     *
+     * @param array<string,mixed> $attributes
+     * @return array<string,mixed>
+     * @throws \InvalidArgumentException
+     */
+    protected function applyWriteCastsToAttributes(array $attributes): array
+    {
+        if ($this->casts === []) {
+            return $attributes;
+        }
+
+        foreach ($this->casts as $column => $cast) {
+            if (!array_key_exists($column, $attributes)) {
+                continue;
+            }
+
+            $attributes[$column] = $this->castValue($attributes[$column], $cast, true, $attributes);
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * Reject tenant reassignment while preserving payloads that omit the tenant.
+     *
+     * @param array<string,mixed> $attributes
+     * @return array<string,mixed>
+     * @throws \InvalidArgumentException
+     */
+    protected function assertTenantAttributes(array $attributes): array
+    {
+        if ($this->tenantId === null || !array_key_exists($this->tenantColumn, $attributes)) {
+            return $attributes;
+        }
+
+        $value = $attributes[$this->tenantColumn];
+        if ((!is_int($value) && !is_string($value)) || (string) $value !== (string) $this->tenantId) {
+            throw new InvalidArgumentException(sprintf(
+                'Tenant-scoped write cannot assign [%s] to tenant column [%s].',
+                is_scalar($value) || $value === null ? (string) $value : get_debug_type($value),
+                $this->tenantColumn,
+            ));
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * @param array<string,mixed> $values
+     * @return array<string,mixed>
+     * @throws \Throwable
+     */
+    protected function prepareUpdatePayload(array $values): array
+    {
+        $values = $this->prepareUpdateAttributes($values);
+        $payload = $this->assertTenantAttributes($this->applyWriteCastsToAttributes($values));
+
+        return $this->assertTenantAttributes($this->runPayloadHooks('beforeUpdate', $payload));
+    }
+
     /**
      * Cast a single scalar through configured cast map when column is known.
      * @throws \InvalidArgumentException
@@ -121,30 +184,6 @@ trait RepositoryInternals
     }
 
     /**
-     * Apply write casts to one payload.
-     *
-     * @param array<string,mixed> $attributes
-     * @return array<string,mixed>
-     * @throws \InvalidArgumentException
-     */
-    private function applyWriteCastsToAttributes(array $attributes): array
-    {
-        if ($this->casts === []) {
-            return $attributes;
-        }
-
-        foreach ($this->casts as $column => $cast) {
-            if (!array_key_exists($column, $attributes)) {
-                continue;
-            }
-
-            $attributes[$column] = $this->castValue($attributes[$column], $cast, true, $attributes);
-        }
-
-        return $attributes;
-    }
-
-    /**
      * Apply write casts to one or many payload rows.
      *
      * @param array<string,mixed>|array<int,array<string,mixed>> $values
@@ -168,31 +207,6 @@ trait RepositoryInternals
         if (array_replace($target, array_intersect_key($payload, $target)) !== $target) {
             throw new InvalidArgumentException('A repository claim cannot change its identity.');
         }
-    }
-
-    /**
-     * Reject tenant reassignment while preserving payloads that omit the tenant.
-     *
-     * @param array<string,mixed> $attributes
-     * @return array<string,mixed>
-     * @throws \InvalidArgumentException
-     */
-    private function assertTenantAttributes(array $attributes): array
-    {
-        if ($this->tenantId === null || !array_key_exists($this->tenantColumn, $attributes)) {
-            return $attributes;
-        }
-
-        $value = $attributes[$this->tenantColumn];
-        if ((!is_int($value) && !is_string($value)) || (string) $value !== (string) $this->tenantId) {
-            throw new InvalidArgumentException(sprintf(
-                'Tenant-scoped write cannot assign [%s] to tenant column [%s].',
-                is_scalar($value) || $value === null ? (string) $value : get_debug_type($value),
-                $this->tenantColumn,
-            ));
-        }
-
-        return $attributes;
     }
 
     /**
@@ -423,7 +437,7 @@ trait RepositoryInternals
             $update = $update && $values !== [];
             $existing = $this->firstByAttributes($target, lock: $update);
             if ($existing === null) {
-                $payload = $this->prepareCreatePayload(array_replace($attributes, $values));
+                $payload = $this->prepareCreatePayload($this->prepareCreateAttributes(array_replace($attributes, $values)));
                 $this->assertClaimIdentity($target, $payload);
                 $inserted = $this->newQuery()->from($this->table())->insertIfAbsent($payload, array_keys($target));
                 $existing = $this->firstByAttributes($target, lock: true) ?? throw RecordNotFoundException::forRepository(static::class);
@@ -436,13 +450,7 @@ trait RepositoryInternals
                 return $existing;
             }
 
-            $payload = $this->assertTenantAttributes($this->applyWriteCastsToAttributes($values));
-            $payload = $this->assertTenantAttributes($this->runPayloadHooks('beforeUpdate', $payload));
-            $this->assertClaimIdentity($target, $payload);
-            $id = $existing[$this->primaryKey()] ?? throw new InvalidArgumentException('Updating a claimed row requires its primary key.');
-            $this->updatePreparedById($id, $payload);
-
-            return $this->firstByAttributes($target, lock: true) ?? throw RecordNotFoundException::forRepository(static::class);
+            return $this->updateClaim($existing, $target, $values);
         })) ?: throw RecordNotFoundException::forRepository(static::class);
     }
 
@@ -455,13 +463,25 @@ trait RepositoryInternals
      */
     private function finishClaim(array $target, array $payload, array $row): array
     {
-        if ($this->hooks['afterCreate'] === []) {
-            return $row;
+        if ($this->hooks['afterCreate'] !== []) {
+            $this->runVoidHooks('afterCreate', ['payload' => $payload, 'row' => $row]);
+            $row = $this->firstByAttributes($target, lock: true) ?? throw RecordNotFoundException::forRepository(static::class);
         }
+        $this->scheduleAfterCommit('create', ['row' => $row]);
 
-        $this->runVoidHooks('afterCreate', ['payload' => $payload, 'row' => $row]);
+        return $row;
+    }
 
-        return $this->firstByAttributes($target, lock: true) ?? throw RecordNotFoundException::forRepository(static::class);
+    /**
+     * @param array<string,mixed> $context
+     * @throws \Throwable
+     */
+    private function finishRowWrite(string $event, string $operation, int $affected, array $context): void
+    {
+        $this->runVoidHooks($event, $context);
+        if ($affected > 0) {
+            $this->scheduleAfterCommit($operation, $context);
+        }
     }
 
     /**
@@ -726,7 +746,14 @@ trait RepositoryInternals
      */
     private function reloadCreatedRow(array $payload): ?array
     {
-        $primaryKey = $this->primaryKey();
+        $columns = $this->keyColumns();
+        if (count($columns) > 1) {
+            $identity = RepositorySupport::tuple($payload, $columns);
+
+            return $identity === null ? null : $this->find($identity);
+        }
+
+        $primaryKey = $columns[0];
         if (array_key_exists($primaryKey, $payload)) {
             $found = $this->find($payload[$primaryKey]);
             if ($found !== null) {
@@ -843,5 +870,46 @@ trait RepositoryInternals
                 $hook($context, $this);
             }
         }
+    }
+
+    /**
+     * @param array<string,mixed> $existing
+     * @param array<string,mixed> $target
+     * @param array<string,mixed> $values
+     * @return array<string,mixed>
+     * @throws \Throwable
+     */
+    private function updateClaim(array $existing, array $target, array $values): array
+    {
+        $payload = $this->prepareUpdatePayload($values);
+        $this->assertClaimIdentity($target, $payload);
+        $keys = $this->keyColumns();
+        $id = count($keys) === 1 ? ($existing[$keys[0]] ?? null) : RepositorySupport::tuple($existing, $keys);
+        if ($id === null) {
+            throw new InvalidArgumentException('Updating a claimed row requires its primary key.');
+        }
+        $this->updatePreparedById($id, $payload);
+
+        return $this->firstByAttributes($target, lock: true) ?? throw RecordNotFoundException::forRepository(static::class);
+    }
+
+    /**
+     * @param array<string,mixed> $payload
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
+     * @throws \Infocyph\Runwire\Exception\CancelledException
+     * @throws \Throwable
+     */
+    private function updatePreparedById(mixed $id, array $payload): int
+    {
+        $affected = $this->byKey($this->queryWithoutSoftDeletes(), $id)
+          ->update($payload);
+
+        $context = ['id' => $id, 'payload' => $payload, 'affected' => $affected];
+        $this->finishRowWrite('afterUpdate', 'update', $affected, $context);
+
+        return $affected;
     }
 }

@@ -43,6 +43,9 @@ final readonly class RepositoryOneOfManySelector
             : $this->selectThrough($definition, $parentValues);
     }
 
+    /**
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function applyCandidateScopes(RepositoryQuery $query, RelationDefinition $definition): void
     {
         if ($definition->scope !== null) {
@@ -57,6 +60,7 @@ final readonly class RepositoryOneOfManySelector
 
     /**
      * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */
     private function applyMorphConstraint(RepositoryQuery $query, RelationDefinition $definition): void
     {

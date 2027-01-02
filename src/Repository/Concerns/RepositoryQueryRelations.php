@@ -6,6 +6,7 @@ namespace Infocyph\DBLayer\Repository\Concerns;
 
 use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Repository\RelationDefinition;
+use Infocyph\DBLayer\Repository\RepositoryPivotWriter;
 use Infocyph\DBLayer\Repository\RepositoryRelationFilter;
 use Infocyph\DBLayer\Repository\RepositoryRelationLoader;
 use Infocyph\DBLayer\Repository\RepositorySupport;
@@ -13,6 +14,40 @@ use InvalidArgumentException;
 
 trait RepositoryQueryRelations
 {
+    /**
+     * @param array<string,mixed> $attributes
+     * @throws \Throwable
+     */
+    public function attach(string $relation, int|string $parent, int|string $related, array $attributes = []): bool
+    {
+        return $this->pivotWriter($relation)->mutate($this->scopedMutationRepository(), $parent, [$related => $attributes], 'attach')['attached'] > 0;
+    }
+
+    /** @throws \Throwable */
+    public function detach(string $relation, int|string $parent, int|string $related): int
+    {
+        return $this->pivotWriter($relation)->mutate($this->scopedMutationRepository(), $parent, [$related => []], 'detach')['detached'];
+    }
+
+    /**
+     * @param array<int|string,array<string,mixed>> $related
+     * @return array{attached:int,detached:int,updated:int}
+     * @throws \Throwable
+     */
+    public function sync(string $relation, int|string $parent, array $related): array
+    {
+        return $this->pivotWriter($relation)->mutate($this->scopedMutationRepository(), $parent, $related, 'sync');
+    }
+
+    /**
+     * @param array<string,mixed> $attributes
+     * @throws \Throwable
+     */
+    public function updatePivot(string $relation, int|string $parent, int|string $related, array $attributes): int
+    {
+        return $this->pivotWriter($relation)->mutate($this->scopedMutationRepository(), $parent, [$related => $attributes], 'update')['updated'];
+    }
+
     /**
      * @param null|callable(QueryBuilder):void $constraint
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
@@ -25,10 +60,7 @@ trait RepositoryQueryRelations
      */
     public function whereDoesntHave(string $relation, ?callable $constraint = null): self
     {
-        $definition = $this->directRelationDefinition($relation);
-        new RepositoryRelationFilter($this->connection)->apply($this, $definition, $constraint, true);
-
-        return $this;
+        return $this->filterRelation($relation, $constraint, true);
     }
 
     /**
@@ -43,10 +75,7 @@ trait RepositoryQueryRelations
      */
     public function whereHas(string $relation, ?callable $constraint = null): self
     {
-        $definition = $this->directRelationDefinition($relation);
-        new RepositoryRelationFilter($this->connection)->apply($this, $definition, $constraint);
-
-        return $this;
+        return $this->filterRelation($relation, $constraint, false);
     }
 
     /**
@@ -104,10 +133,29 @@ trait RepositoryQueryRelations
     private function directRelationDefinition(string $name): RelationDefinition
     {
         if (str_contains($name, '.')) {
-            throw new InvalidArgumentException('Relation aggregates and existence filters currently require a direct relation name.');
+            throw new InvalidArgumentException('Pivot writes require a direct relation name.');
         }
 
         return $this->relationDefinition($name);
+    }
+
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Throwable
+     */
+    private function filterRelation(string $relation, ?callable $constraint, bool $not): self
+    {
+        $path = $this->relationPath($relation);
+        $name = array_shift($path);
+        new RepositoryRelationFilter($this->connection)->apply(
+            $this,
+            $this->relationDefinition($name),
+            $constraint,
+            $not,
+            $path === [] ? null : implode('.', $path),
+        );
+
+        return $this;
     }
 
     /**
@@ -168,6 +216,19 @@ trait RepositoryQueryRelations
         }
 
         return $rows;
+    }
+
+    /** @throws InvalidArgumentException */
+    private function pivotWriter(string $name): RepositoryPivotWriter
+    {
+        $definition = $this->directRelationDefinition($name);
+        $related = $definition->related;
+        if ($related === null || $definition->pivotTable === null || $definition->pivotParentKey === null || $definition->pivotRelatedKey === null
+            || $this->definition->keyColumns !== [$definition->parentKey] || $related::definition()->keyColumns !== [$definition->relatedKey]) {
+            throw new InvalidArgumentException('Pivot writes require an explicit pivot and single primary keys for both endpoints.');
+        }
+
+        return new RepositoryPivotWriter($this->connection, $definition, $related, $this->definition->table, $definition->pivotParentKey, $definition->pivotRelatedKey);
     }
 
     /**
@@ -264,22 +325,9 @@ trait RepositoryQueryRelations
      */
     private function registerRelation(string $path, ?callable $constraint): void
     {
-        $path = trim($path);
-        $segments = $path === '' ? [] : explode('.', $path);
-
-        if ($segments === [] || in_array('', $segments, true)) {
-            throw new InvalidArgumentException('Relation path must not be empty.');
-        }
-        if (count($segments) > $this->definition->maxRelationDepth) {
-            throw new InvalidArgumentException(sprintf(
-                'Relation path [%s] exceeds the configured maximum depth of %d.',
-                $path,
-                $this->definition->maxRelationDepth,
-            ));
-        }
-
+        $segments = $this->relationPath($path);
         $this->relationDefinition($segments[0]);
-        $this->requestedRelations[$path] = $constraint;
+        $this->requestedRelations[implode('.', $segments)] = $constraint;
     }
 
     /**
@@ -330,7 +378,7 @@ trait RepositoryQueryRelations
     private function relationParentColumns(RelationDefinition $definition): array
     {
         if ($definition->type !== RelationDefinition::MORPH_TO) {
-            return [$definition->parentKey];
+            return $definition->parentColumns === [] ? [$definition->parentKey] : $definition->parentColumns;
         }
 
         return array_values(array_unique([
@@ -339,6 +387,29 @@ trait RepositoryQueryRelations
             $definition->morphIdColumn
                 ?? throw new InvalidArgumentException('Morph-to relation requires an id column.'),
         ]));
+    }
+
+    /**
+     * @return non-empty-list<string>
+     * @throws InvalidArgumentException
+     */
+    private function relationPath(string $path): array
+    {
+        $path = trim($path);
+        $segments = $path === '' ? [] : explode('.', $path);
+
+        if ($segments === [] || in_array('', $segments, true)) {
+            throw new InvalidArgumentException('Relation path must not be empty.');
+        }
+        if (count($segments) > $this->definition->maxRelationDepth) {
+            throw new InvalidArgumentException(sprintf(
+                'Relation path [%s] exceeds the configured maximum depth of %d.',
+                $path,
+                $this->definition->maxRelationDepth,
+            ));
+        }
+
+        return $segments;
     }
 
     /**

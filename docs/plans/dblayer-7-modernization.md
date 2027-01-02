@@ -88,8 +88,8 @@ P0/P1/P2 in the inventory are priorities, distinct from phase IDs. Every phase i
 | P05 | Query and mutation completeness: QB/MUT; one structured representation/compiler/executor, native flags and binding/provenance/dependency propagation | Child payload and mutation scope safety fixes implemented. Native-only additions still listed below. |
 | P06 | Transaction/locking/concurrency and strict claims: TX/MUT15/REP11–12; ownership, fault and contention proofs | Writer-owned claims and verified PostgreSQL read-only mode implemented. Advanced lock modes and isolation coverage remain in the inventory below. |
 | P07 | Schema definitions, native assets, snapshots and semantic verification: SCH/INT; inherited SEM preserved, read-only planning and authorized DDL | Deterministic base-table snapshots and pinned catalog reads implemented. Inherited semantic checks requalified locally. Advanced native definitions remain listed below. |
-| P08 | Migration integrity, dependencies, checksums, baseline and explicit online/data operation lifecycle: MIG; failure/recovery qualification | MIG01–MIG13 implemented. Local migration and native-engine evidence is recorded below. Exact-revision hosted qualification follows the phase push. |
-| P09 | Explicit repository and relation completeness: REP; composite keys, atomic persistence, policy-safe pivot operations, no ORM | Pending |
+| P08 | Migration integrity, dependencies, checksums, baseline and explicit online/data operation lifecycle: MIG; failure/recovery qualification | MIG01–MIG13 complete. Local and hosted checks passed on the replacement P08 revision. |
+| P09 | Explicit repository and relation completeness: REP; composite keys, atomic persistence, policy-safe pivot operations, no ORM | REP01–REP17 implemented and verified locally. Hosted qualification follows the phase push. |
 | P10 | Pooling, replica and cache correctness and efficiency: CON/CAC; bounded state, no stale scope, no unsafe failover | Pending |
 | P11 | Pagination, streaming and bulk I/O: PAG/MUT14; bounded memory, parameter/packet limits and cursor lifecycle | Pending |
 | P12 | Selective advanced native features (full-text, spatial, vector, partition, advanced index and type candidates); justify native-only surface or raw path | Pending |
@@ -353,23 +353,23 @@ The original conversation described 201 candidates, but the enumerated IDs total
 
 | ID | Priority | Initial assessment | Candidate / acceptance scope | State |
 | --- | --- | --- | --- | --- |
-| REP01 | P1 | Partial | Composite primary keys | Pending |
-| REP02 | P1 | Partial | Composite foreign-key relation loading | Pending |
-| REP03 | P1 | Partial | Composite-key persistence/deletion | Pending |
-| REP04 | P1 | Missing | Explicit pivot attach | Pending |
-| REP05 | P1 | Missing | Explicit pivot detach | Pending |
-| REP06 | P1 | Missing | Atomic pivot synchronization | Pending |
-| REP07 | P1 | Missing | Explicit pivot attribute updates | Pending |
-| REP08 | P1 | Partial | Structured pivot filtering/ordering | Pending |
-| REP09 | P1 | Partial | Nested relationship existence filters | Pending |
-| REP10 | P1 | Partial | Nested relationship aggregates | Pending |
-| REP11 | P0 | Partial | Strict database-backed create-or-get | A single managed writer operation uses native claim attribution and strict visible read-back. Verified on five engines and a non-sticky replica configuration. |
-| REP12 | P0 | Partial | Strict atomic update-or-create | Existing rows are locked where supported, then updated by primary key inside the same writer transaction. Native winners follow the update branch. A missing read-back rolls back. |
-| REP13 | P1 | Partial | Native mutation projections in repository | Pending |
-| REP14 | P0 | Audit | Policy application across bulk mutations | Pending |
-| REP15 | P1 | Audit | Commit-aware mutation hooks | Pending |
-| REP16 | P0 | Audit | Tenant and scope enforcement for relation mutations | Pending |
-| REP17 | P1 | Audit | Bounded relation memory and parameter usage | Pending |
+| REP01 | P1 | Partial | Composite primary keys | Composite metadata uses the database’s declared ordered key columns. Lookups require the full named tuple. |
+| REP02 | P1 | Partial | Composite foreign-key relation loading | Direct paired-column relations use full tuples for eager loading and grouped aggregates. Same-connection filters correlate every pair. |
+| REP03 | P1 | Partial | Composite-key persistence/deletion | Find, create, claim, optimistic update, save, delete, and restore use the complete primary key. Scalar cursor and pruner limits are documented. |
+| REP04 | P1 | Missing | Explicit pivot attach | Attaches through the native exact-key claim path with declared pivot payload, fixed scope, and visible endpoints. |
+| REP05 | P1 | Missing | Explicit pivot detach | Detaches the exact parent and related key within the pivot and endpoint scope. |
+| REP06 | P1 | Missing | Atomic pivot synchronization | Atomic bounded synchronization verifies endpoint visibility, locks the parent on supported engines, and reconciles additions, deletions, and attributes under the writer transaction. |
+| REP07 | P1 | Missing | Explicit pivot attribute updates | Updates only declared pivot attributes, with ownership columns and fixed filters reserved. |
+| REP08 | P1 | Partial | Structured pivot filtering/ordering | Structured bound equality and order share one pivot owner. Same-connection existence uses the native subquery path. |
+| REP09 | P1 | Partial | Nested relationship existence filters | Dotted existence and absence paths preserve each supported direct relation’s constraints. Relation predicates bind at the leaf. |
+| REP10 | P1 | Partial | Nested relationship aggregates | Same-connection direct paths aggregate leaf rows through native joins and group by the root relationship keys. |
+| REP11 | P0 | Partial | Strict database-backed create-or-get | Connection and table repositories share writer-owned native claim and strict scoped read-back. Table metadata, casts, and commit hooks apply on creation. |
+| REP12 | P0 | Partial | Strict atomic update-or-create | Table and fluent update-or-create reuse the writer transaction, row lock, exact identity update, and strict scoped read-back. |
+| REP13 | P1 | Partial | Native mutation projections in repository | Repository INSERT projection returns the named native field with write policy and hooks. Unsupported drivers fail before the write. |
+| REP14 | P0 | Audit | Policy application across bulk mutations | Grouped read and write predicates preserve tenant and repository constraints. Scoped by-ID writes and pruning retain selection predicates. Set-based updates reuse shared cast and tenant checks. |
+| REP15 | P1 | Audit | Commit-aware mutation hooks | Atomic claim and projected create share create lifecycle and commit callbacks. Existing nested-rollback and counted-operation hook cases are requalified. |
+| REP16 | P0 | Audit | Tenant and scope enforcement for relation mutations | Pivots require same-connection visible endpoints and matching tenant scope. The writer rejects protected key changes and rolls back on partial failure. |
+| REP17 | P1 | Audit | Bounded relation memory and parameter usage | Tuple batches account for column count and fixed bindings. Pivot sync caps both input and current links. Native same-connection existence avoids materializing keysets, and fallback filters enforce the binding budget. |
 
 ### Connection and pooling (P10)
 
@@ -533,6 +533,8 @@ Use one commit for each phase. Collect its implementation, verification and trac
 | P07 hosted | Exact-revision development checks | EXEC-03, FLOW-02 | Documentation, native transport, package and six QA lanes passed. All three Analysis lanes reported existing exception PHPDoc omissions under newly resolved Psalm 7.63.0. P07's local hook used 7.62.0. Performance skipped as scheduled. | Analysis remediation tracked in P08. | [P07 QA](https://github.com/infocyph/DBLayer/actions/runs/53233996083) |
 | P08-02 | Hosted analysis compatibility | FLOW-02, COMPAT-04, EXEC-03 | Aligned the installed development Psalm to hosted 7.63.0 through Composer. Reviewed the required exception annotations and compared PHP tokens to confirm that 32 PHP files outside the migration implementation and its tests changed only in PHPDoc. The exact hosted Psalm command finished with zero errors locally. | Verified locally. Hosted confirmation pending. | This phase commit |
 | P08-03 | MIG03–MIG13 | DATA-01/02/03/06, CORE-01, STRUCT-08/11, EXEC-03 | Graphify traced runner, ledger, native schema, and cache invalidation ownership. One internal manifest class owns both dependency traversals and operation contracts. The existing writer, transaction, and ledger code serves ordinary and online DDL, snapshot adoption, and checkpointed DML. Native tests verify failed proof, missing dependencies, unsafe rollback, legacy baseline upgrade, failed baseline writes, checkpoint rollback, and PostgreSQL concurrent DDL after writer replacement. | 252 focused tests and 3,116 assertions passed across five native engines. Strict Sphinx and Psalm 7.63.0 security analysis passed locally. Hosted qualification is tracked on the phase revision. Performance remains deferred. | This phase commit |
+| P08 hosted | Exact-revision development and package checks | EXEC-03, FLOW-02 | Documentation, native transport, package, all six QA lanes, and all three Analysis lanes passed on `269f3d8`. Performance skipped as scheduled. | Verified. | [P08 QA](https://github.com/infocyph/DBLayer/actions/runs/53288787426) |
+| P09-01 | REP01–REP17 and REP11-01 | CORE-01, DATA-01/03/06, STRUCT-08/11, EXEC-03 | Graphify traced the legacy metadata-specific write path and shared claim owner. A single writer claim path now applies table metadata and commit callbacks. Added compound lookup/grouping, scoped pivot synchronization, nested existence and native grouped aggregates, and native insert projections. Consolidated the set-based caster into the shared repository path. | 162 focused tests and 2,179 assertions passed across five native engines. Strict Sphinx and Psalm security analysis passed locally. Hosted qualification follows the phase push. | This phase commit |
 | P01-01 onward | Full audit batches | All applicable 13 families, EXEC-01–03 | File inventory, findings and justified dispositions, exact-head checks | Pending | — |
 
 ### P08 footprint
@@ -540,6 +542,10 @@ Use one commit for each phase. Collect its implementation, verification and trac
 - Against the P07 parent, P08 adds one internal class and 30 declared methods across the existing owners and the manifest. The tree has 210 production PHP files and 1,614,362 source bytes, up 32,211 bytes. The phase includes the exception PHPDoc required by hosted Psalm 7.63.0. It reuses the existing schema snapshot, cache invalidation, writer guard, transaction manager, and durable ledger markers for the new lifecycle contracts.
 - The initial checksum revision passed hosted documentation, native transport, and Security & Standards. Its remaining migration items are included in the replacement P08 commit. [Initial P08 QA](https://github.com/infocyph/DBLayer/actions/runs/53235922569)
 - The full P08 candidate passed the package, documentation, native transport, analysis and prefer-stable QA jobs. All three prefer-lowest jobs used Pest 5.3.7 and rejected the rollback test's exception interface argument even though the expected database error occurred. The regression now asserts the concrete transaction exception, the error message and the empty ledger after rollback. [P08 compatibility evidence](https://github.com/infocyph/DBLayer/actions/runs/53287553514)
+
+### P09 footprint
+
+- Production remains at 210 PHP files. The phase deletes the duplicate set-based write caster and adds one internal writer for pivot transactions. Composite keys, nested SQL, and scoped mutation contracts increase production source by 29,322 bytes to 1,643,684 bytes and add 36 declared methods.
 
 ### P00 candidate evidence
 

@@ -23,6 +23,9 @@ final readonly class RepositoryDefinition
     /** @var array<string,callable(QueryBuilder):void> */
     public array $globalScopes;
 
+    /** @var non-empty-list<string> */
+    public array $keyColumns;
+
     /** @var array<string,RelationDefinition> */
     public array $relations;
 
@@ -37,6 +40,7 @@ final readonly class RepositoryDefinition
      * @param array<array-key,mixed> $casts
      * @param array<array-key,mixed> $globalScopes
      * @param array<array-key,mixed> $relations
+     * @param list<string> $primaryKeys
      * @throws InvalidArgumentException
      */
     public function __construct(
@@ -55,9 +59,15 @@ final readonly class RepositoryDefinition
         array $casts = [],
         array $globalScopes = [],
         array $relations = [],
+        array $primaryKeys = [],
     ) {
         $this->assertIdentifier($table, 'table');
         $this->assertIdentifier($primaryKey, 'primary key');
+        $keys = $this->normalizeColumns($primaryKeys, 'primary key');
+        if (count($keys) !== count($primaryKeys)) {
+            throw new InvalidArgumentException('Composite primary key columns must be distinct.');
+        }
+        $this->keyColumns = $keys === [] ? [$primaryKey] : $keys;
         $this->assertIdentifier($createdAt, 'created timestamp column');
         $this->assertIdentifier($updatedAt, 'updated timestamp column');
 
@@ -100,6 +110,17 @@ final readonly class RepositoryDefinition
     {
         $this->assertIdentifier($relation->parentKey, sprintf('relation [%s] parent key', $name));
         $this->assertIdentifier($relation->relatedKey, sprintf('relation [%s] related key', $name));
+
+        foreach ([...$relation->parentColumns, ...$relation->relatedColumns] as $column) {
+            $this->assertIdentifier($column, 'composite relation key');
+        }
+        if (count($relation->parentColumns) !== count($relation->relatedColumns)
+            || count(array_unique($relation->parentColumns)) !== count($relation->parentColumns)
+            || count(array_unique($relation->relatedColumns)) !== count($relation->relatedColumns)
+            || ($relation->parentColumns !== [] && ($relation->through !== null || $relation->oneOfManyAggregate !== null
+                || !in_array($relation->type, [RelationDefinition::BELONGS_TO, RelationDefinition::HAS_ONE, RelationDefinition::HAS_MANY], true)))) {
+            throw new InvalidArgumentException('Composite relation keys require distinct matching columns on a direct relation.');
+        }
 
         if ($relation->morphTypeColumn !== null) {
             $this->assertIdentifier($relation->morphTypeColumn, sprintf('relation [%s] morph type column', $name));
@@ -361,7 +382,7 @@ final readonly class RepositoryDefinition
         $this->validateThrough($name, $relation);
         $this->validateOneOfMany($name, $relation);
 
-        foreach ($relation->pivotColumns as $column) {
+        foreach ([...$relation->pivotColumns, ...array_keys($relation->pivotFilters), ...array_keys($relation->pivotOrder)] as $column) {
             $this->assertIdentifier($column, 'pivot column');
         }
     }

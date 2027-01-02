@@ -119,7 +119,11 @@ final readonly class RepositoryThroughRelation
         return RepositorySupport::uniqueValues($values);
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     *
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     */
     private function applyRelatedScopes(
         RepositoryQuery $query,
         RelationDefinition $definition,

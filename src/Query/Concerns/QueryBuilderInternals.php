@@ -16,6 +16,37 @@ use Infocyph\DBLayer\Support\Numeric;
 trait QueryBuilderInternals
 {
     /**
+     * Isolate a scope's appended predicates while preserving its projection and ordering.
+     *
+     * @internal
+     * @param callable(self):void $scope
+     * @throws QueryException
+     */
+    public function constrain(callable $scope): self
+    {
+        $whereStart = count($this->wheres);
+        $bindingStart = count($this->bindings);
+        $scope($this);
+        if (count($this->wheres) === $whereStart) {
+            return $this;
+        }
+
+        $nested = $this->newQuery();
+        $nested->wheres = array_splice($this->wheres, $whereStart);
+        $nested->bindings = array_slice($this->bindings, $bindingStart);
+        foreach ($this->rawWheres as $index => $raw) {
+            if ($index >= $whereStart) {
+                $nested->rawWheres[$index - $whereStart] = $raw;
+                unset($this->rawWheres[$index]);
+            }
+        }
+        $nested->containsRawFragments = $this->containsRawFragments;
+        $this->wheres[] = ['type' => 'nested', 'query' => $this->captureChildQuery($nested), 'boolean' => 'and'];
+
+        return $this;
+    }
+
+    /**
      * Compare two columns with an OR boolean.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
      */

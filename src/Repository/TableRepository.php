@@ -61,6 +61,9 @@ abstract class TableRepository implements JsonSerializable
 
     protected static string $primaryKey = 'id';
 
+    /** @var list<string> */
+    protected static array $primaryKeys = [];
+
     protected static string $table = '';
 
     protected static bool $timestamps = false;
@@ -186,7 +189,7 @@ abstract class TableRepository implements JsonSerializable
             repositoryClass: $class,
             table: static::tableName(),
             connection: static::connectionName(),
-            primaryKey: static::primaryKeyName(),
+            primaryKey: static::$primaryKeys[0] ?? static::primaryKeyName(),
             perPage: static::$perPage,
             maxRelationDepth: static::$maxRelationDepth,
             defaults: static::$defaults,
@@ -198,6 +201,7 @@ abstract class TableRepository implements JsonSerializable
             casts: static::casts(),
             globalScopes: $scopes,
             relations: static::relations(),
+            primaryKeys: static::$primaryKeys,
         );
     }
 
@@ -368,7 +372,7 @@ abstract class TableRepository implements JsonSerializable
      */
     public function getKey(): mixed
     {
-        return $this->attributes[static::primaryKeyName()] ?? null;
+        return self::recordKey($this->attributes);
     }
 
     /** @return array<string,mixed> */
@@ -513,6 +517,19 @@ abstract class TableRepository implements JsonSerializable
         return $table;
     }
 
+    /**
+     * @param array<string,mixed> $row
+     * @throws InvalidArgumentException
+     */
+    private static function recordKey(array $row): mixed
+    {
+        $columns = static::definition()->keyColumns;
+
+        return count($columns) === 1
+            ? ($row[$columns[0]] ?? null)
+            : RepositorySupport::tuple($row, $columns);
+    }
+
     private static function timestampColumn(string $column, string $fallback): string
     {
         $column = trim($column);
@@ -550,7 +567,7 @@ abstract class TableRepository implements JsonSerializable
      */
     private function originalKey(): mixed
     {
-        return $this->original[static::primaryKeyName()]
+        return self::recordKey($this->original ?? [])
             ?? throw new LogicException('This repository instance has no persisted primary key.');
     }
 

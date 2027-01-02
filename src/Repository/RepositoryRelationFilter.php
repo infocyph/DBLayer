@@ -39,7 +39,16 @@ final readonly class RepositoryRelationFilter
         RelationDefinition $definition,
         ?callable $constraint = null,
         bool $not = false,
+        ?string $nested = null,
     ): void {
+        if ($nested !== null) {
+            if ($definition->through !== null || $definition->oneOfManyAggregate !== null || !$this->canUseCorrelatedExists($definition)) {
+                throw new InvalidArgumentException('Nested relation existence requires a direct relation on the same connection.');
+            }
+            $this->applyDirectExists($parentQuery, $definition, $constraint, $not, $nested);
+
+            return;
+        }
         if ($definition->oneOfManyAggregate !== null) {
             $matching = $this->matchingOneOfManyParentKeys($definition, $constraint);
             $this->applyValues(
@@ -63,12 +72,20 @@ final readonly class RepositoryRelationFilter
 
             return;
         }
+        if ($definition->pivotTable !== null && $definition->related !== null && $definition->related::connection() === $this->parentConnection) {
+            $this->applyPivotExists($parentQuery, $definition, $constraint, $not);
+
+            return;
+        }
         if ($this->canUseCorrelatedExists($definition)) {
             $this->applyDirectExists($parentQuery, $definition, $constraint, $not);
 
             return;
         }
 
+        if ($definition->parentColumns !== []) {
+            throw new InvalidArgumentException('Composite relation existence requires the same connection.');
+        }
         $matching = match ($definition->type) {
             RelationDefinition::BELONGS_TO_MANY,
             RelationDefinition::MORPH_TO_MANY => $this->matchingPivotParentKeys($definition, $constraint),
@@ -104,20 +121,12 @@ final readonly class RepositoryRelationFilter
     }
 
     /**
-     * @param null|callable(QueryBuilder):void $constraint
-     * @throws \InvalidArgumentException
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @param non-empty-list<string> $parentKeys
+     * @param non-empty-list<string> $relatedKeys
+     * @throws \Throwable
      */
-    private function applyDirectExists(
-        RepositoryQuery $parentQuery,
-        RelationDefinition $definition,
-        ?callable $constraint,
-        bool $not,
-    ): void {
-        $related = $definition->related
-            ?? throw new InvalidArgumentException('Direct relation requires a related repository.');
-        $relatedBuilder = $this->relatedQuery($related, $definition, $constraint)->raw();
+    private function applyCorrelatedExists(RepositoryQuery $parentQuery, QueryBuilder $relatedBuilder, array $parentKeys, array $relatedKeys, bool $not): void
+    {
         $components = $parentQuery->raw()->getComponents();
         $parentSource = $components['from'] ?? null;
         if (!is_string($parentSource) || trim($parentSource) === '') {
@@ -128,17 +137,43 @@ final readonly class RepositoryRelationFilter
         $outer = is_string($parentAlias) && $parentAlias !== ''
             ? $parentAlias
             : TablePrefixMapper::physicalTable($parentSource, $this->parentConnection->getTablePrefix());
-        $relatedKey = RepositorySupport::column($definition->relatedKey);
-        $parentKey = RepositorySupport::column($definition->parentKey);
-
-        $parentQuery->apply(static function (QueryBuilder $parent) use ($relatedBuilder, $relatedKey, $parentKey, $outer, $not): void {
-            $parent->whereExists(static function (QueryBuilder $exists) use ($relatedBuilder, $relatedKey, $parentKey, $outer): void {
+        $parentQuery->apply(static function (QueryBuilder $parent) use ($relatedBuilder, $relatedKeys, $parentKeys, $outer, $not): void {
+            $parent->whereExists(static function (QueryBuilder $exists) use ($relatedBuilder, $relatedKeys, $parentKeys, $outer): void {
                 $alias = '__repo_relation';
-                $exists->fromSub($relatedBuilder, $alias)
-                    ->select($alias . '.' . $relatedKey)
-                    ->whereColumn($alias . '.' . $relatedKey, '=', $outer . '.' . $parentKey);
+                $exists->fromSub($relatedBuilder, $alias)->select($alias . '.' . $relatedKeys[0]);
+                foreach (array_combine($relatedKeys, $parentKeys) as $relatedKey => $parentKey) {
+                    $exists->whereColumn($alias . '.' . $relatedKey, '=', $outer . '.' . $parentKey);
+                }
             }, not: $not);
         });
+    }
+
+    /**
+     * @param null|callable(QueryBuilder):void $constraint
+     *
+     * @throws \InvalidArgumentException
+     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
+     * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \LogicException|\Infocyph\DBLayer\Exceptions\SecurityException|\Throwable|\Infocyph\Runwire\Exception\CancelledException
+     */
+    private function applyDirectExists(
+        RepositoryQuery $parentQuery,
+        RelationDefinition $definition,
+        ?callable $constraint,
+        bool $not,
+        ?string $nested = null,
+    ): void {
+        $related = $definition->related
+            ?? throw new InvalidArgumentException('Direct relation requires a related repository.');
+        $relatedQuery = $this->relatedQuery($related, $definition, $nested === null ? $constraint : null);
+        if ($nested !== null) {
+            $relatedQuery->whereHas($nested, $constraint);
+        }
+        $relatedBuilder = $relatedQuery->raw();
+        $parentKeys = $definition->parentColumns === [] ? [$definition->parentKey] : $definition->parentColumns;
+        $relatedKeys = $definition->relatedColumns === [] ? [$definition->relatedKey] : $definition->relatedColumns;
+
+        $this->applyCorrelatedExists($parentQuery, $relatedBuilder, $parentKeys, $relatedKeys, $not);
     }
 
     /**
@@ -202,21 +237,17 @@ final readonly class RepositoryRelationFilter
     }
 
     /**
-     * @throws \Infocyph\DBLayer\Exceptions\QueryException
-     * @throws \InvalidArgumentException
+     * @param null|callable(QueryBuilder):void $constraint
+     * @throws \Throwable
      */
-    private function applyPivotMorphConstraint(QueryBuilder $query, RelationDefinition $definition): void
+    private function applyPivotExists(RepositoryQuery $parent, RelationDefinition $definition, ?callable $constraint, bool $not): void
     {
-        if ($definition->type !== RelationDefinition::MORPH_TO_MANY) {
-            return;
-        }
-        $query->where(
-            RepositorySupport::column($definition->morphTypeColumn
-                ?? throw new InvalidArgumentException('Polymorphic pivot relation requires a type column.')),
-            '=',
-            $definition->morphAlias
-                ?? throw new InvalidArgumentException('Polymorphic pivot relation requires a morph alias.'),
-        );
+        $related = $definition->related ?? throw new InvalidArgumentException('Pivot relation requires a related repository.');
+        $parentKey = $definition->pivotParentKey ?? throw new InvalidArgumentException('Pivot relation requires a parent key.');
+        $relatedKey = $definition->pivotRelatedKey ?? throw new InvalidArgumentException('Pivot relation requires a related key.');
+        $relatedQuery = $this->relatedQuery($related, $definition, $constraint)->raw()->select($definition->relatedKey);
+        $pivot = $definition->pivotQuery($this->parentConnection)->select($parentKey)->whereIn($relatedKey, $relatedQuery);
+        $this->applyCorrelatedExists($parent, $pivot, [$definition->parentKey], [$parentKey], $not);
     }
 
     /**
@@ -249,21 +280,6 @@ final readonly class RepositoryRelationFilter
         });
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
-    private function applyRelatedScopes(
-        RepositoryQuery $query,
-        RelationDefinition $definition,
-        ?callable $constraint,
-    ): void {
-        if ($definition->scope !== null) {
-            $scope = $definition->scope;
-            $query->apply($scope);
-        }
-        if ($constraint !== null) {
-            $query->apply($constraint);
-        }
-    }
-
     /**
      * @param list<int|float|string|bool> $values
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
@@ -277,7 +293,11 @@ final readonly class RepositoryRelationFilter
     ): void {
         $column = RepositorySupport::column($column);
         $batchSize = max(1, $this->parentConnection->safeBatchSize(requested: $this->batchSize));
-        $query->apply(static function (QueryBuilder $builder) use ($column, $values, $not, $batchSize): void {
+        $query->apply(function (QueryBuilder $builder) use ($column, $values, $not, $batchSize): void {
+            $capacity = $this->parentConnection->safeBatchSize(fixedBindings: count($builder->getBindings()));
+            if (count($values) > $capacity) {
+                throw new InvalidArgumentException('Relation filter exceeds the available parameter budget.');
+            }
             self::applyChunkedIn($builder, $column, $values, $not, $batchSize);
         });
     }
@@ -422,8 +442,6 @@ final readonly class RepositoryRelationFilter
      */
     private function matchingPivotParentKeys(RelationDefinition $definition, ?callable $constraint): array
     {
-        $pivotTable = $definition->pivotTable
-            ?? throw new InvalidArgumentException('Many-to-many relation requires a pivot table.');
         $pivotParentKey = RepositorySupport::column($definition->pivotParentKey
             ?? throw new InvalidArgumentException('Many-to-many relation requires a pivot parent key.'));
         $pivotRelatedKey = RepositorySupport::column($definition->pivotRelatedKey
@@ -431,7 +449,7 @@ final readonly class RepositoryRelationFilter
         $related = $definition->related
             ?? throw new InvalidArgumentException('Many-to-many relation requires a related repository.');
         $relatedQuery = $related::query();
-        $this->applyRelatedScopes($relatedQuery, $definition, $constraint);
+        $definition->applyScopes($relatedQuery, $constraint);
         $relatedIds = $this->distinctColumnValues($relatedQuery, $definition->relatedKey);
         if ($relatedIds === []) {
             return [];
@@ -440,11 +458,9 @@ final readonly class RepositoryRelationFilter
         $values = [];
         $batchSize = max(1, $this->parentConnection->safeBatchSize(requested: $this->batchSize));
         foreach (array_chunk($relatedIds, $batchSize) as $chunk) {
-            $query = $this->parentConnection
-                ->table($pivotTable)
+            $query = $definition->pivotQuery($this->parentConnection)
                 ->select($pivotParentKey)
                 ->whereIn($pivotRelatedKey, $chunk);
-            $this->applyPivotMorphConstraint($query, $definition);
             foreach ($query->get() as $candidateRow) {
                 $row = RepositorySupport::row($candidateRow);
                 if ($row !== null && ($row[$pivotParentKey] ?? null) !== null) {
@@ -471,7 +487,7 @@ final readonly class RepositoryRelationFilter
         $groups = [];
         foreach ($definition->morphMap as $alias => $related) {
             $query = $related::query();
-            $this->applyRelatedScopes($query, $definition, $constraint);
+            $definition->applyScopes($query, $constraint);
             $groups[$alias] = $this->distinctColumnValues($query, $definition->relatedKey);
         }
 
@@ -481,9 +497,11 @@ final readonly class RepositoryRelationFilter
     /**
      * @param class-string<TableRepository> $related
      * @param null|callable(QueryBuilder):void $constraint
+     *
      * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
      * @throws \InvalidArgumentException
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
+     * @throws \Throwable
      */
     private function relatedQuery(
         string $related,
@@ -502,7 +520,7 @@ final readonly class RepositoryRelationFilter
                 $builder->where($column, '=', $alias);
             });
         }
-        $this->applyRelatedScopes($query, $definition, $constraint);
+        $definition->applyScopes($query, $constraint);
 
         return $query;
     }

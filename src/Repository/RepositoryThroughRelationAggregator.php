@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infocyph\DBLayer\Repository;
 
+use Infocyph\DBLayer\Connection\Connection;
 use Infocyph\DBLayer\Query\Expression;
 use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Support\Numeric;
@@ -49,6 +50,44 @@ final readonly class RepositoryThroughRelationAggregator
         return $function === 'avg'
             ? $this->aggregateAverage($definition, $column, $constraint, $parentByThrough, $relatedValues)
             : $this->aggregateScalar($definition, $function, $column, $constraint, $parentByThrough, $relatedValues);
+    }
+
+    /**
+     * @param list<array<string,mixed>> $parents
+     * @param non-empty-list<RelationDefinition> $path
+     * @param null|callable(QueryBuilder):void $constraint
+     * @return array<string,mixed>
+     * @throws \Throwable
+     */
+    public function aggregateNested(Connection $connection, array $parents, array $path, string $function, string $column, ?callable $constraint): array
+    {
+        if (!in_array($function, ['avg', 'count', 'max', 'min', 'sum'], true)
+            || ($function !== 'count' && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $column) !== 1)) {
+            throw new InvalidArgumentException('Nested aggregates require a supported function and an unqualified leaf column.');
+        }
+
+        $builder = $connection->query();
+        $previousAlias = '';
+        $first = $path[0];
+        foreach ($path as $index => $definition) {
+            $related = $this->nestedRelated($connection, $definition);
+            $query = $related::query();
+            $definition->applyScopes($query, $index === count($path) - 1 ? $constraint : null);
+            $alias = '__relation_' . $index;
+            $this->joinNested($builder, $query->raw()->select('*'), $definition, $alias, $previousAlias);
+            $previousAlias = $alias;
+        }
+
+        $keys = $first->relatedColumns === [] ? [$first->relatedKey] : $first->relatedColumns;
+        $qualified = array_map(static fn(string $key): string => '__relation_0.' . $key, $keys);
+        $leftKeys = $first->parentColumns === [] ? [$first->parentKey] : $first->parentColumns;
+        $tuples = RepositorySupport::relatedTuples($parents, $leftKeys, $qualified);
+        $builder->select(Expression::make(strtoupper($function) . '(' . ($function === 'count' ? '*' : $previousAlias . '.' . $column) . ') AS aggregate'))->groupBy(...$qualified);
+        foreach (array_combine($qualified, $keys) as $qualifiedKey => $key) {
+            $builder->addSelectAs($qualifiedKey, $key);
+        }
+
+        return RepositorySupport::aggregateTuples($connection, $builder, $tuples, $keys, $first->parentColumns !== [], $this->batchSize);
     }
 
     /**
@@ -143,7 +182,7 @@ final readonly class RepositoryThroughRelationAggregator
             $query = $related::query()->apply(static function (QueryBuilder $builder) use ($relatedKey, $chunk): void {
                 $builder->whereIn($relatedKey, $chunk);
             });
-            $this->applyScopes($query, $definition, $constraint);
+            $definition->applyScopes($query, $constraint);
             $builder = $this->aggregateBuilder($query->raw(), $relatedKey, $function, $column);
 
             foreach ($builder->groupBy($relatedKey)->get() as $candidateRow) {
@@ -191,15 +230,19 @@ final readonly class RepositoryThroughRelationAggregator
         return $states;
     }
 
-    /** @param null|callable(QueryBuilder):void $constraint */
-    private function applyScopes(RepositoryQuery $query, RelationDefinition $definition, ?callable $constraint): void
+    /** @throws \Throwable */
+    private function joinNested(QueryBuilder $builder, QueryBuilder $related, RelationDefinition $definition, string $alias, string $previous): void
     {
-        if ($definition->scope !== null) {
-            $scope = $definition->scope;
-            $query->apply($scope);
+        if ($previous === '') {
+            $builder->fromSub($related, $alias);
+
+            return;
         }
-        if ($constraint !== null) {
-            $query->apply($constraint);
+        $parentKeys = $definition->parentColumns === [] ? [$definition->parentKey] : $definition->parentColumns;
+        $relatedKeys = $definition->relatedColumns === [] ? [$definition->relatedKey] : $definition->relatedColumns;
+        $builder->joinSub($related, $alias, $previous . '.' . $parentKeys[0], '=', $alias . '.' . $relatedKeys[0]);
+        foreach (array_slice(array_combine($parentKeys, $relatedKeys), 1) as $parent => $relatedKey) {
+            $builder->whereColumn($previous . '.' . $parent, '=', $alias . '.' . $relatedKey);
         }
     }
 
@@ -212,6 +255,21 @@ final readonly class RepositoryThroughRelationAggregator
             'max' => $current === null || RepositorySupport::compare($value, $current) > 0 ? $value : $current,
             default => $current,
         };
+    }
+
+    /**
+     * @return class-string<TableRepository>
+     * @throws \Throwable
+     */
+    private function nestedRelated(Connection $connection, RelationDefinition $definition): string
+    {
+        $related = $definition->related ?? throw new InvalidArgumentException('Nested aggregates require a related repository.');
+        if ($related::connection() !== $connection || $definition->through !== null || $definition->oneOfManyAggregate !== null
+            || !in_array($definition->type, [RelationDefinition::BELONGS_TO, RelationDefinition::HAS_ONE, RelationDefinition::HAS_MANY], true)) {
+            throw new InvalidArgumentException('Nested aggregates require direct relations on the same connection.');
+        }
+
+        return $related;
     }
 
     /**

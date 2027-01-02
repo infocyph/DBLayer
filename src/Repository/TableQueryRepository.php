@@ -10,7 +10,6 @@ use Infocyph\DBLayer\Query\QueryBuilder;
 use Infocyph\DBLayer\Query\Repository;
 use Infocyph\DBLayer\Query\ResultProcessor;
 use Infocyph\DBLayer\Repository\Casts\AttributeCast;
-use Infocyph\DBLayer\Repository\Casts\RepositoryWriteCaster;
 use Infocyph\DBLayer\Repository\Concerns\RepositoryOperationLifecycle;
 use InvalidArgumentException;
 
@@ -66,35 +65,6 @@ final class TableQueryRepository extends Repository
     }
 
     /**
-     * @param array<string,mixed> $attributes
-     * @return array<string,mixed>
-     */
-    #[\Override]
-    public function create(array $attributes): array
-    {
-        $created = parent::create($this->prepareCreateAttributes($attributes));
-        $this->scheduleAfterCommit('create', ['row' => $created]);
-
-        return $created;
-    }
-
-    /** Delete one row by primary key while preserving repository lifecycle. */
-    #[\Override]
-    public function deleteById(mixed $id): int
-    {
-        $affected = parent::deleteById($id);
-        if ($affected > 0) {
-            $this->scheduleAfterCommit('delete', [
-                'id' => $id,
-                'affected' => $affected,
-                'soft' => $this->softDeletes,
-            ]);
-        }
-
-        return $affected;
-    }
-
-    /**
      * Delete all rows matching a repository-aware scope.
      *
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
@@ -107,7 +77,7 @@ final class TableQueryRepository extends Repository
         $context = ['soft' => $this->softDeletes];
         $this->dispatchOperationHook('beforeBulkDelete', $context);
 
-        $query = $this->applyMutationScope($this->builder(), $scope);
+        $query = $this->applyScope($this->builder(), $scope);
         $affected = $this->softDeletes
             ? $query->update([$this->softDeleteColumn => $this->freshTimestamp()])
             : $query->delete();
@@ -162,7 +132,7 @@ final class TableQueryRepository extends Repository
         $context = ['force' => true, 'bulk' => true];
         $this->dispatchOperationHook('beforeForceDelete', $context);
 
-        $query = $this->applyMutationScope($this->builderWithoutSoftDeleteConstraint(), $scope);
+        $query = $this->applyScope($this->builderWithoutSoftDeleteConstraint(), $scope);
         $affected = $query->delete();
 
         return $this->completeMutation($affected, 'afterForceDelete', 'force_delete', $context);
@@ -200,7 +170,7 @@ final class TableQueryRepository extends Repository
 
         $query = $this->builderWithoutSoftDeleteConstraint()
             ->whereNotNull($this->softDeleteColumn);
-        $query = $this->applyMutationScope($query, $scope);
+        $query = $this->applyScope($query, $scope);
         $affected = $query->update([$this->softDeleteColumn => null]);
 
         return $this->completeMutation($affected, 'afterRestore', 'restore', $context);
@@ -213,108 +183,6 @@ final class TableQueryRepository extends Repository
         $this->casts = $casts;
 
         return $this;
-    }
-
-    /** @param array<string,mixed> $values */
-    #[\Override]
-    public function updateById(mixed $id, array $values): int
-    {
-        if ($values === []) {
-            return 0;
-        }
-
-        $payload = $this->prepareUpdateAttributes($values);
-        $affected = parent::updateById($id, $payload);
-        if ($affected > 0) {
-            $this->scheduleAfterCommit('update', [
-                'id' => $id,
-                'payload' => $payload,
-                'affected' => $affected,
-            ]);
-        }
-
-        return $affected;
-    }
-
-    /** @param array<string,mixed> $values */
-    #[\Override]
-    public function updateByIdWithVersion(
-        mixed $id,
-        array $values,
-        int|float|string $expectedVersion,
-        ?string $versionColumn = null,
-    ): bool {
-        if ($values === []) {
-            return false;
-        }
-
-        $payload = $this->prepareUpdateAttributes($values);
-        $updated = parent::updateByIdWithVersion(
-            $id,
-            $payload,
-            $expectedVersion,
-            $versionColumn,
-        );
-
-        if ($updated) {
-            $this->scheduleAfterCommit('update', [
-                'id' => $id,
-                'payload' => $payload,
-                'optimistic' => true,
-                'version_column' => $versionColumn,
-            ]);
-        }
-
-        return $updated;
-    }
-
-    /**
-     * @param array<string,mixed> $attributes
-     * @param array<string,mixed> $values
-     * @return array<string,mixed>
-     * @throws \Infocyph\Runwire\Exception\CancelledException
-     * @throws \Infocyph\DBLayer\Exceptions\QueryException
-     * @throws \InvalidArgumentException
-     * @throws \Infocyph\CacheLayer\Exceptions\CacheInvalidArgumentException
-     * @throws \LogicException
-     * @throws \Infocyph\DBLayer\Exceptions\ConnectionException
-     * @throws \Infocyph\DBLayer\Exceptions\SecurityException
-     * @throws \Throwable
-     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
-     */
-    #[\Override]
-    public function updateOrCreate(array $attributes, array $values = []): array
-    {
-        $existing = $this->first(static function (QueryBuilder $query) use ($attributes): void {
-            foreach ($attributes as $column => $value) {
-                $column = trim($column);
-                if ($column === '') {
-                    throw new InvalidArgumentException('Repository lookup attributes must use non-empty column names.');
-                }
-
-                $query->where($column, '=', $value);
-            }
-        });
-
-        if ($existing === null) {
-            return $this->create(array_merge($attributes, $values));
-        }
-
-        if ($values === []) {
-            return $existing;
-        }
-
-        if (array_key_exists($this->definition->primaryKey, $existing)) {
-            $id = $existing[$this->definition->primaryKey];
-            $this->updateById($id, $values);
-
-            return $this->find($id) ?? $existing;
-        }
-
-        return parent::updateOrCreate(
-            $attributes,
-            $this->prepareUpdateAttributes($values),
-        );
     }
 
     /**
@@ -334,15 +202,13 @@ final class TableQueryRepository extends Repository
             return 0;
         }
 
-        $payload = RepositoryWriteCaster::cast(
-            $this->prepareUpdateAttributes($values),
-            $this->definition->casts,
-            $this->connection,
+        $payload = $this->assertTenantAttributes(
+            $this->applyWriteCastsToAttributes($this->prepareUpdateAttributes($values)),
         );
         $context = ['payload' => $payload];
         $this->dispatchOperationHook('beforeBulkUpdate', $context);
 
-        $query = $this->applyMutationScope($this->builder(), $scope);
+        $query = $this->applyScope($this->builder(), $scope);
         $affected = $query->update($payload);
 
         return $this->completeMutation($affected, 'afterBulkUpdate', 'bulk_update', $context);
@@ -360,20 +226,16 @@ final class TableQueryRepository extends Repository
             return true;
         }
 
-        $many = is_array(reset($values));
+        $many = is_int(array_key_first($values));
         $rows = $many ? $values : [$values];
         $prepared = [];
 
         foreach ($rows as $row) {
             if (!is_array($row)) {
-                continue;
+                throw new InvalidArgumentException('Repository upsert requires associative rows.');
             }
 
             $prepared[] = $this->prepareCreateAttributes($this->normalizeWriteRow($row));
-        }
-
-        if ($prepared === []) {
-            return true;
         }
 
         $updateColumns = $this->prepareUpsertUpdateColumns(
@@ -414,7 +276,7 @@ final class TableQueryRepository extends Repository
                 continue;
             }
 
-            $scope($query);
+            $query->constrain($scope);
         }
 
         return $query;
@@ -427,6 +289,52 @@ final class TableQueryRepository extends Repository
     }
 
     #[\Override]
+    protected function keyColumns(): array
+    {
+        return $this->definition->keyColumns;
+    }
+
+    /**
+     * @param array<string,mixed> $attributes
+     * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
+     */
+    #[\Override]
+    protected function prepareCreateAttributes(array $attributes): array
+    {
+        $this->assertAllowedAttributes($attributes, $this->definition->creatable, true);
+
+        $payload = array_replace($this->definition->defaults, $attributes);
+
+        if (!$this->definition->timestamps) {
+            return $payload;
+        }
+
+        $timestamp = $this->freshTimestamp();
+        $payload[$this->definition->createdAt] ??= $timestamp;
+        $payload[$this->definition->updatedAt] ??= $timestamp;
+
+        return $payload;
+    }
+
+    /**
+     * @param array<string,mixed> $attributes
+     * @return array<string,mixed>
+     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
+     */
+    #[\Override]
+    protected function prepareUpdateAttributes(array $attributes): array
+    {
+        $this->assertAllowedAttributes($attributes, $this->definition->updatable, false);
+
+        if ($this->definition->timestamps) {
+            $attributes[$this->definition->updatedAt] = $this->freshTimestamp();
+        }
+
+        return $attributes;
+    }
+
+    #[\Override]
     protected function primaryKey(): string
     {
         return $this->definition->primaryKey;
@@ -436,15 +344,6 @@ final class TableQueryRepository extends Repository
     protected function table(): string
     {
         return $this->definition->table;
-    }
-
-    private function applyMutationScope(QueryBuilder $query, ?callable $scope): QueryBuilder
-    {
-        if ($scope !== null) {
-            $scope($query);
-        }
-
-        return $query;
     }
 
     /**
@@ -514,44 +413,6 @@ final class TableQueryRepository extends Repository
         }
 
         return $normalized;
-    }
-
-    /**
-     * @param array<string,mixed> $attributes
-     * @return array<string,mixed>
-     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
-     */
-    private function prepareCreateAttributes(array $attributes): array
-    {
-        $this->assertAllowedAttributes($attributes, $this->definition->creatable, true);
-
-        $payload = array_replace($this->definition->defaults, $attributes);
-
-        if (!$this->definition->timestamps) {
-            return $payload;
-        }
-
-        $timestamp = $this->freshTimestamp();
-        $payload[$this->definition->createdAt] ??= $timestamp;
-        $payload[$this->definition->updatedAt] ??= $timestamp;
-
-        return $payload;
-    }
-
-    /**
-     * @param array<string,mixed> $attributes
-     * @return array<string,mixed>
-     * @throws \Infocyph\DBLayer\Exceptions\UnwritableAttributeException
-     */
-    private function prepareUpdateAttributes(array $attributes): array
-    {
-        $this->assertAllowedAttributes($attributes, $this->definition->updatable, false);
-
-        if ($this->definition->timestamps) {
-            $attributes[$this->definition->updatedAt] = $this->freshTimestamp();
-        }
-
-        return $attributes;
     }
 
     /**
