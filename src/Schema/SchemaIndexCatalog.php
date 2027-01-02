@@ -98,13 +98,14 @@ final class SchemaIndexCatalog
      * Inspect primary-key evidence, including a separately proven SQLite rowid alias.
      *
      * @param non-empty-list<ColumnRow> $columns
+     * @param list<SemanticMember>|null $indexes
      * @return array{columns:list<string>,implicitRowid:bool,members:list<SemanticMember>}
      * @throws \Throwable
      */
-    public static function primarySemantics(Connection $connection, array $columns, PDO $writer): array
+    public static function primarySemantics(Connection $connection, array $columns, PDO $writer, ?array $indexes = null): array
     {
         $members = array_values(array_filter(
-            self::readSemantics($connection, $columns, $writer),
+            $indexes ?? self::readSemantics($connection, $columns, $writer),
             static fn(array $member): bool => $member['primary'],
         ));
         $keys = [];

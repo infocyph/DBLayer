@@ -87,7 +87,7 @@ P0/P1/P2 in the inventory are priorities, distinct from phase IDs. Every phase i
 | P04 | Native capability metadata, errors and binding/value contracts, one classification mechanism, DRV/TYP | Native operational diagnostics and numeric bindings verified. Hosted development checks passed. Session-dependent capability, attribution and bulk limits are tracked with their owners below. |
 | P05 | Query and mutation completeness: QB/MUT; one structured representation/compiler/executor, native flags and binding/provenance/dependency propagation | Child payload and mutation scope safety fixes implemented. Native-only additions still listed below. |
 | P06 | Transaction/locking/concurrency and strict claims: TX/MUT15/REP11–12; ownership, fault and contention proofs | Writer-owned claims and verified PostgreSQL read-only mode implemented. Advanced lock modes and isolation coverage remain in the inventory below. |
-| P07 | Schema definitions, native assets, snapshots and semantic verification: SCH/INT; inherited SEM preserved, read-only planning and authorized DDL | Pending |
+| P07 | Schema definitions, native assets, snapshots and semantic verification: SCH/INT; inherited SEM preserved, read-only planning and authorized DDL | Deterministic base-table snapshots and pinned catalog reads implemented. Inherited semantic checks requalified locally. Advanced native definitions remain listed below. |
 | P08 | Migration integrity, dependencies, checksums, baseline and explicit online/data operation lifecycle: MIG; failure/recovery qualification | Pending |
 | P09 | Explicit repository and relation completeness: REP; composite keys, atomic persistence, policy-safe pivot operations, no ORM | Pending |
 | P10 | Pooling, replica and cache correctness and efficiency: CON/CAC; bounded state, no stale scope, no unsafe failover | Pending |
@@ -260,18 +260,18 @@ The original conversation described 201 candidates, but the enumerated IDs total
 
 | ID | Priority | Initial assessment | Candidate / acceptance scope | State |
 | --- | --- | --- | --- | --- |
-| INT01 | P0 | Inherited | Native index member semantics (SEM-01) | Inherited; requalify |
-| INT02 | P0 | Inherited | Native index and primary-key comparison (SEM-02) | Inherited; requalify |
-| INT03 | P0 | Inherited | SQLite CHECK semantic verification (SEM-03) | Inherited; requalify |
-| INT04 | P0 | Inherited | Network CHECK semantic verification (SEM-04) | Inherited; requalify |
-| INT05 | P0 | Inherited | Five-engine catalog qualification (SEM-05) | Inherited; requalify |
-| INT06 | P0 | Inherited | SEM documentation and QA/analysis; release performance remains pending (SEM-06) | Inherited; requalify |
-| INT07 | P1 | Partial | Complete table schema descriptors | Pending |
-| INT08 | P1 | Missing | Whole-schema snapshots | Pending |
-| INT09 | P1 | Missing | Deterministic schema serialization | Pending |
-| INT10 | P1 | Partial | Whole-schema drift comparison | Pending |
-| INT11 | P1 | Missing | Read-only schema change planning | Pending |
-| INT12 | P1 | Partial | Schema dependency graph inspection | Pending |
+| INT01 | P0 | Inherited | Native index member semantics (SEM-01) | Inherited behavior requalified in the local native suite. |
+| INT02 | P0 | Inherited | Native index and primary-key comparison (SEM-02) | Inherited behavior requalified in the local native suite. |
+| INT03 | P0 | Inherited | SQLite CHECK semantic verification (SEM-03) | Inherited behavior requalified in the local native suite. |
+| INT04 | P0 | Inherited | Network CHECK semantic verification (SEM-04) | Inherited behavior requalified in the local native suite. |
+| INT05 | P0 | Inherited | Five-engine catalog qualification (SEM-05) | Local coverage passed across five engines. |
+| INT06 | P0 | Inherited | SEM documentation and QA/analysis; release performance remains pending (SEM-06) | Strict documentation and local checks passed. Exact release qualification remains P15. |
+| INT07 | P1 | Partial | Complete table schema descriptors | Snapshot combines native columns, primary key, physical indexes, foreign keys and CHECK rows with a verified writer and physical table. |
+| INT08 | P1 | Missing | Whole-schema snapshots | `SchemaManager::snapshot()` enumerates current visible base tables or captures an explicit table list. DDL must be quiescent during the capture. |
+| INT09 | P1 | Missing | Deterministic schema serialization | Sorted qualified table keys and native member order. JSON serialization order verified across five engines. |
+| INT10 | P1 | Partial | Whole-schema drift comparison | Snapshot arrays expose observed differences. Native semantic equivalence continues to use the specialized comparison APIs. |
+| INT11 | P1 | Missing | Read-only schema change planning | Existing `toSql()` compiles an explicit Blueprint change for review. A generated drift-to-DDL plan remains open. |
+| INT12 | P1 | Partial | Schema dependency graph inspection | Ordered foreign-key edges are included in snapshots. Other native object dependencies remain open. |
 | INT13 | P2 | Missing | View, sequence and partition introspection | Pending |
 | INT14 | P1 | Audit | Generated-column expression verification | Pending |
 | INT15 | P1 | Audit | Default-expression semantic verification | Pending |
@@ -527,6 +527,8 @@ Use one commit for each phase. Collect its implementation, verification and trac
 | P02/P04 hosted | Exact-revision development checks | EXEC-03, FLOW-02 | Documentation, native transport, Security & Standards and package lanes completed on the pushed commits. Both performance runs were skipped as scheduled. | Verified. | [P02 QA](https://github.com/infocyph/DBLayer/actions/runs/53157287066), [P04 QA](https://github.com/infocyph/DBLayer/actions/runs/53158571572) |
 | P06-01 | TX02/13, MUT15, REP11/12, DBLayer writer and native claim scope | DATA-01/03/06, STRUCT-11, EXEC-03 | Graphify traced repository mutation and claim ownership. Existing claim code replaces generic exception recovery. Managed writer transactions bypass cached and replica reads. All five engines roll back a hook-deleted claim or update. PostgreSQL verifies read-only mode and rejects writes to ordinary tables. The other four drivers reject unsupported mode before running the callback. | Focused repository, replica and transaction suites passed 138 tests and 1,882 assertions. Strict Sphinx passed. Hosted qualification pending. | This phase commit |
 | P05 hosted | Exact-revision development checks | EXEC-03, FLOW-02 | Documentation, native transport and Security & Standards passed. Performance skipped as scheduled. | Verified. | [P05 QA](https://github.com/infocyph/DBLayer/actions/runs/53160060198) |
+| P07-01 | INT01–12, pinned catalog ownership and passive schema snapshots | DATA-01/02/06, STRUCT-11, EXEC-03 | Graphify traced native catalog reads and comparison owners. Snapshot reuses column visibility and ordered native metadata. The same index rows supply primary-key evidence without a repeat index query. Pinned reads verify writer and frame again after observers. SQLite default enumeration resolves each physical main table even in the presence of a temporary shadow. | Local schema and semantic suite passed 390 tests and 2,976 assertions across five engines. Hosted qualification pending. | This phase commit |
+| P06 hosted | Exact-revision development checks | EXEC-03, FLOW-02 | Documentation, native transport and Security & Standards passed. Performance skipped as scheduled. | Verified. | [P06 QA](https://github.com/infocyph/DBLayer/actions/runs/53161814407) |
 | P01-01 onward | Full audit batches | All applicable 13 families, EXEC-01–03 | File inventory, findings and justified dispositions, exact-head checks | Pending | — |
 
 ### P00 candidate evidence

@@ -502,6 +502,32 @@ semantics, and the default representation is not normalized across engines.
 The initial column inspection API is not a full schema comparison or
 constraint-enforcement certificate.
 
+Native Table Snapshots
+----------------------
+
+``SchemaManager::snapshot()`` captures visible base tables in the current
+schema or catalog. SQLite enumerates ``main``. PostgreSQL and the MySQL family
+enumerate their current namespaces. SQL Server enumerates visible user
+schemas in the selected database. Pass table names to inspect a smaller
+scope or to choose explicit namespaces. Logical names apply the connection
+prefix, and qualified names select physical tables.
+
+Each table is keyed by its qualified physical name. The descriptor contains
+columns, the logical primary key, physical index semantics, foreign keys and
+CHECK definitions. Table keys are sorted and members retain their native
+order, so repeated captures in the same schema and session can be serialized
+and compared as ordinary PHP arrays.
+
+.. code-block:: php
+
+   $snapshot = $schema->snapshot(['orders', 'order_items']);
+   $json = json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+
+The capture uses catalog reads on one writer. Keep DDL and session settings
+quiescent during capture. Unknown attributes remain null. Use the explicit
+semantic comparison methods when native behavior matters, and use
+``toSql()`` to compile an explicitly supplied change for review.
+
 Native Index Member Inspection
 ------------------------------
 
