@@ -199,3 +199,84 @@ it('routes reads to PHPForge physical replicas after primary writes replicate', 
         }
     }
 });
+
+it('takes writer-selected reads out of the replica cache path', function (): void {
+    $replicaFile = tempnam(sys_get_temp_dir(), 'dblayer-read-policy-');
+    \PHPUnit\Framework\Assert::assertIsString($replicaFile);
+    $replica = new PDO('sqlite:' . $replicaFile);
+    $replica->exec('CREATE TABLE consistency_items (value TEXT)');
+    $replica->exec("INSERT INTO consistency_items VALUES ('replica')");
+
+    $connection = new \Infocyph\DBLayer\Connection\Connection(
+        \Infocyph\DBLayer\Connection\ConnectionConfig::fromArray([
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'sticky' => false,
+            'read' => [['database' => $replicaFile]],
+        ]),
+    );
+    $cache = Cache::memory('writer-read-policy');
+    $connection->setQueryCache($cache);
+    try {
+        $connection->statement('CREATE TABLE consistency_items (value TEXT)');
+        $connection->statement("INSERT INTO consistency_items VALUES ('writer')");
+        expect($connection->table('consistency_items')->cacheFor(60)->value('value'))->toBe('replica')
+            ->and($connection->table('consistency_items')->onWriter()->cacheFor(60)->value('value'))->toBe('writer')
+            ->and($connection->table('consistency_items')->cacheFor(60)->value('value'))->toBe('replica');
+    } finally {
+        unset($replica);
+        $connection->disconnect();
+        unlink($replicaFile);
+    }
+});
+
+it('validates PostgreSQL writer roles and WAL barriers against the actual standby', function (): void {
+    $primary = dblayerRequireDriver('pgsql');
+    $standby = dblayerReplicationConnections()['pgsql']['replica'] ?? null;
+    $readEndpoints = $standby === null ? [$primary] : [$primary, $standby];
+    $connection = new \Infocyph\DBLayer\Connection\Connection(\Infocyph\DBLayer\Connection\ConnectionConfig::fromArray(array_replace($primary, [
+        'write_strategy' => 'ordered',
+        'validate_endpoint_roles' => true,
+        'sticky' => false,
+        'write' => $standby === null ? [$primary] : [$standby, $primary],
+        'read' => $readEndpoints,
+    ])));
+    try {
+        expect($connection->query()->selectRaw('pg_is_in_recovery() AS standby')->onWriter()->first()['standby'] ?? null)->toBeFalse()
+            ->and($connection->select('SELECT pg_is_in_recovery() AS standby')[0]['standby'])->toBe($standby !== null);
+        $position = $connection->replicaPosition();
+        $read = $connection->query()->selectRaw('pg_is_in_recovery() AS standby')->afterReplicaPosition($position);
+        $replayed = $read->first()['standby'] ?? null;
+        if ($standby !== null) {
+            $deadline = (float) (hrtime(true) / 1_000_000_000) + 3.0;
+            while ($replayed !== true && hrtime(true) / 1_000_000_000 < $deadline) {
+                usleep(10_000);
+                $replayed = $read->first()['standby'] ?? null;
+            }
+        }
+        expect($replayed)->toBe($standby !== null)
+            ->and($connection->query()->selectRaw('pg_is_in_recovery() AS standby')->onWriter()->first()['standby'] ?? null)->toBeFalse();
+        $wrong = preg_replace('/^[0-9]+:/D', '1:', $position);
+        \PHPUnit\Framework\Assert::assertIsString($wrong);
+        expect(fn() => $connection->query()->selectRaw('pg_is_in_recovery() AS standby')->afterReplicaPosition($wrong)->get())
+            ->toThrow(\Infocyph\DBLayer\Exceptions\QueryException::class, 'Neither endpoint can prove');
+    } finally {
+        $connection->disconnect();
+    }
+});
+
+it('falls back when an endpoint cannot provide verified replication lag', function (string $driver): void {
+    $primary = dblayerRequireDriver($driver);
+    $connection = new \Infocyph\DBLayer\Connection\Connection(\Infocyph\DBLayer\Connection\ConnectionConfig::fromArray(array_replace($primary, [
+        'read_max_lag_seconds' => 0,
+        'read' => [$primary],
+        'sticky' => false,
+    ])));
+
+    try {
+        expect($connection->getReadPdo())->toBe($connection->getPdo())
+            ->and($connection->getReadReplicaInfo()['selected_index'])->toBeNull();
+    } finally {
+        $connection->disconnect();
+    }
+})->with(['mysql', 'mariadb', 'pgsql']);

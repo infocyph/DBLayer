@@ -11,6 +11,8 @@ use Infocyph\DBLayer\Query\Expression;
 
 trait QueryBuilderCompilation
 {
+    private bool $foreignCacheDependency = false;
+
     /**
      * Alias the current FROM source after identifier validation.
      * @throws \Infocyph\DBLayer\Exceptions\QueryException
@@ -116,6 +118,7 @@ trait QueryBuilderCompilation
             preparedWheres: $this->wheres,
             rawWheres: $this->rawWheres,
             rawSource: is_string($this->fromSubquery) ? $this->fromSubquery : null,
+            readPosition: $this->readPosition,
         );
     }
 
@@ -128,6 +131,10 @@ trait QueryBuilderCompilation
             throw QueryException::fromThrowable($failure);
         }
         $this->containsRawFragments = $this->containsRawFragments || $payload->containsRawFragments;
+        $this->foreignCacheDependency = $this->foreignCacheDependency || $query->foreignCacheDependency || $this->connection !== $query->connection;
+        if ($payload->readPosition !== null) {
+            $this->readPosition = '';
+        }
 
         return $payload;
     }

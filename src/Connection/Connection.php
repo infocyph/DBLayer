@@ -85,11 +85,6 @@ final class Connection
     private readonly DriverInterface $driver;
 
     /**
-     * Stateful read-replica strategy coordinator.
-     */
-    private readonly ReplicaSelector $replicaSelector;
-
-    /**
      * Query executor for this connection.
      */
     private ?Executor $executor = null;
@@ -192,6 +187,13 @@ final class Connection
      * Used by sticky read-after-write behavior.
      */
     private bool $recordsModified = false;
+
+    /**
+     * Stateful read-replica strategy coordinator.
+     */
+    private ReplicaSelector $replicaSelector;
+
+    private bool $retiredPoolConnection = false;
 
     /**
      * Whether to run SQL security checks (heuristics, length, bindings).
@@ -605,6 +607,7 @@ final class Connection
      */
     public function getPdo(): PDO
     {
+        $this->assertPoolConnection();
         if ($this->pdo === null) {
             $this->connect();
         }
@@ -940,6 +943,28 @@ final class Connection
     }
 
     /**
+     * Move a sanitized session to a new logical lease owner.
+     *
+     * @internal
+     * @throws ConnectionException
+     */
+    public function renewPoolConnection(): self
+    {
+        $next = new self($this->config, $this->name);
+        $next->poolManaged = true;
+        $next->poolSessionBaseline = $this->poolSessionBaseline;
+        $next->cacheMemoryIdentity = $this->cacheMemoryIdentity;
+        $next->pdo = $this->pdo;
+        $next->readPdo = $this->readPdo;
+        $next->effectiveWriterConfig = $this->effectiveWriterConfig;
+        $next->replicaSelector = clone $this->replicaSelector;
+        $this->pdo = $this->readPdo = null;
+        $this->retirePoolConnection();
+
+        return $next;
+    }
+
+    /**
      * Sanitize request-local state before a pool reuses this wrapper.
      */
     public function resetRuntimeStateForReuse(): bool
@@ -949,6 +974,7 @@ final class Connection
         try {
             $unsafe = $this->managedTransactionLevel() > 0
                 || ($this->pdo?->inTransaction() ?? false)
+                || $this->cacheSessionChanged
                 || $this->activeStreamIterators > 0
                 || $this->activeStatementCursors !== [];
         } catch (PDOException) {
@@ -979,6 +1005,16 @@ final class Connection
             'reads' => 0,
             'errors' => 0,
         ];
+    }
+
+    /** @internal */
+    public function retirePoolConnection(): void
+    {
+        $this->retiredPoolConnection = true;
+        $this->executor = null;
+        $this->healthCheck = null;
+        $this->runtimeReuseGeneration++;
+        $this->disconnect();
     }
 
     /**
@@ -1044,8 +1080,8 @@ final class Connection
             );
         }
 
-        $this->getTransactionManager()->forConnection($this)->invalidateCacheAfterCommit(static function () use ($cache, $tags): void {
-            $cache->invalidateTags($tags);
+        $this->getTransactionManager()->forConnection($this)->invalidateCacheAfterCommit(function () use ($cache, $tags): void {
+            $this->invalidateCache($cache, $tags);
         });
     }
 
@@ -1331,6 +1367,7 @@ final class Connection
         $finalSql = $this->applyQueryComment($sql);
 
         $isWrite = $this->isWriteQuery($sql);
+        $this->observeRawSessionChange($sql);
         if ($this->pretending) {
             $this->recordPretendExecution($finalSql, []);
 

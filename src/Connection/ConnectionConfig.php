@@ -456,6 +456,7 @@ final class ConnectionConfig
                 throw ConnectionException::invalidConfiguration(sprintf("Config key '%s' is required for driver '%s'.", $key, $driver));
             }
         }
+        ReadReplicaSessionPolicy::assertOptions($config, $driver);
         $this->validateCacheScopes($config);
     }
 

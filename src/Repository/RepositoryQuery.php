@@ -714,6 +714,8 @@ final class RepositoryQuery
             'lockforupdate' => 'lockForUpdate',
             'offset' => 'offset',
             'oldest' => 'oldest',
+            'onwriter' => 'onWriter',
+            'afterreplicaposition' => 'afterReplicaPosition',
             'orderby' => 'orderBy',
             'orderbydesc' => 'orderByDesc',
             'orwhere' => 'orWhere',

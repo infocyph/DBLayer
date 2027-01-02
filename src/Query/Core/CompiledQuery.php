@@ -25,5 +25,6 @@ final readonly class CompiledQuery
         public ?string $claimPhysicalTable = null,
         public array $claimTarget = [],
         public bool $lockingRead = false,
+        public ?string $readPosition = null,
     ) {}
 }

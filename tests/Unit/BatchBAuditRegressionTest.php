@@ -227,14 +227,15 @@ it('rejects bypassing a manager checkout through the low-level pool and duplicat
         ->and($pool->getStats()['active_connections'])->toBe(1);
     $lease->release();
 
-    expect(fn() => $pool->releaseConnection('main', $connection))->toThrow(ConnectionException::class, 'already idle');
+    expect(fn() => $pool->releaseConnection('main', $connection))->toThrow(ConnectionException::class, 'foreign connection');
     $legacy = $manager->get('main');
-    expect($legacy)->toBe($connection)
+    expect($legacy)->not->toBe($connection)
         ->and(fn() => $pool->releaseConnection('main', $legacy))->toThrow(ConnectionException::class, 'another checkout API');
     $manager->release($legacy);
+    expect(fn() => $pool->releaseConnection('main', $legacy))->toThrow(ConnectionException::class, 'already idle');
 
     $direct = $pool->getConnection('main');
-    expect($direct)->toBe($connection);
+    expect($direct)->toBe($legacy);
     $pool->releaseConnection('main', $direct);
     expect($pool->getStats()['idle_connections'])->toBe(1);
 });
@@ -261,13 +262,12 @@ it('invalidates a failed lease release and retains the primary scoped callback e
     $next->release();
 });
 
-it('reserves an idle connection during an interleaved health probe', function (): void {
+it('reserves an idle connection during an interleaved health probe', function (bool $drain): void {
     $pool = new Pool(['min_connections' => 0, 'max_connections' => 1]);
     $pool->addConfig('main', ConnectionConfig::fromArray(['driver' => 'sqlite', 'database' => ':memory:']));
     $manager = new PoolManager($pool);
-    $lease = $manager->checkout('main');
-    $connection = $lease->connection();
-    $lease->release();
+    $connection = $manager->get('main');
+    $manager->release($connection);
 
     $pdo = new class('sqlite::memory:') extends PDO {
         /** @throws LogicException */
@@ -289,15 +289,23 @@ it('reserves an idle connection during an interleaved health probe', function ()
     expect($probe->start())->toBe('health-probe')
         ->and($probe->isSuspended())->toBeTrue()
         ->and(fn() => $manager->checkout('main'))->toThrow(ConnectionException::class);
+    if ($drain) {
+        $pool->drain('main');
+    }
     $probe->resume('resume-probe');
     expect($probe->isTerminated())->toBeTrue()
-        ->and($pool->getStats()['idle_connections'])->toBe(1);
+        ->and($pool->getStats()['idle_connections'])->toBe($drain ? 0 : 1);
+    if ($drain) {
+        expect(fn() => $manager->checkout('main'))->toThrow(ConnectionException::class, 'draining');
+
+        return;
+    }
 
     $next = $manager->checkout('main');
     expect($next->connection())->toBe($connection);
     $connection->disconnect();
     $next->release();
-});
+})->with([false, true]);
 
 it('keeps nontransactional reads free of transaction manager allocation', function (): void {
     $connection = dblayerBatchBConnection(['statement_cache_enabled' => true]);

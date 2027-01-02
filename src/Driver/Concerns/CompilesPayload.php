@@ -64,6 +64,7 @@ trait CompilesPayload
                 claimPhysicalTable: $claimTable !== null ? TablePrefixMapper::physicalTable($claimTable, $this->tablePrefix) : null,
                 claimTarget: $claimTable !== null ? array_intersect_key($payload->insertRows[0], array_fill_keys($payload->uniqueBy, true)) : [],
                 lockingRead: $this->lockingRead,
+                readPosition: $payload->readPosition,
             );
         } finally {
             $this->lockingRead = $previous;

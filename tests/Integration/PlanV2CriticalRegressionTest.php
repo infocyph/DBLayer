@@ -158,7 +158,7 @@ it('rejects unsupported mutation clauses before changing rows', function (): voi
         ->and(DB::table($table)->orderBy('id')->pluck('amount'))->toBe([10, 30]);
 });
 
-it('bypasses automatic caching for every complex dependency graph unless explicitly tagged', function (): void {
+it('caches structured dependency graphs and isolates queries with explicit tags', function (): void {
     dblayerAddConnectionForDriver('sqlite');
     $table = dblayerTable('complex_dependencies');
     $cache = Cache::memory('plan-v2-complex-dependencies');
@@ -185,8 +185,8 @@ it('bypasses automatic caching for every complex dependency graph unless explici
         $query->get();
     }
 
-    expect($cache->exportMetrics()['array']['remember_hit'] ?? 0)->toBe(0)
-        ->and($cache->exportMetrics()['array']['remember_miss'] ?? 0)->toBe(0);
+    expect($cache->exportMetrics()['array']['remember_hit'] ?? 0)->toBe(5)
+        ->and($cache->exportMetrics()['array']['remember_miss'] ?? 0)->toBe(5);
 
     $explicit = DB::connection()->query()
         ->fromSub($child, 'derived')
@@ -196,8 +196,11 @@ it('bypasses automatic caching for every complex dependency graph unless explici
     $explicit->get();
     $explicit->get();
 
-    expect($cache->exportMetrics()['array']['remember_miss'] ?? 0)->toBe(1)
-        ->and($cache->exportMetrics()['array']['remember_hit'] ?? 0)->toBe(1);
+    expect($cache->exportMetrics()['array']['remember_miss'] ?? 0)->toBe(6)
+        ->and($cache->exportMetrics()['array']['remember_hit'] ?? 0)->toBe(6)
+        ->and($cache->invalidateTag('complex-dependency'))->toBeTrue();
+    $explicit->get();
+    expect($cache->exportMetrics()['array']['remember_miss'] ?? 0)->toBe(7);
 });
 
 it('propagates raw provenance from every structured child query shape', function (): void {

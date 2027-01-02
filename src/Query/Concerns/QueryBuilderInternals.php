@@ -15,6 +15,24 @@ use Infocyph\DBLayer\Support\Numeric;
 
 trait QueryBuilderInternals
 {
+    private ?string $readPosition = null;
+
+    /**
+     * Use a PostgreSQL replica only after it has replayed this WAL position.
+     * @throws QueryException
+     */
+    public function afterReplicaPosition(string $position): self
+    {
+        if (preg_match('/^[0-9]{1,20}:[0-9A-Fa-f]{8}:[0-9A-Fa-f]{1,8}\/[0-9A-Fa-f]{1,8}$/D', $position) !== 1) {
+            throw QueryException::invalidParameter('position', 'Expected a PostgreSQL WAL position.');
+        }
+        if ($this->readPosition !== '') {
+            $this->readPosition = $position;
+        }
+
+        return $this;
+    }
+
     /**
      * Isolate a scope's appended predicates while preserving its projection and ordering.
      *
@@ -42,6 +60,14 @@ trait QueryBuilderInternals
         }
         $nested->containsRawFragments = $this->containsRawFragments;
         $this->wheres[] = ['type' => 'nested', 'query' => $this->captureChildQuery($nested), 'boolean' => 'and'];
+
+        return $this;
+    }
+
+    /** Use the primary writer for this structured SELECT. */
+    public function onWriter(): self
+    {
+        $this->readPosition = '';
 
         return $this;
     }

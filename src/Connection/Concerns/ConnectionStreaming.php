@@ -92,6 +92,9 @@ trait ConnectionStreaming
      */
     public function streamCompiled(CompiledQuery $query, ?int $fetchMode = null, ?int $fetchSize = null): Generator
     {
+        if ($query->readPosition !== null) {
+            throw ConnectionException::invalidConfiguration('Explicit replica positions and writer preferences require a materialized SELECT.');
+        }
         if ($query->type !== QueryType::SELECT) {
             throw ConnectionException::invalidConfiguration('Compiled streams require a SELECT query.');
         }

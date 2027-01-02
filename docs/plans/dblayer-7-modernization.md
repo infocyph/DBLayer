@@ -89,8 +89,8 @@ P0/P1/P2 in the inventory are priorities, distinct from phase IDs. Every phase i
 | P06 | Transaction/locking/concurrency and strict claims: TX/MUT15/REP11–12; ownership, fault and contention proofs | Writer-owned claims and verified PostgreSQL read-only mode implemented. Advanced lock modes and isolation coverage remain in the inventory below. |
 | P07 | Schema definitions, native assets, snapshots and semantic verification: SCH/INT; inherited SEM preserved, read-only planning and authorized DDL | Deterministic base-table snapshots and pinned catalog reads implemented. Inherited semantic checks requalified locally. Advanced native definitions remain listed below. |
 | P08 | Migration integrity, dependencies, checksums, baseline and explicit online/data operation lifecycle: MIG; failure/recovery qualification | MIG01–MIG13 complete. Local and hosted checks passed on the replacement P08 revision. |
-| P09 | Explicit repository and relation completeness: REP; composite keys, atomic persistence, policy-safe pivot operations, no ORM | REP01–REP17 implemented and verified locally. Hosted qualification follows the phase push. |
-| P10 | Pooling, replica and cache correctness and efficiency: CON/CAC; bounded state, no stale scope, no unsafe failover | Pending |
+| P09 | Explicit repository and relation completeness: REP; composite keys, atomic persistence, policy-safe pivot operations, no ORM | REP01–REP17 complete. Local and hosted development checks passed. |
+| P10 | Pooling, replica and cache correctness and efficiency: CON/CAC; bounded state, no stale scope, no unsafe failover | CON01–CON14 and CAC01–CAC08 implemented. Native boundaries are recorded below. |
 | P11 | Pagination, streaming and bulk I/O: PAG/MUT14; bounded memory, parameter/packet limits and cursor lifecycle | Pending |
 | P12 | Selective advanced native features (full-text, spatial, vector, partition, advanced index and type candidates); justify native-only surface or raw path | Pending |
 | P13 | Security, monitoring and telemetry: SEC/OBS; continuously enforce P0 safety and bounded diagnostics | Pending |
@@ -375,33 +375,33 @@ The original conversation described 201 candidates, but the enumerated IDs total
 
 | ID | Priority | Initial assessment | Candidate / acceptance scope | State |
 | --- | --- | --- | --- | --- |
-| CON01 | P0 | Partial | Supported native session sanitation | Pending |
-| CON02 | P0 | Partial | Unsafe session-local object detection | Pending |
-| CON03 | P0 | Partial | Stale connection reference protection | Pending |
-| CON04 | P1 | Partial | Bounded acquisition waiting | Pending |
-| CON05 | P1 | Partial | Deadline-aware acquisition | Pending |
-| CON06 | P1 | Audit | Maximum native connection lifetime | Pending |
-| CON07 | P1 | Partial | Graceful pool draining | Pending |
-| CON08 | P1 | Partial | Safe credential rotation | Pending |
-| CON09 | P1 | Partial | Explicit per-query read consistency | Pending |
-| CON10 | P1 | Missing | Replica-lag-aware routing | Pending |
-| CON11 | P2 | Missing | Replica consistency tokens/position barriers (native optional) | Pending |
-| CON12 | P1 | Partial | Explicit primary endpoint failover policy | Pending |
-| CON13 | P1 | Partial | Endpoint role validation | Pending |
-| CON14 | P1 | Partial | Pool exhaustion and acquisition telemetry | Pending |
+| CON01 | P0 | Partial | Supported native session sanitation | Baselines compare native identity and effective session settings on all five engines. Supported enforcement switches are restored before comparison. |
+| CON02 | P0 | Partial | Unsafe session-local object detection | Retire handles for observed session mutations, supported catalog checks, or explicit `markSessionChanged()`. Opaque PDO use requires explicit notification or a dedicated handle. |
+| CON03 | P0 | Partial | Stale connection reference protection | Tokenized release permanently retires the logical connection. A new lease can reuse the same sanitized physical handle. Legacy bare checkouts remain strictly scoped. |
+| CON04 | P1 | Partial | Bounded acquisition waiting | Checkout can wait for the same bounded pool with a caller-owned pause function. Immediate exhaustion remains the default. |
+| CON05 | P1 | Partial | Deadline-aware acquisition | A finite monotonic deadline bounds slot waiting and is checked again after an idle health probe. Native driver calls retain their own I/O timeouts. |
+| CON06 | P1 | Audit | Maximum native connection lifetime | Monotonic expiration applies to idle acquisition and release. Moving a native handle to a new logical checkout preserves its slot age. |
+| CON07 | P1 | Partial | Graceful pool draining | Draining closes idle capacity and rejects new acquisitions for that name while existing owners finish. |
+| CON08 | P1 | Partial | Safe credential rotation | Future acquisitions use a new configuration generation. Old active handles count toward capacity and retire at release. |
+| CON09 | P1 | Partial | Explicit per-query read consistency | `onWriter()` pins materialized reads, including structured children requiring a stricter route. Iterators reject explicit routing before opening a cursor until P11 qualifies streaming. |
+| CON10 | P1 | Missing | Replica-lag-aware routing | Optional bounded native lag evidence on PostgreSQL, MySQL, and MariaDB. Unknown, non-streaming, or excessive lag falls back to the writer. |
+| CON11 | P2 | Missing | Replica consistency tokens/position barriers (native optional) | PostgreSQL captures system, timeline, and WAL position on the writer. A physical standby must prove the requested position. An unrelated position is rejected on both routes. |
+| CON12 | P1 | Partial | Explicit primary endpoint failover policy | `primary_only` and role-validated `ordered` writer strategies preserve the existing random default. Native disconnect during a write blocks query replay even under a custom retry policy. |
+| CON13 | P1 | Partial | Endpoint role validation | Native role verification is optional on the four network engines. PostgreSQL standby and writer roles were exercised with physical replication. SQLite rejects this option. |
+| CON14 | P1 | Partial | Pool exhaustion and acquisition telemetry | Bounded counters distinguish immediate exhaustion, a checkout that waited, and deadline expiry. |
 
 ### Result cache correctness (P10)
 
 | ID | Priority | Initial assessment | Candidate / acceptance scope | State |
 | --- | --- | --- | --- | --- |
-| CAC01 | P1 | Partial | Structured subquery dependency extraction | Pending |
-| CAC02 | P1 | Partial | CTE and union dependency extraction | Pending |
-| CAC03 | P1 | Partial | Explicit raw mutation invalidation dependencies | Pending |
-| CAC04 | P0 | Audit | Population vs concurrent invalidation race | Pending |
-| CAC05 | P0 | Partial | Replica-lag-aware cache population | Pending |
-| CAC06 | P0 | Audit | Invalidation failure recovery | Pending |
-| CAC07 | P0 | Partial | Native role/session cache isolation | Pending |
-| CAC08 | P0 | Audit | Cross-connection dependency consistency | Pending |
+| CAC01 | P1 | Partial | Structured subquery dependency extraction | Recursively extracts logical dependencies from derived sources, joins, and structured WHERE and HAVING queries. |
+| CAC02 | P1 | Partial | CTE and union dependency extraction | Traverses structured UNION arms and CTE bodies while respecting CTE aliases and visibility. |
+| CAC03 | P1 | Partial | Explicit raw mutation invalidation dependencies | `statementWithDependencies()` accepts explicit logical table dependencies and defers invalidation to the commit boundary. |
+| CAC04 | P0 | Audit | Population vs concurrent invalidation race | Native integration proof verifies that CacheLayer's generation check prevents stale publication when a dependency is invalidated during the SELECT. |
+| CAC05 | P0 | Partial | Replica-lag-aware cache population | Replica-routed and position-guarded queries bypass result caching. An explicit writer read can cache only inside its eligible result scope. |
+| CAC06 | P0 | Audit | Invalidation failure recovery | A failed invalidation is surfaced and queued within the cache instance's bounded recovery state. Reads fall back to SQL until recovery. An overflow requires cache namespace recovery. |
+| CAC07 | P0 | Partial | Native role/session cache isolation | Versioned keys include effective writer endpoint, role and schema. Observed or explicitly declared session drift bypasses population and reuse. |
+| CAC08 | P0 | Audit | Cross-connection dependency consistency | An explicit shared deployment scope invalidates across independently named connections. SQLite memory handles remain isolated. Foreign or opaque scope requires explicit tags. |
 
 ### Pagination and large datasets (P11)
 
@@ -535,6 +535,8 @@ Use one commit for each phase. Collect its implementation, verification and trac
 | P08-03 | MIG03–MIG13 | DATA-01/02/03/06, CORE-01, STRUCT-08/11, EXEC-03 | Graphify traced runner, ledger, native schema, and cache invalidation ownership. One internal manifest class owns both dependency traversals and operation contracts. The existing writer, transaction, and ledger code serves ordinary and online DDL, snapshot adoption, and checkpointed DML. Native tests verify failed proof, missing dependencies, unsafe rollback, legacy baseline upgrade, failed baseline writes, checkpoint rollback, and PostgreSQL concurrent DDL after writer replacement. | 252 focused tests and 3,116 assertions passed across five native engines. Strict Sphinx and Psalm 7.63.0 security analysis passed locally. Hosted qualification is tracked on the phase revision. Performance remains deferred. | This phase commit |
 | P08 hosted | Exact-revision development and package checks | EXEC-03, FLOW-02 | Documentation, native transport, package, all six QA lanes, and all three Analysis lanes passed on `269f3d8`. Performance skipped as scheduled. | Verified. | [P08 QA](https://github.com/infocyph/DBLayer/actions/runs/53288787426) |
 | P09-01 | REP01–REP17 and REP11-01 | CORE-01, DATA-01/03/06, STRUCT-08/11, EXEC-03 | Graphify traced the legacy metadata-specific write path and shared claim owner. A single writer claim path now applies table metadata and commit callbacks. Added compound lookup/grouping, scoped pivot synchronization, nested existence and native grouped aggregates, and native insert projections. Consolidated the set-based caster into the shared repository path. | 162 focused tests and 2,179 assertions passed across five native engines. Strict Sphinx and Psalm security analysis passed locally. Hosted qualification follows the phase push. | This phase commit |
+| P09 hosted | Exact-revision development and package checks | EXEC-03, FLOW-02 | Documentation, native transport, package, QA, and analysis passed on `d85fb9b`. Performance skipped as scheduled. | Verified. | [P09 QA](https://github.com/infocyph/DBLayer/actions/runs/53290438613) |
+| P10-01 | CON01–CON14 and CAC01–CAC08 | CORE-01, DATA-01/03/06, STRUCT-11, EXEC-03 | Graphify traced session snapshots, replica selection, and cache identity. The existing pool and connection owners share validated endpoint selection, lease retirement, and session sanitation. CacheLayer retains generation handling. DBLayer owns recursive dependency extraction, commit timing, cache visibility, and bounded recovery. | 222 focused tests and 2,457 assertions passed, including the PostgreSQL standby, lease reuse on all five engines, and invalidation races. Strict Sphinx and Psalm security analysis passed. Hosted qualification follows the phase push. | This phase commit |
 | P01-01 onward | Full audit batches | All applicable 13 families, EXEC-01–03 | File inventory, findings and justified dispositions, exact-head checks | Pending | — |
 
 ### P08 footprint
@@ -546,6 +548,10 @@ Use one commit for each phase. Collect its implementation, verification and trac
 ### P09 footprint
 
 - Production remains at 210 PHP files. The phase deletes the duplicate set-based write caster and adds one internal writer for pivot transactions. Composite keys, nested SQL, and scoped mutation contracts increase production source by 29,322 bytes to 1,643,684 bytes and add 36 declared methods.
+
+### P10 footprint
+
+- Production remains at 210 PHP files with no new types. The phase has 1,669,837 production source bytes and adds 37 declared methods. Session policy and baseline checks reuse their existing owners. Pool eligibility checks share one post-probe decision, and native endpoints share the same configuration assembly.
 
 ### P00 candidate evidence
 

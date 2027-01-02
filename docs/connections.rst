@@ -137,12 +137,51 @@ health state belong to each ``Connection`` instance, not a shared cluster-wide
 scheduler.
 
 When connection attempts fail, DBLayer deprioritizes those replicas for
-``read_health_cooldown`` seconds. It tries alternative replicas and falls back
-to the write PDO if read connection establishment fails. Default query recovery
-allows one reconnect retry for connection errors on reads outside transactions;
-writes are not replayed automatically. Multiple ``write`` entries are selected
-randomly when connecting, without health-aware writer failover or primary
-promotion. Cluster election and fencing belong to the database infrastructure.
+``read_health_cooldown`` seconds. It tries other replicas and falls back to
+the writer when it cannot establish an eligible read session. Read recovery
+allows one reconnect retry for connection errors outside transactions.
+Transport failures during a write propagate to the caller without replay.
+
+Native Endpoint Policies
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Set ``validate_endpoint_roles`` to require native writer and replica
+roles on MySQL, MariaDB, PostgreSQL, or SQL Server. Set
+``read_max_lag_seconds`` to a finite non-negative replica threshold on
+MySQL, MariaDB, or PostgreSQL. A missing, stopped, or unverified replication
+measurement routes the read to the writer. PostgreSQL uses the latest replay
+timestamp from a streaming standby, so a quiet standby can exceed the
+threshold even when it has caught up.
+
+The default ``write_strategy`` remains ``random``. ``primary_only``
+selects the first configured write endpoint, or the base connection.
+``ordered`` tries the configured endpoints in order while establishing
+a new writer and requires native writer-role verification. Cluster
+election, fencing, and promotion belong to the database infrastructure.
+
+Per-Query Consistency
+~~~~~~~~~~~~~~~~~~~~~
+
+``onWriter()`` directs a materialized SELECT to the writer. PostgreSQL
+also supports a read barrier captured on the same replication topology after
+the write has committed.
+
+.. code-block:: php
+
+   $position = $connection->replicaPosition();
+   $rows = $connection->table('orders')
+       ->afterReplicaPosition($position)
+       ->where('customer_id', '=', $customerId)
+       ->get();
+
+DBLayer checks the system identifier, WAL timeline, and replay position.
+If the replica cannot prove the barrier, DBLayer checks the writer.
+The read fails when neither endpoint can prove the position. Use the
+barrier within a replication timeline. The database role needs access to
+PostgreSQL's control and WAL monitoring functions. Explicit writer routing
+and barriers currently apply to materialized SELECTs. See
+`PostgreSQL WAL functions <https://www.postgresql.org/docs/current/functions-admin.html>`_
+and `WAL receiver status <https://www.postgresql.org/docs/current/monitoring-stats.html>`_.
 
 .. _external-database-proxies:
 
@@ -366,6 +405,20 @@ across a fork.
 that checkout generation. A stale lease, double release, or a bare
 ``PoolManager::release()`` attempt against an active tokenized checkout is
 rejected. ``ConnectionLease::connection()`` also rejects access after release.
+Tokenized release retires its logical connection. A later lease receives a
+new connection owner and may reuse the sanitized native session. PDO handles
+and statements borrowed directly belong to the same lease lifetime.
+
+Pass ``deadline: hrtime(true) / 1_000_000_000 + $seconds`` to wait for
+capacity. An optional ``pause`` callback receives a delay in microseconds
+and can yield through the host runtime. The default pause blocks the caller
+synchronously. Pool statistics distinguish exhaustion, waits, and timeouts.
+Native connection validation can still occupy the caller until PDO returns.
+
+``Pool::drain($name)`` retires that name's idle handles and rejects new
+checkouts while existing leases finish. ``Pool::rotateConfig($name, $config)``
+installs credentials for future checkouts and discards handles from the
+previous configuration when they are released.
 
 For callback-scoped work, ``PoolManager::using()`` performs checkout and release
 with the same tokenized ownership semantics:
@@ -428,10 +481,8 @@ cancellation checks, and savepoint/transaction bookkeeping.
 If sanitation fails, or an opened connection is unhealthy or beyond its maximum
 lifetime, the pool removes it instead of returning it to idle reuse.
 
-Prepared-statement cache state remains connection-owned so a healthy pooled
-connection can retain the warm reuse benefit. Do not add a second higher-level
-reset layer that clears DBLayer internals indiscriminately; extend DBLayer's
-reuse contract if new connection-scoped mutable state is introduced.
+Prepared statements belong to their logical connection. Tokenized handoff
+keeps eligible PDO sessions and clears statements from the retiring owner.
 
 Operational Notes
 -----------------

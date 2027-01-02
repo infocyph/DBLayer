@@ -149,7 +149,10 @@ Replica + Cache + Comment Defaults
 
 - ``read_latency_ttl``: ``15`` seconds.
 - ``read_probe_sample_size``: ``0`` (probe all eligible replicas).
-- ``read_session_read_only``: ``false``.
+- ``read_session_read_only``: ``false``. When enabled, the read-only setting must be verified.
+- ``read_max_lag_seconds``: unset. A finite non-negative threshold enables native lag checks on MySQL, MariaDB, and PostgreSQL.
+- ``validate_endpoint_roles``: ``false``. Native role verification is available on MySQL, MariaDB, PostgreSQL, and SQL Server.
+- ``write_strategy``: ``random``. Also accepts ``primary_only`` and native-role-verified ``ordered``.
 - ``statement_cache_enabled``: ``false`` (default is intentionally conservative).
 - ``statement_cache_size``: ``64``.
 - ``query_comment_enabled``: ``false``.

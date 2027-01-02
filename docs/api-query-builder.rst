@@ -104,6 +104,15 @@ Caching
 Caching is opt-in. ``cacheKey()`` adds caller identity but never replaces the
 compiled SQL and binding identity.
 
+Read routing
+------------
+
+``onWriter()`` pins a materialized SELECT to the writer. For PostgreSQL,
+``afterReplicaPosition($token)`` permits a standby that has replayed the
+position returned by ``Connection::replicaPosition()``. Otherwise DBLayer
+requires a writer that can prove the same position. See :doc:`connections`
+for the permissions and replication coverage.
+
 Other
 -----
 

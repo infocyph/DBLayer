@@ -130,8 +130,9 @@ identity, optional ``cache_scope``, the dependency fingerprint (including
 ``cache_dependency_scope``), result mode, the exact compiled SQL, and
 normalized scalar bindings. They do not contain passwords, TLS material, or
 physical replica indexes. Result-scope, binding and query digests use SHA3-256.
-SQLite uses the v5 result scope so entries carrying older dependency tags
-expire independently. The patched library repopulates those results on demand.
+DBLayer 7 rotates result identities and dependency tags. Existing cache
+entries expire independently. Separate SQLite in-memory databases receive
+distinct cache identities.
 
 Use ``cache_scope`` when result visibility depends on application/session state
 such as RLS or role/tenant policy that is not otherwise represented by the
@@ -150,7 +151,8 @@ replica addresses to partition result-cache entries.
 Tags and Invalidation
 ---------------------
 
-Builder reads receive conservative tags for their source and joined tables.
+Builder reads receive tags for their source tables and structured child
+queries, including joins, CTEs, unions, and derived tables.
 Repository reads also add record and tenant tags where applicable. DBLayer's
 internal tags are database-scoped hashes, while caller tags are validated
 exactly and rejected when empty, longer than 64 bytes, or outside CacheLayer's
@@ -169,9 +171,18 @@ attempt that is retried before commit.
 
 Two connection instances may intentionally share the same CacheLayer backend.
 When they identify the same database/table dependency, a structured write from
-one instance invalidates cached results populated by the other. When they use
-separate backends, invalidation remains isolated to the backend attached to the
-writing connection.
+one instance invalidates cached results populated by the other. Configure the
+same ``cache_dependency_scope`` to share invalidation across aliases for the
+same deployment. Separate cache backends have separate invalidation state.
+
+CacheLayer captures tag generations before resolving a miss. An invalidation
+during the SELECT prevents the old result from repopulating the new generation.
+A failed invalidation is signaled after the write. DBLayer retries its pending
+tags before serving another result from the same cache instance and bypasses
+that instance if the retry fails. Pending recovery is bounded to 128 tags.
+When recovery exceeds that limit, clear the affected cache namespace and
+replace the cache instance. Deployments using independent processes or cache
+clients must coordinate backend outage and recovery policy.
 
 Consistency Bypasses
 --------------------
@@ -182,19 +193,24 @@ on demand when upgrading to the new key format.
 
 Result caching is also bypassed for active managed transactions, sticky
 read-after-write state, locking reads, cursors, streaming, lazy/chunked reads,
-unsupported resource bindings, and raw query fragments without explicit tags.
-Queries with CTE, UNION, derived-table, nested, or subquery dependencies also
-bypass caching unless the caller supplies complete explicit tags.
+unsupported resource bindings, raw fragments without explicit tags, and
+structured queries composed across connections without explicit tags.
+Connections with replicas cache materialized reads sent explicitly to the
+writer with ``onWriter()``. Replica-position reads bypass the result cache.
+
+Observed native session changes such as SET ROLE and temporary DDL bypass
+result caching until disconnect. Call ``markSessionChanged()`` after changing
+the session through an external PDO handle. The application owns raw native
+handle lifetimes and session changes made outside DBLayer.
 
 These paths continue to execute normally; they simply do not read or populate
 the result cache.
 
-Raw write helpers cannot infer table dependencies reliably. Facade users can
-call ``DB::invalidateCacheTags()`` with application-owned tags after explicit
-raw mutations. Instance-owned runtimes should invalidate through the exact
-CacheLayer backend they attached to the connection. Structured QueryBuilder and
-schema DDL mutations schedule their table-tag invalidation automatically after
-commit.
+Pass logical tables to ``statementWithDependencies($sql, $bindings, $tables)``
+to schedule raw mutation invalidation through the owning connection. For
+application-owned tags, use ``DB::invalidateCacheTags()`` or the attached
+CacheLayer backend. Structured QueryBuilder and schema DDL mutations schedule
+their table-tag invalidation automatically after commit.
 
 Repository Policy
 -----------------

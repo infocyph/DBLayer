@@ -83,7 +83,7 @@ it('handles pooled load with sticky reads and replica failover', function (strin
                 }
 
                 return [
-                    'id' => spl_object_id($connection),
+                    'id' => spl_object_id($connection->getPdo()),
                     'count' => dblayerTestInt($connection->scalar(sprintf('select count(*) from %s', $table))),
                 ];
             },
@@ -325,7 +325,7 @@ it('retains a clean pooled network writer across repeated leases', function (str
 
     $second = $manager->checkout($name);
     try {
-        expect($second->connection())->toBe($connection)
+        expect($second->connection())->not->toBe($connection)
             ->and($second->connection()->getPdo())->toBe($pdo)
             ->and(serialize($second->connection()->scalar($sql)))->toBe($identity);
     } finally {
